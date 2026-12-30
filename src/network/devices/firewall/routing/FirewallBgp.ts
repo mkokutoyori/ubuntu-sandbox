@@ -18,7 +18,7 @@ import {
 } from './DynamicRoutingTypes';
 import type { RoutingPortFacts } from './FirewallRouting';
 import { maskPrefixLength } from './AccessList';
-import { redistributableRoutes, type RedistributionDeps } from './redistribution';
+import { redistributableRoutes, type RedistributionDeps, type RouteMapJudge } from './redistribution';
 
 export interface FirewallBgpDeps extends RedistributionDeps {
   readonly deviceId: string;
@@ -36,6 +36,7 @@ export interface FirewallBgpDeps extends RedistributionDeps {
   readonly removeRoutes: () => void;
   readonly listen: (accept: (socket: TcpSocket) => void) => void;
   readonly prefixLists: () => IpPrefixListStore;
+  readonly judgeRoute: RouteMapJudge;
   readonly routePolicies: () => RoutePolicyStore;
   readonly asPathLists: () => AsPathListStore;
   readonly communityLists: () => CommunityListStore;
@@ -349,12 +350,16 @@ export class FirewallBgp {
         if (entry.processId !== undefined && !redistributableRoutes(entry, this.deps)
           .some((route) => route.network === network && maskPrefixLength(route.mask) === prefixLength)) return false;
         if (name === undefined) return true;
-        const policy = this.deps.routePolicies().get(name);
-        if (policy === undefined) return true;
-        const verdict = policy.evaluate({ network, prefixLength, asPath: [], communities: [] }, this.deps.prefixLists(), this.deps.asPathLists(), this.deps.communityLists());
-        return verdict.action !== 'deny';
+        if (this.deps.routePolicies().get(name) === undefined) return true;
+        return redistributableRoutes({ source }, this.deps)
+          .some((route) => route.network === network && maskPrefixLength(route.mask) === prefixLength && this.deps.judgeRoute(name, route) !== null);
       };
-      return [{ source, accepts, med: entry.metric }];
+      const medOf = (network: string, mask: string): number | undefined => {
+        if (name === undefined) return entry.metric;
+        const route = redistributableRoutes({ source }, this.deps).find((held) => held.network === network && held.mask === mask);
+        return route === undefined ? entry.metric : this.deps.judgeRoute(name, route)?.cost ?? entry.metric;
+      };
+      return [{ source, accepts, medOf }];
     });
   }
 

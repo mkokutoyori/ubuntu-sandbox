@@ -73,7 +73,7 @@ export function sealByCryptoMap(
 ): readonly SealedLeg[] | null {
   if (negotiatesIke(packet, owns)) return null;
   const entry = engine.findMatchingCryptoEntry(packet, iface);
-  if (entry === null || entry.aclName === '') return null;
+  if (entry === null || !engine.hasSelectors(entry) || engine.awaitsItsPeer(entry, packet)) return null;
   if (entry.peers.length === 0 && entry.peerList === undefined) return [];
   return (engine.processOutbound(packet, iface, entry) ?? []).map((outer) => ({
     iface, packet: outer, gateway: routes.resolveNextHop(outer.destinationIP.toString())?.nextHop,
@@ -82,8 +82,8 @@ export function sealByCryptoMap(
 
 export function peerProtecting(engine: IPSecEngine, iface: string, packet: IPv4Packet): string | undefined {
   const entry = engine.findMatchingCryptoEntry(packet, iface);
-  if (entry === null || entry.aclName === '') return undefined;
-  return entry.peers.find((peer) => engine.hasIkeSA(peer)) ?? entry.peers[0];
+  if (entry === null || !engine.hasSelectors(entry) || engine.awaitsItsPeer(entry, packet)) return undefined;
+  return engine.peerCovering(entry, packet) ?? entry.peers.find((peer) => engine.hasIkeSA(peer)) ?? entry.peers[0];
 }
 
 export function seenFromPeer(flow: TreatedFlow): TreatedFlow {

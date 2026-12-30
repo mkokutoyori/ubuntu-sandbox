@@ -69,6 +69,7 @@ export interface PimRpEntry {
   groupRangeAddress: string;
   groupRangeMaskBits: number;
   isStatic: boolean;
+  admitsGroup?: (group: string) => boolean;
   /** Candidate-RP priority — lower wins (RFC 5059 §3.2). BSR entries only. */
   priority?: number;
   /** Absolute deadline after which a BSR-learned entry is dropped. */
@@ -136,6 +137,9 @@ export interface PimInterfaceRuntime {
   generationId: number;
   designatedRouterIp: string | null;
   lastHelloSentMs: number;
+  admitsNeighbor?: (address: string) => boolean;
+  bsrBorder?: boolean;
+  joinPruneIntervalSec?: number;
 }
 
 export interface PimConfig {

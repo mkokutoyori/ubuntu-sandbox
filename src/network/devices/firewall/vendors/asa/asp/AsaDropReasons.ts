@@ -9,6 +9,7 @@ export const ASA_NO_ADJACENCY = reason('no-v4-adjacency', 'No valid V4 adjacency
 const DENIED = reason('acl-drop', 'Flow is denied by configured rule');
 const NO_ROUTE = reason('no-route', 'No route to host');
 const NAT_FAILED = reason('nat-xlate-failed', 'NAT failed');
+export const ASA_SHUNNED = reason('shunned', 'Packet shunned');
 const INSPECTION = reason('inspect-fail', 'Inspection failure');
 
 const BY_VERDICT: Partial<Readonly<Record<VerdictReason, AsaDropReason>>> = Object.freeze({
@@ -35,7 +36,7 @@ const BY_FAULT: Readonly<Record<InspectionFault, AsaDropReason>> = Object.freeze
 });
 
 export const ASA_DROP_REASONS: readonly AsaDropReason[] = Object.freeze(
-  [...new Map([...Object.values(BY_VERDICT), INSPECTION, ...Object.values(BY_FAULT)].map((each) => [each.code, each])).values()]
+  [...new Map([...Object.values(BY_VERDICT), INSPECTION, ASA_SHUNNED, ...Object.values(BY_FAULT)].map((each) => [each.code, each])).values()]
     .sort((left, right) => left.code.localeCompare(right.code)));
 
 export function asaDropReason({ verdict, inspectionFault }: Pick<PacketContext, 'verdict' | 'inspectionFault'>): AsaDropReason | undefined {

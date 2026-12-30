@@ -2052,6 +2052,9 @@ export class IPSecEngine implements IProtocolEngine {
       transformSets: declared.transformSets, aclName: declared.aclName ?? '', pfsGroup: declared.pfsGroup, identityName: declared.identityName,
       saLifetimeSeconds: declared.saLifetimeSeconds, saLifetimeKilobytes: declared.saLifetimeKilobytes,
       ikev2ProfileName: declared.ikev2ProfileName, isakmpProfileName: declared.isakmpProfileName, reverseRoute: declared.reverseRoute,
+      versionTransformSets: declared.versionTransformSets, localIdentity: declared.localIdentity, liveness: declared.liveness,
+      ikeAuthentication: declared.ikeAuthentication, ikeCertAuth: declared.ikeCertAuth,
+      idleTimeSeconds: declared.idleTimeSeconds, sessionTimeSeconds: declared.sessionTimeSeconds,
     });
   }
 
@@ -2059,6 +2062,7 @@ export class IPSecEngine implements IProtocolEngine {
     const mapName = this.ifaceCryptoMap.get(this.router._ipsecEgressInterfaceFor(peerAddress(peerIP)) ?? '');
     const references = [...this.cryptoMaps.get(mapName ?? '')?.dynamicEntries ?? []].sort((a, b) => a[0] - b[0]);
     return references.flatMap(([, name]) => [...this.dynamicCryptoMaps.get(name)?.entries ?? []].sort((a, b) => a[0] - b[0]))
+      .filter(([, { peers }]) => peers === undefined || peers.length === 0 || peers.includes(peerAddress(peerIP)))
       .map(([, declared]) => this.servingDynamicEntry(declared));
   }
 
@@ -2430,6 +2434,13 @@ export class IPSecEngine implements IProtocolEngine {
 
   removeDynamicCryptoMap(name: string): void {
     this.dynamicCryptoMaps.delete(name);
+  }
+
+  keepDynamicMapEntries(wanted: ReadonlyMap<string, ReadonlyMap<number, unknown>>): void {
+    for (const [name, { entries }] of this.dynamicCryptoMaps) {
+      for (const sequence of entries.keys()) if (!wanted.get(name)?.has(sequence)) entries.delete(sequence);
+      if (!wanted.has(name)) this.dynamicCryptoMaps.delete(name);
+    }
   }
 
   removeIKEv2Proposal(name: string): void {
@@ -3334,9 +3345,15 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   awaitsItsPeer(entry: CryptoMapEntry, pkt: IPv4Packet): boolean {
-    return entry.seq === DYNAMIC_ENTRY_SEQUENCE
-      && ![...this.ipsecSADB.values()].some((sas) => sas.some((sa) => selectorsCover(sa.trafficSelectors, pkt)));
+    return entry.seq === DYNAMIC_ENTRY_SEQUENCE && this.peerCovering(entry, pkt) === undefined;
   }
+
+  peerCovering(entry: CryptoMapEntry, pkt: IPv4Packet): string | undefined {
+    if (entry.seq !== DYNAMIC_ENTRY_SEQUENCE) return undefined;
+    return [...this.ipsecSADB].find(([, sas]) => sas.some((sa) => selectorsCover(sa.trafficSelectors, pkt)))?.[0];
+  }
+
+  hasSelectors(entry: CryptoMapEntry): boolean { return entry.seq === DYNAMIC_ENTRY_SEQUENCE || entry.aclName !== ''; }
 
   findAllMatchingCryptoEntries(pkt: IPv4Packet, egressIface: string): CryptoMapEntry[] {
     if (pkt.protocol === IP_PROTO_ESP || pkt.protocol === IP_PROTO_AH) return [];
@@ -3526,6 +3543,8 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   private determinePeer(entry: CryptoMapEntry, egressIface: string, pkt: IPv4Packet): string | null {
+    const covering = this.peerCovering(entry, pkt);
+    if (covering !== undefined) return covering;
     if (entry.peers.length === 0 && entry.peerList !== undefined) return null;
     if (entry.peers.length > 0 && entry.peers[0] !== '0.0.0.0') {
       // Try primary peer first, then backup peers (RFC-style failover).
@@ -5916,7 +5935,19 @@ export class IPSecEngine implements IProtocolEngine {
   cryptoMapOn(iface: string): string | undefined { return this.ifaceCryptoMap.get(iface); }
 
   interfaceApplying(entry: CryptoMapEntry): string | undefined {
-    return [...this.ifaceCryptoMap].find(([, map]) => [...this.cryptoMaps.get(map)?.staticEntries.values() ?? []].includes(entry))?.[0];
+    return [...this.ifaceCryptoMap].find(([, map]) => this.sequenceApplying(map, entry) !== undefined)?.[0];
+  }
+
+  private referenceServing(peer: string, mapName: string): number | undefined {
+    const negotiated = this.negotiatedEntries.get(peer);
+    return negotiated === undefined ? undefined : this.sequenceApplying(mapName, negotiated);
+  }
+
+  private sequenceApplying(mapName: string, entry: CryptoMapEntry): number | undefined {
+    const map = this.cryptoMaps.get(mapName);
+    if (entry.seq !== DYNAMIC_ENTRY_SEQUENCE) return [...map?.staticEntries.values() ?? []].includes(entry) ? entry.seq : undefined;
+    return [...map?.dynamicEntries ?? []].find(([, name]) => [...this.dynamicCryptoMaps.get(name)?.entries.values() ?? []]
+      .some((declared) => this.dynamicTemplates.get(declared) === entry))?.[0];
   }
 
   ensureEzvpnTransformSets(): string[] {
@@ -6362,7 +6393,7 @@ export class IPSecEngine implements IProtocolEngine {
           (sa.lifetimeKB > 0 ? Math.max(0, sa.lifetimeKB - Math.ceil(bytes / 1024)) : null);
         const connIds = this.ipsecConnIdsOf(sa);
         views.push({
-          sa, interfaceName, policyName, policySequence: entry?.seq ?? 0,
+          sa, interfaceName, policyName, policySequence: entry?.seq ?? this.referenceServing(peer, policyName) ?? 0,
           policyKind: (entry as { template?: string } | undefined)?.template ? 'template' : 'isakmp',
           ikeVersion: this.ikev2SADB.has(peer) ? 2 : 1,
           inboundConnId: connIds.inbound, outboundConnId: connIds.outbound,

@@ -135,10 +135,10 @@ export class AsaOspfCommands implements AsaOspfHost {
     if (source === 'ospf' && Number(instance) === process.pid) return ASA_INVALID_INPUT;
     const key = instance === undefined ? source : `${source} ${instance}`;
     const match = matchesTyped(args);
-    const { metric, tag, subnets, 'metric-type': metricType } = args;
+    const { metric, tag, subnets, 'metric-type': metricType, 'route-map': routeMap } = args;
     const held = process.redistribute.get(key);
     if (!present && held === undefined) return ASA_INVALID_INPUT;
-    if (!present && [match, metric, tag, subnets, metricType].every((option) => option === undefined)) {
+    if (!present && [match, metric, tag, subnets, metricType, routeMap].every((option) => option === undefined)) {
       process.redistribute.delete(key);
       return this.settle();
     }
@@ -148,6 +148,7 @@ export class AsaOspfCommands implements AsaOspfHost {
     if (metricType !== undefined) entry.metricType = present ? Number(metricType) as AsaMetricType : undefined;
     if (tag !== undefined) entry.tag = present ? Number(tag) : undefined;
     if (subnets !== undefined) entry.subnets = present;
+    if (routeMap !== undefined) entry.routeMap = present ? routeMap : undefined;
     process.redistribute.set(key, entry);
     return this.settle();
   }

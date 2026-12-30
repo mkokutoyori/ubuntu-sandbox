@@ -445,6 +445,8 @@ export interface RadiusServerConfig {
   sharedSecret: string;
   timeoutMs: number;
   retransmit: number;
+  lastWaitMs?: number;
+  requiresMessageAuthenticator?: boolean;
 }
 
 export interface StatusCheck {

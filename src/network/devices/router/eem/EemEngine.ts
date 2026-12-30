@@ -18,6 +18,10 @@ const SYSLOG_SEVERITY_NAMES = [
 
 const POLL_INTERVAL_MS = 1000;
 
+export interface EemActionOutput { readonly action: EemAction; readonly output: string }
+
+export interface EemUsage { hits: number; lastAtMs?: number }
+
 export interface EemHost {
   readonly id: string;
   getHostname(): string;
@@ -37,9 +41,14 @@ export interface EemHost {
    * perdre l'événement.
    */
   logSyslog?(severityNum: number, tag: string, mnemonic: string, message: string): void;
+  localSecondOfDay?(): number;
+  appletRan?(applet: EemApplet, outputs: readonly EemActionOutput[]): void;
 }
 
 interface TimerTriggerState {
+  occurrences?: number[];
+  lastRunAtMs?: number;
+  wasBefore?: boolean;
   nextDueMs?: number;
   fired?: boolean;
   lastCronMinute?: number;
@@ -63,6 +72,41 @@ export class EemEngine {
   private subs: Unsubscribe[] = [];
   private pollHandle: TimerHandle | null = null;
   private running = false;
+
+  private readonly usages = new WeakMap<EemTrigger | EemAction, EemUsage>();
+
+  usageOf(part: EemTrigger | EemAction): EemUsage { return this.usages.get(part) ?? { hits: 0 }; }
+
+  private use(part: EemTrigger | EemAction): void {
+    this.usages.set(part, { hits: this.usageOf(part).hits + 1, lastAtMs: simulationNowMs() });
+  }
+
+  countdownLeftSec(applet: EemApplet, trigger: EemTrigger): number {
+    const state = this.timerStates.get(this.timerKey(applet, applet.triggers.indexOf(trigger)));
+    return state?.nextDueMs === undefined || state.fired === true ? 0 : Math.max(0, Math.ceil((state.nextDueMs - simulationNowMs()) / 1000));
+  }
+
+  forgetTimers(applet: EemApplet): void {
+    for (const key of [...this.timerStates.keys()]) if (key.startsWith(`${applet.name}#`)) this.timerStates.delete(key);
+  }
+
+  noteMessage(id: number): void {
+    const now = simulationNowMs();
+    for (const applet of this.service.listApplets()) {
+      applet.triggers.forEach((trigger, index) => {
+        if (trigger.kind !== 'syslog.id' || id < trigger.from || id > trigger.to) return;
+        const key = this.timerKey(applet, index);
+        const state = this.timerStates.get(key) ?? {};
+        this.timerStates.set(key, state);
+        const window = trigger.periodSec * 1000;
+        state.occurrences = [...(state.occurrences ?? []).filter((at) => window === 0 || now - at < window), now];
+        if (state.occurrences.length < trigger.occurs || (window > 0 && state.lastRunAtMs !== undefined && now - state.lastRunAtMs < window)) return;
+        state.occurrences = [];
+        state.lastRunAtMs = now;
+        void this.runTriggered(applet, trigger);
+      });
+    }
+  }
 
   constructor(
     private readonly host: EemHost,
@@ -108,6 +152,11 @@ export class EemEngine {
     this.timerStates.clear();
   }
 
+  runTriggered(applet: EemApplet, trigger: EemTrigger): Promise<void> {
+    this.use(trigger);
+    return this.runApplet(applet);
+  }
+
   async runApplet(applet: EemApplet): Promise<void> {
     if (this.runningApplets.has(applet.name)) return;
     this.runningApplets.add(applet.name);
@@ -115,9 +164,12 @@ export class EemEngine {
       applet.recordTriggerCount++;
       applet.lastTriggeredAtMs = simulationNowMs();
       const ordered = [...applet.actions].sort((a, b) => compareActionIds(a.id, b.id));
+      const outputs: EemActionOutput[] = [];
       for (const action of ordered) {
-        await this.executeAction(applet, action);
+        this.use(action);
+        outputs.push({ action, output: await this.executeAction(applet, action) });
       }
+      this.host.appletRan?.(applet, outputs);
     } finally {
       this.runningApplets.delete(applet.name);
     }
@@ -185,6 +237,8 @@ export class EemEngine {
       applet.triggers.forEach((trig, index) => {
         if (trig.kind === 'timer.watchdog' || trig.kind === 'timer.countdown') {
           this.evaluateIntervalTimer(applet, trig, index, now);
+        } else if (trig.kind === 'timer.absolute') {
+          this.evaluateAbsoluteTimer(applet, trig, index);
         } else if (trig.kind === 'timer.cron') {
           this.evaluateCronTimer(applet, trig, index, now);
         } else if (trig.kind === 'snmp-object') {
@@ -218,7 +272,20 @@ export class EemEngine {
     } else {
       st.fired = true;
     }
-    void this.runApplet(applet);
+    void this.runTriggered(applet, trig);
+  }
+
+  private evaluateAbsoluteTimer(applet: EemApplet, trig: Extract<EemTrigger, { kind: 'timer.absolute' }>, index: number): void {
+    const second = this.host.localSecondOfDay?.();
+    if (second === undefined) return;
+    const key = this.timerKey(applet, index);
+    const state = this.timerStates.get(key) ?? {};
+    this.timerStates.set(key, state);
+    const before = second < trig.secondOfDay;
+    const reached = state.wasBefore === true && !before;
+    state.wasBefore = before;
+    if (!reached) return;
+    void this.runTriggered(applet, trig);
   }
 
   private clockOffsetMinutes(): number {
@@ -282,11 +349,10 @@ export class EemEngine {
     }
   }
 
-  private async executeAction(applet: EemApplet, action: EemAction): Promise<void> {
+  private async executeAction(applet: EemApplet, action: EemAction): Promise<string> {
     switch (action.kind) {
       case 'cli':
-        await this.host.executeCommand(action.command);
-        break;
+        return this.host.executeCommand(action.command);
       case 'syslog':
         this.publishSyslog(action.severity, applet.name,
           this.substituerVariables(action.message, applet));
@@ -305,6 +371,7 @@ export class EemEngine {
         this.publishSyslog(6, 'eem-mail', `mail to ${action.to}: ${action.subject} — ${action.body}`);
         break;
     }
+    return '';
   }
 
   /**

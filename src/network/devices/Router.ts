@@ -161,6 +161,7 @@ import {
 } from '../core/types';
 import type { IIPv4Route } from '../core/interfaces';
 import { ipv4MulticastToMac, tryIpToUint32 } from '../core/ip';
+import { forwardingOf } from '../pim/forwarding';
 import { Logger } from '../core/Logger';
 import { CarPolicer } from '../qos/CarPolicer';
 import {
@@ -4030,23 +4031,16 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     const pimAgent = this.getPimAgent();
     if (!pimAgent) return;
     const group = ipPkt.destinationIP.toString();
-    const mroute = pimAgent.getMroute(group);
-    if (!mroute || mroute.outgoingInterfaces.size === 0) return;
-
-    const rpfIface = mroute.incomingInterface ?? this.lookupRoute(ipPkt.sourceIP)?.iface;
-    if (rpfIface && rpfIface !== inPort) {
+    const forwarding = forwardingOf(pimAgent, inPort, ipPkt, (source) => this.lookupRoute(source)?.iface);
+    if (forwarding.kind === 'wrong-interface') {
       Logger.info(this.id, 'router:mcast-rpf-fail',
-        `${this.name}: RPF failure for ${ipPkt.sourceIP} → ${group} on ${inPort} (expected ${rpfIface})`);
-      return;
+        `${this.name}: RPF failure for ${ipPkt.sourceIP} → ${group} on ${inPort} (expected ${forwarding.expected})`);
     }
-
-    const mcastDecision = decrementForForwarding(ipPkt);
-    if (mcastDecision.kind === 'expired') return;
-    const fwdPktBase: IPv4Packet = mcastDecision.packet;
+    if (forwarding.kind !== 'forward') return;
+    const fwdPktBase = forwarding.packet;
     const dstMAC = new MACAddress(ipv4MulticastToMac(group));
 
-    for (const oif of mroute.outgoingInterfaces) {
-      if (oif === inPort) continue;
+    for (const oif of forwarding.interfaces) {
       const outPort = this.ports.get(oif);
       if (!outPort || !outPort.getIsUp() || !outPort.isConnected()) continue;
       this.counters.ipForwDatagrams++;

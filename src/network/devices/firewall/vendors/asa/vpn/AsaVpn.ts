@@ -1,7 +1,8 @@
+import type { IkeCertAuthConfig } from '@/network/ipsec/IkeCertAuthConfig';
 import { subnetsOfRange } from '../../../../../core/ip';
 import { IPAddress, type IPv4Packet } from '../../../../../core/types';
 import type { IPSecEngine } from '../../../../../ipsec/IPSecEngine';
-import type { CryptoMapEntry } from '../../../../../ipsec/IPSecTypes';
+import type { CryptoMapEntry, DynamicCryptoMapEntry } from '../../../../../ipsec/IPSecTypes';
 import type { TreatedFlow } from '../../../session/FlowTreatment';
 import type { CryptoAccessEntry, CryptoAccessList, CryptoMapPolicy } from '../../../vpn/CryptoMapDataPlane';
 import { bringUpTunnel, cryptoMapName } from '../../../vpn/IpsecProgramming';
@@ -59,6 +60,7 @@ export interface AsaVpnHost {
   mayInitiate(): boolean;
   setTunnelState(name: string, up: boolean): void;
   every(milliseconds: number, run: () => void): () => void;
+  certificateFrom(trustpoint: string | undefined): IkeCertAuthConfig | undefined;
 }
 
 export class AsaVpn implements CryptoMapPolicy {
@@ -126,7 +128,6 @@ export class AsaVpn implements CryptoMapPolicy {
     engine.setGlobalSALifetimeKB(limits.kilobytes === 'unlimited' ? 0 : limits.kilobytes ?? DEFAULT_IPSEC_LIMITS.kilobytes);
     for (const { priority } of engine.getISAKMPPolicies()) engine.removeISAKMPPolicy(priority);
     for (const [priority, policy] of ikev1Policies) {
-      if (policy.authentication !== 'pre-share') continue;
       Object.assign(engine.getOrCreateISAKMPPolicy(priority), {
         encryption: ISAKMP_CIPHERS[policy.encryption], hash: policy.hash, group: policy.group, auth: policy.authentication, lifetime: policy.lifetime,
       });
@@ -173,7 +174,28 @@ export class AsaVpn implements CryptoMapPolicy {
     }
   }
 
+  private programDynamicMaps(): void {
+    const engine = this.host.engine();
+    engine.keepDynamicMapEntries(this.configuration.dynamicMaps);
+    for (const [name, entries] of this.configuration.dynamicMaps) {
+      for (const [sequence, entry] of entries) {
+        const target = engine.getOrCreateDynamicMapEntry(name, sequence);
+        this.programChoices(target, entry, entry.peers[0] ?? '');
+        target.peers = this.addressesOf(entry);
+        target.aclName = entry.acl;
+        target.reverseRoute = this.reverseRouteOf(entry);
+      }
+    }
+  }
+
+  private addressesOf(entry: AsaCryptoMapEntry): string[] { return entry.peers.flatMap((peer) => this.host.resolvePeer(peer, () => this.apply()) ?? []); }
+
+  private reverseRouteOf({ reverseRoute }: AsaCryptoMapEntry): CryptoMapEntry['reverseRoute'] {
+    return reverseRoute === undefined ? undefined : { enabled: true, permanent: reverseRoute === 'static' };
+  }
+
   private programMaps(): void {
+    this.programDynamicMaps();
     const engine = this.host.engine();
     const { applied, maps } = this.configuration;
     const wanted = new Map([...applied].flatMap(([nameif, map]) => {
@@ -187,15 +209,20 @@ export class AsaVpn implements CryptoMapPolicy {
     }
     for (const name of names) {
       const declared = maps.get(name)!;
-      for (const sequence of [...engine.getCryptoMap(name)?.staticEntries.keys() ?? []]) if (!declared.has(sequence)) engine.removeCryptoMapEntry(name, sequence);
-      for (const [sequence, entry] of declared) this.programEntry(engine.getOrCreateCryptoMapEntry(name, sequence), entry);
+      const held = engine.getCryptoMap(name);
+      for (const sequence of [...held?.staticEntries.keys() ?? []]) if (declared.get(sequence)?.dynamicMap !== undefined || !declared.has(sequence)) engine.removeCryptoMapEntry(name, sequence);
+      for (const sequence of [...held?.dynamicEntries.keys() ?? []]) if (declared.get(sequence)?.dynamicMap === undefined) engine.removeCryptoMapEntry(name, sequence);
+      for (const [sequence, entry] of declared) {
+        if (entry.dynamicMap === undefined) this.programEntry(engine.getOrCreateCryptoMapEntry(name, sequence), entry);
+        else engine.addDynamicRefToCryptoMap(name, sequence, entry.dynamicMap);
+      }
     }
     for (const [port, name] of wanted) if (engine.cryptoMapOn(port) !== name) engine.applyCryptoMapToInterface(port, name);
   }
 
   private programEntry(target: CryptoMapEntry, entry: AsaCryptoMapEntry): void {
     const engine = this.host.engine();
-    const peers = entry.peers.flatMap((peer) => this.host.resolvePeer(peer, () => this.apply()) ?? []);
+    const peers = this.addressesOf(entry);
     if (String(target.peerList?.addresses() ?? []) !== String(peers)) {
       engine.removeCryptoPeer(target);
       for (const peer of peers) engine.addCryptoPeer(target, new IPAddress(peer), false);
@@ -204,10 +231,10 @@ export class AsaVpn implements CryptoMapPolicy {
     target.aclName = entry.acl ?? '';
     target.connectionType = entry.connectionType;
     target.initiatedExchangeMode = entry.aggressiveGroup === undefined ? 'main' : 'aggressive';
-    target.reverseRoute = entry.reverseRoute === undefined ? undefined : { enabled: true, permanent: entry.reverseRoute === 'static' };
+    target.reverseRoute = this.reverseRouteOf(entry);
   }
 
-  private programChoices(target: CryptoMapEntry, choices: AsaIpsecChoices, peer: string): void {
+  private programChoices(target: CryptoMapEntry | DynamicCryptoMapEntry, choices: AsaIpsecChoices, peer: string): void {
     const { configuration } = this;
     const policy = configuration.policyServing(peer);
     const keepalive = configuration.groupServing(peer).keepalive ?? DEFAULT_KEEPALIVE;
@@ -223,6 +250,10 @@ export class AsaVpn implements CryptoMapPolicy {
     target.idleTimeSeconds = secondsOf(policy.idleMinutes);
     target.sessionTimeSeconds = secondsOf(policy.sessionMinutes);
     target.localIdentity = this.identityAnnounced();
+    const group = configuration.groupServing(peer);
+    const trustpoint = choices.ikev2Proposals.length > 0 && group.localTrustpoint !== undefined ? group.localTrustpoint : choices.ikev1Sets.length > 0 ? choices.trustpoint ?? group.trustpoint : undefined;
+    target.ikeAuthentication = trustpoint === undefined ? 'pre-share' : 'signature';
+    target.ikeCertAuth = this.host.certificateFrom(trustpoint);
     target.liveness = keepalive.disabled || keepalive.threshold === 'infinite' ? null
       : { interval: keepalive.threshold, retries: KEEPALIVE_ATTEMPTS, mode: 'periodic', retryInterval: keepalive.retry };
   }

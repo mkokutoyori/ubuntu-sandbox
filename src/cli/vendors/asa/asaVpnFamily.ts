@@ -21,8 +21,11 @@ export interface AsaVpnHost {
   responderOnly(only: boolean): string;
   globalLimits(text: string, present: boolean): string;
   cryptoMap(text: string, present: boolean): string;
+  dynamicMap(text: string, present: boolean): string;
   tunnelGroupLine(name: string, text: string | undefined, present: boolean): string;
   defaultGroupPolicy(name: string | undefined): string;
+  groupTrustpoint(side: 'trustpoint' | 'localTrustpoint', name: string | undefined): string;
+  acceptsCertificates(on: boolean): string;
   preSharedKey(side: 'ikev1Key' | 'localKey' | 'remoteKey', key: string | undefined): string;
   keepalive(text: string | undefined): string;
   groupPolicyLine(name: string, text: string | undefined, present: boolean): string;
@@ -143,6 +146,8 @@ export function asaVpnFamily(host: () => AsaVpnHost): CommandSpec[] {
       () => host().responderOnly(true), () => host().responderOnly(false)),
     spec('ipsec-lifetime', ['crypto', 'ipsec', 'security-association', rest('lifetime', 'Security association lifetime', keywords([['lifetime', 'Security association lifetime']]))],
       'Set security association parameters', ['config'], (args) => host().globalLimits(args.lifetime ?? '', true), (args) => host().globalLimits(args.lifetime ?? '', false)),
+    spec('crypto-dynamic-map', ['crypto', 'dynamic-map', rest('map', 'Dynamic crypto map name, sequence and settings')], 'Configure a dynamic crypto map', ['config'],
+      (args) => host().dynamicMap(args.map ?? '', true), (args) => host().dynamicMap(args.map ?? '', false)),
     spec('crypto-map', ['crypto', 'map', rest('map', 'Crypto map name, sequence and settings')], 'Configure a crypto map', ['config'],
       (args) => host().cryptoMap(args.map ?? '', true), (args) => host().cryptoMap(args.map ?? '', false)),
 
@@ -156,6 +161,12 @@ export function asaVpnFamily(host: () => AsaVpnHost): CommandSpec[] {
       (key) => host().preSharedKey('localKey', key)),
     setting('config-tunnel-ipsec', ['ikev2', 'remote-authentication', 'pre-shared-key'], word('key', 'Enter an alphanumeric string between 1-128 characters'), 'Configure the pre-shared-key used to authenticate the remote peer',
       (key) => host().preSharedKey('remoteKey', key)),
+    setting('config-tunnel-ipsec', ['ikev1', 'trust-point'], word('trustpoint', 'Trustpoint that identifies the certificate to be sent to the IKE peer'), 'Select the trustpoint of the IKEv1 certificate',
+      (name) => host().groupTrustpoint('trustpoint', name)),
+    setting('config-tunnel-ipsec', ['ikev2', 'local-authentication', 'certificate'], word('trustpoint', 'Trustpoint that identifies the certificate to send to the remote peer'), 'Select the trustpoint of the IKEv2 certificate',
+      (name) => host().groupTrustpoint('localTrustpoint', name)),
+    spec('config-tunnel-ipsec-remote-certificate', ['ikev2', 'remote-authentication', 'certificate'], 'Authenticate the remote peer with its certificate', ['config-tunnel-ipsec'],
+      () => host().acceptsCertificates(true), () => host().acceptsCertificates(false)),
     setting('config-tunnel-ipsec', ['isakmp', 'keepalive'], rest('keepalive', 'Keepalive settings', keywords([
       ['disable', 'Disable IKE keepalives'], ['retry', 'Interval between retries'], ['threshold', 'Idle time before keepalives start'],
     ])), 'Configure ISAKMP keepalives', (text) => host().keepalive(text)),

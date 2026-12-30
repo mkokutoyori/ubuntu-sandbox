@@ -39,6 +39,7 @@ import { BfdAgent } from '../bfd/BfdAgent';
 import { UDP_PORT_BFD_CONTROL } from '../bfd/types';
 import { IgmpAgent } from '../igmp/IgmpAgent';
 import { PimAgent } from '../pim/PimAgent';
+import { followMembership } from '../pim/membership';
 import { SyslogAgent } from '../syslog/SyslogAgent';
 import { RadiusClientAgent } from '../radius/RadiusClientAgent';
 import { RadiusServerAgent } from '../radius/RadiusServerAgent';
@@ -262,17 +263,7 @@ export class HuaweiRouter extends Router {
   private bindIgmpToPim(): void {
     if (!this.pimAgent) return;
     for (const u of this.igmpPimUnsubs) u();
-    const bus = this.getBus();
-    this.igmpPimUnsubs = [
-      bus.subscribe('igmp.group.joined', (e) => {
-        if (e.payload.deviceId !== this.id) return;
-        this.pimAgent.joinGroup(e.payload.groupAddress, e.payload.iface);
-      }),
-      bus.subscribe('igmp.group.left', (e) => {
-        if (e.payload.deviceId !== this.id) return;
-        this.pimAgent.leaveGroup(e.payload.groupAddress, e.payload.iface);
-      }),
-    ];
+    this.igmpPimUnsubs = followMembership(this.getBus(), this.id, this.pimAgent);
   }
 
   private _huaweiDebugService: HuaweiDebugService | null = null;

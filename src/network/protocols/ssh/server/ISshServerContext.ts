@@ -206,7 +206,7 @@ export interface ISshServerContext {
   execIdleTimeoutMs?(username?: string): number | null;
   getMotd(session?: { readonly user: string; readonly ip: string; readonly port?: number }): string;
   getLastLogin(user: string): string | null;
-  recordLogin(user: string, fromIp: string): void;
+  recordLogin(user: string, fromIp: string, algorithms?: NegotiatedAlgorithms | null): void;
   attachTerminal?(user: string, fromIp: string): void;
   /**
    * Optional logout hook fired by SshServerHandler when an authenticated

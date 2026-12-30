@@ -1,7 +1,7 @@
 import type { ArgumentSpec } from '../../ArgumentTypes';
 import type { CommandSpec, CommandStep } from '../../CommandTable';
 import type { OptionSpec } from '../../OptionBag';
-import { address, asaSpec, mask, number, rest, word, type AsaArgs } from './asaCommandSpec';
+import { ROUTE_MAP, address, asaSpec, choice, mask, number, rest, word, type AsaArgs } from './asaCommandSpec';
 import { ASA_ENABLED_MODES } from './asaModes';
 import { OSPF_ROUTE_MATCH } from './asaOspfFamily';
 
@@ -24,7 +24,7 @@ export interface AsaBgpHost {
 }
 
 export type AsaBgpSwitch = 'logsNeighbors' | 'fastFallover' | 'originatesDefault' | 'redistributesInternal';
-export type AsaBgpNeighborSetting = 'activate' | 'description' | 'shutdown' | 'weight' | 'timers';
+export type AsaBgpNeighborSetting = 'activate' | 'description' | 'shutdown' | 'weight' | 'timers' | 'prefix-list' | 'route-map' | 'fall-over';
 
 const PROCESS = ['config-router-bgp'] as const;
 const FAMILY = ['config-router-bgp-af'] as const;
@@ -35,8 +35,10 @@ const PEER = address('neighbor', 'Neighbor address');
 const TIMERS: readonly ArgumentSpec[] = [
   number('keepalive', 'Keepalive interval', [0, 65535]), number('holdtime', 'Holdtime', [0, 65535]), number('minimum', 'Minimum hold time from neighbor', [0, 65535], true),
 ];
+const FILTER: readonly ArgumentSpec[] = [word('name', 'Name of the filter'), choice([['in', 'Apply to incoming updates'], ['out', 'Apply to outbound updates']], 'direction')];
 const METRIC: readonly OptionSpec[] = [
   { keyword: 'metric', description: 'Metric for redistributed routes', argument: number('metric', 'Default metric', [0, AS_NUMBER_MAX]) },
+  ROUTE_MAP,
 ];
 
 export function asaBgpFamily(host: () => AsaBgpHost): CommandSpec[] {
@@ -72,6 +74,9 @@ export function asaBgpFamily(host: () => AsaBgpHost): CommandSpec[] {
     neighbor('shutdown', [], 'Administratively shut down this neighbor'),
     neighbor('weight', [number('weight', 'Default weight', [0, 65535])], 'Set default weight for routes from this neighbor'),
     neighbor('timers', TIMERS, 'BGP per neighbor timers'),
+    neighbor('fall-over', [choice([['bfd', 'Use BFD to detect the failure']], 'bfd')], 'Session fall on peer route lost'),
+    neighbor('prefix-list', FILTER, 'Filter updates to/from this neighbor'),
+    neighbor('route-map', FILTER, 'Apply route map to neighbor'),
     family('network', ['network', address('network', 'Network number')], 'Specify a network to announce via BGP',
       (args) => host().bgpNetwork(args.network!, args.mask, true), (args) => host().bgpNetwork(args.network ?? '', args.mask, false),
       [{ keyword: 'mask', description: 'Network mask', argument: mask('mask', 'Network mask') }]),

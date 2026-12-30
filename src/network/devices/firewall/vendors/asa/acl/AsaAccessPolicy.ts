@@ -16,6 +16,9 @@ export interface AccessPolicyDeps extends PolicyCompilerTarget {
   firstMatch(rules: readonly SecurityRule[], flow: TreatedFlow): SecurityRule | undefined;
 }
 
+const ANY_PROTOCOL = 0;
+const UNNAMED_SOURCE = '0.0.0.0';
+
 export class AsaAccessPolicy {
   readonly catalog: AsaObjectCatalog;
   readonly lists: AsaAccessLists;
@@ -36,6 +39,22 @@ export class AsaAccessPolicy {
 
   classifies(name: string, flow: TreatedFlow, addressesOnly: boolean): boolean {
     return this.deps.firstMatch(this.compiler.rulesOfClassList(name, addressesOnly), flow)?.action === 'allow';
+  }
+
+  admitsAddress(name: string, address: string): boolean {
+    return this.lists.get(name) !== undefined && this.classifies(name, {
+      ingressInterface: '', egressInterface: '', protocol: ANY_PROTOCOL, tos: 0, sourcePort: 0, destPort: 0, sourceIP: UNNAMED_SOURCE, destIP: address,
+    }, true);
+  }
+
+  admitsRoute(name: string, address: string, mask: string): boolean {
+    const list = this.lists.get(name);
+    if (list === undefined) return false;
+    if (list.entries.some(({ entry }) => entry.kind === 'standard')) return this.admitsAddress(name, address);
+    return this.classifies(name, {
+      ingressInterface: '', egressInterface: '', protocol: ANY_PROTOCOL, tos: 0, sourcePort: 0, destPort: 0,
+      sourceIP: address, destIP: mask,
+    }, true);
   }
 
   matcherOf(entries: readonly AsaExtendedEntry[]): (flow: TreatedFlow) => boolean {

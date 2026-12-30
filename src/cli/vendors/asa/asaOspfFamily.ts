@@ -1,6 +1,6 @@
 import type { CommandSpec, CommandStep } from '../../CommandTable';
 import type { OptionSpec } from '../../OptionBag';
-import { address, asaSpec, choice, mask, number, rest, word, type AsaArgs } from './asaCommandSpec';
+import { ROUTE_MAP, address, asaSpec, choice, mask, number, rest, word, type AsaArgs } from './asaCommandSpec';
 import { INTERFACE_MODES } from './asaInterfaceFamily';
 import { ASA_ENABLED_MODES } from './asaModes';
 
@@ -44,7 +44,7 @@ const METRIC_TYPE: OptionSpec = {
 };
 const TAG: OptionSpec = { keyword: 'tag', description: 'Set tag for routes redistributed into OSPF', argument: number('tag', '32-bit tag value', [0, 4294967295]) };
 const SUBNETS: OptionSpec = { keyword: 'subnets', description: 'Consider subnets for redistribution into OSPF' };
-const REDISTRIBUTION = [METRIC, METRIC_TYPE, TAG, SUBNETS];
+const REDISTRIBUTION = [METRIC, METRIC_TYPE, TAG, SUBNETS, ROUTE_MAP];
 
 const externalKind = (keyword: string, argument: string): OptionSpec => ({
   keyword, description: 'Redistribute routes of this external type',

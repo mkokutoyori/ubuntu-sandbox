@@ -1,3 +1,4 @@
+import type { RoutePolicyApply } from '../../router/policy/RoutePolicy';
 import type { FirewallRoute } from '../l3/RouteTable';
 
 export const routeOrigin = (route: FirewallRoute): string => (route.kind === 'connected' ? 'connected' : route.protocol ?? 'static');
@@ -14,7 +15,11 @@ export interface RedistributableRoute {
   readonly mask: string;
   readonly iface?: string;
   readonly metric?: number;
+  readonly nextHop?: string;
+  readonly routeType?: string;
 }
+
+export type RouteMapJudge = (routeMap: string, route: RedistributableRoute) => RoutePolicyApply | null;
 
 export interface RedistributionDeps {
   readonly selectedRoutes: () => readonly FirewallRoute[];

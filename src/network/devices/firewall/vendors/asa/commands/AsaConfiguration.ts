@@ -3,6 +3,8 @@ import { md5 } from '@/crypto/hash';
 import type { AsaConfigurationHost } from '@/cli/vendors/asa/asaConfigurationFamily';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_NAT_SECTIONS, ASA_PROFILE } from '../AsaProfile';
+import { DEFAULT_UNREACHABLE_RATE } from '../AsaIcmpRules';
+import { ASA_DEFAULT_PAGE, ASA_DEFAULT_WIDTH } from '../AsaRunningState';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
 import type { AsaAdministration } from './AsaAdministration';
 import { interfacesBootShutdown } from '@/network/devices/inspection/InterfaceStatusView';
@@ -10,6 +12,19 @@ import type { AsaAccessCommands } from './AsaAccessCommands';
 import type { AsaNatCommands } from './AsaNatCommands';
 import type { AsaServicePolicyCommands } from './AsaServicePolicyCommands';
 import type { AsaFailoverCommands } from './AsaFailoverCommands';
+import type { AsaFlowExportCommands } from './AsaFlowExportCommands';
+import type { AsaMulticastCommands } from './AsaMulticastCommands';
+import type { AsaPkiCommands } from './AsaPkiCommands';
+import type { AsaThreatCommands } from './AsaThreatCommands';
+import type { AsaBfdCommands } from './AsaBfdCommands';
+import type { AsaOspf6Commands } from './AsaOspf6Commands';
+import type { AsaIpv6Commands } from './AsaIpv6Commands';
+import type { AsaEventCommands } from './AsaEventCommands';
+import type { AsaRouteMapCommands } from './AsaRouteMapCommands';
+import type { AsaReachabilityCommands } from './AsaReachabilityCommands';
+import type { AsaSnmpCommands } from './AsaSnmpCommands';
+import type { AsaTimeCommands } from './AsaTimeCommands';
+import type { AsaAaaCommands } from './AsaAaaCommands';
 import type { AsaLoggingCommands } from './AsaLoggingCommands';
 import type { AsaVpnCommands } from './AsaVpnCommands';
 import { maskAsaSecrets } from '../vpn/AsaVpnConfiguration';
@@ -29,6 +44,19 @@ export class AsaConfiguration implements AsaConfigurationHost {
     private readonly siteToSite: AsaVpnCommands,
     private readonly failover: AsaFailoverCommands,
     private readonly logging: AsaLoggingCommands,
+    private readonly aaa: AsaAaaCommands,
+    private readonly time: AsaTimeCommands,
+    private readonly snmp: AsaSnmpCommands,
+    private readonly reachability: AsaReachabilityCommands,
+    private readonly routeMaps: () => AsaRouteMapCommands,
+    private readonly events: () => AsaEventCommands,
+    private readonly flowExport: () => AsaFlowExportCommands,
+    private readonly ipv6: () => AsaIpv6Commands,
+    private readonly ospf6: () => AsaOspf6Commands,
+    private readonly bfd: () => AsaBfdCommands,
+    private readonly threat: () => AsaThreatCommands,
+    private readonly multicast: () => AsaMulticastCommands,
+    private readonly pki: () => AsaPkiCommands,
     private readonly replay: (lines: readonly string[]) => void,
   ) {}
 
@@ -70,8 +98,11 @@ export class AsaConfiguration implements AsaConfigurationHost {
       `hostname ${fw.getName()}`,
       ...administration.early,
       'names', ...[...state.names].map(([name, address]) => `name ${address} ${name}`),
+      ...this.multicast().routingLines(),
       '!', ...this.interfaceLines(),
       ...policy.timeRangeLines(),
+      ...state.banners.lines(),
+      ...fw.deviceClock().lines(),
       ...this.dnsLines(),
       ...(fw.sameSecurityTrafficEnabled('inter-interface') ? ['same-security-traffic permit inter-interface'] : []),
       ...(fw.sameSecurityTrafficEnabled('intra-interface') ? ['same-security-traffic permit intra-interface'] : []),
@@ -79,10 +110,14 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...policy.catalog.groupLines(),
       ...policy.lists.configurationLines(),
       ...this.denyFlowLines(),
+      ...(state.pagerLines === ASA_DEFAULT_PAGE ? [] : [state.pagerLines === 0 ? 'no pager' : `pager lines ${state.pagerLines}`]),
+      ...(state.terminalWidth === ASA_DEFAULT_WIDTH ? [] : [`terminal width ${state.terminalWidth}`]),
       ...fw.getLoggingConfig().asRunningConfigLines(),
+      ...this.flowExport().lines(),
       ...this.namedInterfaceLines(),
       ...fw.failover().settings.lines(),
       ...fw.failover().settings.monitoringLines(),
+      ...(state.icmp.rules.length === 0 && state.icmp.unreachable === DEFAULT_UNREACHABLE_RATE ? [] : state.icmp.lines()),
       ...[...state.staticArps].map(([where, mac]) => `arp ${where} ${mac}`),
       ...this.translations.configurationLines(ASA_NAT_SECTIONS.manual),
       '!',
@@ -90,20 +125,36 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...(objectNat.length > 0 ? ['!'] : []),
       ...this.translations.configurationLines(ASA_NAT_SECTIONS.autoAfter),
       ...policy.lists.bindingLines(),
+      ...this.routeMaps().prefixLines(),
+      ...this.routeMaps().routeMapLines(),
+      ...this.multicast().pimLines(),
       ...fw.dynamicRouting().routerLines(),
-      ...state.routeLines.map((route) => `route ${route.nameif} ${route.network} ${route.mask} ${route.gateway} ${route.metric}`),
+      ...state.routeLines.map((route) => `route ${route.nameif} ${route.network} ${route.mask} ${route.gateway} ${route.metric}${route.track === undefined ? '' : ` track ${route.track}`}`),
+      ...this.multicast().routeLines(),
+      ...this.ospf6().routerLines(),
+      ...this.ipv6().lines(),
       ...fw.servicePolicies().timeouts.lines(),
+      ...this.aaa.lines(),
       ...administration.late,
+      ...this.aaa.accountingLines(),
+      ...this.snmp.lines(),
       ...vpn.sysoptLines(),
+      ...this.reachability.slaLines(),
+      ...this.pki().lines(),
       ...vpn.cryptoLines(),
+      ...this.reachability.trackLines(),
       ...this.managementLines(),
+      ...(state.managementAccess === null ? [] : [`management-access ${state.managementAccess}`]),
       ...fw.dhcpService().serverLines(),
       ...fw.dhcpService().relayLines(),
+      ...this.threat().lines(),
+      ...this.time.ntpLines(),
       ...vpn.groupPolicyLines(),
       ...this.administration.accountLines(),
       ...vpn.tunnelGroupLines(),
       '!',
       ...fw.servicePolicies().configurationLines(),
+      ...this.events().lines(),
       ...(state.promptWords.length === 0 ? [] : [`prompt ${state.promptWords.join(' ')}`]),
     ];
     return lines;
@@ -133,6 +184,11 @@ export class AsaConfiguration implements AsaConfigurationHost {
           : shared !== undefined ? ` ip address ${shared.active} ${shared.mask}${shared.standby === undefined ? '' : ` standby ${shared.standby}`}`
           : info?.ip && info.mask ? ` ip address ${info.ip} ${info.mask}` : ' no ip address',
         ...this.fw.dynamicRouting().interfaceLines(name),
+        ...this.routeMaps().interfaceLines(name),
+        ...this.ipv6().interfaceLines(name),
+        ...this.ospf6().interfaceLines(name),
+        ...this.bfd().interfaceLines(name),
+        ...this.multicast().interfaceLines(name),
         ...this.fw.siteToSite().configuration.tunnelLines(name),
         '!',
       ];
@@ -181,8 +237,9 @@ export class AsaConfiguration implements AsaConfigurationHost {
   writeMemory(): string {
     const text = this.inClear();
     const bytes = utf8ToBytes(text);
-    this.fw.runningState().startupConfiguration = text;
     const sum = bytesToHex(md5(bytes)).match(/.{8}/g)!.join(' ');
+    this.fw.runningState().startupConfiguration = text;
+    this.fw.runningState().savedChecksum = sum;
     return ['Building configuration...', `Cryptochecksum: ${sum}`, '', `${bytes.length} bytes copied in 0.210 secs`, '[OK]'].join('\n');
   }
 
@@ -212,7 +269,11 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (NAMED_SECTIONS.includes(section)) return this.access.clearConfiguration(section, name) ? '' : ASA_INVALID_INPUT;
     if (SERVICE_POLICY_SECTIONS.includes(section)) return this.servicePolicies.clearConfiguration(section, name);
     if (VPN_SECTIONS.includes(section)) return this.siteToSite.clearConfiguration(section, name);
-    if (name !== undefined) return ASA_INVALID_INPUT;
+    if (section === 'aaa-server') return this.aaa.clearConfiguration(name);
+    if (section === 'event') { if (name !== 'manager') return ASA_INVALID_INPUT; this.events().clear(); return ''; }
+    if (section === 'route-map' || section === 'prefix-list') return this.routeMaps().clear(section, name);
+    if (section === 'sla' && name !== 'monitor') return name === undefined ? ASA_INCOMPLETE : ASA_INVALID_INPUT;
+    if (name !== undefined && section !== 'sla') return ASA_INVALID_INPUT;
     this.clearSection(section);
     return '';
   }
@@ -226,13 +287,26 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.failover.clearConfiguration('monitor-interface');
     this.failover.clearConfiguration('prompt');
     this.fw.dynamicRouting().clear();
+    this.events().clear();
+    this.threat().clear();
+    this.multicast().clear();
+    this.pki().clear();
+    this.fw.dynamicRouting().ospf6 = undefined;
+    this.fw.dynamicRouting().applyOspf6();
+    this.fw.ipv6Settings().clear();
+    this.flowExport().clear();
+    this.fw.policyRoutes().bindings.clear();
+    this.fw.policyRoutes().costs.clear();
+    this.routeMaps().clear('route-map', undefined);
+    this.routeMaps().clear('prefix-list', undefined);
     this.siteToSite.clearAll();
     this.fw.servicePolicies().restoreDefaults();
     for (const section of ['access-group', 'access-list', 'nat', 'route', 'object-group', 'object', 'time-range']) {
       if (NAMED_SECTIONS.includes(section)) this.access.clearConfiguration(section, undefined);
       else this.clearSection(section);
     }
-    for (const section of ['dhcprelay', 'dhcpd', 'ssh', 'telnet', 'dns', 'logging', 'mtu', 'arp', 'aaa', 'username', 'passwd', 'privilege', 'same-security-traffic']) this.clearSection(section);
+    for (const section of ['track', 'sla', 'icmp', 'management-access', 'pager', 'terminal', 'snmp-server', 'banner', 'clock', 'ntp', 'dhcprelay', 'dhcpd', 'ssh', 'telnet', 'dns', 'logging', 'mtu', 'arp', 'aaa', 'username', 'passwd', 'privilege', 'same-security-traffic']) this.clearSection(section);
+    this.aaa.clearConfiguration(undefined);
     this.clearInterfaces(replicated);
     this.clearSection('name');
     this.fw.runningState().enablePasswords.clear();
@@ -251,6 +325,18 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (section === 'nat') { this.translations.clearConfiguration(); return; }
     if (section === 'dns') { state.dnsGroups.clear(); state.dnsLookupInterfaces.clear(); this.fw.applyDnsConfiguration(); return; }
     if (section === 'logging') { this.logging.clearConfiguration(); return; }
+    if (section === 'snmp-server') { this.snmp.clearConfiguration(); return; }
+    if (section === 'multicast-routing' || section === 'pim' || section === 'mroute') { this.multicast().clear(section); return; }
+    if (section === 'threat-detection') { this.threat().clear(); return; }
+    if (section === 'flow-export') { this.flowExport().clear(); return; }
+    if (section === 'track' || section === 'sla') { this.reachability.clear(section); return; }
+    if (section === 'icmp') { state.icmp.clear(); return; }
+    if (section === 'management-access') { state.managementAccess = null; return; }
+    if (section === 'pager') { state.pagerLines = ASA_DEFAULT_PAGE; return; }
+    if (section === 'terminal') { state.terminalWidth = ASA_DEFAULT_WIDTH; return; }
+    if (section === 'banner') { state.banners.clear(); return; }
+    if (section === 'clock') { this.time.clearClock(); return; }
+    if (section === 'ntp') { this.time.clearNtp(); return; }
     if (section === 'interface') { this.clearInterfaces(); return; }
     this.replay(this.section([section]).map((line) => `no ${line.trim()}`));
   }

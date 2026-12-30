@@ -88,7 +88,7 @@ import { downloadBlob } from '@/lib/download';
 import { diffDirectory, promotionKind, type DirectoryPromotion } from '@/network/devices/windows/server/ad/DirectoryDelta';
 import type { DirectoryDelta, DirectorySnapshot } from '@/network/devices/windows/server/ad/DirectoryStore';
 import { resetForestRegistry, withIsolatedForestRegistry, type ForestFsmoRoles } from '@/network/devices/windows/server/ad/forest/Forest';
-import { captureCiscoPki, restoreCiscoKeyPairs, restoreCiscoTrustpoints, type CiscoPkiState } from './ciscoPki';
+import { captureCiscoPki, pkiStateOf, restoreCiscoKeyPairs, restoreCiscoTrustpoints, restoreKeyPairs, restoreTrustpoints, type CiscoPkiState } from './ciscoPki';
 import { captureHuaweiKeyPairs, restoreHuaweiKeyPairs } from './huaweiKeyPairs';
 import { captureWindowsCertificates, restoreWindowsCertificates, type WindowsCertificateState } from './windowsCertificates';
 import { captureWindowsSecurityPolicy, restoreWindowsSecurityPolicy, type WindowsSecurityPolicyState } from './windowsSecurityPolicy';
@@ -411,6 +411,7 @@ interface TopologyDeviceExport {
   huaweiKeyPairs?: ReturnType<typeof captureHuaweiKeyPairs>;
   /** Saved NVRAM text (`write memory`/`save`), if any. */
   startupConfigText?: string;
+  flashFiles?: Array<{ name: string; content?: string; modifiedMs: number; directory?: boolean }>;
 }
 
 interface TopologyConnectionExport {
@@ -1623,6 +1624,11 @@ function captureDevice(device: Equipment, twin: Equipment, capture: Capture): To
     if (text && !sameText(text, twin.getRunningConfig())) entry.runningConfigText = text;
     const saved = device.savedConfiguration();
     if (saved !== null) entry.startupConfigText = saved;
+    const held = device.certificateStore();
+    const heldState = held === undefined ? {} : pkiStateOf(held);
+    if (Object.keys(heldState).length > 0) entry.ciscoPki = heldState;
+    const files = device.flashFiles();
+    if (files.some(({ content }) => content !== undefined) || files.length !== twin.flashFiles().length) entry.flashFiles = files.map((file) => ({ ...file }));
   }
   if ((belongsTo('Router', device) && belongsTo('Router', twin)) || (belongsTo('Switch', device) && belongsTo('Switch', twin))) {
     const running = device.getRunningConfig();
@@ -2211,10 +2217,17 @@ async function rebuiltTopology(json: TopologyExport): Promise<ImportResult> {
     if (devData.oracleControlFile) oraclePlatform().restoreOracleControlFile(device.getId(), devData.oracleControlFile);
     if (belongsTo('WindowsPC', device)) restoreWindowsMachine(device, devData, idMap);
     if (belongsTo('Firewall', device) && devData.startupConfigText) device.keepSavedConfiguration(devData.startupConfigText);
+    if (belongsTo('Firewall', device) && devData.flashFiles) device.restoreFlashFiles(devData.flashFiles);
+    const heldCertificates = belongsTo('Firewall', device) ? device.certificateStore() : undefined;
+    if (heldCertificates !== undefined && devData.ciscoPki) restoreKeyPairs(heldCertificates, devData.ciscoPki);
     if (belongsTo('Firewall', device) && devData.runningConfigText) {
       for (const rejected of await device.replayConfig(devData.runningConfigText)) {
         warnings.push(`${device.getName()}: ${rejected.line} -> ${rejected.reply}`);
       }
+    }
+    if (heldCertificates !== undefined && devData.ciscoPki) {
+      restoreTrustpoints(heldCertificates, devData.ciscoPki);
+      heldCertificates.restored();
     }
     if (belongsTo('Router', device) || belongsTo('Switch', device)) {
       for (const name of devData.removedAccounts ?? []) device.getCredentialStore().remove(name);

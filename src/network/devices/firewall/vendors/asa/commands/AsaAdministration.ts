@@ -3,8 +3,9 @@ import type { AsaAdministrationHost } from '@/cli/vendors/asa/asaAdministrationF
 import { isValidIPv4 } from '@/network/core/ip';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import type { AsaFirewall } from '../AsaFirewall';
-import { ASA_CONSOLES, type AsaCommandForm, type AsaCommandPrivilege, type AsaConsole } from '../AsaRunningState';
+import { ASA_ACCOUNT_SERVICE_TYPES, ASA_CONSOLES, type AsaAaaMethod, type AsaCommandForm, type AsaCommandPrivilege, type AsaConsole } from '../AsaRunningState';
 import { ASA_INVALID_INPUT, ASA_LOCAL_DATABASE_EMPTIED, ASA_LOCAL_DATABASE_EMPTY } from '../AsaMessages';
+import type { AaaProtocol } from '../aaa/AaaGroups';
 import { WordCursor } from '../acl/WordCursor';
 import type { AsaSession } from './AsaSession';
 
@@ -15,6 +16,8 @@ const UNTYPEABLE_SECRET = '\u0000';
 const PRIVILEGE_MODES = ['exec', 'configure'];
 
 const levelIn = (word: string, highest = 15): number | undefined => (/^\d+$/.test(word) && Number(word) <= highest ? Number(word) : undefined);
+
+const methodWords = ({ group, local }: AsaAaaMethod): string => [...(group === undefined ? [] : [group]), ...(local ? ['LOCAL'] : [])].join(' ');
 
 export function acceptableAsaPassword(password: string): boolean {
   return password.length >= ASA_PASSWORD_MIN && password.length <= PASSWORD_MAX && !/[\s?]/.test(password);
@@ -31,7 +34,9 @@ export function matchesAsaPassword(stored: string, typed: string): boolean {
 }
 
 export class AsaAdministration implements AsaAdministrationHost {
-  constructor(private readonly fw: AsaFirewall, private readonly session: AsaSession) {}
+  private selectedAccount?: string;
+
+  constructor(private readonly fw: AsaFirewall, private readonly session: AsaSession, private readonly enterMode: (mode: string) => void) {}
 
   private get state() { return this.fw.runningState(); }
 
@@ -45,10 +50,11 @@ export class AsaAdministration implements AsaAdministrationHost {
   username(text: string, present: boolean): string {
     const words = WordCursor.of(text);
     const name = words.take();
+    if (words.peek() === 'attributes') return this.accountAttributes(name, words, present);
     if (!present) {
       if (!this.state.accounts.delete(name)) return ASA_INVALID_INPUT;
       this.fw.removeAdminAccount(name);
-      return this.state.accounts.size === 0 && this.state.authentication.size > 0 ? ASA_LOCAL_DATABASE_EMPTIED : '';
+      return this.state.accounts.size === 0 && [...this.state.authentication.values()].some((method) => method.local) ? ASA_LOCAL_DATABASE_EMPTIED : '';
     }
     const known = this.state.accounts.get(name);
     let secret = known?.secret ?? null;
@@ -63,11 +69,29 @@ export class AsaAdministration implements AsaAdministrationHost {
     }
     if (words.accept('privilege')) privilege = words.require((word) => levelIn(word));
     words.finish();
-    this.state.accounts.set(name, { name, secret, nopassword, privilege });
+    this.state.accounts.set(name, { ...known, name, secret, nopassword, privilege });
     this.fw.applyAdminAccount({
       name, password: secret ?? (nopassword ? '' : UNTYPEABLE_SECRET),
       profile: privilege >= 15 ? 'super_admin' : 'prof_admin', vdoms: [], trustHosts: [],
     });
+    return '';
+  }
+
+  private accountAttributes(name: string, words: WordCursor, present: boolean): string {
+    words.expect('attributes');
+    words.finish();
+    const account = this.state.accounts.get(name);
+    if (account === undefined) return ASA_INVALID_INPUT;
+    if (!present) { this.state.accounts.set(name, { ...account, serviceType: undefined }); return ''; }
+    this.selectedAccount = name;
+    this.enterMode('config-username');
+    return '';
+  }
+
+  serviceType(type: string | undefined): string {
+    const account = this.state.accounts.get(this.selectedAccount ?? '');
+    if (account === undefined) return ASA_INVALID_INPUT;
+    this.state.accounts.set(account.name, { ...account, serviceType: ASA_ACCOUNT_SERVICE_TYPES.find((each) => each === type) });
     return '';
   }
 
@@ -91,16 +115,28 @@ export class AsaAdministration implements AsaAdministrationHost {
     return '';
   }
 
-  authentication(service: string, method: string, present: boolean): string {
-    if (method !== 'LOCAL') return ASA_INVALID_INPUT;
-    const target = ASA_CONSOLES.find((each): each is AsaConsole => each === service)!;
-    if (!present) return this.state.authentication.delete(target) ? '' : ASA_INVALID_INPUT;
-    this.state.authentication.add(target);
-    return this.state.accounts.size === 0 ? ASA_LOCAL_DATABASE_EMPTY : '';
+  private method(text: string, protocol?: AaaProtocol): AsaAaaMethod {
+    const words = WordCursor.of(text);
+    if (words.accept('LOCAL')) { words.finish(); return { local: true }; }
+    const group = words.require((word) => {
+      const known = this.fw.aaaServers().groups.get(word);
+      return known !== undefined && (protocol === undefined || known.protocol === protocol) ? word : undefined;
+    });
+    const local = words.accept('LOCAL');
+    words.finish();
+    return { group, local };
   }
 
-  commandAuthorization(present: boolean): string {
-    this.state.commandAuthorization = present;
+  authentication(service: string, method: string, present: boolean): string {
+    const target = ASA_CONSOLES.find((each): each is AsaConsole => each === service)!;
+    const typed = this.method(method);
+    if (!present) return this.state.authentication.delete(target) ? '' : ASA_INVALID_INPUT;
+    this.state.authentication.set(target, typed);
+    return typed.local && this.state.accounts.size === 0 ? ASA_LOCAL_DATABASE_EMPTY : '';
+  }
+
+  commandAuthorization(text: string | undefined): string {
+    this.state.commandAuthorization = text === undefined ? null : this.method(text, 'tacacs+');
     return '';
   }
 
@@ -189,8 +225,8 @@ export class AsaAdministration implements AsaAdministrationHost {
     return {
       early: [...passwords, ...(state.loginPassword === null ? [] : [`passwd ${state.loginPassword} encrypted`])],
       late: [
-        ...ASA_CONSOLES.filter((service) => state.authentication.has(service)).map((service) => `aaa authentication ${service} console LOCAL `),
-        ...(state.commandAuthorization ? ['aaa authorization command LOCAL '] : []),
+        ...ASA_CONSOLES.filter((service) => state.authentication.has(service)).map((service) => `aaa authentication ${service} console ${methodWords(state.authentication.get(service)!)}`),
+        ...(state.commandAuthorization === null ? [] : [`aaa authorization command ${methodWords(state.commandAuthorization)}`]),
         ...(state.maxFailedLogins === null ? [] : [`aaa local authentication attempts max-fail ${state.maxFailedLogins}`]),
         ...(authorization === null ? [] : [`aaa authorization exec ${authorization.source}${authorization.autoEnable ? ' auto-enable' : ''}`]),
       ].map((line) => line.trimEnd()),
@@ -200,6 +236,7 @@ export class AsaAdministration implements AsaAdministrationHost {
   accountLines(): readonly string[] {
     return [
       ...[...this.state.accounts.values()].map((account) => `username ${account.name}${account.secret !== null ? ` password ${account.secret} pbkdf2` : account.nopassword ? ' nopassword' : ''} privilege ${account.privilege}`),
+      ...[...this.state.accounts.values()].flatMap((account) => (account.serviceType === undefined ? [] : [`username ${account.name} attributes`, ` service-type ${account.serviceType}`])),
       ...this.state.commandPrivileges.map((row) => `privilege ${row.form === null ? '' : `${row.form === 'configure' ? 'cmd' : row.form} `}level ${row.level}${row.mode === null ? '' : ` mode ${row.mode}`} command ${row.command}`),
     ];
   }

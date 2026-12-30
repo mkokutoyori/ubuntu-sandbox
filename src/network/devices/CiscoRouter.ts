@@ -52,6 +52,7 @@ import { BfdAgent } from '../bfd/BfdAgent';
 import { UDP_PORT_BFD_CONTROL } from '../bfd/types';
 import { IgmpAgent } from '../igmp/IgmpAgent';
 import { PimAgent } from '../pim/PimAgent';
+import { followMembership } from '../pim/membership';
 import { SyslogAgent } from '../syslog/SyslogAgent';
 import { RadiusClientAgent } from '../radius/RadiusClientAgent';
 import { RadiusServerAgent } from '../radius/RadiusServerAgent';
@@ -76,7 +77,8 @@ import { VxlanAgent } from '../vxlan/VxlanAgent';
 import { UDP_PORT_VXLAN } from '../vxlan/types';
 import { TcpStack } from '../tcp/TcpStack';
 import { IPv6Address, type EthernetFrame, type IPv4Packet, type IPv6Packet, type UDPPacket } from '../core/types';
-import type { IPAddress } from '../core/types';
+import { IPAddress } from '../core/types';
+
 import { IP_PROTO_TCP } from '../core/types';
 import type { Port } from '../hardware/Port';
 import type { TunnelEncapsulation } from './router/tunnel/TunnelInterfaces';
@@ -123,6 +125,40 @@ interface IkeVerifierConfig {
 }
 
 export class CiscoRouter extends Router {
+  private readonly bgpBfdSessions = new Map<string, string>();
+
+  override convergeDynamicRouting(): void {
+    super.convergeDynamicRouting();
+    this.watchBgpNeighbours();
+  }
+
+  private watchBgpNeighbours(): void {
+    const watched = this.getBGPEngine().peersWatchedByBfd();
+    for (const [ip, iface] of [...this.bgpBfdSessions]) {
+      if (watched.includes(ip) && this.bfdAgent.getInterfaceTimers(iface) !== undefined) continue;
+      this.bgpBfdSessions.delete(ip);
+      this.bfdAgent.removeSession(iface, ip);
+      this.getBGPEngine().forwardingLost(ip, false);
+    }
+    for (const ip of watched) {
+      if (this.bgpBfdSessions.has(ip)) continue;
+      const peer = IPAddress.tryParse(ip);
+      const port = peer === null ? undefined : [...this.getPorts()].find((each) => {
+        const [address, mask] = [each.getIPAddress(), each.getSubnetMask()];
+        return address !== null && mask !== null && peer.isInSameSubnet(address, mask) && this.bfdAgent.getInterfaceTimers(each.getName()) !== undefined;
+      });
+      if (port === undefined) continue;
+      this.bgpBfdSessions.set(ip, port.getName());
+      this.bfdAgent.ensureSession(port.getName(), ip);
+    }
+  }
+
+  private bgpNeighbourSeenByBfd(ip: string, up: boolean): void {
+    if (!this.bgpBfdSessions.has(ip)) return;
+    this.getBGPEngine().forwardingLost(ip, !up);
+    this.convergeDynamicRouting();
+  }
+
   protected override unreachableRateLimitDefaultMs(): number | null {
     return IOS_UNREACHABLE_INTERVAL_MS;
   }
@@ -285,6 +321,10 @@ export class CiscoRouter extends Router {
       getPorts: () => this.getPorts(),
       sendFrame: (p: string, f: EthernetFrame) => { this.sendFrame(p, f); },
       resolveRoute: (ip: string) => this.resolveRouteForHost(ip),
+      nextHopTowards: (address: string) => {
+        const route = this.resolveRouteForHost(address);
+        return route === null ? undefined : { iface: route.iface, nextHop: route.nextHopIp };
+      },
       sendIpv4FrameArpAware: (p: string, ipPkt: IPv4Packet, nextHopIP: IPAddress) =>
         this.sendIpv4FrameArpAware(p, ipPkt, nextHopIP),
       sendIpv4Packet: (request: Ipv4SendRequest) => this.sendIpv4Packet(request),
@@ -330,6 +370,7 @@ export class CiscoRouter extends Router {
     }, () => this.getBus(), () => this.getScheduler());
     this.getBus().subscribe('bfd.session.changed', (e) => {
       if (e.payload.deviceId !== this.id) return;
+      this.bgpNeighbourSeenByBfd(e.payload.neighborIp, e.payload.newState === 'up');
       if (e.payload.newState !== 'down' && e.payload.newState !== 'admin-down') return;
       this.ospfIntegration.onBfdSessionDown(e.payload.iface, e.payload.neighborIp);
     });
@@ -426,17 +467,7 @@ export class CiscoRouter extends Router {
   private bindIgmpToPim(): void {
     if (!this.pimAgent) return;
     for (const u of this.igmpPimUnsubs) u();
-    const bus = this.getBus();
-    this.igmpPimUnsubs = [
-      bus.subscribe('igmp.group.joined', (e) => {
-        if (e.payload.deviceId !== this.id) return;
-        this.pimAgent.joinGroup(e.payload.groupAddress, e.payload.iface);
-      }),
-      bus.subscribe('igmp.group.left', (e) => {
-        if (e.payload.deviceId !== this.id) return;
-        this.pimAgent.leaveGroup(e.payload.groupAddress, e.payload.iface);
-      }),
-    ];
+    this.igmpPimUnsubs = followMembership(this.getBus(), this.id, this.pimAgent);
   }
 
   /**

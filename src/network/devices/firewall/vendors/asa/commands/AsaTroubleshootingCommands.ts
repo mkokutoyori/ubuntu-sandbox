@@ -2,7 +2,6 @@ import { IPAddress, icmpTypeOfNumber } from '@/network/core/types';
 import type { AsaTroubleshootingHost } from '@/cli/vendors/asa/asaTroubleshootingFamily';
 import type { SimulatedFlow } from '../../../pipeline/SimulatedPacket';
 import type { AsaFirewall } from '../AsaFirewall';
-import { asaTimestamp } from '../AsaClock';
 import { asaPortNumber, asaProtocolNumber } from '../acl/AsaLiterals';
 import { WordCursor } from '../acl/WordCursor';
 import type { AsaDropSection } from '../asp/AsaDropCounters';
@@ -93,7 +92,7 @@ export class AsaTroubleshootingCommands implements AsaTroubleshootingHost {
     const words = WordCursor.of(text);
     const sections = this.sectionsTyped(words);
     words.finish();
-    this.fw.dropCounters().clear(sections, `${asaTimestamp(this.fw.now())} by ${this.ports.username()}`);
+    this.fw.dropCounters().clear(sections, `${this.fw.deviceClock().stamp(this.fw.now())} by ${this.ports.username()}`);
     return '';
   }
 

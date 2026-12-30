@@ -6,6 +6,8 @@ import { eigrpConfigurationOf, eigrpInterfaceLines, eigrpRouterLines, MICROSECON
 import { ripConfigurationOf, ripInterfaceLines, ripRouterLines } from './AsaRipState';
 import { bgpConfigurationOf, bgpRouterLines } from './AsaBgpState';
 import type { AsaRunningRouters } from './redistributedSource';
+import { ospf6ConfigurationOf, type AsaOspf6Interface, type AsaOspf6Process } from './AsaOspf6State';
+import { AsaRouteMaps } from './AsaRouteMaps';
 import { AsaRoutingState } from './AsaRoutingState';
 
 const ROUTER_PROTOCOLS = ['ospf', 'eigrp', 'rip', 'bgp'] as const;
@@ -14,7 +16,25 @@ type AsaRouterProtocol = typeof ROUTER_PROTOCOLS[number];
 export class AsaRouting {
   readonly state = new AsaRoutingState();
 
-  constructor(private readonly fw: AsaFirewall) {}
+  readonly prefixDescriptions = new Map<string, string>();
+  ospf6?: AsaOspf6Process;
+  readonly bfdTimers = new Map<string, { readonly txMs: number; readonly rxMs: number; readonly multiplier: number }>();
+  readonly ospf6Interfaces = new Map<string, AsaOspf6Interface>();
+  private appliedOspf6 = '';
+  readonly routeMaps: AsaRouteMaps;
+
+  constructor(private readonly fw: AsaFirewall) {
+    this.routeMaps = new AsaRouteMaps({
+      addressPasses: (acl, address, mask) => fw.accessPolicy().admitsRoute(acl, address, mask),
+      prefixLists: () => fw.getRouting().getPrefixLists(), nameOf: (port) => fw.getZoneTable().zoneOf(port),
+    });
+  }
+
+  policiesChanged(): void {
+    this.fw.accessPolicy().refresh();
+    this.routeMaps.install(this.fw.getRouting().getRoutePolicies());
+    this.refresh();
+  }
 
   ports(): readonly AsaNamedPort[] {
     return this.fw.interfaceNames().flatMap((port) => {
@@ -44,6 +64,17 @@ export class AsaRouting {
     this.fw.getRouting().applyEigrp(process === undefined ? EIGRP_DEFAULTS : eigrpConfigurationOf(process, this.ports(), this.state.eigrpInterfaces, this.running()));
   }
 
+  applyOspf6(): void {
+    const ports = this.ports().map((named) => ({ ...named, mtu: this.fw.getPort(named.port)?.getIPv6MTU() ?? 1500 }));
+    const wanted = this.ospf6 === undefined ? undefined : ospf6ConfigurationOf(this.ospf6, this.ospf6Interfaces, ports);
+    const text = JSON.stringify(wanted ?? null);
+    if (text === this.appliedOspf6) return;
+    this.appliedOspf6 = text;
+    const service = this.fw.getRouting().getOspf6();
+    if (wanted === undefined) service.stop();
+    else this.fw.getRouting().applyOspf6(wanted);
+  }
+
   applyRip(): void {
     const process = this.state.rip;
     this.fw.getRouting().applyRip(process === undefined ? RIP_DEFAULTS
@@ -52,7 +83,13 @@ export class AsaRouting {
 
   applyBgp(): void {
     const process = this.state.bgp;
-    this.fw.getRouting().applyBgp(process === undefined ? BGP_DEFAULTS : bgpConfigurationOf(process, this.running()));
+    const configuration = process === undefined ? BGP_DEFAULTS : bgpConfigurationOf(process, this.running());
+    const watched = (ip: string): boolean => this.bfdTimers.has(this.fw.egressInterfaceOf(ip) ?? '');
+    this.fw.applyBgpWithBfd({ ...configuration, neighbours: configuration.neighbours.map((peer) => ({ ...peer, bfd: peer.bfd === true && watched(peer.ip) })) });
+    if (this.bfdTimers.size === 0) return;
+    const wanted = this.fw.getRouting().getBgp().bfdNeighbours();
+    const agent = this.fw.getBfdAgent();
+    for (const session of [...agent.listSessions()]) if (!wanted.includes(session.neighborIp)) agent.removeSession(session.iface, session.neighborIp);
   }
 
   private running(): AsaRunningRouters {
@@ -68,6 +105,7 @@ export class AsaRouting {
 
   refresh(): void {
     for (const process of this.state.ospf.values()) this.applyOspf(process);
+    if (this.ospf6 !== undefined) this.applyOspf6();
     if (this.state.eigrp !== undefined) this.applyEigrp();
     if (this.state.rip !== undefined) this.applyRip();
     if (this.state.bgp !== undefined) this.applyBgp();
@@ -103,6 +141,8 @@ export class AsaRouting {
     this.state.ospfInterfaces.clear();
     this.state.eigrpInterfaces.clear();
     this.state.ripInterfaces.clear();
+    this.ospf6Interfaces.clear();
+    this.bfdTimers.clear();
     for (const port of [...this.state.delays.keys()]) this.setDelay(port, undefined);
     this.refresh();
   }

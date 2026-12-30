@@ -151,7 +151,7 @@ function showIgmpGroups(ctx: ShowCtx, args: readonly string[]): string {
         blocks.push([
           `Interface:\t\t${g.iface}`,
           `Group:\t\t\t${g.groupAddress}`,
-          `Uptime:\t\t\t${hms(now - g.lastReportMs)}`,
+          `Uptime:\t\t\t${hms(now - g.joinedMs)}`,
           `Group mode:\t\tIGMPv${isV1CompatActive(g, now) ? 1 : (rt?.version ?? 2)}`,
           `Last reporter:\t\t${g.lastReporterIp ?? ''}`,
           `Source list is empty`,
@@ -164,7 +164,7 @@ function showIgmpGroups(ctx: ShowCtx, args: readonly string[]): string {
     for (const g of groups) {
       const rt = a.getInterfaceRuntime(g.iface);
       rows.push(
-        `${padToWidth(g.groupAddress, 17)}${padToWidth(g.iface, 25)}${padToWidth(hms(now - g.lastReportMs), 10)}${padToWidth(expiresIn(rt, g, now), 10)}${g.lastReporterIp ?? ''}`);
+        `${padToWidth(g.groupAddress, 17)}${padToWidth(g.iface, 25)}${padToWidth(hms(now - g.joinedMs), 10)}${padToWidth(expiresIn(rt, g, now), 10)}${g.lastReporterIp ?? ''}`);
     }
     return rows.join('\n');
 }

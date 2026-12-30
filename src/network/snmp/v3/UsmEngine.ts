@@ -29,8 +29,9 @@ export function levelReaches(level: UsmSecurityLevel, required: UsmSecurityLevel
 }
 
 function supportedLevel(credentials: UsmCredentials): UsmSecurityLevel {
-  if (credentials.auth === undefined) return 'no-auth-no-priv';
-  return credentials.priv === undefined ? 'auth-no-priv' : 'auth-priv';
+  const { auth, priv } = credentials.localized ?? credentials;
+  if (auth === undefined) return 'no-auth-no-priv';
+  return priv === undefined ? 'auth-no-priv' : 'auth-priv';
 }
 
 export interface UsmUser {

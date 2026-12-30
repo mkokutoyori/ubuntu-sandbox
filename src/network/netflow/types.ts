@@ -83,10 +83,15 @@ export interface NetFlowV9DataFlowSet {
   records: NetFlowV5Record[];
 }
 
+export interface NetFlowV9EncodedFlowSet {
+  flowSetId: number;
+  encoded: readonly number[];
+}
+
 export interface NetFlowV9Packet extends NetworkPdu {
   type: 'netflow-v9';
   header: NetFlowV9Header;
-  flowSets: Array<NetFlowV9TemplateFlowSet | NetFlowV9DataFlowSet>;
+  flowSets: Array<NetFlowV9TemplateFlowSet | NetFlowV9DataFlowSet | NetFlowV9EncodedFlowSet>;
 }
 
 export interface NetFlowCollector {

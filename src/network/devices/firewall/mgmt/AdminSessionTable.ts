@@ -1,3 +1,4 @@
+import type { NegotiatedAlgorithms } from '../../../protocols/ssh/transport/SshKexInit';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 export type AdminSessionType = 'CLI' | 'WEB';
@@ -27,6 +28,7 @@ export interface AdminSession {
   readonly remote: AdminEndpoint;
   readonly vdom: string;
   readonly since: number;
+  readonly algorithms?: NegotiatedAlgorithms;
 }
 
 export interface AdminSessionDraft {
@@ -37,6 +39,7 @@ export interface AdminSessionDraft {
   readonly local?: AdminEndpoint;
   readonly remote?: AdminEndpoint;
   readonly vdom?: string;
+  readonly algorithms?: NegotiatedAlgorithms;
 }
 
 export interface AdminSessionTableDeps {
@@ -67,6 +70,7 @@ export class AdminSessionTable {
       remote,
       vdom: draft.vdom ?? 'root',
       since: this.now(),
+      ...(draft.algorithms === undefined ? {} : { algorithms: draft.algorithms }),
     };
     this.sessions.set(session.index, session);
     return session;

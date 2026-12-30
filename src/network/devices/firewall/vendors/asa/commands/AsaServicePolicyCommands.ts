@@ -1,3 +1,4 @@
+import { FLOW_EVENTS } from '../netflow/AsaNetflow';
 import type { AsaServicePolicyHost } from '@/cli/vendors/asa/asaServicePolicyFamily';
 import { DSCP_CODEPOINTS } from '@/network/core/IpHeaderFields';
 import type { DnsInspectionSettings, DnsLengthLimit } from '../../../inspection/DnsInspection';
@@ -11,7 +12,7 @@ import { parseAsaClock } from '../AsaClock';
 import {
   ASA_INCOMPLETE, ASA_INVALID_INPUT, asaAccessListMissing, asaClassMapInUse, asaPolicyAlreadyApplied, asaSingleInspection,
 } from '../AsaMessages';
-import {
+import { CLASS_DEFAULT,
   CONNECTION_COUNTS, renderClassMatch,
   type AsaClassActions, type AsaClassMap, type AsaClassMatch, type AsaDnsMap, type AsaPolicyMap, type AsaServicePolicies, type PolicyAttachment,
 } from '../mpf/AsaServicePolicies';
@@ -176,6 +177,25 @@ export class AsaServicePolicyCommands implements AsaServicePolicyHost {
   }
 
   removeClass(name: string): string { return this.policyMap?.classes.delete(name) === true ? '' : ASA_INVALID_INPUT; }
+
+  flowExport(text: string, present: boolean): string {
+    const { settings, className } = this.actions!;
+    const kind = this.policies.classMaps.get(className)?.match?.kind;
+    if (className !== CLASS_DEFAULT && kind !== 'any' && kind !== 'access-list') return ASA_INVALID_INPUT;
+    const words = WordCursor.of(text);
+    words.expect('event-type');
+    const event = words.require((word) => ([...FLOW_EVENTS, 'all'] as const).find((each) => each === word));
+    words.expect('destination');
+    const known = this.fw.netflow().collectors.map(({ typed }) => typed);
+    const chosen: string[] = [];
+    do chosen.push(words.require((word) => (known.includes(word) ? word : undefined))); while (!words.done());
+    const held = settings.flowExports.get(event) ?? [];
+    if (!present && !chosen.every((each) => held.includes(each))) return ASA_INVALID_INPUT;
+    const kept = present ? [...new Set([...held, ...chosen])] : held.filter((each) => !chosen.includes(each));
+    if (kept.length === 0) settings.flowExports.delete(event);
+    else settings.flowExports.set(event, kept);
+    return '';
+  }
 
   inspect(text: string, present: boolean): string {
     const { settings, className } = this.actions!;

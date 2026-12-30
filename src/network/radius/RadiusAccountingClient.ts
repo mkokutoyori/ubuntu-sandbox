@@ -65,6 +65,7 @@ interface PendingRaw {
   resolve: (exchange: RawAcctExchange) => void;
   timer: TimerHandle | null;
   attemptsLeft: number;
+  lastWaitMs?: number;
 }
 
 export interface RadiusAcctSessionInfo {
@@ -208,7 +209,7 @@ export class RadiusAccountingClient {
 
   sendAttributes(
     serverIp: string, attributes: RadiusAttribute[],
-    opts: { sourcePort: number; port?: number; timeoutMs?: number; retransmit?: number; code?: RawRequestCode },
+    opts: { sourcePort: number; port?: number; timeoutMs?: number; retransmit?: number; lastWaitMs?: number; code?: RawRequestCode },
   ): Promise<RawAcctExchange> {
     const server = this.servers.find((candidate) => candidate.ip === serverIp);
     const code = opts.code ?? 'accounting-request';
@@ -224,7 +225,7 @@ export class RadiusAccountingClient {
       const pending: PendingRaw = {
         identifier, code, requestAuthenticator: randomRequestAuthenticator(),
         server, attributes, sourcePort: opts.sourcePort, exchange: { ...empty },
-        resolve, timer: null, attemptsLeft: opts.retransmit ?? server.retransmit,
+        resolve, timer: null, attemptsLeft: opts.retransmit ?? server.retransmit, lastWaitMs: opts.lastWaitMs,
       };
       this.rawPending.set(identifier, pending);
       this.transmitRaw(pending, opts.port ?? server.acctPort);
@@ -286,10 +287,19 @@ export class RadiusAccountingClient {
         this.rawPending.delete(pending.identifier);
         pending.resolve(pending.exchange);
       }
-    }, timeoutMs);
+    }, pending.attemptsLeft === 0 ? pending.lastWaitMs ?? timeoutMs : timeoutMs);
   }
 
   private readonly rawPending = new Map<number, PendingRaw>();
+
+  giveUpOn(serverIp: string): void {
+    for (const [identifier, pending] of [...this.rawPending]) {
+      if (pending.server.ip !== serverIp) continue;
+      if (pending.timer !== null) (this.scheduler ?? this.getScheduler()).clear(pending.timer);
+      this.rawPending.delete(identifier);
+      pending.resolve(pending.exchange);
+    }
+  }
 
   handleUdp(_inPort: string, srcIp: PeerAddress, udp: UDPPacket): void {
     if (!this.running) return;

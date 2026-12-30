@@ -3,16 +3,18 @@ import type { SlaJitterMeasurement, SlaReturnCode } from './types';
 export interface RttAggregate {
   numRtts: number;
   sumRtt: number;
+  sumSquares: number;
   minRtt: number | null;
   maxRtt: number | null;
 }
 
 export function createRttAggregate(): RttAggregate {
-  return { numRtts: 0, sumRtt: 0, minRtt: null, maxRtt: null };
+  return { numRtts: 0, sumRtt: 0, sumSquares: 0, minRtt: null, maxRtt: null };
 }
 
 export function recordRtt(agg: RttAggregate, rttMs: number): void {
   agg.numRtts++;
+  agg.sumSquares += rttMs * rttMs;
   agg.sumRtt += rttMs;
   agg.minRtt = agg.minRtt === null ? rttMs : Math.min(agg.minRtt, rttMs);
   agg.maxRtt = agg.maxRtt === null ? rttMs : Math.max(agg.maxRtt, rttMs);

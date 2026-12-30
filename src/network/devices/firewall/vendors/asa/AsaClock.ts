@@ -22,8 +22,3 @@ export function asaSpan(totalSeconds: number): string {
   const next = SPAN_UNITS[at + 1];
   return `${Math.floor(total / size)}${unit}${next === undefined ? '' : `${Math.floor((total % size) / next[1])}${next[0]}`}`;
 }
-
-export function asaTimestamp(epochMs: number): string {
-  const [, day, month, year, time] = new Date(epochMs).toUTCString().split(' ');
-  return `${time} UTC ${month} ${Number(day)} ${year}`;
-}

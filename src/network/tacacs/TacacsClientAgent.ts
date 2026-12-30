@@ -1,7 +1,7 @@
 import type { IEventBus } from '@/events/EventBus';
 import {
   type TacacsClientConfig, type TacacsServerConfig, type TacacsPacket,
-  type TacacsAuthenStatus, type TacacsAuthorStatus, type TacacsAcctStatus, type TacacsAcctFlag,
+  type TacacsAuthenStatus, type TacacsAuthenService, type TacacsAuthorStatus, type TacacsAcctStatus, type TacacsAcctFlag,
   type TacacsHeader, type TacacsBody, type TacacsEncryptedBody,
   createDefaultClientConfig, defaultServerEntry,
   PORT_TACACS,
@@ -69,13 +69,15 @@ export class TacacsClientAgent {
   setSourceInterface(iface: string | null): void { this.config.sourceInterface = iface; }
   listServers(): TacacsServerConfig[] { return this.config.servers.slice(); }
 
-  authenticate(username: string, password: string, serverIp?: string): Promise<{ status: TacacsAuthenStatus | 'timeout'; privLvl: number | null }> {
+  authenticate(
+    username: string, password: string, serverIp?: string, purpose: { readonly service: TacacsAuthenService; readonly privLvl: number } = { service: 'login', privLvl: 1 },
+  ): Promise<{ status: TacacsAuthenStatus | 'timeout'; privLvl: number | null }> {
     const server = this.selectServer(serverIp);
     if (!server) return Promise.resolve({ status: 'timeout', privLvl: null });
     const sessionId = this.nextSession();
     const body: TacacsBody = {
       type: 'tacacs-authen-start',
-      action: 'login', privLvl: 1, authenType: 'ascii', service: 'login',
+      action: 'login', privLvl: purpose.privLvl, authenType: 'ascii', service: purpose.service,
       user: username, port: 'tty0', remoteAddress: '0.0.0.0',
       data: password,
     };
