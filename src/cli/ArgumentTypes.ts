@@ -282,8 +282,9 @@ export function argumentAccepts(spec: ArgumentSpec, raw: string): boolean {
   if (named) return true;
   // Une place a plusieurs FORMES : ce sont des types, pas des valeurs, et
   // c'est la forme qui decide de l'acceptation, jamais son intitule.
-  if (spec.alternatives && spec.alternatives.length > 0 && !spec.values) {
-    if (outsideEveryAnnouncedRange(token, spec.alternatives)) return false;
+  const forms = spec.values ? undefined : spec.alternatives;
+  if (forms !== undefined && forms.length > 0) {
+    if (outsideEveryAnnouncedRange(token, forms)) return false;
     if (spec.pattern && !spec.pattern.test(token)) return false;
     return ARGUMENT_TYPES[spec.type].accepts(token);
   }

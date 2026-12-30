@@ -71,12 +71,16 @@ export const ANY_HOST: TrustHost = Object.freeze({
 export class AccessMatrix {
   private readonly profiles = new Map<string, AccessProfile>();
   private readonly admins = new Map<string, AdminAccount>();
+  private changes = 0;
 
   constructor() {
     for (const profile of PREDEFINED_PROFILES) this.profiles.set(profile.name, profile);
   }
 
+  get revision(): number { return this.changes; }
+
   setProfile(profile: AccessProfile): void {
+    this.changes++;
     this.profiles.set(profile.name, profile);
   }
 
@@ -86,6 +90,7 @@ export class AccessMatrix {
 
   removeProfile(name: string): boolean {
     if (this.isPredefined(name)) return false;
+    this.changes++;
     return this.profiles.delete(name);
   }
 
@@ -98,6 +103,7 @@ export class AccessMatrix {
   }
 
   setAdmin(admin: AdminAccount): void {
+    this.changes++;
     this.admins.set(admin.name, admin);
   }
 
@@ -106,6 +112,7 @@ export class AccessMatrix {
   }
 
   removeAdmin(name: string): boolean {
+    this.changes++;
     return this.admins.delete(name);
   }
 
