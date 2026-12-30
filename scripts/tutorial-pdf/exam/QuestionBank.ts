@@ -1,4 +1,4 @@
-import { renderFormulas, takeDefinitions, type NumberLanguage } from './calculations';
+import { renderFormulas, takeDefinitions, type NumberLanguage, type Scope } from './calculations';
 
 export interface AnswerOption {
   readonly text: string;
@@ -17,10 +17,11 @@ export const OPTION_LETTERS = ['A', 'B', 'C', 'D'] as const;
 export type OptionLetter = (typeof OPTION_LETTERS)[number];
 
 const HEADER = /^# ([A-Z]\d{1,2})(?: \((.+)\))?$/;
+const FEWEST_OPTIONS = 3;
 const OPTION = /^([+-]) (.+?) \| (.+)$/;
 
-function parseQuestion(written: string, bank: string, language: NumberLanguage): ExamQuestion {
-  const { text: block, scope } = takeDefinitions(written);
+function parseQuestion(written: string, bank: string, language: NumberLanguage, shared: Scope): ExamQuestion {
+  const { text: block, scope } = takeDefinitions(written, shared);
   const lines = block.split('\n').map((line) => line.trimEnd());
   const header = HEADER.exec(lines[0]);
   if (header === null) throw new Error(`${bank}: unreadable question header "${lines[0]}"`);
@@ -35,8 +36,8 @@ function parseQuestion(written: string, bank: string, language: NumberLanguage):
       rationale: renderFormulas(option[3], scope, 'fr'),
     };
   });
-  if (stem === '' || options.length !== OPTION_LETTERS.length || options.filter((option) => option.correct).length !== 1) {
-    throw new Error(`${bank}: "${stem.slice(0, 60)}" needs a stem, four options and one right answer`);
+  if (stem === '' || options.length < FEWEST_OPTIONS || options.length > OPTION_LETTERS.length || options.filter((option) => option.correct).length !== 1) {
+    throw new Error(`${bank}: "${stem.slice(0, 60)}" needs a stem, three or four options and one right answer`);
   }
   if (new Set(options.map((option) => option.text)).size !== options.length) {
     throw new Error(`${bank}: two options of "${stem.slice(0, 60)}" read the same`);
@@ -44,9 +45,9 @@ function parseQuestion(written: string, bank: string, language: NumberLanguage):
   return { topic: header[1], reference: header[2] ?? '', stem: renderFormulas(stem, scope, language), options };
 }
 
-export function parseQuestionBank(text: string, bank: string, language: NumberLanguage = 'fr'): ExamQuestion[] {
+export function parseQuestionBank(text: string, bank: string, language: NumberLanguage = 'fr', shared: Scope = {}): ExamQuestion[] {
   return text.split(/\n(?=# )/).map((block) => block.trim()).filter((block) => block !== '')
-    .map((block) => parseQuestion(block, bank, language));
+    .map((block) => parseQuestion(block, bank, language, shared));
 }
 
 function seededRandom(seed: string): () => number {
@@ -69,8 +70,9 @@ function shuffled<T>(items: readonly T[], random: () => number): T[] {
 
 export function withBalancedLetters(questions: readonly ExamQuestion[], seed: string): ExamQuestion[] {
   const random = seededRandom(seed);
-  const firstLetter = questions.length < OPTION_LETTERS.length ? Math.floor(seededRandom(`${seed}:first`)() * OPTION_LETTERS.length) : 0;
-  const positions = shuffled(questions.map((_, index) => (firstLetter + index) % OPTION_LETTERS.length), random);
+  const letters = questions[0].options.length;
+  const firstLetter = questions.length < letters ? Math.floor(seededRandom(`${seed}:first`)() * letters) : 0;
+  const positions = shuffled(questions.map((_, index) => (firstLetter + index) % letters), random);
   return questions.map((question, index) => {
     const wrong = shuffled(question.options.filter((option) => !option.correct), random);
     const right = question.options.filter((option) => option.correct);

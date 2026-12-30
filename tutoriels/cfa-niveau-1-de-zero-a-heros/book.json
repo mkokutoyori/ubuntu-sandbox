@@ -1,0 +1,31 @@
+{
+  "title": "CFA niveau I, de zéro à héros",
+  "subtitle": "Comprendre la finance et réussir le premier examen du Chartered Financial Analyst, quand on vient de l'informatique",
+  "byline": "Un cours en français pour un examen en anglais",
+  "footer": "CFA niveau I, de zéro à héros",
+  "coverNote": "Les dix matières du programme 2027, une entreprise analysée de A à Z, des scripts Python, et deux examens blancs de 180 questions en anglais",
+  "emblem": "emblem.svg",
+  "output": "cfa-niveau-1-de-zero-a-heros.pdf",
+  "numberedChapters": true,
+  "mathematics": true,
+  "chapters": [
+    "rendu/000-avant-propos.md",
+    "rendu/001-l-examen-en-face.md",
+    "rendu/002-la-finance-racontee-a-un-informaticien.md",
+    "rendu/003-la-calculatrice-et-trois-outils.md",
+    "rendu/004-mesurer-un-rendement.md",
+    "rendu/005-se-comparer.md",
+    "rendu/006-le-temps-a-un-prix.md",
+    "rendu/007-pas-de-repas-gratuit.md",
+    "rendu/008-decrire-des-donnees.md",
+    "rendu/009-parier-avec-methode.md",
+    "rendu/010-les-lois-du-hasard.md",
+    "rendu/011-deviner-avec-un-echantillon.md",
+    "rendu/012-prendre-une-decision-statistique.md",
+    "rendu/013-ne-pas-mettre-tous-ses-oeufs.md",
+    "rendu/014-jouer-le-film-mille-fois.md",
+    "rendu/015-tracer-la-bonne-droite.md",
+    "rendu/016-les-donnees-et-les-machines.md",
+    "rendu/017-tp-du-quantitatif.md"
+  ]
+}

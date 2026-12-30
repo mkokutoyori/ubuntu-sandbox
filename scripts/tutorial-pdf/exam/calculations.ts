@@ -32,8 +32,8 @@ export function formatNumber(value: number, decimals: number, language: NumberLa
   return `${sign}${grouped}${fraction === undefined ? '' : `${language === 'fr' ? ',' : '.'}${fraction}`}`;
 }
 
-export function takeDefinitions(text: string): { readonly text: string; readonly scope: Scope } {
-  const scope: Record<string, unknown> = {};
+export function takeDefinitions(text: string, shared: Scope = {}): { readonly text: string; readonly scope: Scope } {
+  const scope: Record<string, unknown> = { ...shared };
   const rest = text.replace(DEFINITION, (_, name: string, expression: string) => {
     scope[name] = evaluate(expression, scope);
     return '';

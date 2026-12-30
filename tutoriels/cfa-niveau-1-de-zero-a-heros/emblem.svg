@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Un cormoran posé sur un pieu, devant une courbe qui monte">
+  <circle cx="100" cy="100" r="92" fill="#f6f8f5" stroke="#1d5c4b" stroke-width="8"/>
+  <circle cx="100" cy="100" r="80" fill="none" stroke="#1d5c4b" stroke-width="2" stroke-dasharray="6 6"/>
+  <path d="M30 146 L56 128 L74 138 L98 112 L118 122 L166 66" fill="none" stroke="#e0a030" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M166 66 l-16 3 l12 12 Z" fill="#e0a030"/>
+  <rect x="80" y="132" width="16" height="42" fill="#8a6a45" stroke="#1d5c4b" stroke-width="3"/>
+  <path d="M84 132 C62 116 62 86 84 72 C94 66 92 56 88 50 C84 40 94 32 104 38 L126 44 L106 50 C110 64 108 74 108 88 C108 110 104 124 94 132 Z" fill="#1d3a36"/>
+  <path d="M84 126 L72 150 L82 144 L90 130 Z" fill="#1d3a36"/>
+  <path d="M76 92 C80 108 90 118 98 122 C102 106 98 88 90 78 Z" fill="#2f6b60"/>
+  <circle cx="98" cy="43" r="2.6" fill="#ffffff"/>
+</svg>

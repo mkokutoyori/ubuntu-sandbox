@@ -4,7 +4,7 @@
  * call 4.76, put 0.81), and hand-checkable bonds.
  */
 import { describe, it, expect } from 'vitest';
-import { binomialMass, blackScholes, bondPrice, convexity, macaulayDuration, normalCdf, normalQuantile, poissonMass, sampleVariance, solve } from '../../../../scripts/tutorial-pdf/exam/finance';
+import { binomialMass, blackScholes, bondPrice, convexity, macaulayDuration, normalCdf, normalQuantile, poissonMass, irr, sampleVariance, solve, studentQuantile } from '../../../../scripts/tutorial-pdf/exam/finance';
 import { formatNumber, renderFormulas, takeDefinitions } from '../../../../scripts/tutorial-pdf/exam/calculations';
 
 describe('the calculator of the exam books', () => {
@@ -13,6 +13,17 @@ describe('the calculator of the exam books', () => {
     expect(normalCdf(-1.645)).toBeCloseTo(0.0500, 4);
     expect(normalCdf(3.5)).toBeCloseTo(0.99977, 5);
     expect(normalQuantile(0.99)).toBeCloseTo(2.3263, 4);
+  });
+
+  it('agrees with the printed Student table', () => {
+    expect(studentQuantile(0.975, 10)).toBeCloseTo(2.228, 3);
+    expect(studentQuantile(0.95, 5)).toBeCloseTo(2.015, 3);
+    expect(studentQuantile(0.975, 1)).toBeCloseTo(12.706, 3);
+  });
+
+  it('finds the internal rate of return of a project', () => {
+    expect(irr([-100, 110])).toBeCloseTo(0.1, 10);
+    expect(irr([-100, 60, 60])).toBeCloseTo(0.1307, 4);
   });
 
   it('agrees with the Black-Scholes example of Hull', () => {

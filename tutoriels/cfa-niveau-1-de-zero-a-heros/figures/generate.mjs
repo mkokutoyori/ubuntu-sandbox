@@ -1,0 +1,97 @@
+import { writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { boxes } from '../../../scripts/tutorial-pdf/diagram.mjs';
+import { curves } from '../../../scripts/tutorial-pdf/plot.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+const BLUE = { fill: '#e8f1fb', stroke: '#2f6fb0' };
+const GREEN = { fill: '#eef7e8', stroke: '#3f7d20' };
+const ORANGE = { fill: '#fff1e0', stroke: '#d9822b' };
+const RED = { fill: '#fdecea', stroke: '#c0392b' };
+const VIOLET = { fill: '#f3effa', stroke: '#7a4fa0' };
+const GREY = { fill: '#f2f5f9', stroke: '#a9bad0' };
+const PLAIN = { fill: '#ffffff', stroke: '#ffffff' };
+const INK = { blue: '#2f6fb0', green: '#3f7d20', orange: '#d9822b', red: '#c0392b', violet: '#7a4fa0', grey: '#8a97a6' };
+
+const box = (id, x, y, w, h, text, style) => ({ id, x, y, w, h, text, ...style });
+const range = (from, to, count) => Array.from({ length: count + 1 }, (_, i) => from + (to - from) * i / count);
+const line = (from, to, count, f) => range(from, to, count).map((x) => [x, f(x)]);
+
+const WEIGHTS = [
+  ['Éthique', '10–15 %', 12.5, VIOLET],
+  ['Méthodes quantitatives', '11–14 %', 12.5, BLUE],
+  ['Économie', '6–9 %', 7.5, BLUE],
+  ['États financiers', '11–14 %', 12.5, BLUE],
+  ["Finance d'entreprise", '6–9 %', 7.5, BLUE],
+  ['Actions', '11–14 %', 12.5, GREEN],
+  ['Obligations', '11–14 %', 12.5, GREEN],
+  ['Dérivés et risques', '6–9 %', 7.5, GREEN],
+  ['Alternatifs', '6–9 %', 7.5, GREEN],
+  ['Portefeuille', '8–12 %', 10, ORANGE],
+];
+
+const STOCKS = { mean: 9, risk: 18 };
+const BONDS = { mean: 4, risk: 6 };
+const CORRELATION = 0.2;
+const RISK_FREE = 3;
+const mixture = (weight) => [
+  Math.sqrt((weight * STOCKS.risk) ** 2 + ((1 - weight) * BONDS.risk) ** 2 + 2 * weight * (1 - weight) * CORRELATION * STOCKS.risk * BONDS.risk),
+  weight * STOCKS.mean + (1 - weight) * BONDS.mean,
+];
+const sharpe = ([risk, mean]) => (mean - RISK_FREE) / risk;
+const WEIGHTS_GRID = range(0, 1, 200);
+const tangent = WEIGHTS_GRID.map(mixture).reduce((best, point) => (sharpe(point) > sharpe(best) ? point : best));
+const minimumVariance = WEIGHTS_GRID.map(mixture).reduce((best, point) => (point[0] < best[0] ? point : best));
+
+const figures = {
+  'poids-des-matieres': boxes({
+    width: 640, height: 330,
+    items: WEIGHTS.flatMap(([title, label, weight, style], index) => [
+      box(`t${index}`, 0, 4 + index * 32, 190, 26, title, PLAIN),
+      box(`b${index}`, 196, 4 + index * 32, weight * 32, 26, label, style),
+    ]),
+  }),
+  'le-reseau-de-la-finance': boxes({
+    width: 640, height: 210,
+    items: [
+      box('e', 5, 76, 120, 54, 'Épargnants\nont de l’argent', GREY),
+      box('g', 175, 10, 130, 54, 'Gérants, fonds\n(buy side)', BLUE),
+      box('b', 175, 142, 130, 54, 'Banques\ndépôts et prêts', ORANGE),
+      box('m', 355, 10, 130, 54, 'Marchés\nactions, obligations', VIOLET),
+      box('c', 515, 76, 120, 54, 'Entreprises, États\nont des projets', GREEN),
+    ],
+    arrows: [{ from: 'e', to: 'g' }, { from: 'e', to: 'b' }, { from: 'g', to: 'm' }, { from: 'm', to: 'c' }, { from: 'b', to: 'c' }],
+  }),
+  'arbre-de-scenarios': boxes({
+    width: 640, height: 226,
+    items: [
+      box('r', 5, 84, 110, 54, 'Aujourd’hui\nE = 1,50', GREY),
+      box('a', 195, 30, 140, 50, 'Taux en baisse\n60 % · E = 1,82', GREEN),
+      box('b', 195, 144, 140, 50, 'Taux stables\n40 % · E = 1,02', ORANGE),
+      box('a1', 430, 4, 200, 44, '2,00 euros\n0,6 × 0,7 = 42 %', GREEN),
+      box('a2', 430, 58, 200, 44, '1,40 euro\n0,6 × 0,3 = 18 %', GREEN),
+      box('b1', 430, 118, 200, 44, '1,50 euro\n0,4 × 0,4 = 16 %', ORANGE),
+      box('b2', 430, 174, 200, 44, '0,70 euro\n0,4 × 0,6 = 24 %', ORANGE),
+    ],
+    arrows: [{ from: 'r', to: 'a' }, { from: 'r', to: 'b' }, { from: 'a', to: 'a1' }, { from: 'a', to: 'a2' }, { from: 'b', to: 'b1' }, { from: 'b', to: 'b2' }],
+  }),
+  'frontiere-efficiente': curves({
+    width: 620, height: 270, x: [0, 20], y: [2, 10], xLabel: 'risque (écart type, %)', yLabel: 'rendement attendu (%)',
+    lines: [
+      { points: WEIGHTS_GRID.map(mixture), color: INK.blue, label: { x: 13.5, y: 6.6, text: 'frontière' } },
+      { points: line(0, 18, 1, (risk) => RISK_FREE + sharpe(tangent) * risk), color: INK.green, label: { x: 13, y: 9.4, text: 'droite de marché' } },
+    ],
+    dots: [
+      { x: 0, y: RISK_FREE, label: 'sans risque', dx: 6, dy: 16 },
+      { x: minimumVariance[0], y: minimumVariance[1], label: 'variance minimale', dx: 9, dy: -1 },
+      { x: tangent[0], y: tangent[1], label: 'portefeuille de marché', dx: -128, dy: -4 },
+      { x: STOCKS.risk, y: STOCKS.mean, label: 'actions', dx: -22, dy: 18 },
+      { x: BONDS.risk, y: BONDS.mean, label: 'obligations', dx: 5, dy: 15 },
+    ],
+    xTicks: [[5, '5'], [10, '10'], [15, '15']], yTicks: [[3, '3'], [6, '6'], [9, '9']],
+  }),
+};
+
+for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), svg);

@@ -1,0 +1,17 @@
+# Q3
+Une action rapportera 20 % avec une probabilité de 0,3, 5 % avec une probabilité de 0,5, et −15 % sinon. Quel est l'écart type de son rendement ?
++ {{= sqrt(0.3*(20-5.5)**2+0.5*(5-5.5)**2+0.2*(-15-5.5)**2) ; 2}} % | L'espérance est de 5,5 % ; on pondère les écarts au carré, puis on prend la racine.
+- {{= deviation([20,5,-15]) ; 2}} % | On a traité les trois scénarios comme un échantillon, sans leurs probabilités.
+- {{= 5.5 ; 2}} % | C'est l'espérance du rendement, pas sa dispersion.
+
+# Q4
+La probabilité d'une récession est de 20 %. En cas de récession, le bénéfice attendu est de 1 euro ; sinon, de 3 euros. Quel est le bénéfice espéré ?
++ {{= 0.2+0.8*3 ; 2}} euros | 0,20 × 1 + 0,80 × 3.
+- {{= 2 ; 2}} euros | C'est la moyenne simple, qui donne le même poids aux deux scénarios.
+- {{= 0.8+0.2*3 ; 2}} euro | Les deux probabilités sont inversées.
+
+# Q4
+5 % des entreprises d'un secteur font défaut. Un modèle signale 90 % des futures défaillantes, et 10 % des autres. Une entreprise est signalée. Quelle est la probabilité qu'elle fasse défaut ?
++ {{= 0.045/(0.045+0.095)*100 ; 0}} % | Sur 1 000 entreprises : 45 bons signalements et 95 fausses alertes, soit 45 ÷ 140.
+- {{= 90 ; 0}} % | C'est la probabilité d'être signalée quand on va faire défaut : l'autre sens de la condition.
+- {{= 0.045*100 ; 1}} % | C'est la probabilité de faire défaut **et** d'être signalée ; il reste à diviser par la probabilité d'un signalement.
