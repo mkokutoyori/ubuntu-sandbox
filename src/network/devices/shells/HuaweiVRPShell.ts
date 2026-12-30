@@ -70,6 +70,7 @@ import {
   type HuaweiDisplayState,
   registerDisplayCommands, displayCurrentConfig, resolveHuaweiInterfaceName,
 } from './huawei/HuaweiDisplayCommands';
+import { registerVrpArpReset } from './huawei/huaweiArpReset';
 import { huaweiInteractionPlanFor } from './huawei/HuaweiInteractionPlans';
 import type { CommandInteractionPlan } from '@/shell/interaction/CommandInteraction';
 import {
@@ -1671,34 +1672,7 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
       return this._handlePing(args);
     });
 
-    // reset arp — clear all ARP entries
-    t.register('reset arp', 'Clear all ARP entries', () => {
-      getRouter()._clearARPCache();
-      return '';
-    });
-
-    t.register('reset arp all', 'Clear all ARP entries', () => {
-      getRouter()._clearARPCache();
-      return '';
-    });
-
-    // reset arp dynamic — clear only dynamic ARP entries
-    t.register('reset arp dynamic', 'Clear dynamic ARP entries', () => {
-      const arpTable = getRouter()._getArpTableInternal();
-      for (const [ip, entry] of [...arpTable.entries()]) {
-        if (entry.type !== 'static') arpTable.delete(ip);
-      }
-      return '';
-    });
-
-    t.registerGreedy('reset arp interface', 'Clear ARP entries for an interface', (args) => {
-      if (!args[0]) return '';
-      const arp = getRouter()._getArpTableInternal();
-      for (const [ip, entry] of [...arp.entries()]) {
-        if (entry.iface === args[0]) arp.delete(ip);
-      }
-      return '';
-    });
+    registerVrpArpReset(t, getRouter, (typed) => resolveHuaweiInterfaceName(getRouter(), typed));
 
     // reset counters — reset IP traffic counters
     t.register('reset counters', 'Reset traffic counters', () => {
