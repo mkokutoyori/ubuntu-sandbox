@@ -737,7 +737,7 @@ Elles sont en français. Le code entre parenthèses renvoie à l'annexe D, qui v
 :::
 
 ::: exam-answer
-**Question 6, answer B** *(O4)*. Le prêt est inférieur à la valeur du titre donné en garantie.
+**Question 6, answer B** *(O3)*. Le prêt est inférieur à la valeur du titre donné en garantie.
 
 **A** : Il reçoit moins d'argent à cause de cette décote.\
 **C** : Il n'est pas partie au contrat.
@@ -758,7 +758,7 @@ Elles sont en français. Le code entre parenthèses renvoie à l'annexe D, qui v
 :::
 
 ::: exam-answer
-**Question 9, answer B** *(A1)*. Le prix est plafonné, l'exécution n'est pas certaine.
+**Question 9, answer B** *(A3)*. Le prix est plafonné, l'exécution n'est pas certaine.
 
 **A** : Il protège une position en se déclenchant à un seuil.\
 **C** : Il accepterait le meilleur prix disponible.
@@ -849,10 +849,10 @@ Elles sont en français. Le code entre parenthèses renvoie à l'annexe D, qui v
 :::
 
 ::: exam-answer
-**Question 22, answer A** *(A2)*. Ni les prix passés ni l'information publique ne permettent de gagner durablement.
+**Question 22, answer A** *(A2)*. Le fondateur décide avec une petite part du capital.
 
-**B** : Les prix passés sont déjà intégrés.\
-**C** : L'information publiée est déjà dans le prix.
+**B** : Les droits économiques sont en général identiques.\
+**C** : De nombreuses bourses acceptent cette structure.
 :::
 
 ::: exam-answer
@@ -877,7 +877,7 @@ Elles sont en français. Le code entre parenthèses renvoie à l'annexe D, qui v
 :::
 
 ::: exam-answer
-**Question 26, answer C** *(A4)*. Leur dividende est fixé et versé en premier.
+**Question 26, answer C** *(A1)*. Leur dividende est fixé et versé en premier.
 
 **A** : Un dividende fixe limite la hausse.\
 **B** : En général, ils ne votent pas.
@@ -1066,10 +1066,10 @@ Elles sont en français. Le code entre parenthèses renvoie à l'annexe D, qui v
 :::
 
 ::: exam-answer
-**Question 53, answer C** *(A2)*. Seuls les prix passés sont intégrés.
+**Question 53, answer C** *(A4)*. Le droit au dividende est détaché à l'ouverture de ce jour-là.
 
-**A** : Même l'information privée y serait.\
-**B** : Toute l'information publique serait dans les prix.
+**A** : Le dividende ne se partage pas entre vendeur et acheteur.\
+**B** : Il fallait acheter avant cette date.
 :::
 
 ::: exam-answer
@@ -1241,7 +1241,7 @@ Elles sont en français. Le code entre parenthèses renvoie à l'annexe D, qui v
 :::
 
 ::: exam-answer
-**Question 78, answer A** *(A1)*. 80 × (1 − 0,50) ÷ (1 − 0,25).
+**Question 78, answer A** *(A3)*. 80 × (1 − 0,50) ÷ (1 − 0,25).
 
 **B** : On a retiré 25 % du prix d'achat.\
 **C** : C'est le montant emprunté par action.
@@ -1304,7 +1304,7 @@ Elles sont en français. Le code entre parenthèses renvoie à l'annexe D, qui v
 :::
 
 ::: exam-answer
-**Question 87, answer B** *(A4)*. Une banque détient les actions et émet des certificats.
+**Question 87, answer B** *(A2)*. Une banque détient les actions et émet des certificats.
 
 **A** : La valeur dépend toujours de la monnaie d'origine.\
 **C** : Le dividende n'est jamais garanti.

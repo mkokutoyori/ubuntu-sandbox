@@ -175,11 +175,11 @@ Vous avez fait une pause ? Une vraie ? Bien.
 :::
 
 ::: exam-question
-**Question 22.** In a semistrong-form efficient market, which strategy is most appropriate for most investors?
+**Question 22.** A founder holds Class B shares with ten votes each, while the public holds Class A shares with one vote each. The main risk for Class A shareholders is that:
 
-**A.** Holding a low-cost index portfolio\
-**B.** Trading on chart patterns\
-**C.** Buying after earnings announcements
+**A.** control is separated from economic ownership.\
+**B.** Class A shares receive no share of the company's profits.\
+**C.** the company cannot be listed on a stock exchange.
 :::
 
 ::: exam-question
@@ -423,11 +423,11 @@ Vous avez fait une pause ? Une vraie ? Bien.
 :::
 
 ::: exam-question
-**Question 53.** If prices fully reflect all past trading data but not all public information, the market is:
+**Question 53.** A company announces a dividend. An investor who buys the share on the ex-dividend date will:
 
-**A.** strong-form efficient.\
-**B.** semistrong-form efficient.\
-**C.** weak-form efficient.
+**A.** receive half of the dividend.\
+**B.** receive the dividend.\
+**C.** not receive the dividend.
 :::
 
 ::: exam-question

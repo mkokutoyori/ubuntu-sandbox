@@ -699,10 +699,10 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 3, answer C** *(A2)*. Leurs échanges font entrer l'information dans les prix.
+**Question 3, answer C** *(A1)*. Il n'y a ni marché quotidien ni obligation de tout publier.
 
-**A** : Elles empêchent les avis négatifs de s'exprimer.\
-**B** : Elles découragent l'arbitrage.
+**A** : C'est le propre d'une société cotée.\
+**B** : Les propriétaires sont au contraire peu nombreux.
 :::
 
 ::: exam-answer
@@ -727,10 +727,10 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 7, answer C** *(A2)*. Elle compare des entreprises entre elles.
+**Question 7, answer C** *(A4)*. Trois fois plus d'actions, chacune valant trois fois moins.
 
-**A** : Elle porterait sur l'évolution dans le temps.\
-**B** : Une anomalie met l'efficience en doute.
+**A** : Le prix de l'action est divisé par trois.\
+**B** : Le dividende par action et le prix baissent ensemble.
 :::
 
 ::: exam-answer
@@ -916,7 +916,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 34, answer A** *(A1)*. Le meilleur prix passe d'abord, puis le premier arrivé.
+**Question 34, answer A** *(A3)*. Le meilleur prix passe d'abord, puis le premier arrivé.
 
 **B** : La taille du client ne donne aucune priorité.\
 **C** : Les règles sont automatiques.
@@ -1056,7 +1056,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 54, answer C** *(A1)*. (30 − 24 − 1) × 100 : le vendeur à découvert rembourse le dividende.
+**Question 54, answer C** *(A3)*. (30 − 24 − 1) × 100 : le vendeur à découvert rembourse le dividende.
 
 **A** : Le dividende dû au prêteur a été oublié.\
 **B** : Le dividende a été ajouté au lieu d'être retranché.
@@ -1203,7 +1203,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 75, answer C** *(A4)*. Les voix peuvent être concentrées sur un candidat.
+**Question 75, answer C** *(A2)*. Les voix peuvent être concentrées sur un candidat.
 
 **A** : Le mot décrit un titre échangeable.\
 **B** : Chaque action donne une voix par siège.
@@ -1238,7 +1238,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 80, answer A** *(A4)*. Le prix regarde l'avenir, les comptes le passé.
+**Question 80, answer A** *(A5)*. Le prix regarde l'avenir, les comptes le passé.
 
 **B** : Elles sont déjà au bilan.\
 **C** : Les deux valeurs ont rarement une raison de coïncider.
@@ -1280,14 +1280,14 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 86, answer A** *(A1)*. L'investisseur vend au *bid* et achète au *ask*.
+**Question 86, answer A** *(A3)*. L'investisseur vend au *bid* et achète au *ask*.
 
 **B** : C'est le *ask*.\
 **C** : Le prix d'origine ne figure pas dans l'offre.
 :::
 
 ::: exam-answer
-**Question 87, answer B** *(O4)*. Ils s'échangent moins souvent.
+**Question 87, answer B** *(O3)*. Ils s'échangent moins souvent.
 
 **A** : Il existe, mais il est moins actif.\
 **C** : Le risque de crédit se paie.

@@ -21,7 +21,7 @@ print(f"le meilleur : {meilleur:.1%} d'actions")
 
 {{output}}
 
-Si tout le monde a les mêmes prévisions, tout le monde veut **ce** portefeuille-là. Il contient donc forcément **tous** les actifs risqués, à leur poids dans le marché : c'est le **portefeuille de marché** (*market portfolio*). Sa droite s'appelle la **droite de marché du capital** (*capital market line*, CML) :
+Si tout le monde a les mêmes prévisions, tout le monde veut **ce** portefeuille-là. Il contient donc forcément **tous** les actifs risqués, à leur poids dans le marché : c'est le **portefeuille de marché** (*market portfolio*). Sa droite s'appelle la **droite de marché des capitaux** (*capital market line*, CML) :
 
 $$ E(r_p) = r_f + \frac{E(r_m) - r_f}{\sigma_m}\,\sigma_p $$
 

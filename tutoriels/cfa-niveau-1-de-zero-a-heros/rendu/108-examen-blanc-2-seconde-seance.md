@@ -21,11 +21,11 @@ Dernière séance. **90 questions, 135 minutes.** Question 30 à 45 minutes, 60 
 :::
 
 ::: exam-question
-**Question 3.** Which factor most likely improves a market's efficiency?
+**Question 3.** Compared with publicly listed shares, private equity securities typically have:
 
-**A.** Restrictions on short selling during market declines\
-**B.** High trading costs\
-**C.** A large number of active, informed participants
+**A.** a price that is quoted continuously on an exchange.\
+**B.** a larger number of shareholders.\
+**C.** fewer disclosures and lower liquidity.
 :::
 
 ::: exam-question
@@ -53,11 +53,11 @@ Dernière séance. **90 questions, 135 minutes.** Question 30 à 45 minutes, 60 
 :::
 
 ::: exam-question
-**Question 7.** The tendency of small companies to have earned higher risk-adjusted returns in some periods is an example of:
+**Question 7.** A company carries out a three-for-one stock split. All else equal, a shareholder's:
 
-**A.** a time-series anomaly linked to momentum.\
-**B.** strong-form efficiency.\
-**C.** a cross-sectional market anomaly.
+**A.** wealth is multiplied by three.\
+**B.** dividend yield is divided by three.\
+**C.** ownership percentage is unchanged.
 :::
 
 ::: exam-question

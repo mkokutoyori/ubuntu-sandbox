@@ -1,26 +1,26 @@
-# A1
+# A3
 A trader instructs a broker to buy at no more than 50. This is:
 + a limit order. | Le prix est plafonné, l'exécution n'est pas certaine.
 - a market order. | Il accepterait le meilleur prix disponible.
 - a stop-loss order. | Il protège une position en se déclenchant à un seuil.
 
-# A1
+# A3
 An investor buys shares at 80 with an initial margin of 50% and a maintenance margin of 25%. Ignoring interest, a margin call occurs when the price falls below:
 + {{= 80*0.5/0.75 ; 2}} | 80 × (1 − 0,50) ÷ (1 − 0,25).
 - {{= 40 ; 2}} | C'est le montant emprunté par action.
 - {{= 60 ; 2}} | On a retiré 25 % du prix d'achat.
 
-# A2
-If prices fully reflect all past trading data but not all public information, the market is:
-+ weak-form efficient. | Seuls les prix passés sont intégrés.
-- semistrong-form efficient. | Toute l'information publique serait dans les prix.
-- strong-form efficient. | Même l'information privée y serait.
+# A4
+A company announces a dividend. An investor who buys the share on the ex-dividend date will:
++ not receive the dividend. | Le droit au dividende est détaché à l'ouverture de ce jour-là.
+- receive the dividend. | Il fallait acheter avant cette date.
+- receive half of the dividend. | Le dividende ne se partage pas entre vendeur et acheteur.
 
 # A2
-In a semistrong-form efficient market, which strategy is most appropriate for most investors?
-+ Holding a low-cost index portfolio | Ni les prix passés ni l'information publique ne permettent de gagner durablement.
-- Trading on chart patterns | Les prix passés sont déjà intégrés.
-- Buying after earnings announcements | L'information publiée est déjà dans le prix.
+A founder holds Class B shares with ten votes each, while the public holds Class A shares with one vote each. The main risk for Class A shareholders is that:
++ control is separated from economic ownership. | Le fondateur décide avec une petite part du capital.
+- Class A shares receive no share of the company's profits. | Les droits économiques sont en général identiques.
+- the company cannot be listed on a stock exchange. | De nombreuses bourses acceptent cette structure.
 
 # A3
 A price-weighted index contains shares priced at 10, 20, and 60. The third share rises 10% and the others are unchanged. The index return is closest to:
@@ -40,13 +40,13 @@ The omission of failed funds from a hedge fund index creates:
 - look-ahead bias. | Il utilise une information non encore disponible.
 - time-period bias. | Il vient d'une période particulière.
 
-# A4
+# A1
 Compared with common shares, preferred shares most likely have:
 + lower risk and lower expected return. | Leur dividende est fixé et versé en premier.
 - higher voting power. | En général, ils ne votent pas.
 - unlimited upside when company profits grow. | Un dividende fixe limite la hausse.
 
-# A4
+# A2
 A depository receipt allows investors to:
 + trade a foreign company's shares on their local exchange. | Une banque détient les actions et émet des certificats.
 - avoid all currency risk when investing in a foreign company. | La valeur dépend toujours de la monnaie d'origine.
@@ -155,7 +155,7 @@ The least expensive short-term funding for a highly rated company is most likely
 - a long-term bond. | Il ne s'agit pas de court terme.
 - factoring of receivables. | Le coût en est nettement plus élevé.
 
-# O4
+# O3
 In a repo, the initial margin or haircut protects:
 + the cash lender. | Le prêt est inférieur à la valeur du titre donné en garantie.
 - the cash borrower. | Il reçoit moins d'argent à cause de cette décote.

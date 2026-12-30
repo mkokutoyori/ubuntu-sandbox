@@ -1,32 +1,32 @@
-# A1
+# A3
 The bid price in a dealer market is the price at which the dealer:
 + will buy from an investor. | L'investisseur vend au *bid* et achète au *ask*.
 - will sell to an investor. | C'est le *ask*.
 - bought the security originally. | Le prix d'origine ne figure pas dans l'offre.
 
-# A1
+# A3
 An order-driven market matches buyers and sellers primarily by:
 + price priority, then time priority. | Le meilleur prix passe d'abord, puis le premier arrivé.
 - the size of the investor. | La taille du client ne donne aucune priorité.
 - the dealer's choice of the best customer. | Les règles sont automatiques.
 
-# A1
+# A3
 An investor shorts 100 shares at 30 and buys them back at 24, after a dividend of 1 per share was paid. Ignoring interest, the profit is closest to:
 + {{= 500 ; 0}} | (30 − 24 − 1) × 100 : le vendeur à découvert rembourse le dividende.
 - {{= 600 ; 0}} | Le dividende dû au prêteur a été oublié.
 - {{= 700 ; 0}} | Le dividende a été ajouté au lieu d'être retranché.
 
-# A2
-The tendency of small companies to have earned higher risk-adjusted returns in some periods is an example of:
-+ a cross-sectional market anomaly. | Elle compare des entreprises entre elles.
-- a time-series anomaly linked to momentum. | Elle porterait sur l'évolution dans le temps.
-- strong-form efficiency. | Une anomalie met l'efficience en doute.
+# A4
+A company carries out a three-for-one stock split. All else equal, a shareholder's:
++ ownership percentage is unchanged. | Trois fois plus d'actions, chacune valant trois fois moins.
+- wealth is multiplied by three. | Le prix de l'action est divisé par trois.
+- dividend yield is divided by three. | Le dividende par action et le prix baissent ensemble.
 
-# A2
-Which factor most likely improves a market's efficiency?
-+ A large number of active, informed participants | Leurs échanges font entrer l'information dans les prix.
-- Restrictions on short selling during market declines | Elles empêchent les avis négatifs de s'exprimer.
-- High trading costs | Elles découragent l'arbitrage.
+# A1
+Compared with publicly listed shares, private equity securities typically have:
++ fewer disclosures and lower liquidity. | Il n'y a ni marché quotidien ni obligation de tout publier.
+- a price that is quoted continuously on an exchange. | C'est le propre d'une société cotée.
+- a larger number of shareholders. | Les propriétaires sont au contraire peu nombreux.
 
 # A3
 A market-capitalization-weighted index holds X (price 10, 1,000 shares) and Y (price 50, 100 shares). X rises 20% and Y falls 10%. The index return is closest to:
@@ -40,13 +40,13 @@ A total return index differs from a price return index by including:
 - the fees of index funds. | Les frais n'y figurent pas.
 - only shares that rose in value. | Ce serait un biais.
 
-# A4
+# A2
 Voting rights that let a minority shareholder give all votes to a single board candidate are:
 + cumulative. | Les voix peuvent être concentrées sur un candidat.
 - statutory. | Chaque action donne une voix par siège.
 - convertible. | Le mot décrit un titre échangeable.
 
-# A4
+# A5
 A company's book value of equity is 400, and its market value is 900. The difference mainly reflects:
 + investors' expectations about future performance. | Le prix regarde l'avenir, les comptes le passé.
 - an accounting error. | Les deux valeurs ont rarement une raison de coïncider.
@@ -148,7 +148,7 @@ A bond issuance in which the bank buys the whole issue and resells it is:
 - a best-efforts offering. | La banque ne garantit rien.
 - a private repo. | C'est un emprunt garanti par des titres.
 
-# O4
+# O3
 Compared with government bonds from the same country, corporate bonds typically have:
 + wider bid–ask spreads. | Ils s'échangent moins souvent.
 - lower yields. | Le risque de crédit se paie.
