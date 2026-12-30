@@ -89,6 +89,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...vpn.sysoptLines(),
       ...vpn.cryptoLines(),
       ...this.managementLines(),
+      ...fw.dhcpService().serverLines(),
+      ...fw.dhcpService().relayLines(),
       ...vpn.groupPolicyLines(),
       ...this.administration.accountLines(),
       ...vpn.tunnelGroupLines(),
@@ -99,6 +101,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
   }
 
   private interfaceLines(): string[] {
+    const dhcp = this.fw.dhcpService();
     const { forcedSpeeds, forcedDuplexes } = this.fw.runningState();
     return this.fw.interfaceNames().flatMap((name) => {
       const info = this.fw.getInterfaceTable().get(name);
@@ -116,7 +119,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
         ...(vlan === undefined ? [] : [vlan.vid === null ? ' no vlan' : ` vlan ${vlan.vid}`]),
         zone === undefined ? ' no nameif' : ` nameif ${zone}`,
         zone === undefined ? ' no security-level' : ` security-level ${this.fw.securityLevelOf(name) ?? 0}`,
-        info?.ip && info.mask ? ` ip address ${info.ip} ${info.mask}` : ' no ip address',
+        dhcp.clientTakesRoute(name) !== undefined ? ` ip address dhcp${dhcp.clientTakesRoute(name) ? ' setroute' : ''}`
+          : info?.ip && info.mask ? ` ip address ${info.ip} ${info.mask}` : ' no ip address',
         ...this.fw.dynamicRouting().interfaceLines(name),
         ...this.fw.siteToSite().configuration.tunnelLines(name),
         '!',
@@ -220,7 +224,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       if (NAMED_SECTIONS.includes(section)) this.access.clearConfiguration(section, undefined);
       else this.clearSection(section);
     }
-    for (const section of ['ssh', 'telnet', 'dns', 'logging', 'mtu', 'arp', 'aaa', 'username', 'passwd', 'privilege', 'same-security-traffic', 'interface', 'name']) this.clearSection(section);
+    for (const section of ['dhcprelay', 'dhcpd', 'ssh', 'telnet', 'dns', 'logging', 'mtu', 'arp', 'aaa', 'username', 'passwd', 'privilege', 'same-security-traffic', 'interface', 'name']) this.clearSection(section);
     this.fw.runningState().enablePasswords.clear();
     this.fw.runningState().denyFlow['alert-interval'] = undefined;
     this.fw.runningState().denyFlow['deny-flow-max'] = undefined;
@@ -232,6 +236,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
       for (const route of state.routeLines.splice(0)) this.fw.removeRoute(route.network, route.mask, route.gateway);
       return;
     }
+    if (section === 'dhcpd') { this.fw.dhcpService().clearServer(); return; }
+    if (section === 'dhcprelay') { this.fw.dhcpService().clearRelay(); return; }
     if (section === 'nat') { this.translations.clearConfiguration(); return; }
     if (section === 'dns') { state.dnsGroups.clear(); state.dnsLookupInterfaces.clear(); this.fw.applyDnsConfiguration(); return; }
     if (section === 'interface') { this.clearInterfaces(); return; }

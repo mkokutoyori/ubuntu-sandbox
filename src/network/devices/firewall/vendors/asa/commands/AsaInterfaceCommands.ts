@@ -2,6 +2,7 @@ import type { AsaInterfaceHost } from '@/cli/vendors/asa/asaInterfaceFamily';
 import { classfulMask, isValidIPv4, isValidSubnetMask, networkAddress } from '@/network/core/ip';
 import { MACAddress } from '../../../../../core/types';
 import { CliInvalidInput } from '../../../../shells/cli/CliDiagnostic';
+import type { AsaDhcpCommands } from './AsaDhcpCommands';
 import type { AsaVpnCommands } from './AsaVpnCommands';
 import type { AsaFirewall } from '../AsaFirewall';
 import { asaDefaultSecurityLevel } from '../AsaProfile';
@@ -26,7 +27,8 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   private selected?: string;
   readonly views: AsaInterfaceViews;
 
-  constructor(private readonly fw: AsaFirewall, private readonly shell: AsaInterfaceSelection, private readonly siteToSite: AsaVpnCommands) {
+  constructor(private readonly fw: AsaFirewall, private readonly shell: AsaInterfaceSelection, private readonly siteToSite: AsaVpnCommands,
+    private readonly dhcp: AsaDhcpCommands) {
     this.views = new AsaInterfaceViews(fw);
   }
 
@@ -122,6 +124,8 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
 
   ipAddress(text: string | undefined): string {
     const iface = this.selectedPort();
+    if (text !== undefined && /^\s*dhcp\b/.test(text)) return this.addressFromDhcp(iface, WordCursor.of(text));
+    this.fw.dhcpService().stopClient(iface);
     if (text === undefined) {
       this.fw.configureInterface(iface, { ip: '0.0.0.0', mask: '0.0.0.0' });
       this.fw.runningState().addressMethods.delete(iface);
@@ -134,6 +138,17 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
     if (networkAddress(address, mask) === address && mask !== '255.255.255.255' && mask !== '255.255.255.254') return ASA_INVALID_INPUT;
     this.fw.configureInterface(iface, { ip: address, mask });
     this.fw.runningState().addressMethods.set(iface, this.fw.isReplaying() ? 'CONFIG' : 'manual');
+    return '';
+  }
+
+  private addressFromDhcp(iface: string, words: WordCursor): string {
+    words.expect('dhcp');
+    const takesRoute = words.accept('setroute');
+    words.finish();
+    const nameif = this.fw.getZoneTable().zoneOf(iface);
+    if (this.fw.tunnelInterface(iface) || (nameif !== undefined && this.fw.dhcpService().isRelayServerSide(nameif))) return ASA_INVALID_INPUT;
+    this.fw.runningState().addressMethods.set(iface, 'DHCP');
+    this.fw.dhcpService().startClient(iface, takesRoute);
     return '';
   }
 
@@ -159,6 +174,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
     const iface = this.selectedPort();
     if (this.fw.tunnelInterface(iface)) return this.siteToSite.shutdownTunnel(down);
     this.fw.setInterfaceUp(iface, !down);
+    if (!down) this.fw.dhcpService().askForLease(iface);
     return '';
   }
 
@@ -240,8 +256,12 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   }
 
   showIpAddress(text: string | undefined): string {
-    const ports = this.portsAsked(text);
-    return ports === undefined ? ASA_INVALID_INPUT : this.views.addresses(ports);
+    const [, asked, detail] = /^(.*?)\s+dhcp(?:\s+(\S+))?\s*$/.exec(text ?? '') ?? [];
+    const ports = this.portsAsked(asked ?? text);
+    if (ports === undefined) return ASA_INVALID_INPUT;
+    if (asked === undefined) return this.views.addresses(ports);
+    if (detail === undefined) return ASA_INCOMPLETE;
+    return detail === 'lease' ? this.dhcp.showLease(ports[0]) : ASA_INVALID_INPUT;
   }
 
   showRoute(text: string | undefined): string {

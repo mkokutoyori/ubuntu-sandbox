@@ -49,7 +49,10 @@ export function asaInterfaceFamily(host: () => AsaInterfaceHost): CommandSpec[] 
       (args) => host().nameif(args.name), () => host().nameif(undefined)),
     spec('security-level', ['security-level', word('level', '<0-100>  Security level for the interface')], 'Specify the security level of this interface after this keyword',
       INTERFACE_MODES, (args) => host().securityLevel(args.level), () => host().securityLevel(undefined)),
-    spec('ip-address', ['ip', 'address', rest('address', 'IP address and mask', [{ keyword: 'A.B.C.D', description: 'Firewall\'s network interface address' }])],
+    spec('ip-address', ['ip', 'address', rest('address', 'IP address and mask', [
+      { keyword: 'A.B.C.D', description: 'Firewall\'s network interface address' },
+      { keyword: 'dhcp', description: 'Keyword to use DHCP to poll for information' },
+    ])],
       'Configure ip addresses', INTERFACE_MODES, (args) => host().ipAddress(args.address), () => host().ipAddress(undefined)),
     spec('vlan', ['vlan', word('id', '<1-4094>  VLAN id')], 'Set the VLAN tag for this interface', ['config-subif'],
       (args) => host().vlan(args.id), () => host().vlan(undefined)),

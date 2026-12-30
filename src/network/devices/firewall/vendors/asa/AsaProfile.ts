@@ -86,6 +86,7 @@ export const ASA_PROFILE: FirewallProfile = Object.freeze({
     'session-built': Object.freeze({ id: '302013', severity: 'informational' as const }),
     'session-torn-down': Object.freeze({ id: '302014', severity: 'informational' as const }),
     'policy-deny': Object.freeze({ id: '106023', severity: 'warnings' as const }),
+    'inbound-connection-denied': Object.freeze({ id: '106001', severity: 'critical' as const }),
     'policy-log': Object.freeze({ id: '106100', severity: 'informational' as const }),
     'translation-created': Object.freeze({ id: '305011', severity: 'informational' as const }),
   }),

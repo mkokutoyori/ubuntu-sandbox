@@ -48,3 +48,9 @@ export const ASA_UNIMPLEMENTED_REASONS: Readonly<Record<string, string>> = Objec
 export function asaAmbiguous(typed: string): string {
   return `ERROR: % Ambiguous command:  "${typed}"`;
 }
+
+export const ASA_NO_RELAY_SERVER = [
+  'DHCPRA: Warning - There are no DHCP servers configured!',
+  'No relaying can be done without a server!',
+  "Use the 'dhcprelay server <server_ip> <server_interface>' command",
+].join('\n');

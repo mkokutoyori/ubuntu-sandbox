@@ -14,6 +14,7 @@ import { AsaServicePolicyCommands } from './commands/AsaServicePolicyCommands';
 import { AsaNatCommands } from './commands/AsaNatCommands';
 import { AsaConnectionCommands } from './commands/AsaConnectionCommands';
 import { AsaTroubleshootingCommands } from './commands/AsaTroubleshootingCommands';
+import { AsaDhcpCommands } from './commands/AsaDhcpCommands';
 import { AsaVpnCommands } from './commands/AsaVpnCommands';
 import { AsaAdministration } from './commands/AsaAdministration';
 import { AsaSession } from './commands/AsaSession';
@@ -88,6 +89,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   private readonly connections: AsaConnectionCommands;
   private readonly troubleshooting: AsaTroubleshootingCommands;
   private readonly siteToSite: AsaVpnCommands;
+  private readonly dhcp: AsaDhcpCommands;
 
   constructor(private readonly fw: AsaFirewall) {
     this.state = fw.runningState();
@@ -106,13 +108,14 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
       whenResolved: (names, run) => this.afterResolving(names, run),
       username: () => this.session.username,
     });
+    this.dhcp = new AsaDhcpCommands(fw);
     this.siteToSite = new AsaVpnCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
     this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, this.siteToSite, replay);
     this.interfaces = new AsaInterfaceCommands(fw, {
       enter: (mode) => { this.mode = mode; },
       configurationLines: () => this.configuration.lines(),
       replay,
-    }, this.siteToSite);
+    }, this.siteToSite, this.dhcp);
     this.routing = new AsaRoutingCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, selectedPort: () => this.interfaces.selectedRoutedPort() });
   }
 
@@ -142,7 +145,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     if (!this.socleInstance) {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
-        routing: () => this.routing, siteToSite: () => this.siteToSite,
+        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp,
         servicePolicies: () => this.servicePolicies, translations: () => this.translations,
         connections: () => this.connections, troubleshooting: () => this.troubleshooting,
       }, (mode) => { this.mode = mode as AsaMode; });

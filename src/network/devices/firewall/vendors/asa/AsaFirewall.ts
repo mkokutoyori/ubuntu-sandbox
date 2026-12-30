@@ -18,6 +18,8 @@ import { ASA_PROFILE } from './AsaProfile';
 import { matchesAsaPassword } from './commands/AsaAdministration';
 import type { ManagementDialect } from '../../mgmt/FirewallCliServer';
 import { AsaShell } from './AsaShell';
+import type { FirewallLogEvent, FirewallLogFacts } from '../../logging/SyslogCatalog';
+import { AsaDhcp } from './dhcp/AsaDhcp';
 import { AsaRouting } from './routing/AsaRouting';
 import { AsaRunningState, ASA_KEY_EXCHANGE_GROUPS, ASA_DEFAULT_DNS_GROUP } from './AsaRunningState';
 import { ciscoSshIdentification } from '../../../../protocols/ssh/serverIdentification';
@@ -99,6 +101,7 @@ export class AsaFirewall extends Firewall {
     this.factoryName = name;
     this.treatFlowsWith((flow) => this.policies.treat(flow));
     this.protectTrafficWith(this.vpn);
+    this.dhcpConfiguration.watch();
     const mine = (event: { payload: { deviceId: string } }): boolean => event.payload.deviceId === this.id;
     this.getBus().subscribe('ipsec.ike.sa-installed', (event) => { if (mine(event)) this.tunnelSessions.opened(event.payload.peerIp, event.payload.version); });
     this.getBus().subscribe('ipsec.ike.sa-deleted', (event) => { if (mine(event)) this.tunnelSessions.closed(event.payload.peerIp, event.payload.reason); });
@@ -109,6 +112,10 @@ export class AsaFirewall extends Firewall {
     });
     this.getBus().subscribe('ipsec.sa.deleted', (event) => { if (mine(event)) this.vpn.followSecurityAssociations(); });
   }
+
+  private readonly dhcpConfiguration = new AsaDhcp(this);
+
+  dhcpService(): AsaDhcp { return this.dhcpConfiguration; }
 
   siteToSite(): AsaVpn { return this.vpn; }
 
@@ -124,6 +131,15 @@ export class AsaFirewall extends Firewall {
   private readonly packetCaptures = new AsaCaptures(this);
 
   servicePolicies(): AsaServicePolicies { return this.policies; }
+
+  override logFirewallEvent(event: FirewallLogEvent, facts: FirewallLogFacts): void {
+    super.logFirewallEvent(event === 'policy-deny' && this.refusedByLevels(facts) ? 'inbound-connection-denied' : event, facts);
+  }
+
+  private refusedByLevels({ protocol, reason, ingressZone }: FirewallLogFacts): boolean {
+    return protocol === 'TCP' && reason === 'implicit-deny'
+      && !this.accessRules.lists.bindings.some(({ direction, nameif }) => direction === 'global' || (direction === 'in' && nameif === ingressZone));
+  }
 
   dropCounters(): AsaDropCounters { return this.drops; }
 
@@ -227,6 +243,7 @@ export class AsaFirewall extends Firewall {
     this.accessRules?.refresh();
     this.routing?.refresh();
     this.vpn?.addressChanged();
+    this.dhcpConfiguration?.apply();
   }
 
   private readonly managementClosed = true;

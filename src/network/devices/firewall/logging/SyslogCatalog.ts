@@ -4,6 +4,7 @@ export type FirewallLogEvent =
   | 'session-built'
   | 'session-torn-down'
   | 'policy-deny'
+  | 'inbound-connection-denied'
   | 'policy-log'
   | 'translation-created';
 
@@ -30,6 +31,7 @@ export interface FirewallLogFacts {
   readonly severity?: Severity;
   readonly hits?: number;
   readonly intervalSec?: number;
+  readonly tcpFlags?: string;
   readonly icmpType?: number;
   readonly icmpCode?: number;
   readonly reason?: string;
@@ -50,6 +52,9 @@ export function firewallLogText(event: FirewallLogEvent, facts: FirewallLogFacts
     case 'policy-deny':
       return `Deny ${facts.protocol.toLowerCase()} src ${endpoint(facts, 'source')} dst ${endpoint(facts, 'destination')}`
         + `${icmpDetail(facts)} by access-group "${facts.ruleName ?? facts.ruleId ?? 'implicit'}" [0x0, 0x0]`;
+    case 'inbound-connection-denied':
+      return `Inbound ${facts.protocol} connection denied from ${facts.sourceIP}/${facts.sourcePort} to ${facts.destinationIP}/${facts.destinationPort}`
+        + ` flags ${facts.tcpFlags ?? ''} on interface ${facts.ingressZone}`;
     case 'policy-log':
       return `access-list ${facts.ruleName ?? facts.ruleId} ${facts.permitted ? 'permitted' : 'denied'} ${facts.protocol.toLowerCase()}`
         + ` ${facts.ingressZone}/${facts.sourceIP}(${facts.sourcePort}) -> ${facts.egressZone}/${facts.destinationIP}(${facts.destinationPort})`
