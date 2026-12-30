@@ -1,6 +1,8 @@
-## TP : une salle de marché dans un cahier
+## TP : les dérivés
 
-**Quatorze questions**, **21 minutes**. Le conseil du chef : écrivez les quatre termes de la parité et la formule de π **avant** de commencer. Ce sera aussi votre premier geste, le jour J, sur la feuille de brouillon.
+Voici **quatorze questions**, à faire en **21 minutes**.
+
+Avant de commencer, écrivez sur votre brouillon les deux formules dont presque tout dépend : la parité *put-call* et la probabilité risque-neutre π. Faites de même le jour de l'examen, dans les premières secondes : vous n'aurez plus à les chercher sous la pression.
 
 ::: exam-question
 **Question 1.** Un agriculteur vend un forward sur 500 tonnes de blé à 210. À l'échéance, le blé vaut 195. Quel est son gain sur le contrat ?
@@ -214,10 +216,12 @@
 **B** : Le rapport est inversé.
 :::
 
-### Combien ?
+### Que faire de votre score ?
 
 | Score | Ce que cela veut dire |
 |:-----:|-----------------------|
-| 11 à 14 | Vous pouvez expliquer un swap à table. Ne le faites pas. |
-| 8 à 10 | Refaites à la main l'arbre du chapitre 77. |
-| 0 à 7 | Reprenez les chapitres 72 et 73 : le reste s'appuie dessus. |
+| 11 à 14 | Très bien. Vous pouvez continuer. |
+| 8 à 10 | Refaites à la main l'arbre du chapitre 77 et l'exemple du swap du chapitre 75. |
+| 0 à 7 | Reprenez les chapitres 72 et 73 : les autres s'appuient dessus. |
+
+Nous avons étudié les actions, les obligations et les contrats qui en dépendent. Il reste tout ce qui n'entre dans aucune de ces boîtes : un immeuble, une forêt, une entreprise non cotée, un tableau, un bitcoin.
