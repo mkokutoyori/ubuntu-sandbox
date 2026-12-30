@@ -114,13 +114,17 @@ $$ \sigma_T = \sigma \sqrt{T} $$
 
 soit 1,2 × √250 = **{{= 1.2*sqrt(250) ; 1}} % par an**. Retenez l'idée : quatre fois plus de temps, deux fois plus de volatilité.
 
-### Trois lois pour plus tard
+### Trois lois pour trois nouvelles questions
 
-Les deux prochains chapitres auront besoin de trois lois supplémentaires. Voici à quoi elles servent ; vous y reviendrez au moment utile.
+La loi normale répond à une question précise : à quelle distance de la moyenne tombe un résultat, **quand on connaît déjà l'écart type** ? Dans les deux prochains chapitres, trois autres questions se poseront. Chacune a sa loi. Il suffit pour l'instant de savoir quelle question appelle quelle loi.
 
-La loi **t de Student** ressemble à la loi normale, avec des queues plus épaisses. On s'en sert quand on ne connaît pas le véritable écart type et qu'il a fallu l'estimer avec peu de données : cette incertitude supplémentaire rend les grands écarts plus fréquents. Sa forme dépend d'un nombre appelé **degrés de liberté** (*degrees of freedom*), lié à la quantité de données. Plus il est grand, plus la loi de Student se confond avec la loi normale.
+**« Je n'ai que six mois de données. »** On vous présente un fonds créé il y a six mois. Son écart type est inconnu : vous devez l'estimer à partir de six nombres, donc vous pouvez vous tromper de beaucoup. Il faut élargir la marge d'erreur. Avec la loi normale, 95 % des valeurs se trouvent à moins de 1,96 écart type de la moyenne. Avec six mois de données, on va jusqu'à {{= studentQuantile(0.975,5) ; 2}} ; avec 31 mois, {{= studentQuantile(0.975,30) ; 2}} suffit ; avec 121 mois, {{= studentQuantile(0.975,120) ; 2}}. Plus on a de données, plus on se rapproche de 1,96. La loi qui donne ces nombres s'appelle la loi **t de Student**. Elle ressemble à la loi normale, avec des queues plus épaisses. Sa forme dépend d'un nombre appelé **degrés de liberté** (*degrees of freedom*) : ici, le nombre de données moins un, soit 5, 30 et 120.
 
-La loi du **khi-deux** (*chi-square*) décrit une somme de carrés. Elle sert à tester une variance. La loi **F** décrit un rapport de deux variances et sert à les comparer. Comme des carrés ne sont jamais négatifs, ces deux lois ne prennent que des valeurs positives.
+**« Ce gérant promet un risque de 3 %. Tient-il parole ? »** Cette fois, on ne s'interroge plus sur une moyenne, mais sur un écart type, donc sur une variance. Une variance se calcule en additionnant des carrés. La loi qui décrit une somme de carrés est celle du **khi-deux** (*chi-square*).
+
+**« Ce fonds est-il plus risqué que cet autre ? »** On divise la variance du premier par celle du second. Un rapport de 1 signifie qu'ils sont aussi risqués l'un que l'autre. Mais un rapport de 1,3 peut-il venir du hasard ? La loi qui décrit un rapport de deux variances est la loi **F**.
+
+Des carrés ne sont jamais négatifs. Le khi-deux et F ne prennent donc que des valeurs positives, contrairement à la loi normale et à celle de Student. Nous ferons les calculs des deux derniers exemples au chapitre 12.
 
 ### À l'examen
 

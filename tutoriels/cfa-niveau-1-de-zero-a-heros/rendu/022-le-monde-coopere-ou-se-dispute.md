@@ -94,10 +94,14 @@ Deux pays se disputent à propos d'un droit de douane. Ils portent l'affaire dev
 
 Le commerce dépend des relations entre États. L'étude de ces relations, de la géographie et du pouvoir s'appelle la **géopolitique**. On peut situer un pays en posant deux questions : est-il ouvert aux échanges ? coopère-t-il avec les autres ?
 
-- Ouvert et coopératif : c'est le **multilatéralisme**. Beaucoup de pays partagent les mêmes règles.
-- Ouvert mais peu coopératif : c'est l'**hégémonie**. Un pays puissant impose ses règles aux autres.
-- Peu ouvert mais coopératif : c'est le **bilatéralisme**. On passe des accords à deux, au cas par cas.
-- Ni ouvert ni coopératif : c'est l'**autarcie**. On essaie de se suffire à soi-même.
+Suivons les cadres de vélo que Merisier fait venir d'Asie, dans quatre mondes différents.
+
+- **Tous les pays suivent les mêmes règles.** Un droit de douane abusif se conteste devant une organisation commune. Merisier peut signer un contrat de cinq ans sans trop s'inquiéter. Les pays sont ouverts et coopèrent : c'est le **multilatéralisme**.
+- **Un pays puissant fixe les règles.** On commerce beaucoup, mais selon ses conditions, qu'il peut changer quand cela l'arrange. Merisier doit suivre de près ce qu'il décide. Il est ouvert, mais coopère peu : c'est l'**hégémonie**.
+- **Les pays négocient deux par deux.** Les cadres entrent librement s'ils viennent d'un pays avec lequel il existe un accord, et sont lourdement taxés sinon. Merisier choisit ses fournisseurs selon les accords. On coopère au cas par cas, sans s'ouvrir à tous : c'est le **bilatéralisme**.
+- **Chacun veut tout produire chez soi.** Les cadres étrangers n'entrent plus. Merisier doit les faire fabriquer sur place, plus cher. On n'est ni ouvert ni coopératif : c'est l'**autarcie**.
+
+Pour l'investisseur, passer d'un monde à l'autre change donc les coûts et les ventes d'une entreprise, même si elle n'a rien fait.
 
 L'ouverture générale des dernières décennies s'appelle la **mondialisation** (*globalization*). Elle a fait baisser les coûts, mais elle a créé des dépendances, comme celle de Merisier envers son cargo. Depuis quelques crises, des entreprises rapatrient une partie de leur production (*reshoring*) ou choisissent un second fournisseur, plus cher mais plus proche. C'est l'équivalent d'un serveur de secours : on paie un peu plus pour ne pas tout perdre.
 

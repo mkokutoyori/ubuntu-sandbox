@@ -69,11 +69,25 @@ Gardez aussi une question en réserve : « combien d'argent cela représente-t-i
 
 Le raisonnement ne change jamais : une hypothèse, une distance, une limite. Seule la formule de la distance change selon ce que l'on teste.
 
-**Deux moyennes.** Le fonds A bat-il le fonds B ? Si les deux séries sont indépendantes, on compare les moyennes avec un test t. Si les deux fonds sont observés pendant les **mêmes mois**, il y a mieux à faire. Un mauvais mois de Bourse fait baisser les deux à la fois ; cette agitation commune brouille la comparaison. On calcule donc, mois par mois, la **différence** entre A et B, et l'on teste si la moyenne de ces différences est nulle. L'agitation commune disparaît dans la soustraction. C'est le test sur **observations appariées** (*paired comparison*).
+**Deux moyennes.** Le fonds A bat-il le fonds B ? Voici quatre mois de rendements.
 
-**Une variance.** Un gérant promet une volatilité de 10 %. La tient-il ? On utilise la loi du khi-deux : χ² = (n − 1)s² ÷ σ~0~², où s² est la variance observée et σ~0~² celle qui est promise.
+| Mois | 1 | 2 | 3 | 4 | Moyenne |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Fonds A (%) | −6 | 5 | 1 | 4 | 1,00 |
+| Fonds B (%) | −7 | 3 | 0 | 3 | −0,25 |
+| Différence | 1 | 2 | 1 | 1 | 1,25 |
 
-**Deux variances.** Le fonds A est-il plus risqué que B ? On divise une variance par l'autre, la plus grande en haut : F = s~1~² ÷ s~2~². Si elles sont égales, le rapport est proche de 1.
+Si l'on compare simplement les deux moyennes, on trouve t = 0,36. C'est très peu : les rendements sautent de −7 à +5, et un écart de 1,25 se perd dans cette agitation. Pourtant, regardez la dernière ligne : A a fait mieux que B **tous les mois**. L'agitation vient de la Bourse, et elle frappe les deux fonds en même temps. En soustrayant mois par mois, on la fait disparaître. On teste alors si la moyenne des différences est nulle : t = 1,25 ÷ (0,50 ÷ √4) = **5,00**, au-delà de la limite de 3,18 (trois degrés de liberté). Cette fois, on conclut que A est meilleur.
+
+Ce second calcul est le test sur **observations appariées** (*paired comparison*). On l'utilise dès que les deux séries concernent les mêmes mois ou les mêmes entreprises. Si les deux groupes n'ont aucun lien, il ne reste que le premier calcul.
+
+**Une variance.** Un gérant promet un écart type de 3 % par mois au plus. Sur 25 mois, on observe 4 %. A-t-il pris trop de risque, ou a-t-il manqué de chance ? La distance se mesure avec la loi du khi-deux :
+
+$$ \chi^2 = \frac{(n-1)\,s^2}{\sigma_0^2} $$
+
+s² est la variance observée et σ~0~² celle qui est promise. S'il tient parole, le résultat est proche de n − 1, soit 24. Ici, 24 × 16 ÷ 9 = **42,7**. La table du khi-deux donne une limite de 36,4 pour 24 degrés de liberté et un risque d'erreur de 5 %. On la dépasse : il ne tient pas sa promesse.
+
+**Deux variances.** Sur 31 mois, le fonds A a un écart type de 5 % et le fonds B de 4 %. A est-il vraiment plus risqué ? On divise les variances, la plus grande en haut : F = s~1~² ÷ s~2~² = 25 ÷ 16 = **1,56**. S'ils étaient aussi risqués l'un que l'autre, le rapport serait proche de 1. La table F donne une limite de 1,84 pour 30 et 30 degrés de liberté. On reste en dessous : sur une période aussi courte, l'écart peut venir du hasard.
 
 **Une corrélation.** Deux actions ont une corrélation de 0,35 sur 30 mois. Est-ce un vrai lien ou un hasard ?
 
@@ -81,7 +95,15 @@ $$ t = \frac{r\sqrt{n-2}}{\sqrt{1-r^2}} $$
 
 r est la corrélation observée. On trouve t = 0,35 × √28 ÷ √(1 − 0,1225) = **1,98**, sous la limite de 2,05 : pas de preuve. Avec 60 mois et la même corrélation, t vaudrait 2,85, et la conclusion s'inverserait. Le même lien devient convaincant quand on l'observe plus longtemps.
 
-**Deux classements en catégories.** La taille d'une entreprise (petite, moyenne, grande) est-elle liée au fait de verser un dividende (oui, non) ? On compare les effectifs observés à ceux que l'on aurait sans aucun lien, avec un khi-deux.
+**Deux classements en catégories.** Les grandes entreprises versent-elles plus souvent un dividende que les petites ? On en examine 100.
+
+| | Verse un dividende | N'en verse pas | Total |
+|---|:---:|:---:|:---:|
+| Petites | 20 | 30 | 50 |
+| Grandes | 40 | 10 | 50 |
+| Total | 60 | 40 | 100 |
+
+Au total, 60 % des entreprises versent un dividende. Si la taille ne jouait aucun rôle, on en trouverait 60 % dans chaque ligne, donc 30 petites et 30 grandes. On en observe 20 et 40. Pour mesurer l'écart de tout le tableau, on prend dans chaque case (observé − attendu)² ÷ attendu, et l'on additionne : 100/30 + 100/20 + 100/30 + 100/20 = **16,7**. La table du khi-deux donne ici une limite de 3,84. On est bien au-delà : la taille et le dividende sont liés.
 
 Voici le récapitulatif. Les degrés de liberté disent quelle ligne de la table utiliser.
 
