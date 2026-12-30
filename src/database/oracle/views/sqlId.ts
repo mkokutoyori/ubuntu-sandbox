@@ -1,5 +1,6 @@
 import { md5 } from '@/crypto/hash/md5';
 import { utf8ToBytes } from '@/crypto/encoding';
+import { remembering } from '@/network/core/Remembered';
 
 const SQL_ID_ALPHABET = '0123456789abcdfghjkmnpqrstuvwxyz';
 const SQL_ID_LENGTH = 13;
@@ -12,7 +13,7 @@ export interface SqlIdentity {
   readonly hashValue: number;
 }
 
-export function sqlIdentity(text: string): SqlIdentity {
+export const sqlIdentity = remembering((text: string): SqlIdentity => {
   const digest = md5(utf8ToBytes(`${text}\0`));
   const words = new DataView(digest.buffer, digest.byteOffset, digest.byteLength);
   const high = words.getUint32(8, true);
@@ -23,8 +24,8 @@ export function sqlIdentity(text: string): SqlIdentity {
     sqlId = SQL_ID_ALPHABET[Number(value & SQL_ID_DIGIT_MASK)] + sqlId;
     value >>= SQL_ID_DIGIT_BITS;
   }
-  return { sqlId, hashValue: low };
-}
+  return Object.freeze({ sqlId, hashValue: low });
+});
 
 export function singleLineSqlText(text: string): string {
   return text.replace(/[\n\t]/g, ' ');
