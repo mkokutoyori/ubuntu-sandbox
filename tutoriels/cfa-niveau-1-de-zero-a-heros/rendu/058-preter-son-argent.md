@@ -1,62 +1,78 @@
 # Partie 7 : Les obligations {.part}
 
 ::: part-intro
-Salomé sourit : c'est son étage. Le marché des obligations est plus vaste que celui des actions, et presque personne n'en parle au dîner. Une obligation est pourtant l'objet le plus **calculable** de la finance : on connaît les flux, on connaît les dates. Vous allez adorer. Trois idées suffisent : le prix est une valeur actuelle, la durée mesure la sensibilité, et l'emprunteur peut ne pas payer.
+Jusqu'ici, nous achetions une part d'entreprise en espérant qu'elle grandisse. Cette partie étudie l'autre façon de placer son argent : le prêter. Un prêt semble plus simple, puisque les montants et les dates sont écrits d'avance. Pourtant, son prix change tous les jours, et trois questions vont nous occuper : comment calculer ce prix, de combien il bouge quand les taux changent, et que se passe-t-il si l'emprunteur ne paie pas. Cette matière représente 11 à 14 % de l'examen.
 :::
 
-## Prêter son argent
+## Qu'est-ce qu'une obligation ?
 
-Merisier a besoin de 50 millions pour cinq ans. Aucune banque ne veut prêter autant seule. L'entreprise découpe donc l'emprunt en 50 000 morceaux de 1 000 euros, et les vend. Chaque morceau est une **obligation** (*bond*).
+Merisier veut construire une seconde usine et a besoin de 50 millions d'euros. Sa banque trouve la somme trop grosse pour elle seule. Merisier a donc une autre idée : demander un peu d'argent à beaucoup de gens. Elle découpe son emprunt en 50 000 morceaux de 1 000 euros et les vend. Camille en achète un.
 
-### La fiche d'identité
+Camille vient de prêter 1 000 euros à Merisier. Le papier qui le prouve s'appelle une **obligation** (*bond*). Contrairement à une action, il ne lui donne aucune part de l'entreprise et aucun vote. Il lui donne une promesse écrite. Ce chapitre lit cette promesse ligne par ligne.
 
-| Élément | Anglais | Merisier 2031 |
-|---------|---------|---------------|
-| **Émetteur** | *issuer* | Ateliers Merisier |
-| **Échéance** | *maturity* | 5 ans |
-| **Nominal** | *par value*, *principal* | 1 000 € |
-| **Coupon** | *coupon rate*, *frequency* | 6 %, une fois par an |
-| **Rang** | *seniority* | prioritaire, non garantie |
-| **Clauses** | *contingency provisions* | remboursable après 3 ans |
+### Les éléments de la promesse
 
-- La durée restante s'appelle le **ténor** (*tenor*). Moins d'un an : **marché monétaire** (*money market*). Plus : **marché obligataire** (*capital market*). Sans fin : obligation **perpétuelle**.
-- Un coupon de 6 % semestriel, c'est **30 euros deux fois par an**. La convention américaine et britannique ; beaucoup d'obligations européennes paient une fois par an.
-- Le coupon peut être **fixe**, **variable** (*floating*), ou nul (**zéro-coupon**).
+Voici ce que Merisier s'engage à faire : verser 60 euros à Camille chaque année pendant cinq ans, puis lui rendre ses 1 000 euros.
 
-Le **rendement** (*yield*) n'est pas le coupon. Le coupon est écrit dans le contrat et ne bouge plus. Le rendement se calcule à partir du **prix** du jour, et bouge sans cesse.
+Chaque morceau de cette phrase porte un nom.
 
-La courbe qui relie échéances et rendements d'un même emprunteur s'appelle la **courbe des taux** (*yield curve*). Normalement, elle monte.
+- Celui qui emprunte est l'**émetteur** (*issuer*) : ici, Merisier.
+- La somme qu'il rendra à la fin est le **nominal** (*par value*, *face value* ou *principal*) : 1 000 euros.
+- Les intérêts versés régulièrement sont les **coupons**. Le **taux de coupon** (*coupon rate*) est leur montant annuel divisé par le nominal : 60 ÷ 1 000 = 6 %. Le mot vient du temps où l'on découpait un petit bon sur le titre en papier pour réclamer ses intérêts.
+- La date du remboursement est l'**échéance** (*maturity*). Le temps qui reste jusqu'à cette date s'appelle la **durée résiduelle** (*tenor*).
 
-### Le contrat
+Beaucoup d'obligations, surtout américaines et britanniques, versent leur coupon **deux fois par an**. Avec un taux de 6 %, Camille recevrait alors 30 euros tous les six mois, et non 60. L'examen utilise très souvent cette convention : lisez toujours l'énoncé.
 
-Le **contrat d'émission** (*bond indenture*) est la loi entre les parties. Un **fiduciaire** (*trustee*) veille à son application au nom des milliers de prêteurs. Il précise :
+Le coupon n'est pas forcément fixe. Il peut être **variable** (*floating*), et suivre les taux du marché. Il peut aussi ne pas y en avoir du tout : l'investisseur paie alors moins que le nominal au départ, et le reçoit en entier à la fin. C'est l'obligation **zéro-coupon**.
 
-- l'**entité** qui doit payer : la société mère, ou une filiale ? Nuance capitale ;
-- la **source** du remboursement : pour un État, l'impôt ; pour une entreprise, ses flux ; pour une titrisation, des crédits ;
-- la **garantie** (*collateral*) : des actifs que l'on peut saisir. Une obligation **garantie** (*secured*) est plus sûre qu'une **non garantie** (*unsecured*) ;
-- les **rehaussements** (*credit enhancements*) ;
-- les **clauses** (*covenants*).
+Selon la durée, on parle de deux marchés. Les emprunts d'un an au plus se négocient sur le **marché monétaire** (*money market*). Les plus longs relèvent du **marché des capitaux** (*capital market*). Quelques obligations n'ont même pas d'échéance : elles versent un coupon sans fin et sont dites **perpétuelles**.
 
-### Faire, ne pas faire
+### Coupon et rendement : à ne pas confondre
 
-**Clauses affirmatives** (*affirmative covenants*) : ce que l'on **promet de faire**. Payer à l'heure, publier ses comptes, assurer l'usine, respecter la loi. Souvent administratives, peu coûteuses. Deux méritent un nom :
+Un an plus tard, Camille a besoin d'argent. Elle vend son obligation à un voisin, qui la lui paie 950 euros. Le voisin recevra lui aussi 60 euros par an, puis 1 000 euros à la fin. Mais il n'a déboursé que 950 euros. Son placement lui rapporte donc plus de 6 % par an.
 
-- ***cross-default*** : un défaut sur **une** dette met en défaut **toutes** les autres ;
-- ***pari passu*** : cette dette sera traitée à égalité avec les autres du même rang.
+Ce qu'un investisseur gagne réellement, compte tenu du prix qu'il a payé, s'appelle le **rendement** (*yield*). Nous apprendrons à le calculer au chapitre 61. Pour l'instant, retenez la différence : le **coupon** est écrit dans le contrat et ne change pas ; le **rendement** dépend du **prix** et change tous les jours.
 
-**Clauses négatives** (*negative covenants*) : ce que l'on **s'interdit**. Trop de dettes nouvelles, trop de dividendes, vendre les actifs, donner des garanties à d'autres (*negative pledge*). Elles coûtent davantage à l'emprunteur, et protègent mieux le prêteur.
+Un même emprunteur ne paie pas le même rendement pour un an et pour dix ans. Si l'on dessine ses rendements selon la durée, on obtient la **courbe des taux** (*yield curve*). Le plus souvent, elle monte : on demande davantage pour prêter plus longtemps.
 
-Elles prennent deux formes : de **maintien** (*maintenance* : dette ÷ EBITDA toujours inférieure à 4, testé chaque trimestre) ou d'**exercice** (*incurrence* : interdit seulement au moment d'une action, par exemple emprunter encore).
+### Le contrat et son gardien
 
-Voyons la première à l'œuvre. Merisier a 80 de dettes et un EBITDA de 35 : son ratio est de 2,3. La limite est de 4. Tant que l'EBITDA reste au-dessus de 80 ÷ 4 = **20**, tout va bien. Il peut donc chuter de 43 % avant l'alarme. S'il tombe à 18, le ratio passe à 4,4 : l'entreprise paie toujours ses coupons, à l'heure, et pourtant elle a rompu son contrat. Le prêteur peut alors exiger une renégociation : un taux plus haut, une garantie, une vente d'actifs. Voilà l'utilité de la clause. Elle fait sonner l'alerte **avant** l'incendie, quand il reste quelque chose à sauver.
+Que se passe-t-il si Merisier ne paie pas ? Camille ne va pas engager un avocat pour 1 000 euros. Et les 50 000 morceaux sont répartis entre des milliers de personnes. On désigne donc un représentant commun, le **fiduciaire** (*trustee*), qui vérifie que l'emprunteur respecte ses engagements.
 
-Avec une clause d'exercice, le même EBITDA de 18 ne déclencherait rien. L'entreprise n'aurait simplement plus le droit d'emprunter davantage. La première surveille un état en continu, la seconde contrôle une opération au moment où on la lance.
+Ces engagements figurent dans le **contrat d'émission** (*bond indenture*). Il répond à trois questions que tout prêteur devrait se poser.
+
+**Qui me doit cet argent ?** « Merisier » peut désigner la société mère, ou une filiale créée pour l'usine. Si la filiale emprunte et n'a presque rien, la richesse de la mère ne vous aidera peut-être pas.
+
+**D'où viendra l'argent du remboursement ?** Pour une entreprise, de son activité. Pour un État, des impôts. Pour d'autres montages, d'un ensemble de crédits, comme nous le verrons au chapitre 69.
+
+**Qu'ai-je en cas de problème ?** Si le contrat prévoit que l'on peut saisir l'usine, l'obligation est **garantie** (*secured*), et l'usine est la garantie (*collateral*). Sinon, elle est **non garantie** (*unsecured*), et l'on compte seulement sur la solidité de l'emprunteur. D'autres protections peuvent s'ajouter, comme une assurance ou la caution d'une banque. On les appelle des **rehaussements de crédit** (*credit enhancements*).
+
+### Les règles de conduite de l'emprunteur
+
+Imaginez que vous prêtiez 5 000 euros à un cousin. La semaine suivante, il emprunte 50 000 euros ailleurs et part en croisière. Vous auriez aimé mettre quelques règles par écrit.
+
+Un prêteur professionnel le fait. Ces règles s'appellent des **clauses** (*covenants*), et il y en a de deux sortes.
+
+Les clauses **affirmatives** (*affirmative covenants*) disent ce que l'emprunteur **doit faire** : payer à temps, publier ses comptes, assurer l'usine, respecter la loi. Elles ne le gênent guère. Deux d'entre elles sont à connaître.
+
+- Le **défaut croisé** (*cross-default*) : si l'emprunteur manque un paiement sur **une** de ses dettes, il est considéré en défaut sur **toutes**. Vous n'attendez pas votre tour.
+- L'égalité de rang (*pari passu*, « d'un pas égal » en latin) : votre dette sera traitée comme toutes les autres de même rang.
+
+Les clauses **négatives** (*negative covenants*) disent ce que l'emprunteur **ne doit pas faire** : trop emprunter, verser trop de dividendes, vendre l'usine, donner des garanties à d'autres prêteurs (cette dernière interdiction s'appelle *negative pledge*). Elles le gênent davantage, et protègent mieux le prêteur.
+
+### Une clause en action
+
+Prenons une règle chiffrée. Merisier promet que sa dette ne dépassera jamais 4 fois son EBITDA. Aujourd'hui, le rapport est de 80 ÷ 35 = 2,3. Il y a de la marge. À partir de quel EBITDA la règle serait-elle violée ? 80 ÷ 4 = 20 millions. L'EBITDA peut donc baisser de 43 % avant d'atteindre la limite.
+
+Supposons qu'il tombe à 18. Le rapport passe à 80 ÷ 18 = 4,4. Merisier paie toujours ses coupons à l'heure, mais elle a violé le contrat. Les prêteurs peuvent exiger de renégocier : un taux plus élevé, une garantie, la vente d'un terrain. Voilà à quoi sert la clause : **donner l'alerte tôt**, quand il reste quelque chose à sauver.
+
+Cette clause est vérifiée chaque trimestre : c'est une clause de **maintien** (*maintenance covenant*). Il existe une version plus souple, la clause **d'exercice** (*incurrence covenant*), qui n'est vérifiée que lorsque l'entreprise veut faire quelque chose, par exemple emprunter encore. Avec elle, un EBITDA de 18 ne déclencherait rien ; Merisier n'aurait simplement plus le droit d'ajouter des dettes.
 
 ::: question
-Pourquoi le prêteur ne met-il pas cinquante interdictions ?
+Pourquoi le prêteur n'impose-t-il pas cinquante interdictions ?
 :::
 
-Trop serrées, elles empêchent l'entreprise de travailler, et finissent par provoquer le défaut qu'elles voulaient éviter. Un bon contrat ressemble à une bonne politique de droits : le minimum nécessaire.
+Parce qu'une entreprise ligotée travaille mal. Si elle ne peut plus ni investir ni vendre un atelier inutile, elle risque de faire faillite à cause des règles mêmes qui devaient l'éviter. Et elle ira emprunter ailleurs.
 
 ### À l'examen
 
@@ -105,10 +121,13 @@ Trop serrées, elles empêchent l'entreprise de travailler, et finissent par pro
 **C** : Elle garantit seulement un traitement égal entre dettes de même rang.
 :::
 
+L'obligation de Camille est la plus simple qui soit. Mais rien n'oblige à tout rembourser le dernier jour, ni à verser toujours le même coupon. Voyons quelles variantes existent, et à qui chacune profite.
+
 ::: summary
-- Émetteur, échéance, nominal, coupon, rang, clauses.
-- Coupon : dans le contrat. **Rendement** : dans le marché.
-- Moins d'un an : monétaire. Perpétuelle : sans échéance.
-- **Affirmative** : faire. **Négative** : s'interdire ; elle protège mieux.
-- *Cross-default*, *pari passu*, *negative pledge*.
+- Obligation : émetteur, nominal, coupon, échéance. Coupon semestriel : la moitié du taux annuel à chaque versement.
+- **Coupon** : fixé par le contrat. **Rendement** : dépend du prix payé.
+- Marché monétaire : un an au plus. Au-delà : marché des capitaux.
+- Le contrat précise qui doit, avec quel argent, et avec quelle garantie. Un fiduciaire (*trustee*) veille.
+- Clauses **affirmatives** : ce qu'il faut faire. **Négatives** : ce qui est interdit ; elles protègent mieux.
+- Clause de maintien : vérifiée en permanence. Clause d'exercice : seulement lors d'une opération.
 :::

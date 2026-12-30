@@ -59,7 +59,7 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *brokers* | courtiers | 2 | *butterfly* | déformation en papillon de la courbe | 66 |
 | *brownfield* | infrastructure existante | 82 | *buy side* | côté acheteur | 2 |
 | *budget deficit* | déficit | 20 | *buyback* | rachat de ses propres actions | 49 |
-| *bullet* | remboursement in fine | 66 | *buyouts* | rachats | 47 |
+| *bullet* | remboursement in fine | 59 | *buyouts* | rachats | 47 |
 
 ### C
 
@@ -260,7 +260,7 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *interest rate swap* | swap de taux | 75 | *inverse floater* | obligation à taux variable inversé | 70 |
 | *internal rate of return* | taux de rendement interne | 5 | *investment policy statement* | politique d'investissement | 90 |
 | *interquartile range* | écart interquartile | 8 | *issue rating* | note de l'émission | 67 |
-| *intrinsic value* | valeur intrinsèque | 50 | *issuer* | émetteur | 69 |
+| *intrinsic value* | valeur intrinsèque | 50 | *issuer* | émetteur | 58 |
 | *inventories* | stocks | 29 | *issuer-paid research* | analyse payée par l'émetteur | 96 |
 | *inventory turnover* | rotation des stocks | 37 | *issuer rating* | note de l'émetteur | 67 |
 
@@ -364,7 +364,7 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *paired comparison* | comparaison par paires | 12 | *perfect competition* | concurrence parfaite | 18 |
 | *par* | pair, valeur nominale | 61 | *performance fee* | commission de performance | 79 |
 | *par rate* | taux au pair | 63 | *performance obligations* | obligations de prestation | 27 |
-| *pari passu* | au prorata, à rang égal | 68 | *periodicity* | périodicité | 62 |
+| *pari passu* | au prorata, à rang égal | 58 | *periodicity* | périodicité | 62 |
 | *partial duration* | duration partielle | 66 | *permissioned* | registre avec permission | 84 |
 | *participating* | action de préférence participative | 47 | *permissionless* | registre sans permission | 84 |
 | *payables* | dettes fournisseurs | 29 | *perpetuity* | rente perpétuelle | 5 |

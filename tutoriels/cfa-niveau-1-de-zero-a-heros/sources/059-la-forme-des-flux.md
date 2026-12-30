@@ -1,19 +1,17 @@
-## La forme des flux
+## Les différentes formes d'obligations
 
-L'obligation la plus simple (*plain vanilla*, comme la glace) verse des coupons, puis rend tout à la fin. On dit qu'elle est ***bullet***. Mais on peut demander d'autres parfums.
+Camille reçoit 60 euros par an, puis 1 000 euros d'un coup la cinquième année. Mettez-vous à la place de Merisier : cette dernière année, il faudra trouver 50 millions en une seule fois. Que faire si les banques ne prêtent plus à ce moment-là ?
 
-### Rembourser petit à petit
+Quelqu'un d'autre s'inquiète pour l'inflation : dans quinze ans, que pourra-t-on acheter avec 1 000 euros ? Un troisième voudrait prêter, mais aussi profiter du succès de l'entreprise. Chaque inquiétude a donné naissance à une forme particulière d'obligation. Ce chapitre en fait le tour, en partant à chaque fois du problème à résoudre.
 
-| Structure | Le principal est rendu… | Dernier paiement |
-|-----------|-------------------------|:---:|
-| ***Bullet*** | en une fois, à la fin | énorme |
-| **Totalement amortie** (*fully amortizing*) | un peu à chaque échéance | comme les autres |
-| **Partiellement amortie** (*balloon*) | en partie en route, le reste à la fin | gros |
-| **Fonds d'amortissement** (*sinking fund*) | selon un calendrier, souvent par tirage au sort | réduit |
-| **Cascade** (*waterfall*) | selon l'ordre des tranches | chapitre 69 |
+### Comment rendre l'argent
+
+L'obligation de Camille rend tout à la fin. On la dit ***bullet*** (« remboursement en une fois »).
+
+Votre crédit immobilier, lui, fonctionne autrement. Chaque mois, vous payez des intérêts **et** vous rendez un peu du capital. À la fin, il ne reste rien à rembourser. Un tel prêt est **totalement amorti** (*fully amortizing*).
 
 {{let pmtA = 1000/annuity(0.05,5)}}
-Un crédit de 1 000 à 5 % sur 5 ans, totalement amorti, coûte `PV` 1000, `I/Y` 5, `N` 5, `PMT` = **{{= pmtA ; 2}}** par an.
+Prenons 1 000 euros empruntés à 5 % sur 5 ans, à rembourser par cinq paiements égaux. C'est une annuité, comme au chapitre 5. À la calculatrice : `PV` 1000, `I/Y` 5, `N` 5, `CPT` `PMT` donne **{{= pmtA ; 2}} euros** par an. Voyons ce que contient chaque paiement.
 
 ```python
 reste, taux, annees = 1000.0, 0.05, 5
@@ -28,51 +26,68 @@ for an in range(1, annees + 1):
 
 {{output}}
 
-Le paiement est constant ; la part d'intérêts fond, celle du principal grossit. C'est votre crédit immobilier. Pour le prêteur, amortir **réduit** le risque de crédit (il reste moins à perdre), mais **augmente** le risque de réinvestissement (il faut replacer plus tôt).
+La première année, on doit 1 000 euros, donc 50 euros d'intérêts ; le reste du paiement rembourse le capital. L'année suivante, on doit moins, donc on paie moins d'intérêts et l'on rembourse davantage. Le paiement total ne change pas.
 
-### Des coupons qui changent
+Est-ce mieux pour le prêteur ? D'un côté, oui : il récupère son argent peu à peu, donc il perd moins si l'emprunteur fait faillite en cours de route. C'est moins de **risque de crédit**. D'un autre côté, il doit replacer ces sommes plus tôt, peut-être à un taux plus faible. C'est plus de **risque de réinvestissement**.
 
-- **Variable** (*floating-rate note*, FRN) : taux de référence du marché (*market reference rate*, MRR) + une marge. MRR de 3 %, marge de 1,5 % : coupon de 4,5 %, révisé chaque trimestre.
-- **Progressif** (*step-up*) : il augmente à des dates prévues, ou si la note baisse (*credit-linked*).
-- **En nature** (*payment-in-kind*, PIK) : payé en obligations supplémentaires. Un emprunteur qui n'a plus d'argent pour les intérêts : prudence.
-- **Vert** (*green*), ou lié à des objectifs de développement durable : le coupon monte si l'objectif est manqué.
-- **Indexé sur l'inflation** (*index-linked*, *linker*) : deux formes.
-  - **capital indexé** : le **principal** grossit avec l'inflation, le taux du coupon reste fixe. Principal 1 000, coupon 2 %, inflation 5 % : principal 1 050, coupon **21** ;
-  - **intérêts indexés** : seul le coupon bouge.
-- **Différé** (*deferred*) : rien pendant quelques années, puis des coupons plus gros.
-- **Zéro-coupon** : rien avant la fin ; acheté sous le nominal.
+Entre ces deux extrêmes, on trouve d'autres possibilités. Un prêt **partiellement amorti** rembourse une partie en route et garde un gros paiement pour la fin, appelé *balloon*. Avec un **fonds d'amortissement** (*sinking fund*), l'emprunteur rachète chaque année une partie des obligations selon un calendrier, souvent par tirage au sort. Enfin, avec une **cascade** (*waterfall*), l'argent remboursé va d'abord à un groupe de prêteurs, puis au suivant ; nous la verrons au chapitre 69.
 
-### Des libertés cachées
+### Des coupons qui s'adaptent
 
-| Clause | Qui décide ? | Quand ? | Effet pour le porteur |
-|--------|--------------|---------|------------------------|
-| **Rachetable** (*callable*) | l'**émetteur** | taux en **baisse** : il refinance moins cher | rendement plus élevé, prix plus bas |
-| **Remboursable** (*putable*) | le **porteur** | taux en **hausse** : il replace mieux | rendement plus faible, prix plus haut |
-| **Convertible** | le **porteur** | l'action **monte** | rendement plus faible, prix plus haut |
+**Et si les taux montent ?** Le coupon de 6 % de Camille paraîtra faible. Pour l'éviter, le coupon peut suivre le marché. Une **obligation à taux variable** (*floating-rate note*, FRN) verse un **taux de référence du marché** (*market reference rate*, MRR), augmenté d'une marge fixe. Si le MRR est de 3 % et la marge de 1,5 %, le coupon annuel est de 4,5 %. Il est recalculé à chaque période, par exemple tous les trimestres.
 
-Valeur d'une *callable* = valeur sans option − valeur de l'option. Valeur d'une *putable* = valeur sans option + valeur de l'option.
+**Et si l'inflation s'envole ?** Une obligation **indexée** (*index-linked bond*, ou *linker*) suit les prix. Dans la forme la plus répandue, c'est le **nominal** qui augmente. Nominal de 1 000, coupon de 2 %, inflation de 5 % : le nominal passe à 1 050 et le coupon à 2 % × 1 050 = **{{= 21 ; 0}} euros**. L'inflation est donc compensée sur les coupons et sur le remboursement final. Il existe une autre forme où seul le coupon augmente.
 
-**La convertible**, à la loupe. Une obligation de 1 000 euros peut être échangée contre des actions à 32 euros (*conversion price*).
+**Et si l'emprunteur devient plus fragile ?** Le contrat peut prévoir une hausse du coupon si sa note de crédit baisse (*credit-linked*). Plus simplement, un coupon **progressif** (*step-up*) augmente à des dates fixées d'avance.
 
-- **ratio de conversion** = 1 000 ÷ 32 = **{{= 31.25 ; 2}} actions** ;
-- **valeur de conversion** au cours de 24 : 31,25 × 24 = **{{= 750 ; 0}} euros**. On n'échange pas ;
-- si l'action monte à 40 : 31,25 × 40 = **{{= 1250 ; 0}} euros**. Là, oui.
+**Et si l'emprunteur n'a pas encore d'argent ?** Avec un coupon **différé** (*deferred coupon*), il ne paie rien les premières années, puis davantage ensuite. Avec un coupon **en nature** (*payment-in-kind*, PIK), il paie avec des obligations supplémentaires au lieu d'argent. Méfiance dans ce cas : un emprunteur qui n'a pas de quoi payer ses intérêts n'est pas rassurant.
 
-Le porteur dort comme un prêteur et rêve comme un actionnaire. En échange, il accepte un coupon plus faible. Un **bon de souscription** (*warrant*) est l'option seule, détachable. Une **convertible contingente** (*CoCo*), émise surtout par des banques, se transforme en actions **automatiquement** quand les fonds propres s'effondrent. Ici, c'est le porteur qui absorbe le choc.
+**Et si l'on veut encourager un comportement ?** Une obligation **verte** (*green bond*) finance des projets utiles à l'environnement. D'autres sont liées à un objectif de développement durable : si l'emprunteur ne l'atteint pas, son coupon augmente.
 
-### Droit et impôts
+### Le droit de changer d'avis
 
-- **Nationale** (*domestic*) : un emprunteur local, dans la monnaie locale. **Étrangère** (*foreign*) : un emprunteur étranger, sur le marché local. **Euro-obligation** (*eurobond*) : émise hors de la juridiction de la monnaie. Rien à voir avec l'euro ! Une **globale** se vend sur plusieurs marchés à la fois.
-- **Impôts** : les coupons sont d'ordinaire imposés comme un revenu ; les plus-values, parfois moins. Un zéro-coupon peut être imposé chaque année sur des intérêts **non encore reçus** (*original issue discount*). Certaines obligations de villes américaines sont exonérées.
+Certaines obligations donnent à l'une des deux parties le droit de modifier le déroulement prévu. Pour les comprendre, il suffit de se demander **qui a ce droit, et quand il s'en servira**.
+
+**L'émetteur peut rembourser plus tôt.** L'obligation est **rachetable** (*callable*). Merisier a emprunté à 6 %. Trois ans plus tard, les taux tombent à 3 %. Elle rembourse tout de suite et réemprunte à 3 %. Pour Camille, c'est dommage : elle récupère son argent quand les placements rapportent peu. Comme ce droit la désavantage, elle demande un rendement plus élevé.
+
+**Le prêteur peut se faire rembourser plus tôt.** L'obligation est **remboursable à la demande** (*putable*). Si les taux montent à 9 %, Camille rend son obligation, récupère 1 000 euros et les replace à 9 %. Ce droit lui profite, donc elle accepte un rendement plus faible.
+
+En termes de valeur :
+
+- valeur d'une *callable* = valeur de la même obligation sans ce droit **−** valeur du droit ;
+- valeur d'une *putable* = valeur de la même obligation sans ce droit **+** valeur du droit.
+
+### Prêter, et profiter du succès
+
+Revenons à celui qui veut les deux. Une obligation **convertible** peut être échangée contre des actions, si son porteur le souhaite.
+
+Une obligation de 1 000 euros peut être convertie au **prix de conversion** (*conversion price*) de 32 euros par action. Combien d'actions cela donne-t-il ? 1 000 ÷ 32 = **{{= 31.25 ; 2}} actions**. C'est le **ratio de conversion** (*conversion ratio*).
+
+Faut-il convertir ? On compare. Si l'action vaut 24 euros, on obtiendrait 31,25 × 24 = **{{= 750 ; 0}} euros** : c'est la **valeur de conversion**. On garde l'obligation. Si l'action monte à 40 euros, on obtient 31,25 × 40 = **{{= 1250 ; 0}} euros**. La conversion devient intéressante.
+
+Le porteur a donc la sécurité d'un prêt et une chance de profiter d'une hausse. Il le paie par un coupon plus faible.
+
+Deux cousins existent. Le **bon de souscription** (*warrant*) est le droit d'acheter des actions, donné avec l'obligation mais que l'on peut vendre séparément. La **convertible contingente** (*contingent convertible*, ou *CoCo*) est émise surtout par des banques. Elle se transforme en actions **automatiquement**, quand la banque va mal. Personne ne demande l'avis du porteur, et c'est lui qui absorbe la perte.
+
+### Dans quel pays, avec quels impôts ?
+
+Une obligation **nationale** (*domestic*) est émise par un emprunteur du pays, dans la monnaie du pays. Une obligation **étrangère** (*foreign*) est émise par un emprunteur d'un autre pays, mais sur le marché local et selon ses règles. Une **euro-obligation** (*eurobond*) est émise en dehors du pays dont elle utilise la monnaie, par exemple des dollars vendus à Londres.
+
+::: warning
+Le mot *eurobond* n'a aucun rapport avec l'euro. Il est plus ancien que la monnaie européenne.
+:::
+
+Du côté des impôts, les coupons sont en général imposés comme un revenu, et les gains à la revente parfois moins. Un zéro-coupon pose une question amusante : on n'encaisse rien pendant des années, mais certains États imposent quand même chaque année les intérêts qui s'accumulent. C'est la règle de la **décote d'émission** (*original issue discount*). À l'inverse, certaines obligations de villes américaines ne sont pas imposées.
 
 ### À l'examen
 
 {{drill:ch059}}
 
 ::: summary
-- *Bullet*, amortie, *balloon*, *sinking fund*. Amortir : moins de crédit, plus de réinvestissement.
-- FRN = MRR + marge. Capital indexé : le **principal** suit l'inflation.
-- *Callable* : l'émetteur l'exerce quand les taux **baissent**. *Putable* : le porteur, quand ils **montent**.
-- Convertible : ratio = nominal ÷ prix de conversion ; valeur = ratio × cours.
-- *Eurobond* : hors de la juridiction de la monnaie, pas « en euros ».
+- *Bullet* : tout à la fin. **Amortie** : un peu à chaque paiement ; moins de risque de crédit, plus de réinvestissement. *Balloon* : gros solde final. *Sinking fund* : rachats programmés.
+- Taux variable = MRR + marge. Capital indexé : le **nominal** suit l'inflation, le coupon aussi par conséquent.
+- *Callable* : l'émetteur s'en sert quand les taux **baissent** ; rendement plus élevé. *Putable* : le porteur s'en sert quand ils **montent** ; rendement plus faible.
+- Convertible : ratio = nominal ÷ prix de conversion. Valeur de conversion = ratio × cours de l'action.
+- *CoCo* : conversion automatique quand la banque va mal.
+- *Eurobond* : émise hors du pays de sa monnaie.
 :::
