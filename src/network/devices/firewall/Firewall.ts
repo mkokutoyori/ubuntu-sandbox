@@ -434,7 +434,7 @@ export class Firewall extends Equipment {
     onEchoFailed: (payload) => {
       if (payload.reason === 'ttl-exceeded') this.traceroute6.observeHopExpiry(payload.fromIp);
     },
-    transitDecision: (probe) => this.ipv6Decision(probe),
+    transitDecision: (probe) => this.policyDecision(probe),
     acceptsWithoutSyn: (iface) => this.vdoms.contextOfInterface(iface).settings.tcpSessionWithoutSyn,
     idleTimeout: (iface, flow, rule) => sessionTimeoutFor(
       { sessionTimeouts: this.sessionTimers }, this.vdoms.contextOfInterface(iface).sessionTtl, flow, rule),
@@ -455,7 +455,7 @@ export class Firewall extends Equipment {
   });
 
   private readonly nat66 = new FirewallNat66({
-    decide: (probe) => this.ipv6Decision(probe),
+    decide: (probe) => this.policyDecision(probe),
     centralNat: (probe) => this.vdoms.contextOfInterface(probe.ingressInterface || probe.egressInterface).settings.centralNat === true,
     matchesAddress: (names, address) => names.includes('all6') || names.includes('all') || this.getObjectStore().matchesAnyAddress(names, address),
     interfaceAddress: (iface) => this.portMap().get(iface)?.getGlobalIPv6() ?? undefined,
@@ -3713,8 +3713,9 @@ export class Firewall extends Equipment {
     this.interfaces.remove(name);
   }
 
-  private sendLocalIpv4(request: Ipv4SendRequest): boolean {
-    const egress = this.localEgress(request.destination.toString(), {
+  protected sendLocalIpv4(request: Ipv4SendRequest): boolean {
+    const onLink = request.iface !== undefined && isMulticastIpv4(request.destination.toString());
+    const egress = onLink ? { iface: request.iface!, nextHop: undefined } : this.localEgress(request.destination.toString(), {
       iface: request.iface, source: request.source?.toString(),
     });
     const iface = egress?.iface;
@@ -3725,7 +3726,8 @@ export class Firewall extends Equipment {
       new IPAddress(source), request.destination, request.protocol, request.ttl ?? 64,
       request.payload, request.payloadBytes, ipv4HeaderOptionsOf(request));
     this.logLocalOut(iface, packet);
-    this.forward(iface, packet, egress?.nextHop);
+    if (onLink) this.emitMulticast(iface, packet);
+    else this.forward(iface, packet, egress?.nextHop);
     return true;
   }
 
@@ -4258,7 +4260,7 @@ export class Firewall extends Equipment {
 
   getPing6(): FirewallPing6 { return this.ping6; }
 
-  private ipv6Decision(probe: PolicyProbe): PolicyDecision {
+  protected policyDecision(probe: PolicyProbe): PolicyDecision {
     const vdom = this.vdoms.contextOfInterface(probe.ingressInterface || probe.egressInterface);
     const zoneOf = (iface: string): string => vdom.zones.zoneOf(iface) ?? '';
     const asked = {
@@ -4568,7 +4570,7 @@ export class Firewall extends Equipment {
     return packet.protocol !== IP_PROTO_IGMP && isMulticastIpv4(destination) && !destination.startsWith('224.0.0.');
   }
 
-  private forwardMulticast(portName: string, packet: IPv4Packet): void {
+  protected forwardMulticast(portName: string, packet: IPv4Packet): void {
     if (!this.multicastPolicies.routingEnabled()) return;
     const vdom = this.vdoms.contextOfInterface(portName);
     if (vdom.routes.resolveNextHop(packet.sourceIP.toString())?.iface !== portName) return;
@@ -4582,9 +4584,12 @@ export class Firewall extends Equipment {
     if (!this.multicastPolicies.hasMember(egress, packet.destinationIP.toString(), this.services.now())) return;
     const aged = decrementForForwarding(packet);
     if (aged.kind === 'expired') return;
-    const translated = this.multicastPolicies.translate(verdict.policy, aged.packet, this.interfaces.get(egress)?.ip);
-    const destination = new MACAddress(ipv4MulticastToMac(translated.destinationIP.toString()));
-    for (const piece of this.fittingPieces(egress, translated)) {
+    this.emitMulticast(egress, this.multicastPolicies.translate(verdict.policy, aged.packet, this.interfaces.get(egress)?.ip));
+  }
+
+  protected emitMulticast(egress: string, packet: IPv4Packet): void {
+    const destination = new MACAddress(ipv4MulticastToMac(packet.destinationIP.toString()));
+    for (const piece of this.fittingPieces(egress, packet)) {
       const frame: EthernetFrame = {
         srcMAC: this.portMac(egress), dstMAC: destination, etherType: ETHERTYPE_IPV4, payload: piece,
       };

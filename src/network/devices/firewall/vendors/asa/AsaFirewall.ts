@@ -26,6 +26,9 @@ import { AsaPolicyRoutes } from './routing/AsaPolicyRoutes';
 import { fileTextByteLength } from '@/crypto/encoding';
 import type { FirewallFile } from '../../Firewall';
 import { AsaFlash, DIRECTORY_BYTES } from './files/AsaFlash';
+import { AsaMulticast } from './multicast/AsaMulticast';
+import { isDenyAction } from '../../model/SecurityRule';
+import type { Ipv4SendRequest } from '@/network/layers/internet/Ipv4Egress';
 import { AsaThreatDetection } from './threat/AsaThreatDetection';
 import { ASA_SHUNNED } from './asp/AsaDropReasons';
 import { AsaNetflow, type AsaFlowEvent } from './netflow/AsaNetflow';
@@ -92,7 +95,7 @@ export class AsaFirewall extends Firewall {
       return port === undefined ? undefined : this.getInterfaceTable().get(port)?.ip;
     },
     classLists: () => [
-      ...(this.policies?.accessListsUsed() ?? []), ...(this.packetCaptures?.accessListsUsed() ?? []), ...(this.vpn?.configuration.accessListsUsed() ?? []), ...(this.routing?.routeMaps.accessListsUsed() ?? []),
+      ...(this.policies?.accessListsUsed() ?? []), ...(this.packetCaptures?.accessListsUsed() ?? []), ...(this.vpn?.configuration.accessListsUsed() ?? []), ...(this.routing?.routeMaps.accessListsUsed() ?? []), ...(this.multicastState?.accessListsUsed() ?? []),
     ],
     firstMatch: (rules, flow) => this.getVdom().evaluator.evaluateExplicit(rules, { ingressZone: '', egressZone: '', ...flow })?.rule,
     applyBindings: ({ ingress, egress, everywhere }) => {
@@ -237,7 +240,9 @@ export class AsaFirewall extends Firewall {
 
   protected override subordinateIsSilentOn(): boolean { return false; }
 
-  protected override claimedByPeering(portName: string, frame: EthernetFrame): boolean { return this.failover().takes(portName, frame); }
+  protected override claimedByPeering(portName: string, frame: EthernetFrame): boolean {
+    return this.failover().takes(portName, frame) || this.multicastState?.takes(portName, frame) === true;
+  }
 
   override proxyArpAnswers(address: string, iface: string): boolean { return this.failover().isActive() && super.proxyArpAnswers(address, iface); }
 
@@ -457,6 +462,30 @@ export class AsaFirewall extends Firewall {
     if (reason !== undefined && frame !== undefined) this.packetCaptures.dropped(context.ingressPort, frame, reason);
   }
 
+  private multicastState?: AsaMulticast;
+
+  multicast(): AsaMulticast { return (this.multicastState ??= new AsaMulticast(this)); }
+
+  sendRouted(request: Ipv4SendRequest): boolean { return this.sendLocalIpv4(request); }
+
+  nextHopTowards(address: string): { readonly iface: string; readonly nextHop: string; readonly distance: number } | undefined {
+    const found = this.getVdom().routes.resolveNextHop(address);
+    return found === undefined ? undefined : { iface: found.iface, nextHop: found.nextHop, distance: found.route.distance };
+  }
+
+  admitsMulticast(ingress: string, egress: string, packet: IPv4Packet): boolean {
+    const { sourcePort = 0, destPort = 0, icmpType, icmpCode } = transportPorts(packet);
+    return !isDenyAction(this.policyDecision({
+      ingressInterface: ingress, egressInterface: egress, ingressZone: '', egressZone: '', protocol: packet.protocol, tos: packet.tos,
+      sourceIP: packet.sourceIP.toString(), destIP: packet.destinationIP.toString(), sourcePort, destPort, icmpType, icmpCode,
+    }).action);
+  }
+
+  protected override forwardMulticast(portName: string, packet: IPv4Packet): void {
+    if (this.multicastState === undefined || !this.failover().isActive()) return;
+    for (const copy of this.multicastState.copiesOf(portName, packet)) if (this.getInterfaceTable().isUp(copy.port)) this.emitMulticast(copy.port, copy.packet);
+  }
+
   private threatDetection?: AsaThreatDetection;
 
   threats(): AsaThreatDetection { return (this.threatDetection ??= new AsaThreatDetection(this)); }
@@ -578,6 +607,7 @@ export class AsaFirewall extends Firewall {
     if (this.managementClosed) this.closeManagement(name);
     this.accessRules?.refresh();
     this.routing?.refresh();
+    this.multicastState?.apply();
     this.vpn?.addressChanged();
     this.dhcpConfiguration?.apply();
   }

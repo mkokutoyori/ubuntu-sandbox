@@ -14,6 +14,8 @@ const NAME_POSITION: Readonly<Record<string, (words: readonly string[]) => numbe
   'flow-export': (words) => (words[1] === 'destination' ? 2 : -1),
   ipv6: (words) => (words[1] === 'route' ? 2 : words[1] === 'neighbor' ? 3 : words[1] === 'icmp' ? words.length - 1 : -1),
   arp: () => 1,
+  mroute: () => 3,
+  pim: (words) => (words[1] === 'bsr-candidate' ? 2 : -1),
   'access-group': (words) => words.indexOf('interface') + 1,
   'service-policy': (words) => (words[2] === 'interface' ? 3 : -1),
   ssh: (words) => (words.length === 4 ? 3 : -1),

@@ -41,13 +41,19 @@ export class AsaAccessPolicy {
     return this.deps.firstMatch(this.compiler.rulesOfClassList(name, addressesOnly), flow)?.action === 'allow';
   }
 
+  admitsAddress(name: string, address: string): boolean {
+    return this.lists.get(name) !== undefined && this.classifies(name, {
+      ingressInterface: '', egressInterface: '', protocol: ANY_PROTOCOL, tos: 0, sourcePort: 0, destPort: 0, sourceIP: UNNAMED_SOURCE, destIP: address,
+    }, true);
+  }
+
   admitsRoute(name: string, address: string, mask: string): boolean {
     const list = this.lists.get(name);
     if (list === undefined) return false;
-    const standard = list.entries.some(({ entry }) => entry.kind === 'standard');
+    if (list.entries.some(({ entry }) => entry.kind === 'standard')) return this.admitsAddress(name, address);
     return this.classifies(name, {
       ingressInterface: '', egressInterface: '', protocol: ANY_PROTOCOL, tos: 0, sourcePort: 0, destPort: 0,
-      ...(standard ? { sourceIP: UNNAMED_SOURCE, destIP: address } : { sourceIP: address, destIP: mask }),
+      sourceIP: address, destIP: mask,
     }, true);
   }
 

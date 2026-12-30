@@ -13,6 +13,7 @@ import type { AsaNatCommands } from './AsaNatCommands';
 import type { AsaServicePolicyCommands } from './AsaServicePolicyCommands';
 import type { AsaFailoverCommands } from './AsaFailoverCommands';
 import type { AsaFlowExportCommands } from './AsaFlowExportCommands';
+import type { AsaMulticastCommands } from './AsaMulticastCommands';
 import type { AsaThreatCommands } from './AsaThreatCommands';
 import type { AsaBfdCommands } from './AsaBfdCommands';
 import type { AsaOspf6Commands } from './AsaOspf6Commands';
@@ -53,6 +54,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     private readonly ospf6: () => AsaOspf6Commands,
     private readonly bfd: () => AsaBfdCommands,
     private readonly threat: () => AsaThreatCommands,
+    private readonly multicast: () => AsaMulticastCommands,
     private readonly replay: (lines: readonly string[]) => void,
   ) {}
 
@@ -94,6 +96,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       `hostname ${fw.getName()}`,
       ...administration.early,
       'names', ...[...state.names].map(([name, address]) => `name ${address} ${name}`),
+      ...this.multicast().routingLines(),
       '!', ...this.interfaceLines(),
       ...policy.timeRangeLines(),
       ...state.banners.lines(),
@@ -122,8 +125,10 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...policy.lists.bindingLines(),
       ...this.routeMaps().prefixLines(),
       ...this.routeMaps().routeMapLines(),
+      ...this.multicast().pimLines(),
       ...fw.dynamicRouting().routerLines(),
       ...state.routeLines.map((route) => `route ${route.nameif} ${route.network} ${route.mask} ${route.gateway} ${route.metric}${route.track === undefined ? '' : ` track ${route.track}`}`),
+      ...this.multicast().routeLines(),
       ...this.ospf6().routerLines(),
       ...this.ipv6().lines(),
       ...fw.servicePolicies().timeouts.lines(),
@@ -180,6 +185,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
         ...this.ipv6().interfaceLines(name),
         ...this.ospf6().interfaceLines(name),
         ...this.bfd().interfaceLines(name),
+        ...this.multicast().interfaceLines(name),
         ...this.fw.siteToSite().configuration.tunnelLines(name),
         '!',
       ];
@@ -280,6 +286,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.fw.dynamicRouting().clear();
     this.events().clear();
     this.threat().clear();
+    this.multicast().clear();
     this.fw.dynamicRouting().ospf6 = undefined;
     this.fw.dynamicRouting().applyOspf6();
     this.fw.ipv6Settings().clear();
@@ -315,6 +322,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (section === 'dns') { state.dnsGroups.clear(); state.dnsLookupInterfaces.clear(); this.fw.applyDnsConfiguration(); return; }
     if (section === 'logging') { this.logging.clearConfiguration(); return; }
     if (section === 'snmp-server') { this.snmp.clearConfiguration(); return; }
+    if (section === 'multicast-routing' || section === 'pim' || section === 'mroute') { this.multicast().clear(section); return; }
     if (section === 'threat-detection') { this.threat().clear(); return; }
     if (section === 'flow-export') { this.flowExport().clear(); return; }
     if (section === 'track' || section === 'sla') { this.reachability.clear(section); return; }
