@@ -149,17 +149,51 @@ Enfin, certains observent et encadrent. Les **agences de notation** (*rating age
 
 ### Le prix a-t-il toujours raison ?
 
-Revenons à la réunion du lundi matin. Le gérant affirme que l'action Merisier est « bon marché ». Il suppose donc que le prix de 24 euros est faux, et qu'il est l'un des rares à s'en apercevoir. Est-ce plausible ?
+Revenons à la réunion du lundi matin. Le gérant affirme que l'action Merisier est « bon marché ». Autrement dit, elle coûte 24 euros mais, selon lui, elle en vaut davantage. Camille s'interroge : si c'est vrai, pourquoi les autres investisseurs ne l'ont-ils pas déjà achetée ?
 
-Imaginez que l'entreprise annonce ce matin un excellent contrat. Si le prix restait à 24 euros, quiconque lit la nouvelle voudrait acheter. Tout le monde achèterait en même temps, et le prix monterait en quelques secondes jusqu'à ce que l'affaire ne soit plus si intéressante. La nouvelle se retrouve donc très vite « dans le prix ». Quand des milliers de personnes compétentes cherchent des erreurs, il en reste peu.
+Sa question est excellente. Pour y répondre, regardons comment un prix réagit à une nouvelle.
 
-L'idée que les prix contiennent déjà l'information disponible s'appelle l'**efficience des marchés** (*market efficiency*). La question est de savoir **quelle** information ils contiennent, et l'on distingue trois degrés.
+#### Une nouvelle, minute par minute
 
-- Forme **faible** : le prix contient tout ce que l'on peut tirer des prix passés. Dans ce cas, étudier la courbe des derniers mois ne permet pas de deviner la suite.
-- Forme **semi-forte** : le prix contient en plus toutes les informations publiques, comme les comptes publiés et les articles de presse. Lire le rapport annuel, que tout le monde peut lire, ne suffit donc plus à gagner davantage que les autres.
-- Forme **forte** : le prix contient même les informations secrètes que seuls les dirigeants connaissent.
+Il est 10 heures. L'action cote 24 euros. Merisier annonce un gros contrat avec une chaîne de magasins. Supposons que, grâce à ce contrat, chaque action vaille maintenant 27 euros.
 
-La forme forte est peu crédible : un dirigeant qui utilise un secret peut gagner beaucoup, et c'est d'ailleurs interdit pour cette raison. Pour les deux autres, la réalité se trouve entre les extrêmes. Les grands marchés laissent peu d'erreurs, mais ils en laissent parfois. Le gérant a donc peut-être raison ; seulement, c'est à lui de le démontrer. Nous verrons au chapitre 91 pourquoi des milliers de personnes peuvent parfois se tromper en même temps.
+Un premier investisseur lit l'annonce. On lui propose pour 24 euros une chose qui en vaut 27 : il achète. Un deuxième fait de même, puis un troisième. Les vendeurs les moins chers du carnet d'ordres sont vite servis, et il faut payer 25 euros, puis 26. À 26 euros, l'affaire reste bonne, donc on achète encore. À 27 euros, il n'y a plus rien à gagner, et les achats s'arrêtent.
+
+Il est 10 h 01. Camille lit à son tour l'annonce. La nouvelle est toujours bonne, mais l'action coûte déjà 27 euros. Camille paierait 27 euros une chose qui vaut 27 euros : elle arrive trop tard.
+
+On dit alors que la nouvelle est « dans le prix ». Personne ne l'a décidé. Ce sont les achats de ceux qui voulaient en profiter qui ont fait monter le prix.
+
+::: remember
+Une bonne nouvelle que tout le monde connaît n'est plus une raison d'acheter : le prix a déjà monté à cause d'elle.
+:::
+
+Un marché où les prix intègrent ainsi très vite les informations est dit **efficient**. L'idée elle-même s'appelle l'**efficience des marchés** (*market efficiency*). Le mot ne signifie pas que le prix devine l'avenir. Si le contrat est annulé dans six mois, le prix de 27 euros se révélera trop élevé. Il était simplement la meilleure estimation avec ce que l'on savait à 10 h 01.
+
+#### Que faut-il savoir pour battre les autres ?
+
+Tout dépend donc de l'information que vous possédez. Est-elle déjà dans le prix ? Prenons trois personnes qui espèrent gagner plus que les autres avec l'action Merisier.
+
+**Paul regarde la courbe des prix.** L'action a monté trois jours de suite, et il en conclut qu'elle montera demain. Mais tout le monde voit la même courbe. Si trois hausses annonçaient vraiment une quatrième, chacun achèterait dès ce soir et la hausse aurait lieu avant demain. Si les prix passés ne donnent aucun avantage, on dit que le marché est efficient sous sa forme **faible** (*weak form*).
+
+**Inès lit les comptes de l'entreprise et la presse.** Elle travaille plus sérieusement que Paul. Mais ces documents sont publics, et des centaines de professionnels les ont lus aussi. Si les informations publiques ne donnent aucun avantage non plus, le marché est efficient sous sa forme **semi-forte** (*semi-strong form*).
+
+**Marc est directeur chez Merisier.** Il connaissait le contrat une semaine avant l'annonce. S'il ne pouvait rien gagner, même avec ce secret, le marché serait efficient sous sa forme **forte** (*strong form*).
+
+Le mot « forte » qualifie donc l'affirmation, et non le marché : plus elle est forte, plus il y a d'informations déjà contenues dans le prix. Chaque forme comprend la précédente.
+
+| Forme | Ce que le prix contient déjà | Qui n'a pas d'avantage |
+| :--- | :--- | :--- |
+| faible | les prix passés | Paul |
+| semi-forte | les prix passés et toute l'information publique | Paul et Inès |
+| forte | tout, même les secrets | Paul, Inès et Marc |
+
+#### Et dans la réalité ?
+
+La forme forte ne tient pas. Marc aurait pu acheter à 24 euros une semaine avant l'annonce, puis revendre à 27. Il aurait gagné 3 euros par action aux dépens de ceux qui ignoraient le secret. C'est d'ailleurs pour cela que la loi le lui interdit.
+
+Pour les deux autres formes, la réponse est « presque, mais pas toujours ». Les grandes entreprises sont suivies par tant de monde que les erreurs y sont rares et vite corrigées. Une petite société que personne n'étudie peut rester mal évaluée plus longtemps.
+
+Que répondre au gérant ? Il a peut-être raison. Mais « les comptes sont bons » ne suffit pas, puisque tout le monde les a lus. Il doit expliquer **ce qu'il a compris et que les autres n'ont pas vu**. C'est la question à poser chaque fois que quelqu'un vous dit qu'une action est bon marché. Nous verrons au chapitre 91 pourquoi des milliers de personnes peuvent parfois se tromper en même temps.
 
 ### Quelques mots de plus
 
@@ -186,6 +220,6 @@ Vous avez la carte en main : des épargnants, des entreprises, deux sortes de co
 - Dans le carnet d'ordres, le prix d'achat (*bid*) est inférieur au prix de vente (*ask*) ; l'écart est la fourchette.
 - **Ordre au marché** : exécution sûre, prix incertain. **Ordre à cours limité** : prix sûr, exécution incertaine.
 - Le *buy side* investit pour des clients ; le *sell side* crée, vend et négocie les titres.
-- Efficience **faible** : le prix contient les prix passés ; **semi-forte** : toute l'information publique ; **forte** : même les secrets.
+- Dans un marché **efficient**, une information connue est déjà dans le prix et ne donne plus d'avantage. Forme **faible** : les prix passés ; **semi-forte** : toute l'information publique ; **forte** : même les secrets.
 - Un point de base vaut 0,01 %.
 :::
