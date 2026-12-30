@@ -24,7 +24,7 @@ function logSettingOf(log: AsaLogSetting | undefined): PolicyLogSetting | undefi
 
 export class AsaPolicyCompiler {
   private readonly classRules = new Map<string, { readonly exact: readonly SecurityRule[]; readonly addresses: readonly SecurityRule[] }>();
-  private readonly compiled = new Map<string, { readonly list: AsaAccessList; readonly key: string; readonly rule: SecurityRule }>();
+  private readonly compiled = new Map<string, { readonly list: AsaAccessList; readonly key: string; readonly rule: SecurityRule; readonly entry: AsaExtendedEntry; readonly binding: AccessBinding }>();
 
   constructor(private readonly lists: AsaAccessLists, private readonly target: PolicyCompilerTarget) {}
 
@@ -60,12 +60,22 @@ export class AsaPolicyCompiler {
     return stored?.entry.kind === 'extended' ? stored.entry : undefined;
   }
 
+  origin(ruleId: string): { readonly entry: AsaExtendedEntry; readonly binding: AccessBinding } | undefined { return this.compiled.get(ruleId); }
+
+  rulesFor(entries: readonly AsaExtendedEntry[]): readonly SecurityRule[] {
+    return this.detachedRules({ name: '', entries: entries.map((entry, id) => ({ id, entry })), retainedHits: new Map() }, false);
+  }
+
   private detached(name: string, addressesOnly: boolean): readonly SecurityRule[] {
     const list = this.lists.get(name);
+    return list === undefined ? [] : this.detachedRules(list, addressesOnly);
+  }
+
+  private detachedRules(list: AsaAccessList, addressesOnly: boolean): readonly SecurityRule[] {
     const store = new PolicyStore();
-    for (const stored of list?.entries ?? []) {
+    for (const stored of list.entries) {
       if (stored.entry.kind !== 'extended' || stored.entry.inactive) continue;
-      this.installEntry(list!, stored, stored.entry, { acl: name, direction: 'in', perUserOverride: false }, undefined, store, 0, { addressesOnly });
+      this.installEntry(list, stored, stored.entry, { acl: list.name, direction: 'in', perUserOverride: false }, undefined, store, 0, { addressesOnly });
     }
     return store.ordered();
   }
@@ -121,7 +131,7 @@ export class AsaPolicyCompiler {
       });
       if (forClass !== undefined) return;
       const rule = store.byId(id);
-      if (rule) this.compiled.set(id, { list, key: this.lists.hitKey(stored, element), rule });
+      if (rule) this.compiled.set(id, { list, key: this.lists.hitKey(stored, element), rule, entry, binding });
     });
   }
 

@@ -1,5 +1,6 @@
 import type { IPv4Packet, IPv6Address, IPv6Packet, MACAddress } from '../../../core/types';
 import type { FirewallSession } from '../session/SessionTable';
+import type { InspectionFault } from '../session/FlowTreatment';
 import type { FlowDirection } from '../session/TcpStateMachine';
 import type { SecurityRule } from '../model/SecurityRule';
 import type { UtmVerdict } from '../inspection/ContentInspector';
@@ -100,6 +101,7 @@ export interface PacketContext {
   identifiedUser?: string;
 
   verdict?: FirewallVerdict;
+  inspectionFault?: InspectionFault;
   installOnHandshake?: () => FirewallSession;
   interceptMss?: number;
 

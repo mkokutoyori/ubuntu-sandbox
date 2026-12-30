@@ -5,15 +5,14 @@ import {
   type AsaManagementService, type AsaManagementSource, type AsaRunningState,
 } from './AsaRunningState';
 import type { AsaFirewall } from './AsaFirewall';
-import type { SimulatedFlow, SimulatedProtocol } from '../../pipeline/SimulatedPacket';
-import type { FirewallSession } from '../../session/SessionTable';
-import { IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP, IPAddress } from '../../../../core/types';
+import { IPAddress } from '../../../../core/types';
 import { isValidIPv4 } from '@/network/core/ip';
 import { AsaAccessCommands } from './commands/AsaAccessCommands';
 import { AsaInterfaceCommands } from './commands/AsaInterfaceCommands';
 import { AsaServicePolicyCommands } from './commands/AsaServicePolicyCommands';
 import { AsaNatCommands } from './commands/AsaNatCommands';
-import { asaClock } from './AsaClock';
+import { AsaConnectionCommands } from './commands/AsaConnectionCommands';
+import { AsaTroubleshootingCommands } from './commands/AsaTroubleshootingCommands';
 import { AsaAdministration } from './commands/AsaAdministration';
 import { AsaSession } from './commands/AsaSession';
 import { AsaConfiguration } from './commands/AsaConfiguration';
@@ -21,7 +20,6 @@ import { ASA_PROFILE } from './AsaProfile';
 
 const UNKNOWN_HOST_MESSAGE = '% Unrecognized host or address, or protocol not running.';
 const ASA_MANAGEMENT_SERVICES = ['ping', 'ssh', 'telnet', 'http', 'https', 'snmp'] as const;
-import { renderPacketTracer } from './AsaPacketTracer';
 import { ASA_COMMAND_HELP, ASA_VOCABULARY } from './AsaVocabulary';
 import {
   ASA_INCOMPLETE,
@@ -53,72 +51,6 @@ export type AsaMode = 'exec' | 'privileged' | 'config' | 'config-if' | 'config-s
   | 'config-service-object' | 'config-service-group' | 'config-protocol-group' | 'config-icmp-group' | 'config-time-range'
   | 'config-cmap' | 'config-pmap' | 'config-pmap-c' | 'config-pmap-p';
 
-function parseTracerFlow(args: string[]): SimulatedFlow | undefined {
-  const protocol = args[0];
-  if (protocol === 'icmp') {
-    if (args.length < 5) return undefined;
-    return numericFlow('icmp', args[1], args[4], 0, args[2], args[3]);
-  }
-  if (protocol !== 'tcp' && protocol !== 'udp') return undefined;
-  if (args.length < 5) return undefined;
-
-  return numericFlow(protocol, args[1], args[3], undefined, args[2], undefined, args[4]);
-}
-
-function numericFlow(
-  protocol: SimulatedProtocol, sourceIP: string, destinationIP: string,
-  sourcePort: number | undefined, sourceField: string,
-  icmpCode?: string, destinationField?: string,
-): SimulatedFlow | undefined {
-  const first = Number(sourceField);
-  const second = destinationField === undefined ? 0 : Number(destinationField);
-  if (!Number.isInteger(first) || !Number.isInteger(second)) return undefined;
-
-  if (protocol === 'icmp') {
-    const code = Number(icmpCode);
-    if (!Number.isInteger(code)) return undefined;
-    return {
-      protocol, sourceIP, destinationIP,
-      sourcePort: sourcePort ?? 0, destinationPort: first, icmpCode: code,
-    };
-  }
-  return { protocol, sourceIP, destinationIP, sourcePort: first, destinationPort: second };
-}
-
-function protocolName(protocol: number): string {
-  if (protocol === IP_PROTO_TCP) return 'TCP';
-  if (protocol === IP_PROTO_UDP) return 'UDP';
-  if (protocol === IP_PROTO_ICMP) return 'ICMP';
-  return String(protocol);
-}
-
-function idleClock(sinceMs: number): string {
-  return asaClock(sinceMs / 1000);
-}
-
-function connFlags(session: FirewallSession): string {
-  const flags: string[] = [];
-  if (session.tcpState === 'established' || session.tcpState === undefined) flags.push('U');
-  if (session.counters.bytesS2C > 0) flags.push('I');
-  if (session.counters.bytesC2S > 0) flags.push('O');
-  return flags.join('');
-}
-
-function connLine(
-  session: FirewallSession, now: number, zoneName: (iface: string) => string,
-): string {
-  const bytes = session.counters.bytesC2S + session.counters.bytesS2C;
-  return `${protocolName(session.c2s.protocol)}`
-    + ` ${zoneName(session.egressInterface)} ${session.c2s.destIP}:${session.c2s.destPort}`
-    + ` ${zoneName(session.ingressInterface)} ${session.c2s.sourceIP}:${session.c2s.sourcePort},`
-    + ` idle ${idleClock(now - session.lastSeenAt)}, bytes ${bytes},`
-    + ` flags ${connFlags(session)}`;
-}
-
-const ASA_PROTOCOL_NUMBERS: Readonly<Record<string, number>> = {
-  tcp: IP_PROTO_TCP, udp: IP_PROTO_UDP, icmp: IP_PROTO_ICMP,
-};
-
 function isContiguousMask(mask: string): boolean {
   const parsed = IPAddress.tryParse(mask);
   if (parsed === null) return false;
@@ -144,6 +76,8 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   private readonly interfaces: AsaInterfaceCommands;
   private readonly servicePolicies: AsaServicePolicyCommands;
   private readonly translations: AsaNatCommands;
+  private readonly connections: AsaConnectionCommands;
+  private readonly troubleshooting: AsaTroubleshootingCommands;
 
   constructor(private readonly fw: AsaFirewall) {
     this.state = fw.runningState();
@@ -157,6 +91,11 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     };
     this.servicePolicies = new AsaServicePolicyCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
     this.translations = new AsaNatCommands(fw, () => this.access.selectedNetworkObject());
+    this.connections = new AsaConnectionCommands(fw);
+    this.troubleshooting = new AsaTroubleshootingCommands(fw, {
+      whenResolved: (names, run) => this.afterResolving(names, run),
+      username: () => this.session.username,
+    });
     this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, replay);
     this.interfaces = new AsaInterfaceCommands(fw, {
       enter: (mode) => { this.mode = mode; },
@@ -192,6 +131,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
         servicePolicies: () => this.servicePolicies, translations: () => this.translations,
+        connections: () => this.connections, troubleshooting: () => this.troubleshooting,
       }, (mode) => { this.mode = mode as AsaMode; });
     }
     return this.socleInstance;
@@ -207,8 +147,6 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   showView(view: AsaShowView): string {
     const vues: Record<AsaShowView, () => string> = {
       nameif: () => this.showNameif(),
-      conn: () => this.showConn(true),
-      'conn-count': () => this.showConn(false),
       version: () => this.showVersion(),
       logging: () => this.fw.getLoggingConfig().render(),
     };
@@ -399,10 +337,11 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     return this.fw.getInterfaceTable().names().map((name) => this.fw.getZoneTable().zoneOf(name)).filter((zone): zone is string => zone !== undefined);
   }
 
-  private afterResolving(target: string, run: () => string): string {
+  private afterResolving(targets: readonly string[], run: () => string): string {
     this.fw.applyDnsConfiguration();
-    if (!this.fw.settlesLater(target)) return run();
-    this.pendingAsync = this.fw.awaitHostName(target).then(() => { this.fw.applyDnsConfiguration(); return run(); });
+    const awaited = targets.filter((target) => this.fw.settlesLater(target));
+    if (awaited.length === 0) return run();
+    this.pendingAsync = Promise.all(awaited.map((target) => this.fw.awaitHostName(target))).then(() => { this.fw.applyDnsConfiguration(); return run(); });
     return '';
   }
 
@@ -425,7 +364,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
       else if (keyword === 'timeout') timeout = value;
       else return ASA_INVALID_INPUT;
     }
-    return this.afterResolving(target, () => (tcp ? this.tcpPing(target, port as string, repeat, timeout) : this.icmpPing(target, repeat, timeout)));
+    return this.afterResolving([target], () => (tcp ? this.tcpPing(target, port as string, repeat, timeout) : this.icmpPing(target, repeat, timeout)));
   }
 
   private pingReport(header: string[], rows: CiscoPingRow[], count: number): string {
@@ -466,7 +405,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     const target = words[0];
     if (target === undefined) return '% Incomplete command.';
     if (words.length > 1) return ASA_INVALID_INPUT;
-    return this.afterResolving(target, () => {
+    return this.afterResolving([target], () => {
       const route = this.fw.traceRoute(target);
       if (route === null) return UNKNOWN_HOST_MESSAGE;
       return [`Tracing the route to ${route.address}`, ...route.hops.map((hop) => {
@@ -531,7 +470,6 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
 
   private execCommand(tokens: string[]): string {
     const [head, ...rest] = tokens;
-    if (head === 'packet-tracer') return this.packetTracer(rest);
     if (head === 'clear') return this.clearCommand(rest);
     return ASA_INVALID_INPUT;
   }
@@ -655,20 +593,6 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     return this.fw.getZoneTable().interfacesOf(zoneName)[0];
   }
 
-  private packetTracer(rest: string[]): string {
-    if (this.mode === 'exec') return ASA_INVALID_INPUT;
-    if (rest[0] !== 'input') return ASA_INVALID_INPUT;
-
-    const ingressPort = this.interfaceNamed(rest[1]);
-    if (!ingressPort) return ASA_INVALID_INPUT;
-
-    const flow = parseTracerFlow(rest.slice(2));
-    if (!flow) return ASA_INVALID_INPUT;
-
-    const result = this.fw.simulate({ ingressPort, ...flow });
-    return renderPacketTracer(result, iface => this.fw.getZoneTable().zoneOf(iface));
-  }
-
   private showNameif(): string {
     const lines = ['Interface                Name                     Security'];
     for (const iface of this.fw.getInterfaceTable().names()) {
@@ -680,44 +604,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     return lines.join('\n');
   }
 
-  private showConn(withLines: boolean): string {
-    const sessions = this.fw.getSessionTable().view().all();
-    const header = `${sessions.length} in use, ${sessions.length} most used`;
-    if (!withLines || sessions.length === 0) return header;
-
-    const now = this.fw.now();
-    return [header, ...sessions.map(session => connLine(session, now, this.zoneName.bind(this)))]
-      .join('\n');
-  }
-
-  private connectionFilter(words: readonly string[]): ((session: FirewallSession) => boolean) | null {
-    const tests: Array<(session: FirewallSession) => boolean> = [];
-    for (let at = 0; at < words.length; at++) {
-      const keyword = words[at].toLowerCase();
-      const value = words[at + 1];
-      if (keyword === 'all') continue;
-      if (value === undefined) return null;
-      at++;
-      if (keyword === 'address' && isValidIPv4(value)) {
-        tests.push(session => [session.c2s.sourceIP, session.c2s.destIP].includes(value));
-      } else if (keyword === 'port' && /^\d{1,5}$/.test(value) && Number(value) <= 65535) {
-        tests.push(session => [session.c2s.sourcePort, session.c2s.destPort].includes(Number(value)));
-      } else if (keyword === 'protocol' && value.toLowerCase() in ASA_PROTOCOL_NUMBERS) {
-        tests.push(session => session.c2s.protocol === ASA_PROTOCOL_NUMBERS[value.toLowerCase()]);
-      } else {
-        return null;
-      }
-    }
-    return session => tests.every(test => test(session));
-  }
-
   private clearCommand(rest: string[]): string {
-    if (rest[0] === 'conn') {
-      const matches = this.connectionFilter(rest.slice(1));
-      if (matches === null) return ASA_INVALID_INPUT;
-      this.fw.getSessionTable().clearMatching(matches);
-      return '';
-    }
     if (rest[0] === 'logging' && rest[1] === 'buffer') {
       if (rest.length > 2) return ASA_INVALID_INPUT;
       this.fw.getLoggingConfig().clearBuffer();
@@ -745,10 +632,6 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
 
     this.fw.syncSyslogAgent();
     return '';
-  }
-
-  private zoneName(iface: string): string {
-    return this.fw.getZoneTable().zoneOf(iface) ?? iface;
   }
 
   private showVersion(): string {

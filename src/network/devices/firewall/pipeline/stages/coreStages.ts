@@ -37,6 +37,7 @@ import type { DosPolicyStore } from '../../dos/DosPolicyStore';
 import type { DosFinding, DosSensor } from '../../dos/DosSensor';
 import { icmpErrorFlowKey, flowKeyFromPacket, reverseFlowKey, type FlowKey } from '../../session/FlowKey';
 import type { AssembledStream } from '../../inspection/StreamAssembler';
+import { datagramOfIpv4 } from '../../session/FlowProgress';
 import type { FirewallSession, SessionTable, SessionTranslation } from '../../session/SessionTable';
 import type { PolicyProbe } from '../../policy/PolicyProbe';
 import type { FlowDirection } from '../../session/TcpStateMachine';
@@ -47,7 +48,7 @@ import { translateDnsAddresses } from '../../inspection/DnsInspection';
 import { tftpExpectedTransfer } from '../../session/TftpSessionHelper';
 import type { ExpectedFlow, ExpectedFlowTable } from '../../session/ExpectedFlowTable';
 import {
-  admitConnection, dnsBytes, inspectionRefuses, inspects, needsReturnPermission, settleExchange, type FlowTreatment, type FlowTreatmentReader,
+  admitConnection, dnsBytes, faultFoundByInspection, inspects, needsReturnPermission, settleExchange, type FlowTreatment, type FlowTreatmentReader,
 } from '../../session/FlowTreatment';
 import {
   TcpStateMachine,
@@ -810,11 +811,19 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
           ruling.implicit === true ? undefined : ruling.id);
       }
 
+      if (context.simulated) {
+        translateForSession(services, context, found.session, found.direction);
+        context.trace.push({ stage: 'session-lookup', verdict: 'fastpath', detail: String(found.session.id) });
+        context.verdict = Object.freeze({ action: 'accept' as const, reason: 'policy-deny' as VerdictReason, stage: 'session-lookup' });
+        return { kind: 'accept', payload: context };
+      }
+
       if (needsReturnPermission(found.session, found.direction)) {
         const refused = returnRefusal(services, context, found.session, packet);
         if (refused) return refused;
       }
-      if (inspectionRefuses(found.session, found.direction, packet)) return deny(context, 'session-lookup', 'inspection-failed');
+      context.inspectionFault = faultFoundByInspection(found.session, found.direction, packet);
+      if (context.inspectionFault !== undefined) return deny(context, 'session-lookup', 'inspection-failed');
 
       const flags = tcpFlagsOf(packet);
       const machine = found.session.tcpMachine;
@@ -840,7 +849,7 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
       }
 
       vdom(services, context).sessions.recordTraffic(found.session, found.direction, packet.totalLength);
-      trackTcpSequence(vdom(services, context).sessions, found.session, found.direction, packet);
+      trackProgress(vdom(services, context).sessions, found.session, found.direction, packet);
 
       if (found.session.utmBlockedReason !== undefined) {
         services.onBlockedSessionPacket?.(context);
@@ -1344,9 +1353,10 @@ function egressPolicyStage(services: FirewallServices): PipelineStage {
   };
 }
 
-function trackTcpSequence(
+function trackProgress(
   sessions: SessionTable, session: FirewallSession, direction: FlowDirection, packet: IPv4Packet,
 ): void {
+  session.progress.observe(direction, datagramOfIpv4(packet));
   const segment = packet.payload as TcpSegment | undefined;
   if (packet.protocol !== IP_PROTO_TCP || segment?.type !== 'tcp') return;
   const consumed = segmentPayloadSize(segment) + (segment.flags.syn ? 1 : 0) + (segment.flags.fin ? 1 : 0);
@@ -1510,7 +1520,8 @@ function sessionInstallStage(services: FirewallServices): PipelineStage {
         return proceed(context, 'session-install', 'intercept');
       }
       const session = installSession(services, context, packet, treatment);
-      if (inspectionRefuses(session, 'c2s', packet)) {
+      context.inspectionFault = faultFoundByInspection(session, 'c2s', packet);
+      if (context.inspectionFault !== undefined) {
         vdom(services, context).sessions.close(session, 'policy-change');
         return deny(context, 'session-install', 'inspection-failed');
       }
@@ -1569,7 +1580,7 @@ function installSession(
   }
 
   vdom(services, context).sessions.recordTraffic(session, 'c2s', packet.totalLength);
-  trackTcpSequence(vdom(services, context).sessions, session, 'c2s', arrived);
+  trackProgress(vdom(services, context).sessions, session, 'c2s', arrived);
   context.session = session;
   context.sessionDirection = 'c2s';
   observeSessionHelpers(services, context, session, 'c2s', arrived);

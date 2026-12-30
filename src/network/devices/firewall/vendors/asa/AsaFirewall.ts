@@ -1,4 +1,7 @@
-import type { DeviceType } from '../../../../core/types';
+import type { PacketContext } from '../../pipeline/PacketContext';
+import { AsaDropCounters } from './asp/AsaDropCounters';
+import { AsaCaptures } from './capture/AsaCaptures';
+import type { DeviceType, EthernetFrame } from '../../../../core/types';
 import type { SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
 import { Firewall, type FirewallOptions, type ReplayRejection } from '../../Firewall';
 import type { FirewallNatEngine, FirewallNatEngineDeps } from '../../nat/FirewallNatEngine';
@@ -15,6 +18,7 @@ import { AsaShell } from './AsaShell';
 import { AsaRunningState, ASA_KEY_EXCHANGE_GROUPS, ASA_DEFAULT_DNS_GROUP } from './AsaRunningState';
 import { ciscoSshIdentification } from '../../../../protocols/ssh/serverIdentification';
 
+const UNPROTECTED_SERVICES = ['ping'];
 const ASA_HOST_KEY_ALGORITHMS = ['rsa-sha2-512', 'rsa-sha2-256', 'ssh-rsa'];
 
 export class AsaFirewall extends Firewall {
@@ -31,7 +35,7 @@ export class AsaFirewall extends Firewall {
       const port = this.portNamed(nameif);
       return port === undefined ? undefined : this.getInterfaceTable().get(port)?.ip;
     },
-    classLists: () => this.policies?.accessListsUsed() ?? [],
+    classLists: () => [...(this.policies?.accessListsUsed() ?? []), ...(this.packetCaptures?.accessListsUsed() ?? [])],
     firstMatch: (rules, flow) => this.getVdom().evaluator.evaluateExplicit(rules, { ingressZone: '', egressZone: '', ...flow })?.rule,
     applyBindings: ({ ingress, egress, everywhere }) => {
       this.setPolicyBindings(everywhere ? this.getInterfaceTable().names() : ingress, egress);
@@ -54,11 +58,25 @@ export class AsaFirewall extends Firewall {
     this.applySshAlgorithms();
     this.setAdminSecretMatcher(matchesAsaPassword);
     this.setAdminLockout(0, 0);
+    this.setTimezone('Etc/UTC');
+    for (const port of this.getPorts()) this.closeManagement(port.getName());
     this.factoryName = name;
     this.treatFlowsWith((flow) => this.policies.treat(flow));
   }
 
+  private readonly drops = new AsaDropCounters();
+  private readonly packetCaptures = new AsaCaptures(this);
+
   servicePolicies(): AsaServicePolicies { return this.policies; }
+
+  dropCounters(): AsaDropCounters { return this.drops; }
+
+  captures(): AsaCaptures { return this.packetCaptures; }
+
+  protected override packetRefused(context: PacketContext, frame: EthernetFrame | undefined): void {
+    const reason = this.drops.count(context);
+    if (reason !== undefined && frame !== undefined) this.packetCaptures.dropped(context.ingressPort, frame, reason);
+  }
 
   protected override createNatEngine(deps: FirewallNatEngineDeps): FirewallNatEngine {
     return new TwiceNatEngine({
@@ -141,7 +159,14 @@ export class AsaFirewall extends Firewall {
 
   override configureInterface(name: string, config: InterfaceConfig): void {
     super.configureInterface(name, config);
+    if (this.managementClosed) this.closeManagement(name);
     this.accessRules?.refresh();
+  }
+
+  private readonly managementClosed = true;
+
+  private closeManagement(name: string): void {
+    if (this.allowedAccessOn(name).length === 0) this.setAllowedAccess(name, UNPROTECTED_SERVICES);
   }
 
   protected override configurationLines(text: string): readonly string[] {

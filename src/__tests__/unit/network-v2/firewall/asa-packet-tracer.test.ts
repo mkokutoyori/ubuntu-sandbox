@@ -38,7 +38,7 @@ function lab() {
     'interface GigabitEthernet0/0', 'nameif inside',
     'ip address 192.168.1.1 255.255.255.0', 'exit',
     'interface GigabitEthernet0/1', 'nameif outside',
-    'ip address 203.0.113.1 255.255.255.0', 'exit');
+    'ip address 203.0.113.1 255.255.255.0', 'exit', 'arp outside 203.0.113.10 0050.56b0.00aa');
 
   return { fw, shell };
 }
@@ -50,6 +50,7 @@ function run(shell: AsaShell, ...lines: string[]): string {
 }
 
 const TRACE = 'packet-tracer input inside tcp 192.168.1.10 44001 203.0.113.10 443';
+const REFUS = ['access-list ACL_NON extended deny ip any any', 'access-group ACL_NON in interface inside'];
 
 beforeEach(() => { Logger.reset(); });
 
@@ -113,12 +114,9 @@ describe('packet-tracer — il LIT le moteur, il ne recite pas', () => {
   });
 
   it('une regle de refus ajoutee CHANGE le verdict rendu', () => {
-    const { fw, shell } = lab();
+    const { shell } = lab();
     const avant = run(shell, TRACE);
-    fw.getPolicyStore().append({
-      id: 'NON', from: ['GigabitEthernet0/0'], to: ['GigabitEthernet0/1'], action: 'deny',
-    });
-    fw.bindPolicyToInterface('GigabitEthernet0/0');
+    run(shell, ...REFUS);
 
     const apres = run(shell, TRACE);
 
@@ -127,11 +125,8 @@ describe('packet-tracer — il LIT le moteur, il ne recite pas', () => {
   });
 
   it('le refus NOMME la regle qui a tranche', () => {
-    const { fw, shell } = lab();
-    fw.getPolicyStore().append({
-      id: 'ACL_NON', from: ['GigabitEthernet0/0'], to: ['GigabitEthernet0/1'], action: 'deny',
-    });
-    fw.bindPolicyToInterface('GigabitEthernet0/0');
+    const { shell } = lab();
+    run(shell, ...REFUS);
 
     expect(run(shell, TRACE)).toContain('ACL_NON');
   });
@@ -193,7 +188,7 @@ describe('packet-tracer — la grammaire', () => {
   it('refuse une ligne incomplete', () => {
     const { shell } = lab();
 
-    expect(run(shell, 'packet-tracer input inside tcp')).toContain('Invalid input');
+    expect(run(shell, 'packet-tracer input inside tcp')).toContain('Incomplete command');
   });
 
   it('accepte l\'icmp avec type et code', () => {

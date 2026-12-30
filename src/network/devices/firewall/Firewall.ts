@@ -41,6 +41,7 @@ import {
   IPv6Address,
   type IPv6Packet,
   IPAddress,
+  IP_PROTO_ICMP,
   IP_PROTO_UDP,
   IP_PROTO_TCP,
   createIPv4Packet,
@@ -155,6 +156,7 @@ import { ControlPlaneUdpEndpoint } from '../udp/ControlPlaneUdpEndpoint';
 import { dhcpServerId, type FirewallDhcp } from './l3/FirewallDhcp';
 import { DeviceInventory, observationOf, type DetectedDevice } from './identity/DeviceInventory';
 import type { TcpSocket, TcpStack } from '../../tcp/TcpStack';
+import type { TcpInfo } from '../../tcp/TcpInfo';
 import { buildFirewallAgents } from './FirewallAgents';
 import { AccessMatrix, SUPER_ADMIN } from './authz/AccessMatrix';
 import { AuthPortal, type RemoteAuthOutcome } from './auth/AuthPortal';
@@ -2652,6 +2654,19 @@ export class Firewall extends Equipment {
     return summariseSimulation(context, accepted);
   }
 
+  protected packetRefused(context: PacketContext, frame: EthernetFrame | undefined): void {
+    void context;
+    void frame;
+  }
+
+  admitsToTheBox(iface: string, packet: IPv4Packet): boolean {
+    if (this.localInVerdict(iface, packet) === 'deny') return false;
+    const serving = this.servingInterface(iface, packet);
+    if (packet.protocol === IP_PROTO_ICMP) return this.allowsAccess(serving, 'ping');
+    if (packet.protocol === IP_PROTO_TCP) return this.management.servesSource(iface, getPacketDstPort(packet), packet.sourceIP.toString());
+    return (this.snmpService?.listensOn(packet) ?? false) && this.allowsAccess(serving, 'snmp');
+  }
+
   setInterfaceMtu(name: string, mtu: number | undefined): void {
     this.interfaces.configure(name, { mtu: mtu ?? DEFAULT_INTERFACE_MTU });
   }
@@ -2711,6 +2726,12 @@ export class Firewall extends Equipment {
   protected managementSshHostKeyAlgorithm(): SshKeyAlgorithm { return 'ssh-ed25519'; }
 
   getLoggingConfig(): LoggingConfig { return this.logging; }
+
+  managementSockets(): readonly TcpSocket[] {
+    return this.tcp.listSockets().filter((socket) => socket.state !== 'closed' && socket.state !== 'listen');
+  }
+
+  managementSocketInfo(socket: TcpSocket): TcpInfo { return this.tcp.infoOf(socket); }
 
   localOriginatedSessions(): FirewallSession[] {
     return localOriginatedSessions({
@@ -4396,6 +4417,7 @@ export class Firewall extends Equipment {
     this.logPipelineOutcome(context, outcome.verdict === 'accepted');
     this.capturePolicyPacket(context, frame);
     if (outcome.verdict !== 'accepted') {
+      this.packetRefused(context, frame);
       if (context.verdict?.reason === 'auth-required') {
         this.captivePortal.capture(portName, packet);
       }

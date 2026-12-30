@@ -3,8 +3,8 @@ import type { AsaMode } from './AsaShell';
 export const ASA_VOCABULARY: Readonly<Record<AsaMode, readonly string[]>> = Object.freeze({
   exec: Object.freeze(['enable', 'exit', 'login', 'logout', 'quit']),
   privileged: Object.freeze([
-    'clear', 'configure terminal', 'disable', 'enable', 'exit', 'login', 'logout', 'packet-tracer', 'quit',
-    'show conn', 'show nameif',
+    'clear', 'configure terminal', 'disable', 'enable', 'exit', 'login', 'logout', 'quit',
+    'show nameif',
     'show logging', 'show version',
   ]),
   config: Object.freeze([
@@ -40,12 +40,10 @@ export const ASA_COMMAND_HELP: Readonly<Record<string, string>> = Object.freeze(
   logout: 'Logout from the current user profile',
   quit: 'Exit from the current mode',
   hostname: 'Set the device name',
-  'packet-tracer': 'Trace a simulated packet through the policy',
   'same-security-traffic': 'Permit traffic between same-security interfaces',
   'crypto key generate': 'Generate the RSA key pair used by the SSH server',
   ssh: 'Permit SSH from a network on an interface, or set its options',
   telnet: 'Permit Telnet from a network on an interface, or set its timeout',
-  'show conn': 'Display the connection table',
   'show nameif': 'Display interface names and security levels',
   'show version': 'Display software version',
 });

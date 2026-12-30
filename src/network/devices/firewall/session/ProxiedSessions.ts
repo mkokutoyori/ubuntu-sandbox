@@ -1,4 +1,5 @@
 import type { IPv4Packet } from '../../../core/types';
+import { datagramOfIpv4 } from './FlowProgress';
 import type { FirewallSession, SessionTable } from './SessionTable';
 import { flowKeyFromPacket, flowKeyToString } from './FlowKey';
 
@@ -30,5 +31,6 @@ export class ProxiedSessions {
     if (this.byFlow.size === 0) return;
     const proxied = this.byFlow.get(flowKeyToString(flowKeyFromPacket(packet)));
     proxied?.table.recordTraffic(proxied.session, proxied.direction, packet.totalLength);
+    proxied?.session.progress.observe(proxied.direction, datagramOfIpv4(packet));
   }
 }

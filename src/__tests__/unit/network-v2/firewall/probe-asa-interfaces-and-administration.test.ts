@@ -150,7 +150,7 @@ describe('ASA interfaces', () => {
   });
 
   it('management-only lets nothing through', async () => {
-    const lines = [...INSIDE, 'interface g0/1', 'nameif outside', 'ip address 203.0.113.1 255.255.255.0', 'no shutdown', 'exit'];
+    const lines = [...INSIDE, 'interface g0/1', 'nameif outside', 'ip address 203.0.113.1 255.255.255.0', 'no shutdown', 'exit', 'arp outside 203.0.113.9 0050.56b0.0009'];
     const trace = 'packet-tracer input inside tcp 10.0.0.9 1000 203.0.113.9 80';
     expect(await play(await asa(...lines), 'exit', trace)).toContain('Action: allow');
     expect(await play(await asa(...lines, 'interface g0/0', 'management-only', 'end'), trace)).toContain('Action: drop');
