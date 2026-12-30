@@ -1,40 +1,42 @@
-## La fabrique à obligations
+## La titrisation
 
-Une banque a prêté 200 millions à dix mille automobilistes. Elle voudrait prêter encore, mais son argent dort dans ces crédits. Peut-on les revendre ? Un par un, non. Tous ensemble, découpés autrement, oui. C'est la **titrisation** (*securitization*).
+Une banque a prêté 200 millions d'euros à dix mille automobilistes. Ils vont la rembourser pendant cinq ans. D'autres clients attendent un crédit, mais elle n'a plus d'argent. Elle aimerait donc vendre les crédits déjà accordés. Seulement, qui voudrait acheter le crédit de monsieur Untel, 8 400 euros, trente-sept mensualités restantes ?
 
-### La chaîne de montage
+Personne, pour un seul. Mais dix mille crédits rassemblés rapportent un flux d'argent assez régulier. On peut alors fabriquer des obligations qui seront remboursées avec cet argent. C'est la **titrisation** (*securitization*) : transformer des crédits en titres.
 
-1. La banque (**initiatrice**, *originator*, *seller*) accorde les crédits.
-2. Elle les vend à une société créée pour l'occasion, un **véhicule** (*special purpose entity*, SPE, *issuer*).
-3. Le SPE émet des obligations, garanties par **ces crédits et rien d'autre** : des **ABS** (*asset-backed securities*).
-4. Un **gestionnaire** (*servicer*), souvent la banque elle-même, encaisse les mensualités et les transmet.
-5. Un **fiduciaire** (*trustee*) veille sur les droits des investisseurs.
+### Comment cela se passe
 
-Pourquoi un véhicule à part ? Parce qu'il est **à l'abri de la faillite** (*bankruptcy-remote*) de la banque. Si elle s'effondre, ses créanciers ne peuvent pas toucher les crédits. C'est un conteneur isolé. Le SPE peut donc être **mieux noté** que la banque qui l'a créé.
+Suivons les étapes.
 
-### Qui y gagne ?
+1. La banque accorde les crédits. On l'appelle l'**initiatrice** (*originator*, ou *seller*).
+2. Elle les vend à une société créée uniquement pour cela, le **véhicule** (*special purpose entity*, SPE). La banque reçoit son argent et peut prêter à nouveau.
+3. Pour payer la banque, le véhicule émet des obligations et les vend à des investisseurs. Ce sont des **titres adossés à des actifs** (*asset-backed securities*, ABS).
+4. Chaque mois, les automobilistes paient. Un **gestionnaire** (*servicer*), souvent la banque elle-même, encaisse l'argent et le transmet. Il relance aussi ceux qui sont en retard.
+5. Un **fiduciaire** (*trustee*) vérifie que chacun reçoit son dû.
 
-- **La banque** : elle récupère ses fonds, prête à nouveau, diversifie ses ressources, allège ses exigences de capital.
-- **L'investisseur** : il accède à des crédits auto, avec le niveau de risque de son choix.
-- **L'économie** : plus de crédit, moins cher, et un risque mieux réparti.
+Pourquoi créer une société séparée ? Pour protéger les investisseurs. Si la banque fait faillite, ses créanciers voudront saisir tout ce qui lui appartient. Les crédits auto ne lui appartiennent plus : ils sont hors de portée. On dit que le véhicule est **à l'abri de la faillite** (*bankruptcy-remote*). Il peut donc obtenir une meilleure note que la banque elle-même.
+
+Tout le monde semble y gagner. La banque prête davantage. Les investisseurs accèdent à des crédits qu'ils n'auraient jamais pu accorder eux-mêmes. Les emprunteurs trouvent de l'argent plus facilement.
 
 ::: question
-Alors, pourquoi le mot fait-il peur ?
+Alors pourquoi ce mot fait-il penser à une catastrophe ?
 :::
 
-Parce que celui qui accorde un prêt et le revend le lendemain n'a plus de raison d'être **prudent**. Avant 2008, on a prêté à n'importe qui, empilé, redécoupé, renoté. Depuis, beaucoup de pays obligent l'initiateur à **garder une part** (*skin in the game*).
+À cause d'une question de motivation. Si vous gardez un prêt vingt ans, vous vérifiez soigneusement que le client pourra payer. Si vous le revendez le lendemain, vous êtes moins regardant. Avant 2008, beaucoup de crédits immobiliers ont été accordés à des gens qui ne pouvaient pas les rembourser, puis titrisés. Depuis, de nombreux pays obligent la banque à conserver une partie du risque (*skin in the game*).
 
-### Trancher le risque
+### Fabriquer du sûr avec de l'incertain
 
-Prenons 100 millions de crédits. On émet trois **tranches** :
+Sur dix mille automobilistes, certains ne paieront pas. Un assureur prudent n'en veut pas. Un fonds audacieux accepterait ce risque contre un bon rendement. Peut-on satisfaire les deux avec les mêmes crédits ? Oui, en décidant à l'avance **qui supportera les premières pertes**.
 
-| Tranche | Montant | Marge | Perd en… |
+Prenons 100 millions de crédits, financés par trois groupes d'investisseurs. Chaque groupe achète une **tranche**.
+
+| Tranche | Montant | Supporte les pertes | Rendement |
 |---------|:---:|:---:|:---:|
-| **Senior** (A) | 80 | faible | dernier |
-| **Mezzanine** (B) | 14 | moyenne | deuxième |
-| **Première perte** (*equity*, C) | 6 | forte | **premier** |
+| **Senior** | 80 | en dernier | faible |
+| **Mezzanine** | 14 | en deuxième | moyen |
+| **Première perte** (*equity*) | 6 | en premier | élevé |
 
-L'argent coule du haut vers le bas ; les pertes montent du bas vers le haut. C'est la **cascade** (*waterfall*). Ce découpage s'appelle la **subordination**, ou *credit tranching*.
+Supposons que 4 millions de crédits ne soient pas remboursés. La tranche de première perte absorbe tout. Les deux autres ne sentent rien. Si 10 millions sont perdus, la première perte disparaît entièrement (6), et la mezzanine perd les 4 suivants. Le programme refait ce calcul.
 
 ```python
 tranches = [("Première perte", 6), ("Mezzanine", 14), ("Senior", 80)]
@@ -53,37 +55,38 @@ pertes de 10 : Première perte -100%, Mezzanine -29%, Senior -0%
 pertes de 25 : Première perte -100%, Mezzanine -100%, Senior -6%
 ```
 
-Avec 10 % de pertes sur les crédits, la tranche senior dort tranquille. C'est ainsi que l'on fabrique du AAA avec des crédits ordinaires. La magie cesse quand **tous** les emprunteurs défaillent en même temps : la corrélation, toujours elle.
+L'argent des emprunteurs coule d'abord vers la tranche senior, puis déborde vers la suivante, comme dans une fontaine à étages. On parle donc de **cascade** (*waterfall*). Le procédé s'appelle la **subordination** : les uns acceptent de passer après les autres.
 
-### Autres rehaussements
+C'est ainsi que l'on obtient un titre noté AAA à partir de crédits ordinaires. Mais cela repose sur une hypothèse : que les emprunteurs ne cessent pas **tous** de payer en même temps. Une petite récession, et quelques-uns ont des difficultés. Une grande crise, et ils en ont tous. C'est la corrélation du chapitre 13, et c'est ce qui a été sous-estimé en 2008.
 
-- **Internes** (*internal credit enhancement*) : la subordination ; le **surdimensionnement** (*overcollateralization* : 105 de crédits pour 100 d'obligations) ; l'**excédent de marge** (*excess spread* : les crédits rapportent 7, les obligations coûtent 5).
-- **Externes** : la garantie d'une banque ou d'un assureur. Elle ne vaut que ce que vaut le garant.
+### Ajouter d'autres protections
 
-### L'obligation sécurisée
+La subordination est un **rehaussement de crédit interne** : la protection vient des crédits eux-mêmes. Il en existe deux autres.
 
-Une **obligation sécurisée** (*covered bond*) ressemble à un ABS, avec trois différences :
+- Le **surdimensionnement** (*overcollateralization*) : on place 105 millions de crédits pour n'émettre que 100 millions d'obligations. Les 5 premiers millions de pertes ne touchent personne.
+- L'**excédent de marge** (*excess spread*) : les automobilistes paient 7 %, les obligations coûtent 5 %. Les 2 % de différence servent de réserve.
 
-| | *Covered bond* | ABS |
-|---|---|---|
-| Les crédits… | **restent** au bilan de la banque | sont vendus au SPE |
-| Recours | **double** : le gage **et** la banque | le gage seulement |
-| Crédits douteux | **remplacés** (*dynamic cover pool*) | gardés |
-| Tranches | une seule en général | plusieurs |
+Un rehaussement **externe** vient d'un tiers, par exemple la garantie d'un assureur. Il ne vaut que ce que vaut ce tiers.
 
-Plus sûre, donc moins rémunératrice. Très répandue en Europe.
+### Une version plus prudente : l'obligation sécurisée
 
-### Ce que l'on titrise
+En Europe, les banques utilisent beaucoup une formule voisine, l'**obligation sécurisée** (*covered bond*). La banque met de côté un ensemble de crédits de bonne qualité et émet une obligation garantie par eux. Mais elle **ne les vend pas** : ils restent à son bilan.
 
-- **Crédits auto** : amortissables. Le principal revient mois après mois. Risques : défaut, remboursement anticipé (faible), valeur de la voiture.
-- **Cartes de crédit** : **non amortissables**. Pendant la **période de blocage** (*lockout*, *revolving period*), les remboursements servent à acheter de nouvelles créances ; les investisseurs ne reçoivent que des intérêts. Puis vient l'amortissement. Si les défauts montent trop, un **amortissement anticipé** se déclenche.
-- **Crédits de panneaux solaires**, étudiants, loyers…
+Cela change trois choses pour l'investisseur. Si les crédits ne suffisent pas, il peut se retourner **contre la banque** ; il a donc deux recours, contre un seul dans un ABS. Si un crédit devient douteux, la banque doit le **remplacer** par un bon. Enfin, il n'y a généralement qu'une seule catégorie d'investisseurs. L'obligation sécurisée est donc plus sûre et rapporte un peu moins.
 
-### Les CDO
+### Deux sortes de crédits
 
-Un **CDO** (*collateralized debt obligation*) titrise un paquet de dettes **géré activement** : un gérant achète et vend. Si ce sont des prêts à des entreprises endettées, c'est un **CLO** (*loan*). Tranches senior, mezzanine, *equity* ; tests de couverture qui coupent l'argent des juniors si le paquet se dégrade.
+**Les crédits auto** se remboursent petit à petit. Les investisseurs récupèrent donc leur capital mois après mois.
 
-L'investisseur *equity* gagne la différence entre ce que rapportent les prêts et ce que coûtent les autres tranches. Beaucoup, ou rien.
+**Les cartes de crédit** fonctionnent autrement. Un client rembourse 300 euros et en dépense 200 le lendemain. Le montant dû monte et descend sans calendrier. On organise donc deux périodes. Pendant la **période de rechargement** (*revolving period*, ou *lockout period*), l'argent remboursé sert à acheter de nouvelles créances, et les investisseurs ne touchent que des intérêts. Ensuite commence la période de remboursement. Si trop de clients cessent de payer, le contrat prévoit de rembourser tout de suite : c'est l'**amortissement anticipé**.
+
+On titrise aussi des prêts étudiants, des panneaux solaires, des loyers. Tout ce qui rapporte un flux assez prévisible peut convenir.
+
+### Quand un gérant choisit les crédits
+
+Dans un **CDO** (*collateralized debt obligation*), l'ensemble n'est pas fixé une fois pour toutes. Un gérant achète et vend des dettes. Quand il s'agit de prêts à des entreprises endettées, on parle de **CLO** (*collateralized loan obligation*). On y retrouve les trois tranches.
+
+Celui qui achète la première perte reçoit ce qui reste quand les autres tranches ont été payées. Si peu de prêts échouent, il gagne beaucoup. S'il y en a trop, il ne gagne rien. Des tests réguliers protègent la tranche senior : si l'ensemble se dégrade, l'argent destiné aux tranches du bas est détourné vers le haut.
 
 ### À l'examen
 
@@ -132,10 +135,13 @@ L'investisseur *equity* gagne la différence entre ce que rapportent les prêts 
 **B** : Elle n'en a en général qu'une.
 :::
 
+Avec les crédits auto, la seule grande crainte est le défaut. Avec les crédits immobiliers, une autre surprise attend l'investisseur : être remboursé **trop bien**.
+
 ::: summary
-- Initiateur → **SPE** (à l'abri de sa faillite) → investisseurs. *Servicer* : encaisse. *Trustee* : surveille.
-- Pertes : première perte → mezzanine → senior.
-- Rehaussement interne : subordination, surdimensionnement, excédent de marge. Externe : un garant.
-- *Covered bond* : au bilan, **double recours**, crédits remplacés.
-- Auto : amortissable. Cartes : *lockout*, puis amortissement. **CDO** : gérant actif.
+- Initiatrice → véhicule (**SPE**, à l'abri de sa faillite) → investisseurs. *Servicer* : encaisse. *Trustee* : surveille.
+- Subordination : pertes pour la première perte, puis la mezzanine, puis la senior.
+- Rehaussement interne : subordination, surdimensionnement, excédent de marge. Externe : garantie d'un tiers.
+- *Covered bond* : crédits au bilan de la banque, **double recours**, crédits douteux remplacés.
+- Crédits auto : amortis. Cartes : période de rechargement, puis remboursement.
+- **CDO** : ensemble de dettes géré activement.
 :::

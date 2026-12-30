@@ -290,7 +290,7 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *liquidity trap* | trappe à liquidité | 21 | *long* | position acheteuse | 72 |
 | *load* | droits d'entrée | 89 | *look-ahead bias* | biais d'anticipation | 11 |
 | *loan-to-value* | prêt sur valeur (LTV) | 70 | *loss aversion* | aversion aux pertes | 91 |
-| *lockout* | période de blocage | 69 | *loss given default* | perte en cas de défaut | 67 |
+| *lockout* | période de blocage | 70 | *loss given default* | perte en cas de défaut | 67 |
 
 ### M à N
 
