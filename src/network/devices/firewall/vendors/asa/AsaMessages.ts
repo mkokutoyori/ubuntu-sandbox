@@ -9,6 +9,8 @@ export const ASA_LOGIN_NEEDS_DIALOGUE = 'Username: ';
 export const ASA_INCOMPLETE = 'ERROR: % Incomplete command';
 export const ASA_ACCESS_LIST_ABSENT = 'Specified access-list does not exist';
 
+export function asaRouterIdInUse(id: string, pid: number): string { return `ERROR: router-id ${id} in use by ospf process ${pid}`; }
+
 export function asaAccessListMissing(name: string): string { return `ERROR: access-list <${name}> does not exist`; }
 
 export function asaObjectMissing(name: string): string { return `ERROR: Specified object (${name}) does not exist`; }

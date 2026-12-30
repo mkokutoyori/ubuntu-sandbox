@@ -16,6 +16,8 @@ export interface RoutingWiringHost {
   hostname(): string;
   now(): number;
   runsDaemons(): boolean;
+  routesInterface(iface: string): boolean;
+  interfaceForwards(iface: string): boolean;
   bus(): IEventBus;
   routes(): RouteTable;
   connectedRoutes(): readonly ConnectedRoute[];
@@ -41,7 +43,8 @@ export function createFirewallRouting(host: RoutingWiringHost): FirewallRouting 
     sendFrame: (iface, frame) => { if (host.runsDaemons()) host.emitFrame(iface, frame); },
     sendArpAware: (iface, packet, nextHop) => { if (host.runsDaemons()) host.emitArpAware(iface, packet, nextHop); },
     connectedRoutes: () => host.connectedRoutes(),
-    selectedRoutes: () => host.routes().selected(),
+    selectedRoutes: () => host.routes().selected()
+      .filter((route) => route.kind !== 'connected' || (host.routesInterface(route.iface) && host.interfaceForwards(route.iface))),
     replaceRoutes: (source, routes) => {
       host.routes().replaceSourceRoutes(source, routes.map((route) => ({
         network: route.network,
@@ -92,14 +95,17 @@ export function deliverToRoutingProtocol(
 const LOOPBACK_MAC = new MACAddress('00:00:00:00:00:00');
 
 export function routingPortFacts(
-  interfaces: InterfaceTable, portOf: (name: string) => Port | undefined,
+  interfaces: InterfaceTable, portOf: (name: string) => Port | undefined, forwards: (name: string) => boolean,
 ): readonly RoutingPortFacts[] {
   const facts: RoutingPortFacts[] = [];
   for (const iface of interfaces.all()) {
     const port = portOf(iface.name);
     const loopback = interfaces.isLoopback(iface.name);
     if ((!port && !loopback) || !iface.ip || !iface.mask) continue;
-    facts.push({ name: iface.name, ip: iface.ip, mask: iface.mask, mac: port?.getMAC() ?? LOOPBACK_MAC, loopback });
+    facts.push({
+      name: iface.name, ip: iface.ip, mask: iface.mask, mac: port?.getMAC() ?? LOOPBACK_MAC, loopback,
+      up: loopback ? interfaces.isUp(iface.name) : forwards(iface.name),
+    });
   }
   return Object.freeze(facts);
 }

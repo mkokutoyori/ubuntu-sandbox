@@ -1015,6 +1015,8 @@ export class Firewall extends Equipment {
       port: (iface) => this.getPort(iface),
       resolvedMac: (ip, iface) => this.arp.resolved(ip, iface),
       runsRoutingDaemons: () => this.runsRoutingDaemons(),
+      routesInterface: (iface) => this.routesInterface(iface),
+      interfaceForwards: (iface) => this.interfaceForwards(iface),
       emitFrame: (iface, frame) => {
         this.capture.record({ at: this.services.now(), iface, direction: 'out', frame });
         this.sendFrame(iface, frame);
@@ -1179,7 +1181,7 @@ export class Firewall extends Equipment {
 
   private raiseOspfNeighborTrap(payload: OspfNeighborStateChangedPayload): void {
     const snmp = this.snmpService;
-    const iface = this.l3.routingForInterface(payload.iface).getOspf()?.getInterfaces().get(payload.iface);
+    const iface = this.l3.routingForInterface(payload.iface).ospfInterface(payload.iface);
     const neighbor = iface?.neighbors.get(payload.neighborId);
     const routerId = IPAddress.tryParse(payload.routerId);
     const neighborAddress = IPAddress.tryParse(neighbor?.ipAddress ?? '');
@@ -2622,6 +2624,13 @@ export class Firewall extends Equipment {
         else routing.getBgp().interfaceWentDown(port.getName());
       }
     });
+  }
+
+  interfaceForwards(name: string): boolean { return this.interfaces.isUp(name); }
+
+  protected routesInterface(iface: string): boolean {
+    void iface;
+    return true;
   }
 
   protected logInterfaceStatus(iface: string, up: boolean): void {

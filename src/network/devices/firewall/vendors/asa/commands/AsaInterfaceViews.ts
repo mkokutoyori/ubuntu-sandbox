@@ -9,14 +9,14 @@ const RATE_WINDOWS = [{ label: '1 minute', sec: 60 }, { label: '5 minute', sec: 
 
 const capitalised = (word: string): string => `${word[0].toUpperCase()}${word.slice(1)}`;
 
+export function asaInterfaceStatus(fw: AsaFirewall, name: string): { status: string; protocol: string } {
+  return iosInterfaceStatus(fw.getPort(name)!, name, new Map(fw.getPorts().map((each) => [each.getName(), each])));
+}
+
 export class AsaInterfaceViews {
   private readonly loads = new Map<string, PortLoad>();
 
   constructor(private readonly fw: AsaFirewall) {}
-
-  private status(name: string, port: Port): { status: string; protocol: string } {
-    return iosInterfaceStatus(port, name, new Map(this.fw.getPorts().map((each) => [each.getName(), each])));
-  }
 
   brief(names: readonly string[]): string {
     const row = (cells: readonly string[]): string => [
@@ -25,7 +25,7 @@ export class AsaInterfaceViews {
     return [
       row(['Interface', 'IP-Address', 'OK?', 'Method', 'Status', 'Protocol']),
       ...names.map((name) => {
-        const { status, protocol } = this.status(name, this.fw.getPort(name)!);
+        const { status, protocol } = asaInterfaceStatus(this.fw, name);
         const ip = this.fw.getInterfaceTable().get(name)?.ip;
         return row([name, ip ?? 'unassigned', 'YES', this.methodOf(name), status, padToWidth(protocol, 4)]);
       }),
@@ -47,7 +47,7 @@ export class AsaInterfaceViews {
 
   detail(name: string): string {
     const port = this.fw.getPort(name)!;
-    const { status, protocol } = this.status(name, port);
+    const { status, protocol } = asaInterfaceStatus(this.fw, name);
     const nameif = this.fw.getZoneTable().zoneOf(name);
     const sub = this.fw.getVlanInterface(name);
     const info = this.fw.getInterfaceTable().get(name);

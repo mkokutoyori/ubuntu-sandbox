@@ -2,6 +2,8 @@ import { networkAddress } from '@/network/core/ip';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import type { FirewallRoute } from '../../../l3/RouteTable';
 import type { AsaFirewall } from '../AsaFirewall';
+import { asaElapsed } from './asaElapsed';
+import { asaOspfRouteCode } from './AsaOspfViews';
 
 const LEGEND = [
   'Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP',
@@ -18,12 +20,21 @@ const LONGEST_INLINE_PREFIX = 24;
 const CONTINUATION = ' '.repeat(11);
 const HOST_MASK = '255.255.255.255';
 
+const PROTOCOLS = ['bgp', 'connected', 'eigrp', 'ospf', 'rip', 'static'] as const;
+export type AsaRouteProtocol = typeof PROTOCOLS[number];
+export const NUMBERED_ROUTE_PROTOCOLS: readonly AsaRouteProtocol[] = ['bgp', 'eigrp', 'ospf'];
+
+export function isAsaRouteProtocol(word: string): word is AsaRouteProtocol { return PROTOCOLS.some((protocol) => protocol === word); }
+
 export interface RouteFilter {
+  readonly protocol?: AsaRouteProtocol;
+  readonly instance?: number;
   readonly iface?: string;
   readonly destination?: string;
 }
 
 interface Line {
+  readonly protocol: string;
   readonly code: string;
   readonly network: string;
   readonly mask: string;
@@ -32,7 +43,8 @@ interface Line {
 }
 
 function codeOf(route: FirewallRoute): string {
-  const letter = { ospf: 'O', bgp: 'B', eigrp: 'D', rip: 'R' }[route.protocol ?? ''] ?? 'S';
+  if (route.protocol === 'ospf') return asaOspfRouteCode(route.routeType, route.mask === '0.0.0.0');
+  const letter = { bgp: 'B', eigrp: 'D', rip: 'R' }[route.protocol ?? ''] ?? 'S';
   return route.mask === '0.0.0.0' ? `${letter}*` : letter;
 }
 
@@ -43,10 +55,14 @@ function connectedLines(fw: AsaFirewall): Line[] {
     if (!info?.ip || !info.mask || nameif === undefined || !fw.interfaceForwards(iface)) return [];
     const path = [`is directly connected, ${nameif}`];
     return [
-      ...(info.mask === HOST_MASK ? [] : [{ code: 'C', network: networkAddress(info.ip, info.mask), mask: info.mask, iface, paths: path }]),
-      { code: 'L', network: info.ip, mask: HOST_MASK, iface, paths: path },
+      ...(info.mask === HOST_MASK ? [] : [{ protocol: 'connected', code: 'C', network: networkAddress(info.ip, info.mask), mask: info.mask, iface, paths: path }]),
+      { protocol: 'connected', code: 'L', network: info.ip, mask: HOST_MASK, iface, paths: path },
     ];
   });
+}
+
+function ageOf(fw: AsaFirewall, route: FirewallRoute): string {
+  return route.protocol === undefined || route.installedAt === undefined ? '' : `${asaElapsed(fw.now() - route.installedAt)}, `;
 }
 
 function learnedLines(fw: AsaFirewall): Line[] {
@@ -57,8 +73,8 @@ function learnedLines(fw: AsaFirewall): Line[] {
     grouped.set(key, [...(grouped.get(key) ?? []), route]);
   }
   return [...grouped.values()].map((routes) => ({
-    code: codeOf(routes[0]), network: routes[0].network, mask: routes[0].mask, iface: routes[0].iface,
-    paths: routes.map((route) => `[${route.distance}/${route.metric ?? 0}] via ${route.nextHop ?? '0.0.0.0'}, ${fw.getZoneTable().zoneOf(route.iface)}`),
+    protocol: routes[0].protocol ?? 'static', code: codeOf(routes[0]), network: routes[0].network, mask: routes[0].mask, iface: routes[0].iface,
+    paths: routes.map((route) => `[${route.distance}/${route.metric ?? 0}] via ${route.nextHop ?? '0.0.0.0'}, ${ageOf(fw, route)}${fw.getZoneTable().zoneOf(route.iface)}`),
   }));
 }
 
@@ -74,6 +90,7 @@ export function renderAsaRoutes(fw: AsaFirewall, filter: RouteFilter): string {
   const learned = learnedLines(fw);
   const asked = filter.destination?.split(/\s+/)[0];
   const lines = [...learned, ...connectedLines(fw)]
+    .filter((line) => filter.protocol === undefined || (line.protocol === filter.protocol && fw.dynamicRouting().owns(filter.protocol, filter.instance, line)))
     .filter((line) => filter.iface === undefined || line.iface === filter.iface)
     .filter((line) => asked === undefined || networkAddress(asked, line.mask) === line.network);
   const gateway = learned.find((line) => line.mask === '0.0.0.0');

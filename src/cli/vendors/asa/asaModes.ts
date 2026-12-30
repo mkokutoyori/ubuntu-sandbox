@@ -15,6 +15,7 @@ export const ASA_MODES: ModeHierarchy = Object.freeze({
   'config-protocol-group': { parent: 'config', clearOnExit: ['selectedGroup'] },
   'config-icmp-group': { parent: 'config', clearOnExit: ['selectedGroup'] },
   'config-time-range': { parent: 'config', clearOnExit: ['selectedTimeRange'] },
+  'config-router-ospf': { parent: 'config' },
 });
 
 export const ASA_PROMPTS: PromptMap = Object.freeze({
@@ -31,6 +32,7 @@ export const ASA_PROMPTS: PromptMap = Object.freeze({
   'config-protocol-group': '{host}(config-protocol-object-group)#',
   'config-icmp-group': '{host}(config-icmp-object-group)#',
   'config-time-range': '{host}(config-time-range)#',
+  'config-router-ospf': '{host}(config-router)#',
 });
 
 export const ASA_TOP_LEVEL = 'exec';

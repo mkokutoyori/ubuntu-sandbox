@@ -11,6 +11,7 @@ import { IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP, IPAddress } from '../../../.
 import { isValidIPv4 } from '@/network/core/ip';
 import { AsaAccessCommands } from './commands/AsaAccessCommands';
 import { AsaInterfaceCommands } from './commands/AsaInterfaceCommands';
+import { AsaOspfCommands } from './commands/AsaOspfCommands';
 import { AsaAdministration } from './commands/AsaAdministration';
 import { AsaSession } from './commands/AsaSession';
 import { AsaConfiguration } from './commands/AsaConfiguration';
@@ -47,7 +48,8 @@ import { formatCiscoPingSummary, type CiscoPingRow } from '@/network/devices/she
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export type AsaMode = 'exec' | 'privileged' | 'config' | 'config-if' | 'config-subif' | 'config-object' | 'config-group' | 'config-dns-server-group'
-  | 'config-service-object' | 'config-service-group' | 'config-protocol-group' | 'config-icmp-group' | 'config-time-range';
+  | 'config-service-object' | 'config-service-group' | 'config-protocol-group' | 'config-icmp-group' | 'config-time-range'
+  | 'config-router-ospf';
 
 function parseTracerFlow(args: string[]): SimulatedFlow | undefined {
   const protocol = args[0];
@@ -239,6 +241,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   private readonly administration: AsaAdministration;
   private readonly configuration: AsaConfiguration;
   private readonly interfaces: AsaInterfaceCommands;
+  private readonly ospf: AsaOspfCommands;
 
   constructor(private readonly fw: AsaFirewall) {
     this.state = fw.runningState();
@@ -256,6 +259,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
       configurationLines: () => this.configuration.lines(),
       replay,
     });
+    this.ospf = new AsaOspfCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, selectedPort: () => this.interfaces.selectedPort() });
   }
 
   private get mode(): AsaMode { return this.fsm.mode; }
@@ -284,6 +288,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     if (!this.socleInstance) {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
+        ospf: () => this.ospf,
       }, (mode) => { this.mode = mode as AsaMode; });
     }
     return this.socleInstance;
@@ -480,6 +485,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   private clearSubMode(): void {
     this.interfaces.forgetSelection();
     this.access.forgetSelection();
+    this.ospf.forgetSelection();
     this.currentDnsGroup = undefined;
   }
 

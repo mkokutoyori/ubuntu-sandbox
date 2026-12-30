@@ -10,9 +10,8 @@ import { isBackboneAreaId } from '@/network/ospf/types';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { formatIosElapsed } from './iosElapsed';
 import { defaultInformationLine } from './CiscoShowCommands';
-import {
-  countdownToDeath, ospfIfaceOperUp, ospfIfaceStatusLine, ospfNeighborLine, ospfNeighborRole, ospfNeighborStateColumn, ospfNeighborStateLabel,
-} from './CiscoOspfCommands';
+import { countdownToDeath, ospfIfaceOperUp, ospfIfaceStatusLine } from './CiscoOspfCommands';
+import { ospfNeighborLine, ospfNeighborRole, ospfNeighborStateColumn, ospfNeighborStateLabel } from './ciscoOspfNeighborColumns';
 
 const NOT_CONFIGURED = '% OSPFv3 is not configured';
 const SECTION_INDENT = ' '.repeat(16);

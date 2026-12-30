@@ -54,11 +54,27 @@ export interface OspfInterfaceSettings {
   readonly authentication: string;
   readonly md5Keys: readonly { readonly id: number; readonly key: string }[];
   readonly bfd: 'global' | 'enable' | 'disable';
+  readonly costExplicit?: boolean;
+  readonly authenticationKey?: string;
+  readonly retransmitIntervalSec?: number;
+  readonly transmitDelaySec?: number;
 }
 
 export interface OspfArea {
   readonly id: string;
   readonly type: string;
+  readonly defaultCost?: number;
+}
+
+export interface OspfRedistribution {
+  readonly source: string;
+  readonly processId?: number;
+  readonly match?: readonly string[];
+  readonly metric: number;
+  readonly metricType: 1 | 2;
+  readonly routeMap?: string;
+  readonly tag?: number;
+  readonly classfulOnly?: boolean;
 }
 
 export interface OspfConfiguration {
@@ -73,9 +89,12 @@ export interface OspfConfiguration {
   readonly passiveInterfaces: readonly string[];
   readonly defaultInformation: 'enable' | 'always' | 'disable';
   readonly defaultMetric: number;
-  readonly redistribute: readonly {
-    readonly source: string; readonly metric: number; readonly metricType: 1 | 2; readonly routeMap?: string;
-  }[];
+  readonly defaultRoute?: { readonly metric: number; readonly metricType: 1 | 2 };
+  readonly redistribute: readonly OspfRedistribution[];
+  readonly distance?: { readonly intraArea?: number; readonly interArea?: number; readonly external?: number };
+  readonly routerIdWaitsForRestart?: boolean;
+  readonly electsAmongNetworks?: boolean;
+  readonly spfThrottle?: { readonly delaySec: number; readonly holdSec: number };
   readonly distributeListIn?: string;
   readonly restart?: OspfRestartSettings;
 }
