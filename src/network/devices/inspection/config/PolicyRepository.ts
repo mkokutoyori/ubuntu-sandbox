@@ -30,6 +30,8 @@ export class PolicyRepository {
   private readonly prefixDescriptions = new Map<string, string>();
   private readonly routeMaps = new Map<string, RouteMapClause[]>();
 
+  constructor(private readonly prefixListChanged: (name: string, entries: readonly PrefixListEntry[], v6: boolean) => void = () => {}) {}
+
   // ── Prefix-lists ────────────────────────────────────────────────
   addPrefix(name: string, entry: PrefixListEntry, v6 = false): void {
     const map = v6 ? this.v6PrefixLists : this.prefixLists;
@@ -38,6 +40,7 @@ export class PolicyRepository {
     if (i >= 0) list[i] = entry; else list.push(entry);
     list.sort((a, b) => a.seq - b.seq);
     map.set(name, list);
+    this.prefixListChanged(name, list, v6);
   }
 
   removePrefixList(name: string, seq?: number, v6 = false): void {
@@ -45,10 +48,14 @@ export class PolicyRepository {
     if (seq === undefined) {
       map.delete(name);
       this.prefixDescriptions.delete(prefixDescriptionKey(name, v6));
+      this.prefixListChanged(name, [], v6);
       return;
     }
     const list = map.get(name);
-    if (list) map.set(name, list.filter((e) => e.seq !== seq));
+    if (!list) return;
+    const kept = list.filter((e) => e.seq !== seq);
+    map.set(name, kept);
+    this.prefixListChanged(name, kept, v6);
   }
 
   setPrefixDescription(name: string, text: string | undefined, v6 = false): void {

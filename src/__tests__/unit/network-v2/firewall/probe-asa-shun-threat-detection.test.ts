@@ -2,7 +2,8 @@
  * Shun, basic threat detection and scanning threat detection of the ASA, and the message of a refused ICMP packet.
  * Authority: ASA command reference (shun, show shun, clear shun, threat-detection basic-threat, rate, scanning-threat, show
  * threat-detection rate, scanning-threat, shun) and the ASA syslog guide (313001, 401002, 401003, 401004).
- * On the previous sources every case falls but the witness (the ping crosses the firewall).
+ * On the previous sources every case falls but the witness (the ping crosses the firewall). The abbreviation case falls when `shun` exists and `sh` is
+ * left to the ordinary rule: the reference types `sh runn pim` on an ASA (page pim bsr-candidate), so `sh` means `show`.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AsaFirewall } from '@/network/devices/firewall/vendors/asa/AsaFirewall';
@@ -89,6 +90,15 @@ describe('shun', () => {
     await type(fw, 'clear shun');
     expect(await type(fw, 'show shun')).toBe('');
     expect(await type(fw, 'no shun 10.1.0.10')).toMatch(REFUSED);
+  });
+});
+
+describe('the abbreviation of show', () => {
+  it('stays `sh`, and `shu` is shun', async () => {
+    const { fw } = await lab();
+    expect(await type(fw, 'sh shun statistics')).toBe(await type(fw, 'show shun statistics'));
+    expect(fw.cliTabComplete('sh')).toBe('show ');
+    expect(await type(fw, 'shu 10.1.0.10')).toContain('Shun 10.1.0.10 successful');
   });
 });
 

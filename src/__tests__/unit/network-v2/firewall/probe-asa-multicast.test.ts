@@ -81,7 +81,7 @@ describe('IGMP on the ASA', () => {
     expect(await type(fw, 'show igmp groups')).toMatch(new RegExp(`^IGMP Connected Group Membership\nGroup Address +Interface +Uptime +Expires +Last Reporter\n${GROUP} +outside +00:00:05 +00:04:1\\d +10\\.2\\.0\\.10$`));
     expect(await delivered(fw, sender)).toBe(2);
     const routes = await type(fw, 'show mroute');
-    expect(routes).toMatch(new RegExp(`\\(\\*, ${GROUP}\\), 00:00:\\d\\d/never, RP 10\\.1\\.0\\.1, flags: SCJ\n  Incoming interface: Null\n  RPF nbr: 0\\.0\\.0\\.0\n  Outgoing interface list:\n    outside, Forward, 00:00:\\d\\d/never$`));
+    expect(routes).toMatch(new RegExp(`\\(\\*, ${GROUP}\\), 00:00:\\d\\d/never, RP 10\\.1\\.0\\.1, flags: SCJ\n  Incoming interface: Null\n  RPF nbr: 0\\.0\\.0\\.0\n  Outgoing interface list:\n    outside, Forward, 00:00:\\d\\d/never\n\n\\(10\\.1\\.0\\.10, ${GROUP}\\), 00:00:\\d\\d/00:03:\\d\\d, flags: ST\n  Incoming interface: inside\n  RPF nbr: 10\\.1\\.0\\.10\n  Outgoing interface list:\n    outside, Forward, 00:00:\\d\\d/never$`));
     receiver.getIgmpHostAgent().leave('eth0', GROUP);
     await seconds(3);
     expect(await delivered(fw, sender)).toBe(0);
@@ -150,6 +150,33 @@ describe('PIM on the ASA', () => {
     expect(await type(fw, 'show pim topology')).toMatch(new RegExp(`\\(\\*,${GROUP}\\) SM Up: 00:00:\\d\\d RP: 10\\.2\\.0\\.2\nJP: Join\\(00:00:5\\d\\) RPF: outside,10\\.2\\.0\\.2 Flags: LH\n  inside +00:00:\\d\\d fwd LI LH`));
     expect(await type(fw, 'show pim group-map 239.1.1.1')).toMatch(/\n224\.0\.0\.0\/4\* +SM +config 1 +10\.2\.0\.2 +RPF: outside,10\.2\.0\.2$/);
     expect(await delivered(fw, sender, GROUP, INSIDE)).toBe(2);
+  });
+
+  it('registers its own sources with the IOS rendezvous point', async () => {
+    const { fw, router } = await withRouter();
+    const near = await host('NEAR', fw.getPort('GigabitEthernet0/2')!, '10.4.0');
+    await type(fw, 'interface GigabitEthernet0/2', 'nameif dmz', 'security-level 50', 'ip address 10.4.0.1 255.255.255.0', 'no shutdown', 'exit');
+    await type(router, 'configure terminal', 'ip route 10.4.0.0 255.255.255.0 10.2.0.1', 'end');
+    await type(router, 'configure terminal', `interface ${OUTSIDE}`, `ip igmp static-group 239.7.7.7`, 'end');
+    await seconds(3);
+    const frames = framesSentOn(router as unknown as Equipment, OUTSIDE);
+    await Promise.all([type(near, 'sudo ping -c 4 -W 1 -t 8 239.7.7.7'), seconds(7)]);
+    expect(frames.filter(({ payload }) => (payload as IPv4Packet).destinationIP?.toString() === '239.7.7.7' && (payload as IPv4Packet).protocol === 1)).toHaveLength(4);
+    expect(await type(fw, 'show pim traffic')).toMatch(/\nRegister +0 +[1-9]\d*\nRegister Stop +[1-9]\d* +0\n/);
+    expect(await type(fw, 'show pim tunnel')).toBe('Interface     RP Address Source Address\nEncapstunnel0 10.2.0.2   10.2.0.1');
+    expect(await type(fw, 'show mfib 239.7.7.7')).toMatch(/\n\(10\.4\.0\.10,239\.7\.7\.7\) Flags: K\n {2}Forwarding: 4\/\d+\/84\/\d+, Other: 0\/0\/0\n/);
+  });
+
+  it('accepts as a rendezvous point only the sources its filter admits', async () => {
+    const { fw, router, sender } = await withRouter('no pim rp-address 10.2.0.2', 'pim rp-address 10.2.0.1', 'access-list REG extended permit ip host 10.3.0.99 any4', 'pim accept-register list REG');
+    await type(router, 'configure terminal', 'no ip pim rp-address 10.2.0.2', 'ip pim rp-address 10.2.0.1', 'end');
+    expect(await delivered(fw, sender, GROUP, INSIDE)).toBe(0);
+    expect(await type(fw, 'show pim traffic')).toMatch(/\nRegister +1 +0\nRegister Stop +0 +1\n/);
+    await type(fw, 'access-list REG extended permit ip host 10.3.0.10 any4');
+    await seconds(70);
+    expect(await delivered(fw, sender, GROUP, INSIDE)).toBe(2);
+    await type(fw, 'no pim accept-register');
+    expect(await type(fw, 'show running-config pim')).toBe('pim rp-address 10.2.0.1');
   });
 
   it('refuses a neighbor its filter denies, and a rendezvous point outside its groups', async () => {

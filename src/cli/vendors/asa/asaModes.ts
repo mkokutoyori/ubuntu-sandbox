@@ -34,12 +34,15 @@ export const ASA_MODES: ModeHierarchy = Object.freeze({
   'config-group-policy': { parent: 'config' },
   'config-aaa-server-group': { parent: 'config' },
   'config-aaa-server-host': { parent: 'config' },
+  'config-ldap-attribute-map': { parent: 'config' },
   'config-username': { parent: 'config' },
   'config-sla-monitor': { parent: 'config' },
   'config-sla-monitor-echo': { parent: 'config' },
   'config-route-map': { parent: 'config' },
   'config-applet': { parent: 'config' },
   'config-router-ospf6': { parent: 'config' },
+  'config-keychain': { parent: 'config' },
+  'config-keychain-key': { parent: 'config-keychain' },
 });
 
 export const ASA_PROMPTS: PromptMap = Object.freeze({
@@ -75,12 +78,15 @@ export const ASA_PROMPTS: PromptMap = Object.freeze({
   'config-group-policy': '{host}(config-group-policy)#',
   'config-aaa-server-group': '{host}(config-aaa-server-group)#',
   'config-aaa-server-host': '{host}(config-aaa-server-host)#',
+  'config-ldap-attribute-map': '{host}(config-ldap-attribute-map)#',
   'config-username': '{host}(config-username)#',
   'config-sla-monitor': '{host}(config-sla-monitor)#',
   'config-sla-monitor-echo': '{host}(config-sla-monitor-echo)#',
   'config-route-map': '{host}(config-route-map)#',
   'config-applet': '{host}(config-applet)#',
   'config-router-ospf6': '{host}(config-rtr)#',
+  'config-keychain': '{host}(config-keychain)#',
+  'config-keychain-key': '{host}(config-keychain-key)#',
 });
 
 export const ASA_TOP_LEVEL = 'exec';

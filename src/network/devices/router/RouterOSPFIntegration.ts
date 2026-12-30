@@ -12,7 +12,7 @@
 
 import type { GracefulHelperPolicy } from '../../ospf/GracefulRestart';
 import { isTunnelInterface } from './tunnel/TunnelInterfaces';
-import { aggregateExternalRoutes, lowestMetric, type ExternalSummary, type ExternalSummaryRules } from '@/network/ospf/ExternalSummary';
+import { aggregateExternalRoutes, coversIpv4Route, lowestMetric, type ExternalSummary, type ExternalSummaryRules } from '@/network/ospf/ExternalSummary';
 import type { RoutePolicyResult, RoutePolicyRouteInput } from './policy/RoutePolicy';
 import type { Port } from '../../hardware/Port';
 import {
@@ -31,8 +31,8 @@ import { OSPF_CONSTANTS } from '../../core/constants';
 import { OSPFEngine } from '../../ospf/OSPFEngine';
 import type { LinkStateEngine, MaximumMetric, RedistributedRoute } from '../../ospf/LinkStateEngine';
 import { OSPFv3Engine } from '../../ospf/OSPFv3Engine';
-import type { OSPFPacket, OSPFPacketHeader, OSPFInterface, OSPFNetworkType, OSPFRouteEntry, OspfUnicastNeighbor } from '../../ospf/types';
-import { OSPF_ROUTER_ID_ABSENT, areasEqual, isBackboneAreaId } from '../../ospf/types';
+import type { OSPFPacket, OSPFPacketHeader, OSPFInterface, OSPFInterfaceOptions, OSPFNetworkType, OSPFRouteEntry, OspfUnicastNeighbor } from '../../ospf/types';
+import { OSPF_ROUTER_ID_ABSENT, OSPF_VIRTUAL_LINK_TTL, areasEqual, isBackboneAreaId } from '../../ospf/types';
 import { carriedInstallTime } from '../../routing/RouteInstallTime';
 import type { ACLEngine } from './ACLEngine';
 import type { IPv6DataPlane, IPv6RouteEntry } from './IPv6DataPlane';
@@ -52,12 +52,13 @@ export interface OspfInterfaceSettings {
   mtuIgnore?: boolean; retransmitInterval?: number; transmitDelay?: number;
   silent?: boolean;
   bfd?: boolean; bfdEchoDisabled?: boolean; bfdTemplate?: string;
-  floodReduction?: boolean; databaseFilterAllOut?: boolean;
+  floodReduction?: boolean; databaseFilterAllOut?: boolean; helloMultiplier?: number;
   area?: string; processId?: number;
 }
 
 const AUTHENTICATION_TYPES: Readonly<Record<'simple' | 'message-digest' | 'null', number>> = { null: 0, simple: 1, 'message-digest': 2 };
 const DEFAULT_KEY_ID = 0;
+const BACKBONE_AREA = '0';
 const DEFAULT_POLL_INTERVAL_SEC = 120;
 
 export interface DefaultInformationOriginate {
@@ -134,6 +135,7 @@ export interface OSPFExtraConfig {
   virtualLinks: Map<string, string>;
   areaDefaultCost: Map<string, number>;
   areaAuthentication: Map<string, 'simple' | 'message-digest' | 'null'>;
+  areaPrefixFilters?: Map<string, { in?: string; out?: string }>;
   areaKeys: Map<string, Pick<OspfInterfaceSettings, 'authKey' | 'md5Keys'>>;
   timersLsaArrivalMs?: number;
   timersLsaIntervalMs?: number;
@@ -187,7 +189,6 @@ export interface OSPFRouterContext {
 
 type OspfVersion = 2 | 3;
 
-const VIRTUAL_LINK_TTL = 255;
 const SPF_ROUNDS_MAX = 8;
 const OSPFV3_DEFAULT_ROUTE_METRIC = 1;
 const REDISTRIBUTED_METRIC = 20;
@@ -200,6 +201,13 @@ function engineNetworkType(keyword: string | undefined): OSPFNetworkType | undef
 // ─── OSPF Integration Engine ────────────────────────────────────
 
 const DEAD_INTERVAL_PER_HELLO = 4;
+
+function tuningOf(settings: OspfInterfaceSettings): Pick<OSPFInterfaceOptions, 'helloMultiplier' | 'withholdsLsas'> {
+  return {
+    ...(settings.helloMultiplier === undefined ? {} : { helloMultiplier: settings.helloMultiplier }),
+    ...(settings.databaseFilterAllOut === undefined ? {} : { withholdsLsas: settings.databaseFilterAllOut }),
+  };
+}
 
 function effectiveDeadInterval(settings: { helloInterval?: number; deadInterval?: number } | undefined): number | undefined {
   if (settings?.deadInterval !== undefined) return settings.deadInterval;
@@ -404,7 +412,7 @@ export class RouterOSPFIntegration {
 
     if (virtualSource !== undefined) {
       const throughTransit = createIPv4Packet(
-        new IPAddress(virtualSource), new IPAddress(destIP), IP_PROTO_OSPF, VIRTUAL_LINK_TTL, ospfPkt, ospfWireLength(ospfPkt));
+        new IPAddress(virtualSource), new IPAddress(destIP), IP_PROTO_OSPF, OSPF_VIRTUAL_LINK_TTL, ospfPkt, ospfWireLength(ospfPkt));
       this.ctx.originateIpv4?.(throughTransit, new IPAddress(destIP));
       return;
     }
@@ -604,6 +612,7 @@ export class RouterOSPFIntegration {
     if (updates.helloInterval !== undefined) iface.helloInterval = updates.helloInterval;
     if (deadInterval !== undefined) iface.deadInterval = deadInterval;
     if (updates.mtuIgnore !== undefined) iface.mtuIgnore = updates.mtuIgnore;
+    engine.setInterfaceTuning(iface.name, tuningOf(updates));
   }
 
   private checksMtu(): boolean {
@@ -737,7 +746,7 @@ export class RouterOSPFIntegration {
       Object.assign(iface, this.authenticationOf(iface.name, iface.areaId));
       iface.unicastNeighbors = this.polledNeighbors(iface.networkType, iface);
     }
-    this.applyVirtualLinks(this.ospfEngine, this.extraConfig.virtualLinks);
+    this.applyVirtualLinks(this.ospfEngine, this.extraConfig.virtualLinks, this.authenticationOf('', BACKBONE_AREA));
   }
 
   private authenticationOf(ifName: string, areaId: string): Pick<OspfInterfaceSettings, 'authType' | 'authKey' | 'md5Keys'> {
@@ -764,6 +773,7 @@ export class RouterOSPFIntegration {
   private tuneProcess(engine: OSPFEngine): void {
     const { maxMetric, timersLsaArrivalMs, timersLsaIntervalMs, spfThrottle } = this.extraConfig;
     engine.setMaximumMetric(maxMetric ?? null);
+    this.filterSummaries();
     engine.setOpaqueCapability(this.isOpaqueCapable());
     engine.setGracefulHelper(this.restartHelperOf(this.extraConfig.restart));
     engine.setLsaPacing(timersLsaArrivalMs, timersLsaIntervalMs);
@@ -771,6 +781,15 @@ export class RouterOSPFIntegration {
       spfThrottle?.initial ?? OSPF_CONSTANTS.SPF_THROTTLE_INITIAL_MS, spfThrottle?.hold ?? OSPF_CONSTANTS.SPF_THROTTLE_HOLD_MS,
       spfThrottle?.max ?? OSPF_CONSTANTS.SPF_THROTTLE_MAX_MS,
     );
+  }
+
+  filterSummaries(): void {
+    const filters = [...this.extraConfig.areaPrefixFilters ?? []];
+    this.ospfEngine?.setSummaryFilter(filters.length === 0 ? null : (areaId, direction, { network, mask }) => {
+      const name = filters.find(([id]) => areasEqual(id, areaId))?.[1][direction];
+      const list = name === undefined ? undefined : this.ctx.getIpPrefixListStore?.().get(name, 'ipv4');
+      return list === undefined || list.evaluate(network, new SubnetMask(mask).toCIDR()) === 'permit';
+    });
   }
 
   private restartDefaults(): OspfRestartDefaults { return this.ctx.ospfRestartDefaults?.() ?? RESTART_HELPER_BY_DEFAULT; }
@@ -827,14 +846,21 @@ export class RouterOSPFIntegration {
     return usable;
   }
 
-  private applyVirtualLinks(engine: LinkStateEngine, wanted: ReadonlyMap<string, string>): void {
+  private applyVirtualLinks(
+    engine: LinkStateEngine, wanted: ReadonlyMap<string, string>, authentication: Pick<OspfInterfaceSettings, 'authType' | 'authKey' | 'md5Keys'> = {},
+  ): void {
+    for (const { iface } of engine.getVirtualLinks().values()) {
+      iface.authType = authentication.authType ?? 0;
+      iface.authKey = authentication.authKey ?? '';
+      iface.md5Keys = new Map(authentication.md5Keys);
+    }
     for (const [peer, link] of [...engine.getVirtualLinks()]) {
       if (![...wanted].some(([area, target]) => target === peer && areasEqual(area, link.transitAreaId))) engine.removeVirtualLink(peer);
     }
     for (const [transitArea, peer] of wanted) {
       if (isBackboneAreaId(transitArea) || engine.getVirtualLinks().has(peer)) continue;
       const area = [...engine.getConfig().areas.values()].find((candidate) => areasEqual(candidate.areaId, transitArea));
-      if (area?.type === 'normal' && area.interfaces.length > 0) engine.addVirtualLink(area.areaId, peer);
+      if (area?.type === 'normal' && area.interfaces.length > 0) engine.addVirtualLink(area.areaId, peer, authentication);
     }
   }
 
@@ -897,6 +923,7 @@ export class RouterOSPFIntegration {
       ...this.authenticationOf(match.name, match.areaId),
       mtu: this.ctx.getPorts().get(match.name)?.getMTU(),
       mtuIgnore: pending?.mtuIgnore ?? !this.checksMtu(),
+      ...tuningOf(pending ?? {}),
     });
     const iface = this.ospfEngine!.getInterface(match.name);
     if (!pending || !iface) return;
@@ -1162,8 +1189,7 @@ export class RouterOSPFIntegration {
     }
 
     const { routes: advertised, components } = aggregateExternalRoutes(routes, extra.summaryAddresses ?? [], {
-      covers: (summary, route) => new SubnetMask(route.mask).toCIDR() >= new SubnetMask(summary.mask).toCIDR()
-        && new IPAddress(route.network).isInSameSubnet(new IPAddress(summary.network), new SubnetMask(summary.mask)),
+      covers: coversIpv4Route,
       metricOf: this.ctx.summaryMetricOf ?? lowestMetric,
     });
     this.aggregated = components;
@@ -1197,6 +1223,14 @@ export class RouterOSPFIntegration {
   }
 
   private defaultRouteIsOriginable(info: DefaultInformationOriginate): boolean {
+    const conditional = info.routeMap === undefined ? undefined : this.ctx.evaluateRoutePolicy;
+    const verdicts = conditional === undefined ? [] : this.ctx.getRoutingTable().map((route) => {
+      const network = route.network.toString();
+      return conditional(info.routeMap!, {
+        network, prefixLength: route.mask.toCIDR(), tag: route.tag, permittedByAcl: (acl) => this.aclPermitsNetwork(String(acl), network) === true,
+      });
+    });
+    if (verdicts.some((verdict) => verdict !== null)) return verdicts.some((verdict) => verdict?.action === 'permit');
     if (info.routeMap !== undefined || info.always) return true;
     return this.ctx.getRoutingTable().some(rt =>
       rt.type === 'default' || (rt.type === 'static' &&

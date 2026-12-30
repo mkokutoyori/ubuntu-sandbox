@@ -485,7 +485,7 @@ function synthL4Bytes(pkt: IPv4Packet): number[] {
   if (payload?.type === 'eigrp') return eigrpPacketBytes(pkt.payload as EigrpPacket);
   if (payload?.type === 'vrrp') return vrrpPayloadBytes(pkt.payload as VrrpPacket);
   if (payload?.type === 'igmp') return igmpPayloadBytes(pkt.payload as IgmpPacket);
-  if (payload?.type === 'pim') return pimPayloadBytes(pkt.payload as PimPacket);
+  if (payload?.type === 'pim') return pimPayloadBytes(pkt.payload as PimPacket, synthIpv4Bytes);
   return [];
 }
 

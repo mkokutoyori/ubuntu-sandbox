@@ -49,6 +49,7 @@ import type { OptionSpec } from '@/cli/OptionBag';
 import { MODES_INTERFACE } from './CiscoConfigCommands';
 import { toutesLesSuites } from './ciscoContinuations';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { nssaOptionsChanged, nssaOptionsOf, nssaOptionsTyped, ospfHelloText, ospfSummaryLines, ospfTrafficLines } from './ciscoOspfText';
 import { showIpOspfDatabase, type OspfDatabaseSection } from './CiscoOspfDatabaseViews';
 import {
   ospfIfStateAbbr, ospfNeighborLine, ospfNeighborRole, ospfNeighborStateColumn, ospfNeighborStateLabel,
@@ -628,8 +629,23 @@ function messageDigestKeyUndoSpecs(ctx: CiscoShellContext): CommandSpec[] {
   }];
 }
 
+function fastHelloSpec(ctx: CiscoShellContext): CommandSpec {
+  return {
+    id: 'config-if-ip-ospf-fast-hello',
+    path: ['ip', 'ospf', 'dead-interval', 'minimal', 'hello-multiplier', { name: 'multiplier', type: 'INT', range: [3, 20], description: 'Number of Hellos sent within 1 second' }],
+    description: 'Set to 1 second',
+    modes: MODES_INTERFACE, minPrivilege: 15,
+    run: (_session, args) => {
+      const ifName = ctx.getSelectedInterface();
+      if (!ifName) return '% No interface selected';
+      ctx.r()._getOSPFIntegration().applyInterfaceSettings(ifName, { deadInterval: 1, helloMultiplier: Number(args.multiplier) });
+      return '';
+    },
+  };
+}
+
 export function ospfInterfaceSpecs(ctx: CiscoShellContext): CommandSpec[] {
-  return [...ospfTrieInterfaceSpecs(ctx), ...messageDigestKeyUndoSpecs(ctx)];
+  return [fastHelloSpec(ctx), ...ospfTrieInterfaceSpecs(ctx), ...messageDigestKeyUndoSpecs(ctx)];
 }
 
 const NHRP_KEYWORDS: ReadonlyArray<AdapterKeyword> = [
@@ -715,7 +731,7 @@ export function registerOSPFInterfaceCommands(configIfTrie: CommandTrie, ctx: Ci
     if (args[1] === undefined) throw new CliIncomplete();
     if (args[1].toLowerCase() !== 'out') throw new CliInvalidInput({ token: args[1] });
     if (args[2] !== undefined) throw new CliInvalidInput({ token: args[2] });
-    ifPending(ifName).databaseFilterAllOut = true;
+    setPendingOspfIf(ifName, { databaseFilterAllOut: true });
     return '';
   });
 
@@ -788,7 +804,7 @@ export function registerOSPFInterfaceCommands(configIfTrie: CommandTrie, ctx: Ci
     if (isNaN(val)) return '% Invalid value';
     const ifName = ctx.getSelectedInterface();
     if (!ifName) return '';
-    setPendingOspfIf(ifName, { deadInterval: val });
+    setPendingOspfIf(ifName, { deadInterval: val, helloMultiplier: 0 });
     return '';
   });
 
@@ -853,7 +869,7 @@ export function registerOSPFInterfaceCommands(configIfTrie: CommandTrie, ctx: Ci
   const noOspfIfDefaults: Record<string, OspfInterfaceSettings> = {
     'no ip ospf priority': { priority: 1 },
     'no ip ospf hello-interval': { helloInterval: 10 },
-    'no ip ospf dead-interval': { deadInterval: 40 },
+    'no ip ospf dead-interval': { deadInterval: 40, helloMultiplier: 0 },
     'no ip ospf network': { networkType: 'broadcast' },
     'no ip ospf authentication': { authType: undefined },
     'no ip ospf authentication-key': { authKey: undefined },
@@ -1128,8 +1144,16 @@ function retirerAire(ctx: CiscoShellContext, args: string[]): string {
   const extra = ctx.r()._getOSPFExtraConfig();
   if (subCmd === 'range') {
     ospf.removeAreaRange(areaId, args[2], args[3]);
-  } else if (subCmd === 'stub' || subCmd === 'nssa') {
+  } else if (subCmd === 'stub') {
     ospf.setAreaType?.(areaId, 'normal');
+  } else if (subCmd === 'virtual-link') {
+    extra.virtualLinks.delete(areaId);
+  } else if (subCmd === 'default-cost') {
+    extra.areaDefaultCost.delete(areaId);
+    ospf.setAreaDefaultCost(areaId, undefined);
+  } else if (subCmd === 'authentication') {
+    extra.areaAuthentication.delete(areaId);
+    ospf.setAreaAuthentication(areaId, 'null');
   }
   ctx.r()._ospfAutoConverge?.();
   return '';
@@ -1143,30 +1167,16 @@ function appliquerAire(ctx: CiscoShellContext, args: string[]): string {
     const areaId = args[0];
     const subCmd = args[1].toLowerCase();
 
-    if (subCmd === 'stub' || subCmd === 'nssa') {
+    if (subCmd === 'stub') {
       // Area 0 carries the inter-area LSAs a stub/NSSA area exists to
       // suppress, so the backbone can be neither (RFC 2328 §3.6). IOS
       // refuses in these exact words rather than storing a contradiction.
       if (isBackboneAreaId(areaId)) {
-        return `% OSPF: Area 0 is the backbone area and cannot be a ${
-          subCmd === 'stub' ? 'stub' : 'NSSA'} area.`;
+        return '% OSPF: Area 0 is the backbone area and cannot be a stub area.';
       }
     }
     if (subCmd === 'stub') {
       ospf.setAreaType(areaId, args[2]?.toLowerCase() === 'no-summary' ? 'totally-stubby' : 'stub');
-      return '';
-    } else if (subCmd === 'nssa') {
-      /*
-       * `no-summary` fait d'une NSSA une NSSA TOTALEMENT stub, et
-       * `OSPFAreaType` ne porte pas ce type-la : il n'a que `nssa`. Le
-       * stocker sans l'evaluer rendrait une aire qui laisse passer les
-       * LSA de resume que l'operateur croit avoir supprimes.
-       */
-      if (args[2]?.toLowerCase() === 'no-summary') {
-        return '% OSPF: totally-NSSA (no-summary) is not implemented in this'
-          + ' simulator — OSPFAreaType has no totally-nssa value.';
-      }
-      ospf.setAreaType(areaId, 'nssa');
       return '';
     } else if (subCmd === 'range') {
       // area <id> range <network> <mask> [not-advertise]
@@ -1196,7 +1206,7 @@ function appliquerAire(ctx: CiscoShellContext, args: string[]): string {
       extra.areaAuthentication.set(areaId, authMode);
       ospf.setAreaAuthentication?.(areaId, authMode);
       return '';
-    } else if (subCmd === 'nssa-only' || subCmd === 'filter-list') {
+    } else if (subCmd === 'nssa-only') {
       return '';
     } else if (subCmd === 'sham-link') {
       if (args.length < 4) return '% Incomplete command.';
@@ -1221,6 +1231,7 @@ const SOUS_COMMANDES_AIRE: ReadonlyArray<{
   readonly mot: string;
   readonly description: string;
   readonly places: readonly ArgumentSpec[];
+  readonly options?: readonly OptionSpec[];
 }> = [
   {
     mot: 'authentication', description: 'Authentication configuration',
@@ -1238,12 +1249,14 @@ const SOUS_COMMANDES_AIRE: ReadonlyArray<{
   },
   {
     mot: 'nssa', description: 'Not-So-Stubby-Area',
-    places: [{
-      name: 'nssa-option', type: 'ENUM', optional: true, description: 'NSSA option',
-      values: [
-        { keyword: 'no-summary', description: 'Do not send summary LSAs into the NSSA' },
-      ],
-    }],
+    places: [],
+    options: [
+      { keyword: 'no-redistribution', description: 'No redistribution into this NSSA area' },
+      { keyword: 'default-information-originate', description: 'Originate Type 7 default into NSSA area' },
+      { keyword: 'metric', description: 'OSPF default metric', argument: OSPF_INT('metric', 0, 16777214, 'OSPF default metric') },
+      { keyword: 'metric-type', description: 'OSPF metric type for default routes', argument: OSPF_INT('metric-type', 1, 2, 'OSPF Link State type') },
+      { keyword: 'no-summary', description: 'Do not send summary LSAs into the NSSA' },
+    ],
   },
   {
     mot: 'range', description: 'Summarize routes matching an address/mask',
@@ -1290,20 +1303,60 @@ function convergeOnSuccess(ctx: CiscoShellContext, reply: string): string {
 }
 
 function aireSpecs(ctx: CiscoShellContext): CommandSpec[] {
-  return SOUS_COMMANDES_AIRE.map(({ mot, description, places }) => ({
+  return [areaFilterListSpec(ctx), ...SOUS_COMMANDES_AIRE.map(({ mot, description, places, options }) => ({
     id: `ospf-area-${mot}`,
     path: ['area', AIRE, mot, ...places],
     description,
+    ...(options === undefined ? {} : { options }),
     modes: ['config-router-ospf'], minPrivilege: 15,
-    run: (_s: unknown, args: Record<string, string>) => convergeOnSuccess(ctx, appliquerAire(ctx, [
+    run: (_s: unknown, args: Record<string, string>) => convergeOnSuccess(ctx, mot === 'nssa' ? applyNssa(ctx, args.aire, args, true) : appliquerAire(ctx, [
       args.aire, mot,
       ...places.map(place => args[place.name]).filter(v => v !== undefined),
     ])),
-    undo: (_s: unknown, args: Record<string, string>) => retirerAire(ctx, [
+    undo: (_s: unknown, args: Record<string, string>) => (mot === 'nssa' ? convergeOnSuccess(ctx, applyNssa(ctx, args.aire, args, false)) : retirerAire(ctx, [
       args.aire, mot,
       ...places.map(place => args[place.name]).filter(v => v !== undefined),
-    ]),
-  })) as CommandSpec[];
+    ])),
+  }))] as CommandSpec[];
+}
+
+function applyNssa(ctx: CiscoShellContext, areaId: string, args: Readonly<Record<string, string | undefined>>, present: boolean): string {
+  const ospf = ctx.r()._getOSPFEngineInternal();
+  if (!ospf) return '% OSPF is not configured';
+  if (isBackboneAreaId(areaId)) return present ? '% OSPF: Area 0 is the backbone area and cannot be a NSSA area.' : '';
+  const area = ospf.getConfig().areas.get(areaId);
+  const wanted = nssaOptionsChanged(area?.type === 'nssa' ? nssaOptionsOf(area) : undefined, nssaOptionsTyped(args), present);
+  if (wanted === null) return present ? CISCO_ERRORS.INVALID_INPUT : '';
+  if (wanted === undefined) { ospf.changeAreaType(areaId, 'normal'); return ''; }
+  ospf.changeAreaType(areaId, 'nssa');
+  Object.assign(ospf.getConfig().areas.get(areaId)!, {
+    nssaNoSummary: wanted.noSummary, nssaDefaultInfoOriginate: wanted.originatesDefault, nssaDefaultMetric: wanted.metric,
+    nssaDefaultMetricType: wanted.metricType, nssaRedistributes: wanted.noRedistribution === true ? false : undefined,
+  });
+  return '';
+}
+
+function areaFilterListSpec(ctx: CiscoShellContext): CommandSpec {
+  const change = (areaId: string, list: string, direction: string, present: boolean): string => {
+    const extra = ctx.r()._getOSPFExtraConfig();
+    const filters = extra.areaPrefixFilters ??= new Map();
+    const kept = { ...filters.get(areaId), [direction]: present ? list : undefined };
+    if (kept.in === undefined && kept.out === undefined) filters.delete(areaId);
+    else filters.set(areaId, kept);
+    ctx.r()._getOSPFIntegration().filterSummaries();
+    return convergeOnSuccess(ctx, '');
+  };
+  return {
+    id: 'ospf-area-filter-list',
+    path: ['area', AIRE, 'filter-list', 'prefix', { name: 'prefix-list', type: 'WORD', description: 'Name of an IP prefix-list' }, {
+      name: 'direction', type: 'ENUM', description: 'Filter direction',
+      values: [{ keyword: 'in', description: 'Filter networks sent to this area' }, { keyword: 'out', description: 'Filter networks sent from this area' }],
+    }],
+    description: 'Filter networks between OSPF areas',
+    modes: ['config-router-ospf'], minPrivilege: 15,
+    run: (_session, args) => change(args.aire, args['prefix-list'], args.direction, true),
+    undo: (_session, args) => change(args.aire, args['prefix-list'], args.direction, false),
+  };
 }
 
 type ProcessSettings = {
@@ -2218,7 +2271,7 @@ function showIpOspfInterface(router: Router, ifName?: string): string {
     lines.push(`  Transmit Delay is ${iface.transmitDelay} sec, State ${operUp ? iface.state : 'DOWN'}, Priority ${iface.priority}`);
     lines.push(`  DR: ${operUp ? iface.dr : '0.0.0.0'}`);
     lines.push(`  BDR: ${operUp ? iface.bdr : '0.0.0.0'}`);
-    lines.push(`  Timer intervals configured, Hello ${iface.helloInterval}, Dead ${iface.deadInterval}, Wait ${iface.deadInterval}, Retransmit ${iface.retransmitInterval}`);
+    lines.push(`  Timer intervals configured, Hello ${ospfHelloText(iface, ospf.helloPeriodMs(iface))}, Dead ${iface.deadInterval}, Wait ${iface.deadInterval}, Retransmit ${iface.retransmitInterval}`);
     lines.push(`  Hello due in 00:00:${String(iface.helloInterval).padStart(2, '0')}`);
     const ospfAuthType = iface.authType ?? 0;
     const ospfKeyIds = [...(iface.md5Keys?.keys() ?? [])];
@@ -2417,17 +2470,7 @@ function showIpOspfTraffic(router: Router): string {
   const ospf = router._getOSPFEngineInternal();
   if (!ospf) return '';
   const s = ospf.getPacketStats();
-  const rxTotal = s.rxHello + s.rxDBD + s.rxLSR + s.rxLSU + s.rxLSAck;
-  const txTotal = s.txHello + s.txDBD + s.txLSR + s.txLSU + s.txLSAck;
-  return [
-    `OSPF statistics:`,
-    `  Rcvd: ${rxTotal} total, ${s.rxChecksumErrors} checksum errors`,
-    `         ${s.rxHello} hello, ${s.rxDBD} database desc, ${s.rxLSR} link state req`,
-    `         ${s.rxLSU} link state updates, ${s.rxLSAck} link state acks`,
-    `  Sent: ${txTotal} total`,
-    `         ${s.txHello} hello, ${s.txDBD} database desc, ${s.txLSR} link state req`,
-    `         ${s.txLSU} link state updates, ${s.txLSAck} link state acks`,
-  ].join('\n');
+  return ['OSPF statistics:', ...ospfTrafficLines(s)].join('\n');
 }
 
 function showIpOspfEvents(router: Router): string {
@@ -2578,8 +2621,7 @@ function showIpOspfSummaryAddress(router: Router): string {
   if (!ospf) return '';
   return [
     `OSPF Process ${ospf.getProcessId()}, Summary-address`, '',
-    ...[...router._getOSPFIntegration().externalSummaries()].map(([summary, route]) =>
-      `${summary.network}/${summary.mask} Metric ${route?.metric ?? -1}, Type ${route?.metricType ?? 0}, Tag ${summary.tag ?? 0}`),
+    ...ospfSummaryLines(router._getOSPFIntegration().externalSummaries()),
   ].join('\n');
 }
 

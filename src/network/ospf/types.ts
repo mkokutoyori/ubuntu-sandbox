@@ -34,6 +34,7 @@ export const OSPF_DEFAULT_HELLO_INTERVAL = 10;
 export const OSPF_DEFAULT_DEAD_INTERVAL = 40;
 export const OSPF_DEFAULT_RETRANSMIT_INTERVAL = 5;
 export const OSPF_DEFAULT_TRANSMIT_DELAY = 1;
+export const OSPF_VIRTUAL_LINK_TTL = 255;
 
 /** LSA ages */
 export const OSPF_MAX_AGE = 3600;      // 1 hour
@@ -258,6 +259,11 @@ export type OSPFNetworkType =
    */
   | 'loopback';
 
+export interface OspfKeyRing {
+  sendKeys(): ReadonlyMap<number, string>;
+  acceptedKey(id: number): string | undefined;
+}
+
 export interface OSPFInterfaceOptions {
   cost?: number;
   priority?: number;
@@ -273,12 +279,15 @@ export interface OSPFInterfaceOptions {
   authType?: number;
   authKey?: string;
   md5Keys?: ReadonlyMap<number, string>;
+  keyRing?: OspfKeyRing;
   interfaceId?: number;
   instanceId?: number;
   addresses?: readonly OSPFv3InterfaceAddress[];
   retransmitInterval?: number;
   transmitDelay?: number;
   mtuIgnore?: boolean;
+  helloMultiplier?: number;
+  withholdsLsas?: boolean;
   unicastNeighbors?: readonly OspfUnicastNeighbor[];
 }
 
@@ -332,9 +341,12 @@ export interface OSPFInterface {
   /** Authentication key */
   authKey: string;
   md5Keys?: Map<number, string>;
+  keyRing?: OspfKeyRing;
   /** Interface MTU in bytes (used for DD/LSR/LSU fragmentation) */
   mtu: number;
   mtuIgnore?: boolean;
+  helloMultiplier?: number;
+  withholdsLsas?: boolean;
   unicastNeighbors?: readonly OspfUnicastNeighbor[];
   lastPolledAt?: Map<string, number>;
   /** One-way propagation delay in milliseconds (0 = synchronous delivery) */
