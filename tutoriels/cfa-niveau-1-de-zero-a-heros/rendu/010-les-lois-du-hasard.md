@@ -6,7 +6,7 @@ On observe que beaucoup de phénomènes se ressemblent. Compter le nombre de cli
 
 ### Compter des réussites et des échecs : la loi binomiale
 
-Salomé, la collègue qui prête aux entreprises, détient 10 obligations d'entreprises fragiles. Pour chacune, il y a 5 % de chances qu'elle ne soit pas remboursée cette année. Quelle est la probabilité d'en perdre exactement une ?
+Une gérante possède 10 obligations d'entreprises fragiles. Pour chacune, il y a 5 % de chances qu'elle ne soit pas remboursée cette année. Quelle est la probabilité d'en perdre exactement une ?
 
 Commençons par un cas particulier : la première n'est pas remboursée, et les neuf autres le sont. La première a une probabilité de 0,05. Chacune des autres a une probabilité de 0,95 d'être remboursée. Pour que tout cela arrive en même temps, on multiplie : 0,05 × 0,95^9^ = 0,0315.
 
@@ -18,7 +18,7 @@ $$ P(X = x) = \frac{n!}{x!\,(n-x)!}\; p^x (1-p)^{n-x} $$
 
 p est la probabilité d'une « réussite » (ici, un non-remboursement : le mot est malheureux, mais c'est l'usage), n le nombre d'essais et x le nombre de réussites cherché. À droite, p^x^(1 − p)^n−x^ est la probabilité d'un cas particulier. La fraction compte le nombre de cas possibles ; n! (« factorielle n ») est le produit de tous les entiers de 1 à n. Pour x = 1 et n = 10, elle vaut bien 10. La calculatrice la donne avec `2nd` `nCr`.
 
-Deux résultats à retenir : en moyenne, on compte n × p réussites, et la variance est n × p × (1 − p). Sur 10 obligations à 5 %, Salomé en perdra 0,5 par an en moyenne.
+Deux résultats à retenir : en moyenne, on compte n × p réussites, et la variance est n × p × (1 − p). Sur 10 obligations à 5 %, elle en perdra 0,5 par an en moyenne.
 
 Une astuce maintenant. Quelle est la probabilité d'en perdre **au moins une** ? On pourrait additionner les cas 1, 2, 3 et ainsi de suite jusqu'à 10. Il est plus rapide de calculer le contraire : n'en perdre aucune, 0,95^10^. La réponse est donc 1 − 0,95^10^ = **40,1 %**.
 

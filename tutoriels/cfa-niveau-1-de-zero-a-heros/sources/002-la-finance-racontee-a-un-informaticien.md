@@ -139,7 +139,7 @@ Nous pouvons maintenant placer les personnages. Suivons l'argent, de l'épargnan
 
 À gauche se trouvent ceux à qui l'argent appartient : des particuliers comme Camille, mais aussi des caisses de retraite, des assureurs ou des fondations.
 
-La plupart n'ont ni le temps ni les connaissances pour choisir eux-mêmes. Ils confient donc leur argent à des **gérants d'actifs** (*asset managers*), comme Cormoran Gestion, qui achètent des titres pour leur compte. Comme ces sociétés achètent, on les appelle le *buy side*, le côté acheteur.
+La plupart n'ont ni le temps ni les connaissances pour choisir eux-mêmes. Ils confient donc leur argent à des **gérants d'actifs** (*asset managers*) qui achètent des titres pour leur compte. Comme ces sociétés achètent, on les appelle le *buy side*, le côté acheteur.
 
 En face, d'autres métiers fabriquent et font circuler les titres. Les **banques d'investissement** aident Merisier à créer et à vendre ses actions. Les **courtiers** (*brokers*) transmettent les ordres de leurs clients à la bourse. On appelle cet ensemble le *sell side*, le côté vendeur. Ces sociétés publient aussi des études qui recommandent d'acheter ou de vendre telle action ; gardez en tête qu'elles vivent des ventes.
 
@@ -149,7 +149,7 @@ Enfin, certains observent et encadrent. Les **agences de notation** (*rating age
 
 ### Le prix a-t-il toujours raison ?
 
-Revenons à la réunion du lundi matin. Octave, le gérant, affirme que l'action Merisier est « bon marché ». Il suppose donc que le prix de 24 euros est faux, et qu'il est l'un des rares à s'en apercevoir. Est-ce plausible ?
+Revenons à la réunion du lundi matin. Le gérant affirme que l'action Merisier est « bon marché ». Il suppose donc que le prix de 24 euros est faux, et qu'il est l'un des rares à s'en apercevoir. Est-ce plausible ?
 
 Imaginez que l'entreprise annonce ce matin un excellent contrat. Si le prix restait à 24 euros, quiconque lit la nouvelle voudrait acheter. Tout le monde achèterait en même temps, et le prix monterait en quelques secondes jusqu'à ce que l'affaire ne soit plus si intéressante. La nouvelle se retrouve donc très vite « dans le prix ». Quand des milliers de personnes compétentes cherchent des erreurs, il en reste peu.
 
@@ -159,7 +159,7 @@ L'idée que les prix contiennent déjà l'information disponible s'appelle l'**e
 - Forme **semi-forte** : le prix contient en plus toutes les informations publiques, comme les comptes publiés et les articles de presse. Lire le rapport annuel, que tout le monde peut lire, ne suffit donc plus à gagner davantage que les autres.
 - Forme **forte** : le prix contient même les informations secrètes que seuls les dirigeants connaissent.
 
-La forme forte est peu crédible : un dirigeant qui utilise un secret peut gagner beaucoup, et c'est d'ailleurs interdit pour cette raison. Pour les deux autres, la réalité se trouve entre les extrêmes. Les grands marchés laissent peu d'erreurs, mais ils en laissent parfois. Octave a donc peut-être raison ; seulement, c'est à lui de le démontrer. Nous reviendrons en détail sur ce sujet.
+La forme forte est peu crédible : un dirigeant qui utilise un secret peut gagner beaucoup, et c'est d'ailleurs interdit pour cette raison. Pour les deux autres, la réalité se trouve entre les extrêmes. Les grands marchés laissent peu d'erreurs, mais ils en laissent parfois. Le gérant a donc peut-être raison ; seulement, c'est à lui de le démontrer. Nous verrons au chapitre 91 pourquoi des milliers de personnes peuvent parfois se tromper en même temps.
 
 ### Quelques mots de plus
 

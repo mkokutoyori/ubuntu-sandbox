@@ -1,71 +1,80 @@
-## Norme V : savoir, et le prouver
+## Norme V : une analyse sérieuse, bien expliquée et conservée
 
-Cette norme vous sera familière. Elle dit, en somme : fais tes recherches, documente tes hypothèses, garde tes journaux.
+Une rumeur annonce que Merisier va être rachetée. Un analyste recommande l'achat dans l'heure, sans rien vérifier. La rumeur était vraie, et ses clients gagnent 30 %. A-t-il bien travaillé ?
+
+Non. Il a eu de la chance. La prochaine rumeur sera peut-être fausse, et il aura procédé de la même façon. Au chapitre 12, nous avons appris qu'un bon résultat ne prouve pas à lui seul le talent. La norme V en tire une règle professionnelle : on juge le **travail**, pas le résultat.
+
+Elle suit le parcours d'une recommandation. Il faut d'abord la fonder, puis l'expliquer, et enfin garder les preuves.
 
 ### V(A) Diligence et base raisonnable
 
-**La règle.** Être sérieux, indépendant et rigoureux. Fonder toute recommandation sur une base **raisonnable et suffisante**, appuyée sur de vraies recherches.
+La règle demande d'être sérieux, indépendant et rigoureux, et de fonder chaque recommandation sur une base **raisonnable et suffisante**, appuyée par des recherches.
 
-La profondeur dépend du **contexte** : conseiller un bon du Trésor ne demande pas le même travail qu'un placement dans une start-up.
+Combien de recherches ? Cela dépend du placement. Recommander un bon du Trésor à trois mois demande moins de travail que recommander une petite société qui n'a encore rien vendu.
 
-- **recherche d'un tiers** : on peut l'utiliser, à condition d'avoir vérifié sa **qualité** : méthode, hypothèses, date, indépendance ;
-- **recherche quantitative** : il faut comprendre le modèle, ses **hypothèses** et ses **limites**, et le tester dans des cas **extrêmes**. « La machine l'a dit » n'est pas une base raisonnable ;
-- **avis de groupe** : vous n'êtes pas d'accord avec la conclusion du comité, mais son raisonnement est solide ? Vous pouvez laisser votre nom. Notez votre désaccord ;
-- **gérant externe** : l'enquête porte aussi sur ses contrôles et ses équipes, pas seulement sur ses beaux rendements.
+Un analyste ne peut pas tout faire lui-même. Voyons ce que la règle lui demande quand il s'appuie sur les autres.
 
-> **Cas.** Une rumeur court, un article anonyme annonce une fusion. Octave recommande l'achat dans l'heure. **Violation.** Même s'il gagne : un bon résultat ne répare pas une mauvaise méthode.
+**Il utilise l'étude d'un autre cabinet.** C'est permis, s'il a vérifié la qualité de ce travail : la méthode, les hypothèses, la date, l'indépendance de l'auteur. La réputation du cabinet ne suffit pas.
 
-Comment reconnaître une base raisonnable ? Posez-vous les questions d'une bonne revue de code, avant de publier :
+**Il utilise un modèle informatique.** Il doit en comprendre les hypothèses et les limites, et savoir ce qu'il donne dans des conditions extrêmes. Il n'a pas besoin de savoir l'écrire. « C'est l'ordinateur qui l'a dit » n'est pas une base raisonnable.
 
-1. D'où viennent les données, et sont-elles à jour ?
-2. Quelles hypothèses portent le résultat ? Que devient-il si la principale est fausse ?
-3. Le modèle a-t-il été essayé sur une période qui n'a pas servi à le construire ?
-4. Ai-je cherché ce qui me donnerait **tort** ?
+**Il participe à un comité.** Le groupe conclut qu'il faut acheter ; lui n'est pas d'accord. Doit-il retirer son nom du rapport ? Pas forcément. Si la conclusion repose sur un travail sérieux, il peut le laisser, même s'il aurait décidé autrement. Il est prudent de noter son désaccord dans le dossier.
+
+**Il choisit un gérant extérieur.** Il examine ses contrôles, son équipe et sa méthode, et pas seulement ses bons résultats passés.
+
+Avant de publier, cinq questions permettent de vérifier que la base est raisonnable. Elles ressemblent à celles d'une revue de code :
+
+1. D'où viennent mes données, et sont-elles à jour ?
+2. Quelle est l'hypothèse principale, et que devient le résultat si elle est fausse ?
+3. Ai-je essayé le modèle sur une période qui n'a pas servi à le construire ?
+4. Ai-je cherché des arguments contre ma conclusion ?
 5. Un collègue pourrait-il refaire mon calcul avec mon dossier ?
-
-> **Cas.** Idriss reçoit l'étude d'un cabinet réputé sur le vélo cargo. Il vérifie la date, la méthode d'enquête et la taille de l'échantillon, compare deux chiffres avec une source publique, puis cite l'étude dans son rapport. **Conforme.** S'il s'était contenté de la réputation du cabinet, il aurait manqué à la norme, même avec les mêmes chiffres.
 
 ### V(B) Communiquer avec les clients
 
-**La règle**, en cinq points :
+L'analyse est solide. Encore faut-il que le client la comprenne et sache à quoi il s'engage. La règle V(B) demande cinq choses.
 
-1. révéler la **nature des services** et leurs **coûts** (un ajout récent) ;
-2. décrire le **processus** d'investissement, et signaler vite tout **changement important** ;
-3. révéler les **limites** et les **risques** importants ;
-4. choisir et présenter les **facteurs** qui comptent ;
-5. distinguer **fait** et **opinion**.
+**1. Dire quel service on rend et combien il coûte.** Cette obligation a été ajoutée dans l'édition de 2024.
 
-« Le chiffre d'affaires a augmenté de 11 % » : fait. « Il doublera d'ici cinq ans » : opinion. Une prévision est **toujours** une opinion, même avec trois décimales.
+**2. Décrire sa méthode de travail, et annoncer rapidement tout changement important.** Une gérante remplace son modèle de sélection par un nouvel outil d'apprentissage automatique. Les résultats s'améliorent, et elle n'en parle à personne. C'est une violation : ses clients avaient choisi l'ancienne méthode. L'annoncer onze mois plus tard dans le rapport annuel ne suffirait pas non plus.
 
-La frontière se joue souvent à un verbe près :
+**3. Révéler les limites et les risques importants.** Le client doit savoir, par exemple, que le fonds emprunte ou que ses titres seraient difficiles à vendre.
+
+**4. Présenter les facteurs qui ont compté dans la décision.** On choisit les principaux, il ne s'agit pas de tout écrire.
+
+**5. Distinguer les faits des opinions.** C'est le point le plus interrogé. « Le chiffre d'affaires a augmenté de 11 % l'an dernier » est un **fait** : on peut le vérifier dans les comptes. « Il doublera d'ici cinq ans » est une **opinion**. Une prévision est toujours une opinion, même si elle sort d'un calcul très précis.
+
+La différence tient souvent à quelques mots.
 
 | À éviter | Correct |
 |----------|---------|
 | « Merisier vendra pour 220 M€ en 2027. » | « Nous **prévoyons** 220 M€ de ventes en 2027, si le marché croît de 10 %. » |
 | « Le titre est sous-évalué. » | « **Selon notre modèle**, le titre est sous-évalué. » |
-| « Ce fonds est peu risqué. » | « Ce fonds a varié de 9 % par an ; il peut perdre davantage, et son principal risque est la hausse des taux. » |
-| « Notre algorithme choisit les titres. » | « Notre modèle classe les titres selon trois facteurs ; une analyste valide chaque achat. » |
+| « Ce fonds est peu risqué. » | « L'écart type annuel de ce fonds a été de 9 %. Il peut perdre davantage, surtout si les taux montent. » |
 
-La colonne de droite est plus longue. Elle donne au client de quoi juger, et à vous de quoi vous défendre.
+La colonne de droite permet au client de juger par lui-même.
 
-Un rapport court est permis, si l'on indique que l'analyse complète est disponible. Et le média n'y change rien : un message de 280 caractères reste une communication.
+Un message court est autorisé, à condition d'indiquer que l'analyse complète est disponible. Le support ne change rien : une publication de deux lignes sur un réseau social est une communication comme une autre.
 
-> **Cas.** Salomé abandonne son modèle de sélection pour un nouvel outil d'apprentissage automatique. Les résultats sont meilleurs ; elle n'écrit à personne. **Violation** : le processus a changé, les clients devaient le savoir.
+### V(C) Conserver les documents
 
-### V(C) Conserver les archives
+Trois ans après une recommandation, un client mécontent demande : « sur quoi vous fondiez-vous ? » L'analyste doit pouvoir répondre avec des documents, et non avec ses souvenirs.
 
-**La règle.** Créer et garder ce qui **justifie** les analyses, les recommandations et les communications.
+La règle V(C) demande de créer et de conserver tout ce qui justifie les analyses, les recommandations et les échanges avec les clients : notes de réunion, données, hypothèses des modèles, courriels, messages. Le format importe peu.
 
-- notes de réunion, données, hypothèses du modèle, courriels, messages, publications en ligne ;
-- sur papier ou numérique, peu importe ;
-- combien de temps ? Ce que demandent le **régulateur** ou l'**employeur**. À défaut, CFA Institute recommande **sept ans** au moins ;
-- les archives appartiennent à l'**employeur**. Changer de maison oblige à **refaire** le dossier, à partir de sources publiques ou avec son accord.
+**Combien de temps ?** Aussi longtemps que l'exigent la loi ou l'employeur. S'ils ne fixent rien, CFA Institute recommande **au moins sept ans**.
 
-> **Cas.** Théo quitte la maison et emporte le tableur de Merisier « puisque c'est lui qui l'a fait ». **Violation** : le fichier appartient à son employeur. Il peut en revanche reconstruire un modèle chez le suivant, avec les comptes publiés et ce qu'il a appris.
+**À qui appartiennent ces documents ?** À l'employeur, comme nous l'avons vu au chapitre 99. Un analyste qui change de société les laisse derrière lui. S'il veut publier à nouveau la même recommandation, il doit reconstituer un dossier, à partir de sources publiques ou avec l'accord de son ancien employeur. Son souvenir du travail ne suffit pas.
 
-Un analyste qui ne peut pas reproduire son résultat n'a pas de résultat. Vous versionnez déjà votre code : versionnez aussi vos **hypothèses** et vos **données**.
+::: question
+**Je garde déjà les versions de mon code. Est-ce suffisant ?**
+
+C'est un bon début, mais un programme ne redonne le même résultat qu'avec les mêmes données et les mêmes réglages. Il faut donc conserver les trois : le modèle, les données utilisées ce jour-là et les hypothèses choisies.
+:::
 
 ### À l'examen
+
+Quand un énoncé précise que « le titre a ensuite monté de 30 % », ignorez cette phrase. Elle est là pour vous faire croire que la recommandation était fondée.
 
 ::: exam-question
 **Question 1.** Une analyste recommande un titre à partir d'un modèle acheté à un fournisseur, dont elle ignore les hypothèses. Le titre monte de 30 %. Que dire ?
@@ -127,9 +136,11 @@ Un analyste qui ne peut pas reproduire son résultat n'a pas de résultat. Vous 
 **C** : Il le peut, mais rien ne l'y oblige.
 :::
 
+L'analyste a maintenant fait un travail sérieux et l'a bien expliqué. Il reste une chose que ses lecteurs aimeraient savoir : possède-t-il lui-même l'action qu'il recommande ?
+
 ::: summary
-- **V(A)** : base raisonnable **avant** d'agir. Vérifier les tiers et comprendre les modèles. Le bon résultat n'excuse rien.
-- Désaccord avec un groupe sérieux : on peut garder son nom.
-- **V(B)** : services et **coûts**, processus et ses changements, risques, facteurs, **fait ≠ opinion**.
-- **V(C)** : archives ; **7 ans** à défaut d'autre règle ; elles appartiennent à l'employeur.
+- **V(A)** : une base **raisonnable et suffisante** avant d'agir. Vérifier les études des autres, comprendre les modèles. Un bon résultat n'excuse pas un travail bâclé.
+- Un membre d'un comité peut laisser son nom sur une conclusion qu'il ne partage pas, si le travail est sérieux.
+- **V(B)** : annoncer services et **coûts**, méthode et changements, risques, facteurs importants ; séparer **faits** et **opinions**. Une prévision est une opinion.
+- **V(C)** : conserver les preuves, au moins **sept ans** en l'absence d'autre règle. Elles appartiennent à l'employeur.
 :::

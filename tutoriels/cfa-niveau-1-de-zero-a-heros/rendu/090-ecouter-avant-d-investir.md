@@ -72,7 +72,7 @@ C'est un problème de valeur temps de l'argent, comme au chapitre 5. On connaît
 
 Il lui faut donc environ **4,5 %** par an. Vérifions l'ordre de grandeur. À ce taux, les 100 000 € de départ deviennent 242 626 €. Les vingt versements et leurs intérêts donnent 157 374 €. Le total fait bien 400 000 €.
 
-Un tel rendement est plausible avec un mélange d'actions et d'obligations. L'objectif de rendement et l'objectif de risque sont donc **compatibles**. Si le calcul avait donné 12 %, le conseiller aurait dû dire non. Il aurait alors proposé trois solutions : épargner plus, attendre plus longtemps, ou viser une somme plus petite.
+Un tel rendement est plausible avec un mélange d'actions et d'obligations. Ce n'est toutefois qu'une moyenne à atteindre, pas une garantie : le chapitre 14 a montré qu'avec des rendements variables, on peut espérer 6 % par an et ne pas arriver au but dans près de quatre cas sur dix. L'objectif de rendement et l'objectif de risque sont donc **compatibles**. Si le calcul avait donné 12 %, le conseiller aurait dû dire non. Il aurait alors proposé trois solutions : épargner plus, attendre plus longtemps, ou viser une somme plus petite.
 
 Comme le risque, le rendement visé peut s'écrire de façon absolue (« 3 % de plus que l'inflation ») ou relative (« 0,5 % de plus que l'indice »).
 

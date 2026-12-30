@@ -1,6 +1,8 @@
 ## La correction du premier examen
 
-Quatre heures et demie. Vous êtes toujours là. C'est déjà une performance.
+Vous venez de travailler quatre heures et demie en anglais. Avant de regarder votre score, sachez que cette correction compte plus que l'épreuve : c'est en comprenant vos erreurs que vous allez progresser. Prévoyez-lui autant de temps, si possible le lendemain.
+
+Comparez d'abord vos réponses aux grilles, puis calculez votre score par matière. Les explications viennent ensuite.
 
 ### Les grilles
 
@@ -34,6 +36,10 @@ Quatre heures et demie. Vous êtes toujours là. C'est déjà une performance.
 
 ### Votre score par matière
 
+Chaque question porte un code, dont la lettre désigne la matière. Le tableau suivant donne les numéros des questions de chaque matière, pour compter vos bonnes réponses.
+
+Première séance :
+
 | Section | Questions | Votre score |
 |:-:|---|:-:|
 | **C** | 6, 9, 17, 20, 23, 24, 32, 36, 44, 45, 50, 55, 58, 66, 75, 76, 78, 81, 82, 83, 84, 85 | … / 22 |
@@ -42,7 +48,9 @@ Quatre heures et demie. Vous êtes toujours là. C'est déjà une performance.
 | **M** | 1, 11, 12, 29, 35, 46, 48, 51, 65, 67, 70, 77, 88 | … / 13 |
 | **Q** | 5, 7, 13, 14, 22, 27, 30, 33, 34, 40, 43, 49, 53, 59, 62, 68, 69, 73, 79, 86, 87, 90 | … / 22 |
 
-**C** : comptes. **E** : éthique. **F** : finance d'entreprise. **M** : économie. **Q** : quantitatif.
+**C** : états financiers (les comptes). **E** : éthique. **F** : finance d'entreprise. **M** : économie. **Q** : méthodes quantitatives.
+
+Seconde séance :
 
 | Section | Questions | Votre score |
 |:-:|---|:-:|
@@ -52,14 +60,16 @@ Quatre heures et demie. Vous êtes toujours là. C'est déjà une performance.
 | **O** | 2, 6, 7, 12, 20, 21, 24, 30, 31, 33, 36, 42, 44, 48, 50, 52, 59, 60, 62, 69, 76, 86 | … / 22 |
 | **P** | 1, 3, 13, 15, 17, 28, 32, 37, 38, 39, 40, 41, 43, 56, 57, 68, 70, 82, 85 | … / 19 |
 
-**A** : actions. **D** : dérivés. **L** : alternatifs. **O** : obligations. **P** : portefeuille.
+**A** : actions. **D** : dérivés. **L** : placements alternatifs. **O** : obligations. **P** : portefeuille.
+
+Additionnez maintenant les deux séances.
 
 | Total sur 180 | Ce que cela veut dire |
 |:-------------:|-----------------------|
-| 135 et plus | Vous êtes prêt. Entretenez, dormez, allez-y. |
-| 117 à 134 | Tout proche. Vos deux matières les plus faibles, puis le second examen. |
-| 90 à 116 | Les bases sont là. Refaites les TP, reprenez les formules. |
-| moins de 90 | Ce n'est pas un verdict, c'est un plan de travail. |
+| 135 et plus | Vous êtes prêt. Entretenez vos connaissances jusqu'au jour de l'examen. |
+| 117 à 134 | Vous êtes proche. Travaillez vos deux matières les plus faibles, puis faites le second examen. |
+| 90 à 116 | Les bases sont là. Refaites les TP des matières faibles et réapprenez les formules. |
+| moins de 90 | Reprenez les chapitres des matières faibles avant de refaire des questions. Si l'examen est proche, envisagez de le reporter. |
 
 ::: info
 Ces seuils sont des repères d'entraînement. Le CFA Institute ne publie pas le nombre de bonnes réponses nécessaire.
@@ -67,7 +77,7 @@ Ces seuils sont des repères d'entraînement. Le CFA Institute ne publie pas le 
 
 ### Les explications : première séance
 
-Elles sont en français. Le code entre parenthèses renvoie à l'annexe D, qui vous dit quel chapitre relire. Lisez aussi celles des questions **réussies** : on a parfois raison pour de mauvaises raisons.
+Les explications sont en français. Le code entre parenthèses renvoie à l'annexe D, qui indique le chapitre à relire. Lisez aussi celles des questions **réussies** : on trouve parfois la bonne réponse avec un mauvais raisonnement.
 
 ::: exam-answer
 **Question 1, answer B** *(M8)*. 1,25 × 1,04 ÷ 1,02.
@@ -1333,4 +1343,4 @@ Elles sont en français. Le code entre parenthèses renvoie à l'annexe D, qui v
 
 ### Et maintenant ?
 
-Remplissez votre journal de bogues ce soir, pas demain. Puis laissez passer **trois semaines** de vrai travail avant d'ouvrir le second examen.
+Notez vos erreurs et leurs causes dans votre journal (chapitre 103) pendant qu'elles sont fraîches. Travaillez ensuite vos matières faibles pendant **trois semaines** environ, puis passez au second examen. Il contient des questions entièrement nouvelles.

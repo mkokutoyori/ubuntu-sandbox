@@ -1,6 +1,6 @@
 ## Chance ou talent ? Les tests d'hypothèse
 
-Octave, le gérant, a une nouvelle stratégie. Pendant 36 mois, elle a rapporté en moyenne 0,4 % de plus par mois que l'indice. Il est convaincu d'avoir trouvé quelque chose. Mais une pièce de monnaie bien équilibrée peut donner sept fois pile sur dix lancers, sans que personne n'ait de talent particulier. Et si l'avantage d'Octave n'était que de la chance ?
+Un gérant a une nouvelle stratégie. Pendant 36 mois, elle a rapporté en moyenne 0,4 % de plus par mois que l'indice. Il est convaincu d'avoir trouvé quelque chose. Mais une pièce de monnaie bien équilibrée peut donner sept fois pile sur dix lancers, sans que personne n'ait de talent particulier. Et si son avantage n'était que de la chance ?
 
 Au chapitre précédent, nous avons appris à mesurer l'incertitude d'une moyenne. Nous allons maintenant nous en servir pour **décider**. La méthode s'appelle un **test d'hypothèse** (*hypothesis test*). Elle est la même pour toutes les questions de ce genre, et vous la rencontrerez jusque dans les essais de médicaments.
 
@@ -8,14 +8,14 @@ Au chapitre précédent, nous avons appris à mesurer l'incertitude d'une moyenn
 
 Au tribunal, on suppose l'accusé innocent, puis on examine les preuves. Si elles rendent l'innocence vraiment difficile à croire, on le condamne. Sinon, on le relâche.
 
-Un test fait la même chose. On suppose d'abord qu'**il ne se passe rien** : la stratégie d'Octave ne vaut rien, et son avantage véritable est de 0 %. Puis on se demande : si c'était vrai, serait-il étonnant d'observer une moyenne de 0,4 % sur 36 mois ? Si c'est très étonnant, on abandonne la supposition. Si ce n'est pas étonnant, on ne peut rien reprocher au hasard.
+Un test fait la même chose. On suppose d'abord qu'**il ne se passe rien** : la stratégie du gérant ne vaut rien, et son avantage véritable est de 0 %. Puis on se demande : si c'était vrai, serait-il étonnant d'observer une moyenne de 0,4 % sur 36 mois ? Si c'est très étonnant, on abandonne la supposition. Si ce n'est pas étonnant, on ne peut rien reprocher au hasard.
 
 La supposition de départ s'appelle l'**hypothèse nulle** (*null hypothesis*), notée H~0~. Ici, H~0~ : « le véritable avantage est nul ». Ce que l'on conclut si on la rejette s'appelle l'**hypothèse alternative** (*alternative hypothesis*), notée H~a~ : « l'avantage n'est pas nul ». Le signe « égal » est toujours du côté de H~0~.
 
 ### Est-ce étonnant ? La statistique t
 
 {{let tst = 0.4/(1.8/6)}}
-Les 36 rendements d'Octave ont un écart type de 1,8 %. L'erreur standard est donc 1,8 ÷ √36 = 0,3 %. Autrement dit, même si la stratégie ne valait rien, sa moyenne sur 36 mois s'écarterait typiquement de zéro d'environ 0,3 %, par le seul jeu du hasard.
+Les 36 rendements du gérant ont un écart type de 1,8 %. L'erreur standard est donc 1,8 ÷ √36 = 0,3 %. Autrement dit, même si la stratégie ne valait rien, sa moyenne sur 36 mois s'écarterait typiquement de zéro d'environ 0,3 %, par le seul jeu du hasard.
 
 Elle s'en écarte de 0,4 %. À combien d'erreurs standards est-ce ? 0,4 ÷ 0,3 = **{{= tst ; 2}}**.
 
@@ -25,10 +25,10 @@ X̄ est la moyenne observée, μ~0~ la valeur supposée par H~0~, et le dénomin
 
 À partir de quand est-ce trop loin ? Il faut fixer une limite. L'usage est de considérer comme étonnant ce qui n'arriverait que 5 fois sur 100. Ce pourcentage s'appelle le **seuil de signification** (*level of significance*), noté α. Avec 35 degrés de liberté, la table de Student indique que 95 % des valeurs de t se trouvent entre −{{= studentQuantile(0.975,35) ; 2}} et +{{= studentQuantile(0.975,35) ; 2}} quand H~0~ est vraie. Ces bornes sont les **valeurs critiques**.
 
-Notre t de {{= tst ; 2}} est entre les deux. Un tel résultat n'a donc rien d'exceptionnel sous l'effet du hasard. On **ne rejette pas** H~0~ : les données d'Octave ne prouvent pas que sa stratégie fonctionne.
+Notre t de {{= tst ; 2}} est entre les deux. Un tel résultat n'a donc rien d'exceptionnel sous l'effet du hasard. On **ne rejette pas** H~0~ : les données du gérant ne prouvent pas que sa stratégie fonctionne.
 
 ::: warning
-On ne dit jamais « on accepte H~0~ ». Un accusé relâché faute de preuves n'est pas forcément innocent. De même, la stratégie d'Octave vaut peut-être quelque chose ; 36 mois ne suffisent pas à le montrer. On dit « on ne rejette pas H~0~ ».
+On ne dit jamais « on accepte H~0~ ». Un accusé relâché faute de preuves n'est pas forcément innocent. De même, la stratégie du gérant vaut peut-être quelque chose ; 36 mois ne suffisent pas à le montrer. On dit « on ne rejette pas H~0~ ».
 :::
 
 Récapitulons les étapes, car l'examen peut vous demander leur ordre : formuler les hypothèses, choisir la statistique, fixer le seuil, écrire la règle de décision, faire le calcul, décider.
@@ -58,7 +58,7 @@ Peut-on réduire les deux ? Si l'on devient plus exigeant, avec un seuil de 1 % 
 
 Plutôt que de dire « rejeté » ou « non rejeté », on publie souvent un nombre plus précis. Si H~0~ était vraie, quelle serait la probabilité d'obtenir un résultat au moins aussi éloigné que celui que l'on a observé ? Cette probabilité est la **valeur p** (*p-value*).
 
-Pour Octave, elle vaut **{{= 2*(1-studentCdf(tst,35))*100 ; 0}} %**. Même sans aucun talent, il aurait eu presque une chance sur cinq de faire aussi bien ou aussi mal. La règle est simple : on rejette H~0~ si la valeur p est **inférieure** au seuil. Ici, 19 % dépasse 5 %, donc on ne rejette pas. On arrive évidemment à la même conclusion qu'avec t.
+Pour notre gérant, elle vaut **{{= 2*(1-studentCdf(tst,35))*100 ; 0}} %**. Même sans aucun talent, il aurait eu presque une chance sur cinq de faire aussi bien ou aussi mal. La règle est simple : on rejette H~0~ si la valeur p est **inférieure** au seuil. Ici, 19 % dépasse 5 %, donc on ne rejette pas. On arrive évidemment à la même conclusion qu'avec t.
 
 ::: error
 « La valeur p est de 19 %, donc il y a 19 % de chances que la stratégie ne vaille rien. » C'est faux. La valeur p se calcule **en supposant** que la stratégie ne vaut rien. Elle donne la probabilité des données sachant H~0~, et non la probabilité de H~0~ sachant les données. C'est la confusion que nous avons rencontrée avec Bayes au chapitre 9.

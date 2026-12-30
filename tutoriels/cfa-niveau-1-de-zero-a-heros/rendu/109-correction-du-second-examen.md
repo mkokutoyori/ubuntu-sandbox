@@ -1,5 +1,7 @@
 ## La correction du second examen
 
+Comme la première fois, commencez par les grilles, puis comptez vos points par matière.
+
 ### Les grilles
 
 **Première séance**
@@ -32,6 +34,8 @@
 
 ### Votre score par matière
 
+Première séance, puis seconde séance :
+
 | Section | Questions | Votre score |
 |:-:|---|:-:|
 | **C** | 5, 8, 14, 19, 20, 22, 23, 28, 36, 37, 38, 40, 41, 43, 44, 50, 52, 60, 65, 70, 79, 80 | … / 22 |
@@ -48,7 +52,9 @@
 | **O** | 4, 11, 13, 16, 17, 20, 22, 28, 29, 33, 35, 42, 43, 51, 52, 53, 59, 65, 72, 81, 85, 87 | … / 22 |
 | **P** | 9, 10, 14, 18, 24, 26, 27, 37, 38, 40, 45, 57, 60, 61, 68, 69, 76, 84, 89 | … / 19 |
 
-Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trompé, et dans quel sens ? Si vous aviez surestimé une matière, c'est **celle-là** qu'il faut revoir, avant même la plus faible : vous ne l'auriez pas travaillée.
+Reprenez la feuille où vous aviez noté vos prévisions. Dans quelles matières vous êtes-vous trompé, et dans quel sens ? Si vous aviez surestimé une matière, révisez-la en premier. Vous vous croyiez assez bon pour ne pas y revenir, et vous l'auriez donc oubliée.
+
+Les repères de score sont ceux du chapitre 106 : à partir de 135 bonnes réponses sur 180, vous abordez l'examen dans de bonnes conditions.
 
 ### Les explications : première séance
 
@@ -1314,18 +1320,21 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 **C** : Le taux est fixé d'avance.
 :::
 
-### Lundi, neuf heures dix
+### Retour à la réunion du lundi
 
-La salle de réunion de Cormoran. Le vidéoprojecteur ne marche pas. Personne ne vous demande de le réparer.
+Vous vous souvenez de l'avant-propos. Un gérant voulait investir deux millions d'euros dans les Ateliers Merisier, et Nadia vous demandait votre avis. Vous n'aviez rien pu répondre.
 
-Octave est debout, bien sûr. « Une nouvelle idée. Une société de batteries, en Suède. Le bénéfice a doublé ! »
+Imaginons que la scène recommence, avec une autre entreprise. Le gérant est enthousiaste : « Une société de batteries. Le bénéfice a doublé en un an, et l'action est bon marché ! »
 
-Nadia ne répond pas. Elle se tourne vers vous.
+Nadia se tourne vers vous. Cette fois, vous savez quoi demander.
 
-Vous avez déjà le rapport annuel ouvert, page des flux de trésorerie. Vous relevez la tête. « Le bénéfice a doublé. L'argent encaissé, non. On regarde pourquoi ? »
+- Le bénéfice a doublé, mais l'**argent encaissé** a-t-il suivi ? Il suffit d'ouvrir le tableau des flux (chapitre 30).
+- « Bon marché » par rapport à quoi ? On compare le prix aux flux futurs et à des sociétés semblables (chapitres 51 et 52).
+- Combien de **dettes** porte l'entreprise, et peut-elle les rembourser (chapitres 37 et 68) ?
+- Quel **risque** ajoute-t-elle au portefeuille que nous avons déjà (chapitres 13 et 87) ?
+- Convient-elle au **client** dont nous plaçons l'argent (chapitre 90) ?
+- Et le gérant possède-t-il lui-même cette action (chapitre 101) ?
 
-Octave se rassied, et prend un stylo.
+Vous aviez commencé ce livre sans savoir ce qu'est une obligation. Vous savez maintenant lire des comptes, donner un prix à des sommes futures, mesurer un risque et discuter une promesse trop belle. Il vous reste à le montrer le jour de l'examen.
 
-Vous aviez commencé ce livre sans savoir ce qu'est une obligation. Vous savez maintenant lire des comptes, donner un prix à l'avenir, mesurer un risque, et dire **non** à quelqu'un qui promet dix-huit pour cent. L'examen n'est plus qu'une formalité administrative. Une formalité **difficile**, d'accord.
-
-Bonne chance. Et n'oubliez pas votre passeport.
+Bonne chance. Et vérifiez votre passeport.
