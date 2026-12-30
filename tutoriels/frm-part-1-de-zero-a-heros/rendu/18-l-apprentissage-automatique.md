@@ -37,7 +37,7 @@ Un modèle dispose de trente variables pour prévoir un défaut. Laissé libre, 
 
 L'**elastic net** applique un peu des deux tarifs.
 
-### Trois modèles vus de près
+### Cinq modèles vus de près
 
 **Résumer : l'analyse en composantes principales.** Vous suivez dix taux d'intérêt, de trois mois à trente ans. Ils montent et descendent presque ensemble. Pourquoi garder dix nombres ? On en fabrique un premier, « le niveau général des taux », qui explique l'essentiel. Un deuxième, « l'écart entre longs et courts », explique une bonne partie du reste. Deux ou trois facteurs **sans corrélation entre eux** remplacent dix taux. C'est l'**analyse en composantes principales** (*principal component analysis*, **PCA**).
 

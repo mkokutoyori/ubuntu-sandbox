@@ -10,7 +10,7 @@ Il vaut mieux que le passé s'efface **doucement**.
 
 ### EWMA : le souvenir qui s'estompe
 
-La **moyenne mobile à pondération exponentielle** (*exponentially weighted moving average*, **EWMA**) :
+Chaque soir, Inès corrige un peu son estimation de la veille. Elle garde 94 % de ce qu'elle croyait hier, et accorde 6 % à ce qu'elle vient de voir. Demain, ces 6 % n'en pèseront plus que 94 %, et ainsi de suite : une vieille journée s'efface sans jamais disparaître d'un coup. C'est la **moyenne mobile à pondération exponentielle** (*exponentially weighted moving average*, **EWMA**). La part gardée se note λ :
 
 $$ \sigma_n^2 = \lambda\,\sigma_{n-1}^2 + (1-\lambda)\,r_{n-1}^2 $$
 
