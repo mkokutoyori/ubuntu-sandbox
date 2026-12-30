@@ -1,6 +1,6 @@
 # A5
 Une entreprise a 50 millions d'actions à 12 euros, 200 M€ de dette, 30 M€ d'intérêts minoritaires et 80 M€ de trésorerie. Quelle est sa valeur d'entreprise ?
-+ 750 M€ | 600 + 200 + 30 − 80.
++ 750 M€ | On ajoute aux actions tout ce qui revient à d'autres, puis on retire la trésorerie : 600 + 200 + 30 − 80.
 - 720 M€ | On a oublié les intérêts minoritaires.
 - 910 M€ | La trésorerie se retranche, elle ne s'ajoute pas.
 

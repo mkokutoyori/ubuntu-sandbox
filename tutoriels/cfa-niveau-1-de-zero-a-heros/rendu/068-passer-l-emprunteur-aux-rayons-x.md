@@ -99,14 +99,14 @@ Vérifiez **quelle société** a emprunté. Une société mère possède souvent
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(O11)*. 200 − 120 = 80 pour 160 de créances.
+**Question 2, réponse A** *(O11)*. Les créanciers garantis sont payés entièrement. Il reste 200 − 120 = 80, pour 160 de créances.
 
 **B** : Les 30 de surplus du gage reviennent aussi aux autres créanciers.\
 **C** : La dette garantie est payée en entier et il reste 80.
 :::
 
 ::: exam-answer
-**Question 3, réponse B** *(O11)*. Plus de levier et moins de couverture.
+**Question 3, réponse B** *(O11)*. L'entreprise doit plus par rapport à ce qu'elle gagne, et ses bénéfices couvrent moins bien les intérêts.
 
 **A** : Ils disent la même chose : la dette pèse davantage.\
 **C** : Il faudrait un levier en baisse et une couverture en hausse.

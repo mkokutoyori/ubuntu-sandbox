@@ -162,7 +162,7 @@ Face à cette masse d'informations, il est facile de se noyer. Le programme de l
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(C1)*. C'est un produit constaté d'avance.
+**Question 1, réponse A** *(C1)*. L'argent est encaissé, mais le service reste à rendre. C'est un produit constaté d'avance, inscrit parmi les dettes.
 
 **B** : Le client a déjà payé : il ne doit rien.\
 **C** : La vente se constate quand le service est rendu.

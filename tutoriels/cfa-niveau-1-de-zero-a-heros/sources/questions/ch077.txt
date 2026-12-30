@@ -1,18 +1,18 @@
 # D7
 Une action vaut 53, un call à 1 an de prix d'exercice 52 vaut 4, le taux est de 4 %. Que vaut le put européen de mêmes caractéristiques ?
-+ {{= 4+52/1.04-53 ; 2}} | p = c + X ÷ (1 + r) − S = 4 + 50 − 53.
++ {{= 4+52/1.04-53 ; 2}} | On isole le put dans la parité : p = c + X ÷ (1 + r) − S = 4 + 50 − 53.
 - {{= 4+52-53 ; 2}} | On a oublié d'actualiser le prix d'exercice.
 - {{= 4-50+53 ; 2}} | Les signes de l'action et du placement sont inversés.
 
 # D7
 Quelle combinaison reproduit l'achat d'un call européen ?
-+ Acheter l'action et un put, et emprunter la valeur actuelle du prix d'exercice | c = S + p − PV(X).
++ Acheter l'action et un put, et emprunter la valeur actuelle du prix d'exercice | On isole le call dans la parité : c = S + p − PV(X). Le signe moins correspond à un emprunt.
 - Vendre l'action et un put, et placer la valeur actuelle du prix d'exercice | Ce sont exactement les signes opposés.
 - Acheter l'action, vendre un put, et placer le prix d'exercice | Le signe du put et celui du placement sont faux.
 
 # D8
 Une action à 100 vaudra 120 ou 90 dans un an. Le taux est de 5 %. Que vaut un call de prix d'exercice 105 ?
-+ {{= 0.5*15/1.05 ; 2}} | π = (1,05 − 0,90) ÷ (1,20 − 0,90) = 0,5 ; 0,5 × 15 ÷ 1,05.
++ {{= 0.5*15/1.05 ; 2}} | La probabilité neutre au risque est (1,05 − 0,90) ÷ (1,20 − 0,90) = 0,5. Le call vaudra 15 ou 0, puis on actualise : 0,5 × 15 ÷ 1,05.
 - {{= 0.5*15 ; 2}} | On a oublié d'actualiser.
 - {{= 15/1.05 ; 2}} | On a supposé que la hausse était certaine.
 

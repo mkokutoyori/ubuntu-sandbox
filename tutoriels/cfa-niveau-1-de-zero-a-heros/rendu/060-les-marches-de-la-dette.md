@@ -104,7 +104,7 @@ L'État sert d'abord les premiers. Puis il prend les autres, en commençant par 
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(O3)*. 50 × 0,96 = 48, puis × (1 + 5 % × 30/360).
+**Question 1, réponse C** *(O3)*. La décote réduit la somme prêtée à 50 × 0,96 = 48. On ajoute les intérêts de 30 jours : 48 × (1 + 5 % × 30/360).
 
 **A** : On a compté une année entière d'intérêts.\
 **B** : On a oublié la décote.

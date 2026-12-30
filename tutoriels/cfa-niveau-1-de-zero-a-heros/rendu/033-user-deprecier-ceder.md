@@ -138,7 +138,7 @@ Celui qui l'a **écrit** a presque tout passé en charge (chapitre 29). Son bén
 :::
 
 ::: exam-answer
-**Question 4, réponse A** *(C7)*. (600 − 360) ÷ 60.
+**Question 4, réponse A** *(C7)*. On divise la valeur qui reste à amortir par l'amortissement d'une année : (600 − 360) ÷ 60.
 
 **B** : C'est la durée totale : 600 ÷ 60.\
 **C** : C'est l'âge moyen : 360 ÷ 60.

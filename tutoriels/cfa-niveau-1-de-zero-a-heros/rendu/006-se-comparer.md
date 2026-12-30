@@ -140,7 +140,7 @@ Terminons par un calcul que l'examen demande volontiers. On fixe en général la
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(Q1)*. (60 + 8) ÷ (50 + 10) − 1 : le nombre de titres n'intervient pas.
+**Question 2, réponse B** *(Q1)*. On compare la somme des prix avant et après : (60 + 8) ÷ (50 + 10) − 1. Le nombre de titres n'intervient pas.
 
 **A** : C'est la moyenne de +20 % et de −20 %, donc l'indice équipondéré.\
 **C** : C'est le rendement pondéré par la capitalisation.

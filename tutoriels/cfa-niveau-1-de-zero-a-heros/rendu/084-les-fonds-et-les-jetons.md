@@ -105,7 +105,7 @@ Diversifient-ils un portefeuille ? Leur lien avec les actions était très faibl
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(L6)*. Il gagne si l'opération se conclut.
+**Question 1, réponse A** *(L6)*. Il gagne la petite différence entre le cours et le prix de l'offre, si l'opération se conclut.
 
 **B** : Il parie sur les taux, les monnaies et les économies.\
 **C** : Il joue une obligation convertible contre l'action du même émetteur.

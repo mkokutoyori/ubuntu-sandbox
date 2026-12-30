@@ -102,14 +102,14 @@ Terminez toujours par cette question : **qu'est-ce qui pourrait casser ce modèl
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(F7)*. 15 × 20 − 360.
+**Question 2, réponse A** *(F7)*. On compare ce que le client rapporte pendant toute la relation à ce qu'il coûte au départ : 15 × 20 − 360.
 
 **B** : On a oublié le coût d'acquisition.\
 **C** : Une perte sur chaque client grandit avec le nombre de clients.
 :::
 
 ::: exam-answer
-**Question 3, réponse C** *(F7)*. Chaque côté rend l'autre plus utile.
+**Question 3, réponse C** *(F7)*. Les restaurants rendent la plateforme plus utile aux clients, et les clients la rendent plus utile aux restaurants.
 
 **A** : Elle décrit un coût moyen qui baisse avec la quantité produite.\
 **B** : Elle consiste à vendre plusieurs produits ensemble.

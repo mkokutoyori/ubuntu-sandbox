@@ -122,14 +122,14 @@ for t in range(3):
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(O8)*. 6 ÷ 1,03 + 106 ÷ 1,04².
+**Question 1, réponse C** *(O8)*. Chaque flux est actualisé au taux de sa propre date : 6 ÷ 1,03 + 106 ÷ 1,04².
 
 **A** : On a oublié le premier coupon.\
 **B** : On a actualisé les deux flux au taux de 2 ans.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(O8)*. (1,05⁵ ÷ 1,04³)^1/2^ − 1.
+**Question 2, réponse A** *(O8)*. On compare un placement de cinq ans à un placement de trois ans, puis on ramène l'écart à une année : (1,05⁵ ÷ 1,04³)^1/2^ − 1.
 
 **B** : Une moyenne simple ne respecte pas l'égalité des deux stratégies.\
 **C** : C'est le rendement de deux ans : il faut l'annualiser.

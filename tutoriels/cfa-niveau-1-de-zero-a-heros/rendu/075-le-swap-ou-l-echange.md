@@ -130,7 +130,7 @@ Un seul contrat, une seule négociation : c'est ce qui a rendu les swaps si popu
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(D5)*. (1 − 0,930) ÷ (0,970 + 0,930).
+**Question 2, réponse A** *(D5)*. On cherche le coupon qui donnerait un prix de 100 : (1 − 0,930) ÷ (0,970 + 0,930).
 
 **B** : C'est le rendement total sur deux ans.\
 **C** : Il faut diviser par la somme des deux facteurs, pas par le premier seul.

@@ -119,14 +119,14 @@ Avant de commencer, écrivez sur votre brouillon les deux formules dont presque 
 ### Correction
 
 ::: exam-answer
-**Question 1, réponse B** *(D1)*. 500 × (210 − 195).
+**Question 1, réponse B** *(D1)*. Il vend à 210 ce qui ne vaut plus que 195. Il gagne donc 15 par tonne : 500 × (210 − 195).
 
 **A** : C'est le résultat de l'acheteur.\
 **C** : C'est la valeur totale de la vente, pas le gain du contrat.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(D1)*. 3 − (40 − 33).
+**Question 2, réponse A** *(D1)*. Il a reçu 3, mais doit acheter à 40 une action qui vaut 33 : 3 − (40 − 33).
 
 **B** : C'est le profit de l'acheteur.\
 **C** : On a oublié la prime reçue.
@@ -161,14 +161,14 @@ Avant de commencer, écrivez sur votre brouillon les deux formules dont presque 
 :::
 
 ::: exam-answer
-**Question 7, réponse A** *(D3)*. Le prix à terme est choisi pour cela.
+**Question 7, réponse A** *(D3)*. Le prix à terme est choisi pour qu'aucune des deux parties ne soit avantagée au départ.
 
 **B** : Personne n'accepterait alors d'acheter sans compensation.\
 **C** : C'est la valeur de ce qu'il devra payer, pas celle du contrat.
 :::
 
 ::: exam-answer
-**Question 8, réponse B** *(D4)*. 50 × 12, réglés le soir même.
+**Question 8, réponse B** *(D4)*. Le prix a monté de 12 par once. Le gain est réglé le soir même : 50 × 12.
 
 **A** : L'acheteur gagne quand le prix monte.\
 **C** : C'est le fonctionnement d'un forward.
@@ -203,14 +203,14 @@ Avant de commencer, écrivez sur votre brouillon les deux formules dont presque 
 :::
 
 ::: exam-answer
-**Question 13, réponse B** *(D7)*. C'est la parité : S + p = c + PV(X).
+**Question 13, réponse B** *(D7)*. C'est la parité call-put : S + p = c + PV(X). Les deux positions donnent le même résultat dans tous les cas.
 
 **A** : Un forward ne limite pas les pertes.\
 **C** : Les signes sont opposés.
 :::
 
 ::: exam-answer
-**Question 14, réponse C** *(D8)*. (6 − 0) ÷ (60 − 45).
+**Question 14, réponse C** *(D8)*. On compare la variation du call à celle de l'action. Le call vaudra 60 − 54 = 6 ou 0 : (6 − 0) ÷ (60 − 45).
 
 **A** : On a pris la valeur 9 du mauvais côté.\
 **B** : Le rapport est inversé.

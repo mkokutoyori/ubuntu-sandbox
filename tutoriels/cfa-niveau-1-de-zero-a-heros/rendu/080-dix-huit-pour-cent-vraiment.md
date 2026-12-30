@@ -127,14 +127,14 @@ Ces règles protègent les investisseurs qui restent, puisqu'elles évitent de b
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(L2)*. (36 − 2,36 − 7,20) ÷ 200.
+**Question 1, réponse A** *(L2)*. Les frais de gestion sont de 1 % × 236 = 2,36 et la commission de 20 % × 36 = 7,20 : (36 − 2,36 − 7,20) ÷ 200.
 
 **B** : C'est le rendement brut.\
 **C** : On a calculé la performance après les frais de gestion.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(L2)*. 9 + (40 ÷ 80) × (9 − 5).
+**Question 2, réponse A** *(L2)*. Chaque euro emprunté rapporte 9 − 5 = 4 %, et il y a 40 de dette pour 80 de capital : 9 + (40 ÷ 80) × 4.
 
 **B** : C'est le rendement sans levier.\
 **C** : On a oublié le coût de la dette.
@@ -148,7 +148,7 @@ Ces règles protègent les investisseurs qui restent, puisqu'elles évitent de b
 :::
 
 ::: exam-answer
-**Question 4, réponse C** *(L2)*. Le fonds n'a pas dépassé 120.
+**Question 4, réponse C** *(L2)*. Le fonds a progressé cette année, mais il n'a pas dépassé son ancien sommet de 120.
 
 **A** : On a compté le gain depuis 100.\
 **B** : On a pris 20 % de l'écart entre 120 et 115, qui est un manque et non un gain.

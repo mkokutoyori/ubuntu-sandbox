@@ -141,14 +141,14 @@ Pour comparer des titres présentés différemment, on les ramène tous à la se
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(O6)*. 4 × (1,04^1/2^ − 1).
+**Question 1, réponse C** *(O6)*. Le taux semestriel est de 4 %. On cherche le taux trimestriel équivalent, puis on le multiplie par quatre : 4 × (1,04^1/2^ − 1).
 
 **A** : Le taux annoncé change avec la fréquence de composition.\
 **B** : C'est l'équivalent annuel.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(O6)*. 1 000 × (1 − 0,04 × 180/360).
+**Question 2, réponse A** *(O6)*. Le taux d'escompte se calcule sur le nominal, pour la moitié de l'année : 1 000 × (1 − 0,04 × 180/360).
 
 **B** : C'est la formule de l'intérêt ajouté.\
 **C** : On a compté une année entière.

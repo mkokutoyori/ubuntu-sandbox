@@ -146,7 +146,7 @@ Imaginons vingt stratégies qui ne valent rien. On teste chacune au seuil de 5 %
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(Q5)*. L'erreur standard est de 2,5 ÷ 5 = 0,5 ; 1,2 ÷ 0,5 dépasse 2,064.
+**Question 1, réponse A** *(Q5)*. L'erreur standard est de 2,5 ÷ √25 = 0,5. La statistique, 1,2 ÷ 0,5, dépasse la valeur critique de 2,064.
 
 **B** : La valeur dépasse le seuil, et l'on n'« accepte » jamais une hypothèse nulle.\
 **C** : On a divisé par l'écart type, sans la racine de n.

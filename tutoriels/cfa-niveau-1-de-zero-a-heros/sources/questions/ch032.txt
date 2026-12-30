@@ -1,6 +1,6 @@
 # C6
 Une entreprise commence avec 10 unités à 5, puis achète 20 unités à 6 et 10 unités à 8. Elle en vend 25. Quel est le coût des ventes en FIFO ?
-+ 140 | 10 × 5 + 15 × 6.
++ 140 | En FIFO, les unités les plus anciennes sortent en premier : 10 à 5, puis 15 à 6.
 - 170 | C'est le coût en LIFO : 10 × 8 + 15 × 6.
 - 156,25 | C'est le coût moyen pondéré : 25 × 250 ÷ 40.
 

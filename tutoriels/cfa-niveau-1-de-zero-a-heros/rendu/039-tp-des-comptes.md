@@ -142,7 +142,7 @@ Voici **seize questions**, à faire en **24 minutes**, sur d'autres entreprises 
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(C2)*. 900 × 800 ÷ 1 000 ; le reste s'étale sur le support.
+**Question 2, réponse A** *(C2)*. On partage le prix de 900 en proportion des valeurs séparées. Le logiciel en représente 800 ÷ 1 000 : 900 × 0,80. Le reste s'étale sur les deux ans de support.
 
 **B** : L'obligation de support n'est pas encore remplie.\
 **C** : La remise se répartit entre les deux obligations.
@@ -156,7 +156,7 @@ Voici **seize questions**, à faire en **24 minutes**, sur d'autres entreprises 
 :::
 
 ::: exam-answer
-**Question 4, réponse C** *(C3)*. 300 − (180 + 50).
+**Question 4, réponse C** *(C3)*. On ajoute d'abord le brevet à l'actif net, puis on compare au prix payé : 300 − (180 + 50).
 
 **A** : On a oublié la juste valeur du brevet identifiable.\
 **B** : Le prix payé dépasse la juste valeur de l'actif net.
@@ -170,7 +170,7 @@ Voici **seize questions**, à faire en **24 minutes**, sur d'autres entreprises 
 :::
 
 ::: exam-answer
-**Question 6, réponse A** *(C4)*. 500 − 15 + 8.
+**Question 6, réponse A** *(C4)*. Les créances ont augmenté de 15, que les clients n'ont pas encore payés. Les acomptes ont augmenté de 8, déjà reçus : 500 − 15 + 8.
 
 **B** : Une hausse des créances est de l'argent non reçu : elle se retranche.\
 **C** : Une hausse des acomptes est de l'argent reçu en plus : elle s'ajoute.
@@ -184,7 +184,7 @@ Voici **seize questions**, à faire en **24 minutes**, sur d'autres entreprises 
 :::
 
 ::: exam-answer
-**Question 8, réponse C** *(C5)*. 100 + 30 − 20 + 8 − 60.
+**Question 8, réponse C** *(C5)*. On rajoute l'amortissement et les intérêts après impôt, 10 × 0,80 = 8, puis on retire les investissements : 100 + 30 − 20 + 8 − 60.
 
 **A** : On a oublié de remettre les intérêts nets d'impôt.\
 **B** : On a remis les intérêts sans tenir compte de l'impôt.
@@ -219,7 +219,7 @@ Voici **seize questions**, à faire en **24 minutes**, sur d'autres entreprises 
 :::
 
 ::: exam-answer
-**Question 13, réponse B** *(C9)*. Le DTL tombe à 40 (+20) et le DTA à 10 (−5).
+**Question 13, réponse B** *(C9)*. Les impôts différés se recalculent au nouveau taux, soit aux deux tiers. La dette tombe à 40, un gain de 20. L'actif tombe à 10, une perte de 5.
 
 **A** : La baisse d'une dette d'impôt est un gain, pas une perte.\
 **C** : La baisse du DTA est une perte : elle se retranche.
@@ -233,7 +233,7 @@ Voici **seize questions**, à faire en **24 minutes**, sur d'autres entreprises 
 :::
 
 ::: exam-answer
-**Question 15, réponse C** *(C11)*. Résultat net de (60 − 12) × 0,75 = 36, divisé par 200.
+**Question 15, réponse C** *(C11)*. On calcule d'abord le résultat net, (60 − 12) × 0,75 = 36, puis on le divise par les capitaux propres de 200.
 
 **A** : C'est le ROA : 36 ÷ 400.\
 **B** : On a oublié les intérêts.

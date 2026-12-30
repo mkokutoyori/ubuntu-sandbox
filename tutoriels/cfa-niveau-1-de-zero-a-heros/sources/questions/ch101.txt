@@ -18,6 +18,6 @@ Après l'examen, un candidat écrit sur un forum : « Pas une seule question sur
 
 # E9
 Quelle mention est correcte sur un curriculum vitae ?
-+ « A réussi l'examen de niveau I du programme CFA en 2027 » | C'est un fait, sans titre partiel.
++ « A réussi l'examen de niveau I du programme CFA en 2027 » | Cette phrase énonce un fait vérifiable et ne suggère aucun titre partiel.
 - « CFA niveau I » | Elle laisse croire à un titre partiel.
 - « CFA (attendu en 2029) » | Une date espérée ne doit pas être annoncée.

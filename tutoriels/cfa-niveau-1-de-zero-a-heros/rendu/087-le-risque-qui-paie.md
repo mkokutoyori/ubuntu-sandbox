@@ -129,7 +129,7 @@ Tout cela suppose, rappelons-le, des investisseurs rationnels, d'accord entre eu
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(P2)*. 0,5 × 30 ÷ 20.
+**Question 1, réponse B** *(P2)*. On multiplie la corrélation par le rapport des écarts types : 0,5 × 30 ÷ 20.
 
 **A** : On a oublié la corrélation.\
 **C** : Le rapport des écarts types est inversé.

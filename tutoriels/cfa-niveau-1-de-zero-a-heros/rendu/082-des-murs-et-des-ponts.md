@@ -93,7 +93,7 @@ Un pont en service ressemble à une obligation très longue, dont les revenus su
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(L4)*. (900 000 − 300 000) ÷ 5 % : les intérêts n'entrent pas dans le NOI.
+**Question 1, réponse B** *(L4)*. On divise le revenu net d'exploitation par le taux : (900 000 − 300 000) ÷ 5 %. Les intérêts dépendent du financement et n'entrent pas dans ce revenu.
 
 **A** : On a retiré les intérêts.\
 **C** : On a oublié les charges.

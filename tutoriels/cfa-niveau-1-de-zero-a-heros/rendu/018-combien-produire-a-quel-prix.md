@@ -169,14 +169,14 @@ Mais supposons que les deux premières fusionnent. Les trois plus grosses ont ma
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(M1)*. MR = 100 − 2Q = 20 donne Q = 40, puis P = 100 − 40.
+**Question 2, réponse A** *(M1)*. Le monopole produit jusqu'à ce que la recette marginale égale le coût marginal : 100 − 2Q = 20, donc Q = 40. La demande donne alors P = 100 − 40.
 
 **B** : C'est la quantité, pas le prix.\
 **C** : C'est le coût marginal, donc le prix d'une concurrence parfaite.
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(M1)*. 5 × 0,20².
+**Question 3, réponse A** *(M1)*. On additionne les carrés des parts de marché : 5 × 0,20².
 
 **B** : C'est la somme des parts, sans les mettre au carré ; un monopole aurait cette valeur.\
 **C** : C'est la contribution d'une seule entreprise.

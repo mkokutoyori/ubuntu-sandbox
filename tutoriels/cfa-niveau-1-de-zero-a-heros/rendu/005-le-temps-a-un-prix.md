@@ -184,7 +184,7 @@ Sur la BA II Plus, on entre d'abord la liste des sommes : `CF` · `2nd` `CLR WOR
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(Q2)*. D~1~ = 3,15, divisé par 11 % − 5 %.
+**Question 1, réponse B** *(Q2)*. Le dividende de 3,00 est déjà versé. Le prochain sera de 3 × 1,05 = 3,15, que l'on divise par 11 % − 5 %.
 
 **A** : On a utilisé le dividende déjà versé au lieu du prochain.\
 **C** : On a oublié de retirer la croissance au dénominateur.
@@ -198,7 +198,7 @@ Sur la BA II Plus, on entre d'abord la liste des sommes : `CF` · `2nd` `CLR WOR
 :::
 
 ::: exam-answer
-**Question 3, réponse C** *(Q2)*. g = 9 % − 1,92 ÷ 48.
+**Question 3, réponse C** *(Q2)*. On retourne la formule de Gordon : g = r − D~1~ ÷ P, soit 9 % − 1,92 ÷ 48.
 
 **A** : C'est le rendement du dividende, pas la croissance.\
 **B** : On ajoute le rendement du dividende au lieu de le retrancher.

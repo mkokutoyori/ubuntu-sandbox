@@ -107,7 +107,7 @@ L'analyste ne se demande pas seulement si l'entreprise se conduit bien. Il se de
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(F1)*. 1 − 0,70 × 0,80.
+**Question 2, réponse C** *(F1)*. Il reste 70 % après le premier impôt, puis 80 % de cette somme après le second : 1 − 0,70 × 0,80.
 
 **A** : On a oublié l'impôt de l'actionnaire.\
 **B** : Les deux taux ne s'additionnent pas : le second porte sur ce qui reste.

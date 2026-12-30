@@ -271,7 +271,7 @@ Plusieurs des vingt personnes n'ont commis aucune faute. Ne choisissez donc pas 
 :::
 
 ::: exam-answer
-**Question 14, réponse C** *(E6)*. La liste appartient à la société.
+**Question 14, réponse C** *(E6)*. La liste appartient à la société, pas à celui qui s'en servait. Il pourra contacter d'anciens clients après son départ, mais sans emporter de documents.
 
 **A** : Le délai ne change pas la propriété du document.\
 **B** : Les documents créés au travail restent à l'employeur.

@@ -102,14 +102,14 @@ Les indices **de style** regroupent des actions qui se ressemblent aux yeux des 
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(A3)*. Il emprunte 36 ; 36 ÷ 0,75.
+**Question 1, réponse C** *(A3)*. Il apporte 24 et emprunte 36. L'appel arrive quand la dette représente 75 % du cours : 36 ÷ 0,75.
 
 **A** : On a pris la mise, 24, au lieu de l'emprunt.\
 **B** : On a retiré 25 % du prix d'achat, ce qui ne tient pas compte de l'emprunt.
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(A3)*. 600 000 ÷ 15 000.
+**Question 2, réponse B** *(A3)*. Il peut vendre 15 % de 100 000, soit 15 000 actions par jour : 600 000 ÷ 15 000.
 
 **A** : On a supposé qu'il pouvait être l'unique vendeur du marché.\
 **C** : On a multiplié par la part au lieu de diviser.

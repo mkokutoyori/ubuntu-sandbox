@@ -1,12 +1,12 @@
 # O6
 Un rendement est de 8 % avec composition semestrielle. Quel est l'équivalent avec composition trimestrielle ?
-+ {{= 4*(sqrt(1.04)-1)*100 ; 2}} % | 4 × (1,04^1/2^ − 1).
++ {{= 4*(sqrt(1.04)-1)*100 ; 2}} % | Le taux semestriel est de 4 %. On cherche le taux trimestriel équivalent, puis on le multiplie par quatre : 4 × (1,04^1/2^ − 1).
 - {{= (1.04**2-1)*100 ; 2}} % | C'est l'équivalent annuel.
 - {{= 8 ; 2}} % | Le taux annoncé change avec la fréquence de composition.
 
 # O6
 Un bon à 180 jours, au taux d'escompte de 4 % sur 360 jours, a un nominal de 1 000. Quel est son prix ?
-+ 980,00 | 1 000 × (1 − 0,04 × 180/360).
++ 980,00 | Le taux d'escompte se calcule sur le nominal, pour la moitié de l'année : 1 000 × (1 − 0,04 × 180/360).
 - {{= 1000/1.02 ; 2}} | C'est la formule de l'intérêt ajouté.
 - 960,00 | On a compté une année entière.
 

@@ -158,7 +158,7 @@ Voici maintenant **seize questions**, à faire en **24 minutes**. Elles couvrent
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(P1)*. √(0,5² × 20² × 2).
+**Question 2, réponse A** *(P1)*. La corrélation étant nulle, le terme croisé disparaît : √(0,5² × 20² + 0,5² × 20²) = √200.
 
 **B** : Ce serait le cas avec une corrélation de 1.\
 **C** : On a divisé par deux au lieu de diviser par √2.
@@ -172,14 +172,14 @@ Voici maintenant **seize questions**, à faire en **24 minutes**. Elles couvrent
 :::
 
 ::: exam-answer
-**Question 4, réponse C** *(P2)*. 0,018 ÷ 0,015.
+**Question 4, réponse C** *(P2)*. Le bêta est la covariance avec le marché, divisée par la variance du marché : 0,018 ÷ 0,015.
 
 **A** : Le rapport est inversé.\
 **B** : On a soustrait au lieu de diviser.
 :::
 
 ::: exam-answer
-**Question 5, réponse B** *(P2)*. 0,4 × 0,5 + 0,4 × 1,5 + 0,2 × 0.
+**Question 5, réponse B** *(P2)*. On pondère les bêtas par les parts. Celui des bons du Trésor est nul : 0,4 × 0,5 + 0,4 × 1,5 + 0,2 × 0.
 
 **A** : On a oublié la part sans risque.\
 **C** : On a fait la moyenne simple des trois bêtas.
@@ -200,7 +200,7 @@ Voici maintenant **seize questions**, à faire en **24 minutes**. Elles couvrent
 :::
 
 ::: exam-answer
-**Question 8, réponse A** *(P3)*. (10 − 2,5) ÷ 1,25.
+**Question 8, réponse A** *(P3)*. On divise le rendement au-dessus du taux sans risque par le bêta : (10 − 2,5) ÷ 1,25.
 
 **B** : On a oublié de retirer le taux sans risque.\
 **C** : On a multiplié par le bêta.
@@ -249,7 +249,7 @@ Voici maintenant **seize questions**, à faire en **24 minutes**. Elles couvrent
 :::
 
 ::: exam-answer
-**Question 15, réponse B** *(P7)*. Il force à choisir où prendre le risque.
+**Question 15, réponse B** *(P7)*. La limite totale est partagée entre les équipes. Celle qui veut plus de risque doit en obtenir d'une autre.
 
 **A** : Rien à voir avec un budget de rémunération.\
 **C** : Aucune mesure ne garantit un maximum.

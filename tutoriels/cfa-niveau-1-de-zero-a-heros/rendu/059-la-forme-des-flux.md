@@ -120,28 +120,28 @@ Du côté des impôts, les coupons sont en général imposés comme un revenu, e
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(O2)*. Il peut alors réemprunter moins cher.
+**Question 1, réponse A** *(O2)*. L'émetteur peut alors emprunter à nouveau, à un taux plus bas.
 
 **B** : Cela concerne les porteurs d'obligations convertibles.\
 **C** : Son ancien emprunt est alors avantageux : il le garde.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(O2)*. 1 000 × 1,04 × 3 %.
+**Question 2, réponse A** *(O2)*. L'inflation augmente le nominal, et le coupon se calcule sur ce nouveau montant : 1 000 × 1,04 × 3 %.
 
 **B** : On ajoute l'inflation au principal, pas au taux.\
 **C** : Le principal n'aurait pas été ajusté.
 :::
 
 ::: exam-answer
-**Question 3, réponse B** *(O2)*. 1 000 ÷ 50 = 20 actions, × 58.
+**Question 3, réponse B** *(O2)*. L'obligation donne droit à 1 000 ÷ 50 = 20 actions, qui valent chacune 58.
 
 **A** : C'est la valeur nominale, pas la valeur des actions reçues.\
 **C** : Le rapport entre les deux prix est inversé.
 :::
 
 ::: exam-answer
-**Question 4, réponse C** *(O2)*. Le principal revient plus tôt.
+**Question 4, réponse C** *(O2)*. Le capital revient plus tôt. On risque donc moins de ne pas être remboursé, mais il faut replacer l'argent plus souvent.
 
 **A** : Seul le second augmente.\
 **B** : Le capital exposé diminue avec le temps.

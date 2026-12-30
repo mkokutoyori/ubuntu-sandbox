@@ -154,7 +154,7 @@ Si la loi change le taux d'impôt, on recalcule tous les impôts différés au n
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(C9)*. 80 + 12 − 5.
+**Question 2, réponse B** *(C9)*. La hausse de la dette d'impôt différé s'ajoute à la charge, celle de l'actif la réduit : 80 + 12 − 5.
 
 **A** : Les deux signes sont inversés.\
 **C** : Une hausse du DTA réduit la charge, elle ne l'augmente pas.

@@ -1,6 +1,6 @@
 # P1
 Un investisseur a une aversion au risque de 5. Un portefeuille a un rendement attendu de 10 % et un écart type de 16 %. Quelle est son utilité ?
-+ {{= (0.1-2.5*0.0256)*100 ; 1}} % | 0,10 − ½ × 5 × 0,16².
++ {{= (0.1-2.5*0.0256)*100 ; 1}} % | On retire du rendement une pénalité liée au risque, avec l'écart type au carré : 0,10 − ½ × 5 × 0,16².
 - {{= (0.1-5*0.0256)*100 ; 1}} % | On a oublié le facteur ½.
 - {{= (0.1-0.0256)*100 ; 1}} % | On a pris une aversion de 2.
 
@@ -12,6 +12,6 @@ Deux investisseurs regardent la même droite d'allocation du capital. Le premier
 
 # P1
 Un portefeuille risqué a un rendement attendu de 9 % et un écart type de 15 %. Le taux sans risque est de 3 %. Quelle est la pente de la droite d'allocation du capital ?
-+ 0,40 | (9 − 3) ÷ 15.
++ 0,40 | La pente est le rendement supplémentaire obtenu par unité de risque : (9 − 3) ÷ 15.
 - 0,60 | On a oublié de retirer le taux sans risque.
 - 2,50 | Le rapport est inversé.

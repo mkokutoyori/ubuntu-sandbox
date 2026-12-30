@@ -113,14 +113,14 @@ Lors d'une crise, tout le monde veut quitter une monnaie en même temps, ce qui 
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(M7)*. On inverse : (1 ÷ 1,20) ÷ (1 ÷ 1,10) − 1.
+**Question 1, réponse A** *(M7)*. Le cours donne le prix d'une livre en francs. On l'inverse pour obtenir le prix du franc : (1 ÷ 1,20) ÷ (1 ÷ 1,10) − 1.
 
 **B** : On ne peut pas simplement changer le signe : la base du calcul change aussi.\
 **C** : C'est la hausse de la livre, la devise de base.
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(M7)*. 1,05 × 1,03 ÷ 1,08 − 1 : l'inflation nationale a tout absorbé.
+**Question 2, réponse C** *(M7)*. On corrige le cours par les prix des deux pays : 1,05 × 1,03 ÷ 1,08 − 1. L'inflation nationale a presque tout absorbé.
 
 **A** : Les deux indices de prix sont inversés.\
 **B** : C'est la variation nominale, sans tenir compte des prix.

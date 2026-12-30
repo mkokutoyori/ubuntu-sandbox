@@ -117,14 +117,14 @@ Depuis la crise de 2008, beaucoup de *swaps* négociés de gré à gré doivent 
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(D1)*. max(0, 60 − 52) − 4.
+**Question 1, réponse B** *(D1)*. Il peut vendre 60 ce qui vaut 52, soit un gain de 8, dont il retire la prime de 4.
 
 **A** : Ce serait le résultat si l'action valait plus de 60.\
 **C** : C'est la valeur de l'option, sans retirer la prime.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(D1)*. Le cours peut monter sans limite.
+**Question 2, réponse A** *(D1)*. Il devra livrer une action qu'il n'a pas, au prix du marché. Or le cours peut monter sans limite.
 
 **B** : La perte est grande mais bornée : l'action ne peut pas descendre sous zéro.\
 **C** : La perte se limite à la prime.

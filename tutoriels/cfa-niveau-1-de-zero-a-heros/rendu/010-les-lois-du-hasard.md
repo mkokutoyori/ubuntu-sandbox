@@ -157,21 +157,21 @@ La loi du **khi-deux** (*chi-square*) décrit une somme de carrés. Elle sert à
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(Q4)*. (5 + 1) ÷ 32 : quatre réussites, ou cinq.
+**Question 1, réponse C** *(Q4)*. Il y a 32 suites possibles de cinq années. Cinq d'entre elles contiennent quatre réussites et une en contient cinq : (5 + 1) ÷ 32.
 
 **A** : C'est la probabilité de réussir les cinq années, et elle seule.\
 **B** : On a oublié le cas des cinq années sur cinq.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(Q4)*. 10 % ± 1,96 × 15 %.
+**Question 2, réponse A** *(Q4)*. Environ 95 % des valeurs se trouvent à moins de 1,96 écart type de la moyenne : 10 % ± 1,96 × 15 %.
 
 **B** : Un seul écart type ne couvre que 68 % des cas environ.\
 **C** : Avec 2,58 écarts types, on couvre environ 99 % des cas.
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(Q4)*. Ratio de 5 ÷ 8 = 0,625, le plus élevé des trois.
+**Question 3, réponse A** *(Q4)*. On divise la distance au seuil par l'écart type : (8 − 3) ÷ 8 = 0,625, le ratio le plus élevé des trois.
 
 **B** : Ratio de 2 ÷ 4 = 0,50.\
 **C** : Ratio de 9 ÷ 16 = 0,5625.

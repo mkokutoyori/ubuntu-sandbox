@@ -108,7 +108,7 @@ Parce qu'une entreprise ligotée travaille mal. Si elle ne peut plus ni investir
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(O1)*. 1 000 × 7 % ÷ 2.
+**Question 2, réponse B** *(O1)*. Le coupon annuel est de 70 euros, versé en deux fois : 1 000 × 7 % ÷ 2.
 
 **A** : C'est le total d'une année.\
 **C** : On a multiplié par deux au lieu de diviser.

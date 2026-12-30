@@ -120,7 +120,7 @@ Est-ce inquiétant ? L'analyste ouvre les notes. La hausse vient surtout des mat
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(C6)*. 10 × 5 + 15 × 6.
+**Question 1, réponse C** *(C6)*. En FIFO, les unités les plus anciennes sortent en premier : 10 à 5, puis 15 à 6.
 
 **A** : C'est le coût en LIFO : 10 × 8 + 15 × 6.\
 **B** : C'est le coût moyen pondéré : 25 × 250 ÷ 40.

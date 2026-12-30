@@ -130,7 +130,7 @@ Un critère aide à trancher. Comparez le taux d'intérêt de la dette et la cro
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(M3)*. 1 ÷ (1 − 0,75 × 0,80).
+**Question 2, réponse C** *(M3)*. À chaque tour, les ménages dépensent 0,75 × 0,80 = 0,60 de ce qu'ils reçoivent : 1 ÷ (1 − 0,60).
 
 **A** : On a multiplié par le taux d'imposition au lieu de sa partie restante.\
 **B** : On a oublié les impôts : 1 ÷ (1 − 0,75).

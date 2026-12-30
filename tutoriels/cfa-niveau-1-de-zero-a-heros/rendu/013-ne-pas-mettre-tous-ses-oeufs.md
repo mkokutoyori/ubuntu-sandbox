@@ -146,7 +146,7 @@ Les économistes dessinent les combinaisons de risque et de rendement qui donnen
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(Q6)*. Racine de 14² + 3² + 2 × 14 × 3 × 0,3.
+**Question 1, réponse A** *(Q6)*. On applique la formule à deux actifs. Les parts de risque sont 0,7 × 20 = 14 et 0,3 × 10 = 3 : √(14² + 3² + 2 × 14 × 3 × 0,3).
 
 **B** : On a oublié le terme croisé, comme si la corrélation était nulle.\
 **C** : C'est la moyenne pondérée des écarts types, juste seulement si la corrélation vaut 1.

@@ -96,7 +96,7 @@ Une entreprise moyenne n'est pas toujours bien servie par les banques, et elle e
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(L3)*. (380 − 140) ÷ 100.
+**Question 2, réponse C** *(L3)*. On compare ce que vaut la part du fonds à ce qu'il a apporté, soit 300 − 200 = 100 : (380 − 140) ÷ 100.
 
 **A** : C'est la hausse de l'entreprise, sans le levier.\
 **B** : On a oublié la dette restante.

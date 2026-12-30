@@ -139,7 +139,7 @@ Les capitaux propres se composent de plusieurs morceaux : l'argent apporté par 
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(C3)*. 120 − (150 − 60).
+**Question 1, réponse A** *(C3)*. Le goodwill est ce que l'on paie en plus de la juste valeur de l'actif net : 120 − (150 − 60).
 
 **B** : C'est la juste valeur de l'actif net, pas l'excédent payé.\
 **C** : Le prix dépasse l'actif net : l'écart est bien un goodwill.
@@ -160,7 +160,7 @@ Les capitaux propres se composent de plusieurs morceaux : l'argent apporté par 
 :::
 
 ::: exam-answer
-**Question 4, réponse A** *(C3)*. 200 + 50 − 5 − D = 230.
+**Question 4, réponse A** *(C3)*. Le résultat et l'OCI modifient les capitaux propres, et les dividendes les réduisent : 200 + 50 − 5 − D = 230.
 
 **B** : On a ajouté la perte d'OCI au lieu de la retrancher.\
 **C** : On a oublié la perte passée en OCI.

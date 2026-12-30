@@ -114,14 +114,14 @@ Selon ce qui l'emporte, le prix à terme est au-dessus ou au-dessous du prix d'a
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(D2)*. Le prix sans arbitrage est de 80 × 1,04^0,5^, soit 81,58.
+**Question 1, réponse C** *(D2)*. Le prix sans arbitrage est de 80 × 1,04^0,5^, soit 81,58. Le forward à 83 est trop cher : on le vend, et on achète l'action.
 
 **A** : Ce serait la bonne opération si le forward était trop bas.\
 **B** : Il est trop cher de plus d'un euro.
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(D2)*. (70 + 3) × 1,05.
+**Question 2, réponse B** *(D2)*. Il faut financer l'achat et le stockage pendant un an : (70 + 3) × 1,05.
 
 **A** : On a oublié le stockage.\
 **C** : Les coûts s'ajoutent, ce sont les avantages qui se retranchent.

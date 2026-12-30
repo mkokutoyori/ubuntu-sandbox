@@ -110,14 +110,14 @@ Pour une obligation d'État, les deux se ressemblent. Pour une obligation très 
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(O9)*. Son prix bute sur le prix de rachat.
+**Question 2, réponse A** *(O9)*. Le prix monte de moins en moins vite, car l'émetteur peut racheter l'obligation au prix fixé.
 
 **B** : Elle ne profite justement pas de la hausse des prix.\
 **C** : Le plafonnement crée une vraie courbure vers le bas.
 :::
 
 ::: exam-answer
-**Question 3, réponse C** *(O9)*. −0,8 × 0,50 + 4,0 × 0,20.
+**Question 3, réponse C** *(O9)*. On multiplie chaque duration par la variation de son taux, avec le signe moins : −0,8 × 0,50 + 4,0 × 0,20. Le taux à 5 ans n'a pas bougé.
 
 **A** : Une baisse du taux à 10 ans fait gagner, elle ne fait pas perdre.\
 **B** : On a appliqué la somme des deux chocs, 0,30 %, à la duration totale de 6,3.

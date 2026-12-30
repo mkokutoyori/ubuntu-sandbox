@@ -160,14 +160,14 @@ Voici maintenant **quatorze questions**, à faire en **21 minutes**.
 :::
 
 ::: exam-answer
-**Question 5, réponse B** *(L2)*. C'est le début de la courbe en J.
+**Question 5, réponse B** *(L2)*. Le fonds paie des frais et investit dès le début, mais il ne vend ses entreprises que plusieurs années après. C'est le début de la courbe en J.
 
 **A** : Les bons fonds passent aussi par cette phase.\
 **C** : Elle ne vient qu'avec les gains.
 :::
 
 ::: exam-answer
-**Question 6, réponse B** *(L2)*. Gestion 1,16 ; performance 20 % × (8 − 1,16 − 2,5) = 0,87.
+**Question 6, réponse B** *(L2)*. Le gain est de 8. Les frais de gestion valent 2 % × 58 = 1,16. La commission porte sur ce qui dépasse 5 % de 50 : 20 % × (8 − 1,16 − 2,5) = 0,87. On divise ce qui reste par 50.
 
 **A** : On a oublié le seuil et calculé la performance avant les frais de gestion.\
 **C** : On a oublié le seuil.
@@ -188,7 +188,7 @@ Voici maintenant **quatorze questions**, à faire en **21 minutes**.
 :::
 
 ::: exam-answer
-**Question 9, réponse A** *(L4)*. Des immeubles bien placés, déjà loués.
+**Question 9, réponse A** *(L4)*. Cette stratégie achète des immeubles bien placés et déjà loués, sans gros travaux.
 
 **B** : Elle vise surtout une forte plus-value à la revente.\
 **C** : Elle combine loyers et valorisation après travaux.
@@ -216,7 +216,7 @@ Voici maintenant **quatorze questions**, à faire en **21 minutes**.
 :::
 
 ::: exam-answer
-**Question 13, réponse C** *(L6)*. La part de talent est faible.
+**Question 13, réponse C** *(L6)*. Presque tout vient des mouvements du marché, que l'on obtient pour bien moins cher avec un fonds indiciel.
 
 **A** : Il en suit presque les mouvements.\
 **B** : L'alpha est ce qui reste une fois le marché retiré.

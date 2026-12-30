@@ -149,7 +149,7 @@ Une méthode voisine, le **jackknife**, retire une observation à la fois : on c
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(Q5)*. L'erreur standard est de 16 ÷ 8 = 2 % ; 6 ± 1,96 × 2.
+**Question 1, réponse B** *(Q5)*. L'erreur standard est de 16 ÷ √64 = 2 %. L'intervalle s'étend de 1,96 erreur standard de chaque côté : 6 ± 1,96 × 2.
 
 **A** : Le facteur 1,65 donne un intervalle à 90 %.\
 **C** : On a utilisé l'écart type des fonds, sans le diviser par √64.

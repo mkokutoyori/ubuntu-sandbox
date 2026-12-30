@@ -139,14 +139,14 @@ Un modèle parfait peut donner un mauvais résultat si celui qui le remplit se t
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(C12)*. (408 − 252) ÷ 408.
+**Question 1, réponse A** *(C12)*. Les ventes passent à 400 × 1,02 = 408 et les coûts à 240 × 1,05 = 252 : (408 − 252) ÷ 408.
 
 **B** : C'est la marge de départ.\
 **C** : On a oublié la hausse des coûts.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(C12)*. Il part de l'entreprise elle-même.
+**Question 2, réponse A** *(C12)*. Il part des éléments de l'entreprise pour remonter vers le total.
 
 **B** : Il combinerait les deux points de vue.\
 **C** : Il partirait de l'économie ou du marché dans son ensemble.

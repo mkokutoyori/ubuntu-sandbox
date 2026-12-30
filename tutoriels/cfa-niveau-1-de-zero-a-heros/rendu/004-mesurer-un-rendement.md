@@ -184,7 +184,7 @@ Il ne faut pas confondre ce que l'on exige et ce que l'on pense obtenir, le rend
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(Q1)*. (1,15 × 0,90 × 1,08)^1/3^ − 1.
+**Question 1, réponse B** *(Q1)*. On multiplie les facteurs de croissance, puis on prend la racine cubique : (1,15 × 0,90 × 1,08)^1/3^ − 1.
 
 **A** : C'est la moyenne arithmétique, toujours un peu plus élevée.\
 **C** : C'est le rendement total sur trois ans, sans la racine cubique.
@@ -198,14 +198,14 @@ Il ne faut pas confondre ce que l'on exige et ce que l'on pense obtenir, le rend
 :::
 
 ::: exam-answer
-**Question 3, réponse C** *(Q1)*. 7 % + (4 ÷ 6) × (7 % − 3 %).
+**Question 3, réponse C** *(Q1)*. Le fonds a 4 de dette pour 6 de fonds propres. Chaque euro emprunté rapporte 7 % − 3 % : 7 % + (4 ÷ 6) × (7 % − 3 %).
 
 **A** : Ce calcul oublie de payer les intérêts de l'emprunt.\
 **B** : La dette se rapporte aux fonds propres, 6 millions, et non au total.
 :::
 
 ::: exam-answer
-**Question 4, réponse A** *(Q1)*. 1,09 ÷ 1,04 − 1.
+**Question 4, réponse A** *(Q1)*. On divise le facteur du placement par celui des prix : 1,09 ÷ 1,04 − 1.
 
 **B** : La soustraction n'est qu'une approximation, un peu trop optimiste.\
 **C** : On ajoute l'inflation au lieu de la retirer.

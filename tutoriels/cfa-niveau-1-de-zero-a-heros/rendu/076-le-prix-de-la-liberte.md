@@ -122,7 +122,7 @@ Copier un *call* est plus difficile. On achète seulement une **fraction** de l'
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(D6)*. 4,30 − (52 − 50).
+**Question 1, réponse B** *(D6)*. Exercer tout de suite rapporterait 52 − 50 = 2. Le reste du prix est la valeur temps : 4,30 − 2.
 
 **A** : On a ajouté les deux au lieu de soustraire.\
 **C** : C'est la valeur d'exercice.
@@ -136,7 +136,7 @@ Copier un *call* est plus difficile. On achète seulement une **fraction** de l'
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(D6)*. 100 ÷ 1,05 − 90.
+**Question 3, réponse A** *(D6)*. Le put vaut au moins la valeur actuelle du prix d'exercice, moins celle de l'action : 100 ÷ 1,05 − 90.
 
 **B** : On a oublié d'actualiser le prix d'exercice.\
 **C** : L'option est dans la monnaie, même après actualisation.

@@ -78,7 +78,7 @@ La police, avec un mandat valable, demande les relevés d'un client. Que doit fa
 
 # E6
 Un analyste démissionne et emporte la liste de ses clients « pour leur dire au revoir ». Que dire ?
-+ C'est une violation de la loyauté envers l'employeur. | La liste appartient à la société.
++ C'est une violation de la loyauté envers l'employeur. | La liste appartient à la société, pas à celui qui s'en servait. Il pourra contacter d'anciens clients après son départ, mais sans emporter de documents.
 - C'est conforme, car il a lui-même trouvé ces clients. | Les documents créés au travail restent à l'employeur.
 - C'est conforme s'il attend un mois. | Le délai ne change pas la propriété du document.
 

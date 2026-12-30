@@ -137,7 +137,7 @@ En pratique, acheter et vendre coûte un peu d'argent, et emprunter aussi. De pe
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(Q2)*. 1,03² ÷ 1,02 − 1.
+**Question 1, réponse C** *(Q2)*. Deux ans à 3,0 % doivent rapporter autant qu'un an à 2,0 % suivi d'un an au taux cherché : 1,03² ÷ 1,02 − 1.
 
 **A** : C'est la moyenne des deux taux, qui ne répond pas à la question.\
 **B** : Il faut le carré : le placement direct dure deux ans.

@@ -101,7 +101,7 @@ Nous avons répondu à deux questions séparées. **Quel** portefeuille risqué 
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(P1)*. 0,10 − ½ × 5 × 0,16².
+**Question 1, réponse C** *(P1)*. On retire du rendement une pénalité liée au risque, avec l'écart type au carré : 0,10 − ½ × 5 × 0,16².
 
 **A** : On a pris une aversion de 2.\
 **B** : On a oublié le facteur ½.
@@ -115,7 +115,7 @@ Nous avons répondu à deux questions séparées. **Quel** portefeuille risqué 
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(P1)*. (9 − 3) ÷ 15.
+**Question 3, réponse A** *(P1)*. La pente est le rendement supplémentaire obtenu par unité de risque : (9 − 3) ÷ 15.
 
 **B** : On a oublié de retirer le taux sans risque.\
 **C** : Le rapport est inversé.

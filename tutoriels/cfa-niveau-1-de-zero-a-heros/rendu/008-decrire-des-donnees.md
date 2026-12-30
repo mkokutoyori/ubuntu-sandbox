@@ -165,7 +165,7 @@ Enfin, elle ne dit rien des **causes**. Les ventes de glaces et le nombre de noy
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(Q3)*. (16 + 36) ÷ (5 − 1), puis la racine.
+**Question 1, réponse B** *(Q3)*. On ne garde que les années sous la cible, −4 % et −6 %, mais on divise par n − 1 : √[(16 + 36) ÷ 4].
 
 **A** : C'est l'écart type complet, qui compte aussi les bonnes années.\
 **C** : On a divisé par le nombre de mauvaises années moins un, au lieu de 4.
@@ -179,14 +179,14 @@ Enfin, elle ne dit rien des **causes**. Les ventes de glaces et le nombre de noy
 :::
 
 ::: exam-answer
-**Question 3, réponse C** *(Q3)*. 6 ÷ 5 = 1,20, contre 12 ÷ 9 = 1,33 pour X.
+**Question 3, réponse C** *(Q3)*. On divise l'écart type par le rendement : 6 ÷ 5 = 1,20 pour Y, contre 12 ÷ 9 = 1,33 pour X.
 
 **A** : On a divisé le rendement par le risque : c'est l'inverse.\
 **B** : La question porte sur le risque par unité de rendement, pas sur le rendement.
 :::
 
 ::: exam-answer
-**Question 4, réponse A** *(Q3)*. Une relation courbe reste possible.
+**Question 4, réponse A** *(Q3)*. La corrélation ne mesure que les relations en ligne droite. Une relation courbe reste possible.
 
 **B** : La corrélation d'une constante n'est pas nulle : elle n'est pas définie.\
 **C** : L'indépendance entraîne une corrélation nulle, mais pas l'inverse.

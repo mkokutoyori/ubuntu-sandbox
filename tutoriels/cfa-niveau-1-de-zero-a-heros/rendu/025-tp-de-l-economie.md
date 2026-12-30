@@ -103,7 +103,7 @@ En attendant, voici **douze questions**, à faire en **18 minutes**. Les règles
 ### Correction
 
 ::: exam-answer
-**Question 1, réponse A** *(M1)*. 90 000 ÷ (80 − 50).
+**Question 1, réponse A** *(M1)*. Chaque unité vendue laisse 80 − 50 = 30 euros pour payer les coûts fixes : 90 000 ÷ 30.
 
 **B** : On a divisé par le prix, sans retirer le coût variable.\
 **C** : On a divisé par le coût variable.
@@ -124,7 +124,7 @@ En attendant, voici **douze questions**, à faire en **18 minutes**. Les règles
 :::
 
 ::: exam-answer
-**Question 4, réponse B** *(M2)*. Il évolue avec l'activité elle-même.
+**Question 4, réponse B** *(M2)*. Quand l'activité augmente, les revenus augmentent au même moment. Cette série n'annonce rien, elle accompagne.
 
 **A** : Elles précèdent la production : l'indicateur est avancé.\
 **C** : Il réagit après l'activité : l'indicateur est retardé.
@@ -173,7 +173,7 @@ En attendant, voici **douze questions**, à faire en **18 minutes**. Les règles
 :::
 
 ::: exam-answer
-**Question 11, réponse B** *(M7)*. X − M = (S − I) + (T − G) : −40 = 0 + 200 − G.
+**Question 11, réponse B** *(M7)*. On utilise l'égalité X − M = (S − I) + (T − G). Le secteur privé est à l'équilibre, donc −40 = 0 + 200 − G.
 
 **A** : Un budget équilibré donnerait ici un commerce équilibré.\
 **C** : Le signe est inversé : ce serait le cas d'un excédent commercial de 40.

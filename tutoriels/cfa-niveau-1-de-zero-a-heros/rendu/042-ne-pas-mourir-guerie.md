@@ -89,7 +89,7 @@ Il vaut mieux ne pas dépendre d'un seul prêteur : s'il a lui-même des difficu
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(F4)*. (1 + 1/99)^365/30^ − 1 : on emprunte 99 pendant 30 jours.
+**Question 1, réponse B** *(F4)*. Renoncer à la remise revient à emprunter 99 pendant 30 jours en payant 1. On annualise : (1 + 1/99)^365/30^ − 1.
 
 **A** : La durée du crédit est de 30 jours, pas de 40, et il faut composer.\
 **C** : C'est le coût pour 30 jours seulement.

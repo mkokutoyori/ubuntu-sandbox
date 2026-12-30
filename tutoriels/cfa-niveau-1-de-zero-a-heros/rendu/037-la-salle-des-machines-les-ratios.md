@@ -134,14 +134,14 @@ Un ratio signale un symptôme, il ne donne pas la maladie. Il se compare mal ent
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(C11)*. 5 % × 1,6 × 2,5.
+**Question 1, réponse B** *(C11)*. C'est l'identité de DuPont : marge × rotation × levier, soit 5 % × 1,6 × 2,5.
 
 **A** : C'est le ROA : on a oublié le levier.\
 **C** : On a oublié la rotation des actifs.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(C11)*. 60 + 45 − 40.
+**Question 2, réponse A** *(C11)*. On additionne les jours de stock et de crédit aux clients, puis on retire le délai des fournisseurs : 60 + 45 − 40.
 
 **B** : Le délai fournisseur est un financement gratuit : il se retranche.\
 **C** : Les signes du délai client et du délai fournisseur sont inversés : 60 − 45 + 40.

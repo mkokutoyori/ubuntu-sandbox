@@ -150,21 +150,21 @@ Enfin, certaines opérations n'utilisent pas d'argent du tout, comme l'achat d'u
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(C4)*. 50 + 12 − 4 + 6 − 9 − 2.
+**Question 1, réponse C** *(C4)*. On rajoute l'amortissement, on retire le gain de cession, puis on corrige du fonds de roulement : 50 + 12 − 4 + 6 − 9 − 2.
 
 **A** : Le gain de cession doit être retiré, pas ajouté.\
 **B** : La baisse des créances libère de l'argent : elle s'ajoute.
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(C4)*. 300 − 15 − 10.
+**Question 2, réponse B** *(C4)*. Le stock a servi une partie des ventes, donc on a moins acheté. Une partie des achats reste à payer : 300 − 15 − 10.
 
 **A** : Une hausse des dettes fournisseurs signifie que l'on a payé moins.\
 **C** : Une baisse des stocks réduit les achats ; elle se retranche.
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(C4)*. 460 − 400 + 50 + 20.
+**Question 3, réponse A** *(C4)*. Les achats ont compensé l'amortissement et la machine vendue, et ont en plus fait monter le total : 460 − 400 + 50 + 20.
 
 **B** : On a oublié la machine vendue.\
 **C** : C'est la seule variation nette, sans l'amortissement ni la vente.

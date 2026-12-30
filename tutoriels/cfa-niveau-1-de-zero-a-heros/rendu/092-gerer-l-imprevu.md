@@ -199,7 +199,7 @@ Comment choisir ? On compare le coût de chaque réponse à ce qu'elle évite, s
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(P7)*. La VaR donne un seuil, pas un maximum.
+**Question 1, réponse C** *(P7)*. La VaR donne un seuil : ces jours-là, la perte est d'au moins 4 M€, et peut être plus grande.
 
 **A** : Les pertes au-delà du seuil sont possibles.\
 **B** : C'est la définition de la VaR conditionnelle.

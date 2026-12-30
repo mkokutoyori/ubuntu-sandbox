@@ -115,7 +115,7 @@ Et pour un groupe qui possède à la fois une banque, une chaîne de télévisio
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(A7)*. (9 × 50 − 120 + 20) ÷ 25.
+**Question 1, réponse B** *(A7)*. Le multiple donne la valeur d'entreprise, 9 × 50 = 450. On retire la dette, on ajoute la trésorerie, puis on divise : (450 − 120 + 20) ÷ 25.
 
 **A** : On a ajouté la trésorerie à la dette au lieu de l'en retirer.\
 **C** : On a oublié de retirer la dette nette.

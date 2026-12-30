@@ -117,28 +117,28 @@ En fouillant cinquante ans de données, on finit toujours par trouver des régul
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(A12)*. 2 + 0,8 × (8 − 2).
+**Question 1, réponse B** *(A12)*. C'est le CAPM. L'énoncé donne le rendement du marché, il faut donc calculer la prime : 2 + 0,8 × (8 − 2).
 
 **A** : On a utilisé le rendement du marché au lieu de sa prime.\
 **C** : On a oublié le taux sans risque.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(A12)*. 1,5 ÷ (1 + 0,8 × 1,0).
+**Question 2, réponse A** *(A12)*. On retire l'effet de la dette, après impôt : 1,5 ÷ (1 + 0,8 × 1,0).
 
 **B** : On a ajouté l'effet de la dette au lieu de le retirer.\
 **C** : On a oublié l'effet de l'impôt.
 :::
 
 ::: exam-answer
-**Question 3, réponse C** *(A12)*. Le CAPM n'en a qu'un : le marché.
+**Question 3, réponse C** *(A12)*. Le CAPM n'a qu'un facteur, le marché. L'APT en accepte plusieurs, mais la théorie ne dit pas lesquels choisir.
 
 **A** : C'est le CAPM qui repose sur le portefeuille de marché.\
 **B** : Dans les deux modèles, ce risque se diversifie et n'est pas payé.
 :::
 
 ::: exam-answer
-**Question 4, réponse A** *(A12)*. 1 − 1,2 × 3 : la nouvelle a déçu.
+**Question 4, réponse A** *(A12)*. Le modèle prévoyait 1,2 × 3 = 3,6 %. L'action n'a gagné que 1 % : la nouvelle a déçu.
 
 **B** : C'est le rendement total, sans retirer l'effet du marché.\
 **C** : On a retiré le rendement du marché sans tenir compte du bêta.

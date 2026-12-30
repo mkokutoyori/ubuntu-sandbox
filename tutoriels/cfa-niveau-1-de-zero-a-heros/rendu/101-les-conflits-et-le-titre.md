@@ -135,7 +135,7 @@ Deux autres règles concernent les titulaires. Celui qui ne paie plus sa cotisat
 :::
 
 ::: exam-answer
-**Question 4, réponse A** *(E9)*. C'est un fait, sans titre partiel.
+**Question 4, réponse A** *(E9)*. Cette phrase énonce un fait vérifiable et ne suggère aucun titre partiel.
 
 **B** : Une date espérée ne doit pas être annoncée.\
 **C** : Elle laisse croire à un titre partiel.

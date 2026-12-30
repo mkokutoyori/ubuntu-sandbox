@@ -115,7 +115,7 @@ Les deux premiers moyens ne fonctionnent qu'une fois. On les repère en regardan
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(C5)*. 90 + 20 × 0,70 − 50.
+**Question 1, réponse B** *(C5)*. Le FCFF revient à tous les apporteurs de fonds. On rajoute donc les intérêts après impôt, et l'on ignore le remboursement de la dette : 90 + 20 × 0,70 − 50.
 
 **A** : On a remis les intérêts sans retirer l'économie d'impôt.\
 **C** : C'est le FCFE : 90 − 50 − 10.

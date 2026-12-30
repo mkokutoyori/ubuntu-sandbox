@@ -103,7 +103,7 @@ En revanche, un autre risque apparaît. Ces prêts ne remboursent qu'une petite 
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(O13)*. C'est le risque d'extension.
+**Question 1, réponse A** *(O13)*. Les emprunteurs gardent leur ancien prêt, moins cher que les nouveaux. L'argent revient plus tard : c'est le risque d'extension.
 
 **B** : Cela arrive quand les taux baissent.\
 **C** : Ils dépendent du comportement des emprunteurs.
@@ -117,7 +117,7 @@ En revanche, un autre risque apparaît. Ces prêts ne remboursent qu'une petite 
 :::
 
 ::: exam-answer
-**Question 3, réponse C** *(O13)*. 9 ÷ 6, et 80 ÷ 125.
+**Question 3, réponse C** *(O13)*. Le DSCR compare le revenu net à ce qu'il faut rembourser dans l'année, 9 ÷ 6. La LTV compare le prêt à la valeur du bien, 80 ÷ 125.
 
 **A** : La LTV est inversée.\
 **B** : Le DSCR est inversé.

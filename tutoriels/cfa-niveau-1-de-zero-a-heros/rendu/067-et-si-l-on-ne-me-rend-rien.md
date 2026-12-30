@@ -108,14 +108,14 @@ Un phénomène étrange peut se produire dans une crise grave. D'ordinaire, on d
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(O10)*. 2 % × (1 − 0,35).
+**Question 1, réponse B** *(O10)*. On multiplie la probabilité de défaut par la part que l'on ne récupère pas : 2 % × (1 − 0,35).
 
 **A** : Ce serait le cas si l'on ne récupérait rien.\
 **C** : On a multiplié par le recouvrement au lieu de la perte.
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(O10)*. −5 × 0,01 + ½ × 30 × 0,01².
+**Question 2, réponse C** *(O10)*. Une hausse de la marge agit sur le prix comme une hausse du taux : −5 × 0,01 + ½ × 30 × 0,01².
 
 **A** : Le terme de convexité est positif.\
 **B** : Une hausse de la marge fait baisser le prix.

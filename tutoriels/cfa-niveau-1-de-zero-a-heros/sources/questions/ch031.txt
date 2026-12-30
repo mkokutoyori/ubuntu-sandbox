@@ -1,6 +1,6 @@
 # C5
 Une entreprise a un flux d'exploitation de 90, des intérêts payés de 20 (classés en exploitation), un taux d'impôt de 30 %, un capex de 50 et un remboursement net de dette de 10. Quel est son FCFF ?
-+ 54 | 90 + 20 × 0,70 − 50.
++ 54 | Le FCFF revient à tous les apporteurs de fonds. On rajoute donc les intérêts après impôt, et l'on ignore le remboursement de la dette : 90 + 20 × 0,70 − 50.
 - 60 | On a remis les intérêts sans retirer l'économie d'impôt.
 - 30 | C'est le FCFE : 90 − 50 − 10.
 

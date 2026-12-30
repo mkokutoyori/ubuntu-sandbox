@@ -182,7 +182,7 @@ Une question fréquente décrit un client en quelques lignes et demande sa tolé
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(P5)*. C'est une préférence propre au client.
+**Question 2, réponse B** *(P5)*. C'est une préférence propre à ce client, qui n'entre dans aucune des quatre autres contraintes.
 
 **A** : Ils concernent les retraits.\
 **C** : Il concerne la durée.

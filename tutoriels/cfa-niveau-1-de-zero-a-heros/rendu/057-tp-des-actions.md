@@ -140,21 +140,21 @@ Voici **seize questions**, à faire en **24 minutes**. Elles mélangent volontai
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(A2)*. 200 ÷ (60 + 200).
+**Question 2, réponse A** *(A2)*. Les actions A portent 60 millions de voix et les actions B, 10 × 20 = 200 millions : 200 ÷ (60 + 200).
 
 **B** : C'est leur part économique, pas leur part des voix.\
 **C** : On a compté 80 millions d'actions A au lieu de 60.
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(A3)*. (40 − 12 − 8) ÷ 40.
+**Question 3, réponse A** *(A3)*. Le flottant compte seulement les actions qui peuvent changer de mains : (40 − 12 − 8) ÷ 40.
 
 **B** : On a oublié le bloc de la famille.\
 **C** : On a oublié le bloc de l'État.
 :::
 
 ::: exam-answer
-**Question 4, réponse C** *(A3)*. Il a perdu 8 sur une mise de 40.
+**Question 4, réponse C** *(A3)*. Il a perdu 80 − 72 = 8, alors qu'il n'avait apporté que 40 de sa poche. La dette double la perte.
 
 **A** : C'est le rendement de l'action, sans le levier.\
 **B** : On a divisé la perte par 100 au lieu de la mise.
@@ -168,7 +168,7 @@ Voici **seize questions**, à faire en **24 minutes**. Elles mélangent volontai
 :::
 
 ::: exam-answer
-**Question 6, réponse C** *(A4)*. 0,80 ÷ 2,00, et 0,80 ÷ 25.
+**Question 6, réponse C** *(A4)*. La première mesure compare le dividende au bénéfice, 0,80 ÷ 2,00. La seconde le compare au prix, 0,80 ÷ 25.
 
 **A** : 60 % est le taux de rétention.\
 **B** : 8 % est le rendement bénéficiaire, 2 ÷ 25.
@@ -182,21 +182,21 @@ Voici **seize questions**, à faire en **24 minutes**. Elles mélangent volontai
 :::
 
 ::: exam-answer
-**Question 8, réponse C** *(A6)*. 1,00 ÷ 1,10 + (1,20 + 25,20) ÷ 1,10².
+**Question 8, réponse C** *(A6)*. Dans deux ans, l'action vaudra 1,26 ÷ (0,10 − 0,05) = 25,20. On actualise ensuite chaque somme : 1,00 ÷ 1,10 + (1,20 + 25,20) ÷ 1,10².
 
 **A** : La valeur terminale à l'année 2 utilise le dividende de l'année 3, 1,26.\
 **B** : On a oublié d'actualiser la valeur terminale.
 :::
 
 ::: exam-answer
-**Question 9, réponse A** *(A6)*. 6 ÷ 0,075.
+**Question 9, réponse A** *(A6)*. C'est une rente perpétuelle : le dividende de 6 divisé par le rendement exigé, 6 ÷ 0,075.
 
 **B** : Ce serait le cas si l'exigence égalait le dividende de 6 %.\
 **C** : Le rapport est inversé.
 :::
 
 ::: exam-answer
-**Question 10, réponse B** *(A7)*. 15 = 0,60 ÷ (r − 0,06), donc r − 0,06 = 0,04.
+**Question 10, réponse B** *(A7)*. Le P/E justifié est la part distribuée divisée par (r − g). On écrit 15 = 0,60 ÷ (r − 0,06), donc r − 0,06 = 0,04.
 
 **A** : C'est l'écart entre le taux et la croissance.\
 **C** : Il faut diviser 0,60 par 15, pas prendre la différence avec le multiple.
@@ -210,14 +210,14 @@ Voici **seize questions**, à faire en **24 minutes**. Elles mélangent volontai
 :::
 
 ::: exam-answer
-**Question 12, réponse C** *(A8)*. 100 × 0,75 + 20 − 35 − 10.
+**Question 12, réponse C** *(A8)*. On part du résultat après impôt, on rajoute l'amortissement, puis on retire les investissements : 100 × 0,75 + 20 − 35 − 10.
 
 **A** : On a oublié l'amortissement, le capex et le fonds de roulement.\
 **B** : La hausse du fonds de roulement consomme de l'argent : elle se retranche.
 :::
 
 ::: exam-answer
-**Question 13, réponse B** *(A9)*. Aucun ne peut imposer ses conditions.
+**Question 13, réponse B** *(A9)*. Un petit client ne peut pas imposer ses conditions, surtout s'il lui est difficile de partir.
 
 **A** : Changer de fournisseur ne coûte alors rien.\
 **C** : Il dicte au contraire ses prix.
@@ -231,14 +231,14 @@ Voici **seize questions**, à faire en **24 minutes**. Elles mélangent volontai
 :::
 
 ::: exam-answer
-**Question 15, réponse A** *(A12)*. 2/3 × 0,70 + 1/3 : il se rapproche de 1.
+**Question 15, réponse A** *(A12)*. L'ajustement rapproche le bêta de 1, car les bêtas ont tendance à y revenir : 2/3 × 0,70 + 1/3.
 
 **B** : Les deux poids sont inversés.\
 **C** : On a oublié d'ajouter un tiers.
 :::
 
 ::: exam-answer
-**Question 16, réponse B** *(A12)*. *Small minus big* : le facteur de taille.
+**Question 16, réponse B** *(A12)*. SMB veut dire *small minus big*. C'est le facteur de taille du modèle.
 
 **A** : C'est le facteur HML, de valeur.\
 **C** : C'est le facteur d'élan, ajouté par la suite.

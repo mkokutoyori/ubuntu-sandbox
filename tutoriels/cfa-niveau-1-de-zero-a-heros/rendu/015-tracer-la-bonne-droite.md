@@ -159,14 +159,14 @@ On en déduit un rendement exigé. Si le placement sans risque rapporte 3 % et s
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(Q8)*. La pente vaut 1,2 ; 11 − 1,2 × 8.
+**Question 1, réponse A** *(Q8)*. La pente est 0,024 ÷ 0,020 = 1,2. La droite passe par le point des moyennes, donc l'ordonnée à l'origine est 11 − 1,2 × 8.
 
 **B** : On a divisé par la pente au lieu de multiplier.\
 **C** : C'est la valeur de la pente, pas celle de l'ordonnée.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(Q8)*. 380 ÷ 500, et la racine de 120 ÷ 30.
+**Question 2, réponse A** *(Q8)*. La régression explique 500 − 120 = 380 sur 500. L'erreur type est la racine de 120 divisé par n − 2 = 30.
 
 **B** : Les degrés de liberté de l'erreur sont n − 2 = 30, pas n − 1.\
 **C** : 24 % est la part **non** expliquée.

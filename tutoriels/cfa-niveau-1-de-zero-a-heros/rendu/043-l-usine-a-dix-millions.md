@@ -154,7 +154,7 @@ Un projet dont la NPV est légèrement négative peut donc devenir intéressant 
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(F5)*. −500 + 150 ÷ 1,10 + 200 ÷ 1,10² + 280 ÷ 1,10³.
+**Question 1, réponse C** *(F5)*. On actualise chaque flux selon sa date, puis on retire la dépense : −500 + 150 ÷ 1,10 + 200 ÷ 1,10² + 280 ÷ 1,10³.
 
 **A** : C'est la somme des flux, sans actualisation.\
 **B** : La dépense initiale a lieu aujourd'hui : on ne l'actualise pas.

@@ -101,7 +101,7 @@ Au-dessus, il existe deux versions. Prenons 100 millions investis, qui deviennen
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(L1)*. 20 % × (30 − 20).
+**Question 2, réponse B** *(L1)*. Avec un seuil dur, la commission porte seulement sur le gain qui dépasse 10 % de 200 : 20 % × (30 − 20).
 
 **A** : On a pris 20 % du seuil au lieu de l'excédent.\
 **C** : On a pris 20 % de tout le gain, comme avec un seuil souple.
