@@ -51,13 +51,15 @@ Une théorie en découle. Si les prix montent plus vite dans un pays, sa monnaie
 
 Certains pays laissent le marché décider de la valeur de leur monnaie. D'autres veulent la fixer, pour que leurs entreprises sachent à quoi s'attendre. Entre les deux, il existe toute une échelle. La voici du plus rigide au plus souple.
 
-1. Le pays n'a pas de monnaie à lui : il utilise celle d'un autre ou une monnaie partagée.
-2. La **caisse d'émission** (*currency board*) : pour chaque billet émis, le pays détient la quantité correspondante de monnaie étrangère. Il peut donc toujours tenir sa promesse d'échange.
-3. La **parité fixe** (*fixed peg*) : le pays annonce un cours et intervient pour le maintenir.
-4. La **bande de fluctuation** (*target zone*) : un cours, avec une marge autorisée autour.
-5. La **parité glissante** (*crawling peg*) : un cours que l'on ajuste régulièrement par petits pas.
-6. Le **flottement géré** (*managed float*) : le marché décide, mais la banque centrale intervient parfois.
-7. Le **flottement libre** (*independently floating*) : le marché décide seul.
+- **Renoncer à sa monnaie.** Le pays utilise celle d'un autre, comme le dollar, ou une monnaie partagée, comme l'euro. Il n'y a plus de cours à défendre.
+- **Garantir chaque billet.** Le pays garde sa monnaie, mais n'émet un billet que s'il possède en réserve la quantité de dollars correspondante. Tout le monde peut donc échanger, et la promesse est crédible. C'est la **caisse d'émission** (*currency board*).
+- **Promettre un cours.** Le pays annonce : « un dollar vaudra 10 ». Il intervient pour tenir parole, sans avoir de quoi échanger tous les billets. C'est la **parité fixe** (*fixed peg*).
+- **Promettre un intervalle.** Le cours peut varier entre 9,8 et 10,2, par exemple. C'est la **bande de fluctuation** (*target zone*).
+- **Promettre un cours qui bouge.** Si les prix montent plus vite que dans les autres pays, le cours est ajusté un peu chaque mois. C'est la **parité glissante** (*crawling peg*).
+- **Ne rien promettre, mais intervenir parfois.** Le marché décide, et la banque centrale agit quand les mouvements sont trop brusques. C'est le **flottement géré** (*managed float*).
+- **Ne rien promettre et ne pas intervenir.** C'est le **flottement libre** (*independently floating*).
+
+Pour vous repérer, demandez ce que le pays **promet**. Plus la promesse est forte, plus le système est rigide.
 
 Pourquoi ne pas tous choisir un cours fixe, si rassurant ? Nous l'avons vu au chapitre 21 : il oblige à copier les taux d'intérêt de l'autre pays. Plus généralement, trois choses sont désirables : un change **fixe**, des capitaux qui circulent **librement**, et une politique monétaire **indépendante**. Un pays ne peut en avoir que **deux** à la fois. S'il fixe son change et choisit ses taux librement, les capitaux partiront vers les taux plus élevés, sauf s'il ferme ses frontières aux mouvements de capitaux.
 

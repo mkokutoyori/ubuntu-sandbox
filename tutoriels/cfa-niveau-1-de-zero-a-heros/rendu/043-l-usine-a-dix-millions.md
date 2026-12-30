@@ -108,10 +108,12 @@ Les erreurs les plus fréquentes sont faciles à reconnaître : reconduire le bu
 
 Le calcul suppose que l'on décide aujourd'hui et que l'on n'y touche plus pendant cinq ans. En réalité, on s'adapte. Si le vélo cargo est un triomphe, Merisier ajoutera une ligne de production. S'il est un échec, elle vendra l'usine. Cette liberté limite les pertes et augmente les gains. Elle a donc une valeur, et on l'appelle une **option réelle** (*real option*, au pluriel *real options*), par ressemblance avec l'option financière du chapitre 7 : le droit, sans l'obligation, de faire quelque chose.
 
-- L'option de **calendrier** (*timing*) : attendre d'en savoir plus.
-- L'option de **taille** (*sizing*) : agrandir, réduire ou abandonner.
-- L'option de **flexibilité** : changer les prix, les horaires ou les matières utilisées.
-- L'option **fondamentale** : tout le projet ne vaut quelque chose que si un prix monte. Un gisement peu rentable au prix actuel en est l'exemple.
+Merisier peut disposer de quatre libertés de ce genre :
+
+- **attendre.** Si elle peut acheter le terrain et construire l'an prochain, elle saura d'ici là si les clients aiment son prototype. C'est l'option de **calendrier** (*timing*) ;
+- **changer la taille.** Elle ajoute une ligne en cas de succès, ferme l'usine en cas d'échec. C'est l'option de **taille** (*sizing*) ;
+- **changer la façon de faire.** Elle peut augmenter ses prix ou faire travailler une seconde équipe quand la demande est forte. C'est l'option de **flexibilité** ;
+- **ne lancer le projet que si un prix monte.** Ce cas concerne surtout les mines : un gisement ne vaut rien au cours actuel du métal, mais il deviendra rentable si le cours double. Tout le projet est une option. On parle d'option **fondamentale** (*fundamental*).
 
 On n'est jamais obligé de se servir d'une option, donc elle ne peut pas avoir une valeur négative. D'où :
 

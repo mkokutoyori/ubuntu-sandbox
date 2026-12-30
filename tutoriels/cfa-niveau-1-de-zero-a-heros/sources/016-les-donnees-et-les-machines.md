@@ -72,7 +72,11 @@ Enfin, un **registre distribué** (*distributed ledger*) est une base de donnée
 
 ### Le trajet d'une donnée
 
-L'examen nomme les étapes du travail, de la collecte à l'analyse. On commence par la collecte (*capture*). On nettoie ensuite les erreurs et les valeurs manquantes (*curation*). On stocke (*storage*), on se donne les moyens de retrouver ce que l'on cherche (*search*), et l'on achemine les données jusqu'à l'outil d'analyse (*transfer*).
+Une analyste veut savoir si les clients de Merisier sont satisfaits. Elle décide d'étudier les avis laissés sur Internet. Suivons son travail, car l'examen demande de reconnaître chaque étape.
+
+Elle récupère d'abord cent mille avis : c'est la collecte (*capture*). Beaucoup sont en double, certains sont vides. Elle les retire et corrige les dates mal écrites : c'est le nettoyage (*curation*). Elle range le tout dans une base de données : c'est le stockage (*storage*). Elle prépare un index pour retrouver vite les avis qui parlent des freins : c'est la recherche (*search*). Enfin, elle envoie les avis choisis au programme qui les analysera : c'est le transfert (*transfer*).
+
+Le nettoyage prend souvent plus de temps que tout le reste, et c'est là que se joue la véracité dont nous venons de parler.
 
 Il reste à montrer le résultat. Le bon dessin dépend de la question : une courbe pour une évolution, une grille colorée (*heat map*) pour un tableau de corrélations, un nuage de mots (*word cloud*) pour voir de quoi parle un texte.
 

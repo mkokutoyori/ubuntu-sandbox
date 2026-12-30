@@ -18,10 +18,10 @@ Il a pourtant de l'importance, parce qu'il transmet un message. Une entreprise q
 
 Une action change de mains tous les jours. À qui verser ? Il faut fixer des dates. Il y en a quatre, toujours dans cet ordre.
 
-1. L'**annonce** (*declaration date*) : l'entreprise s'engage à payer.
-2. Le **détachement** (*ex-dividend date*) : à partir de ce jour, celui qui achète l'action **n'aura pas** le dividende.
-3. L'**enregistrement** (*record date*) : elle arrête la liste des bénéficiaires.
-4. Le **paiement** (*payment date*) : l'argent arrive.
+1. Le 4 mai, Merisier annonce qu'elle versera 0,60 euro par action. Elle s'engage. C'est l'**annonce** (*declaration date*).
+2. À partir du jeudi 11 juin, celui qui achète l'action **n'aura pas** ce dividende. C'est le **détachement** (*ex-dividend date*).
+3. Le vendredi 12 juin, elle arrête la liste de ceux qui seront payés. C'est l'**enregistrement** (*record date*).
+4. Le lundi 15 juin, l'argent arrive sur les comptes. C'est le **paiement** (*payment date*).
 
 La deuxième est la plus importante. Si vous achetez la veille, vous touchez le dividende. Si vous achetez ce jour-là, c'est le vendeur qui le touche. C'est pourquoi, le matin du détachement, le cours s'ouvre plus bas, à peu près du montant du dividende. Il n'y a donc aucun intérêt à acheter la veille pour revendre le lendemain.
 

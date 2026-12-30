@@ -71,7 +71,13 @@ Deux cousins existent. Le **bon de souscription** (*warrant*) est le droit d'ach
 
 ### Dans quel pays, avec quels impôts ?
 
-Une obligation **nationale** (*domestic*) est émise par un emprunteur du pays, dans la monnaie du pays. Une obligation **étrangère** (*foreign*) est émise par un emprunteur d'un autre pays, mais sur le marché local et selon ses règles. Une **euro-obligation** (*eurobond*) est émise en dehors du pays dont elle utilise la monnaie, par exemple des dollars vendus à Londres.
+Merisier, une entreprise française, cherche des prêteurs. Elle peut emprunter en euros auprès d'investisseurs français : c'est une obligation **nationale** (*domestic*).
+
+Elle peut aussi aller chercher les épargnants américains chez eux. Elle emprunte alors en dollars, aux États-Unis, et suit les règles américaines. Pour ces épargnants, c'est une obligation **étrangère** (*foreign*).
+
+Elle peut enfin emprunter des dollars à Londres, à des investisseurs du monde entier. L'opération échappe en grande partie aux règles américaines, puisqu'elle n'a pas lieu aux États-Unis. C'est une **euro-obligation** (*eurobond*) : une obligation émise en dehors du pays dont elle utilise la monnaie. Elle demande en général moins de formalités.
+
+Pour les distinguer, comparez toujours trois pays : celui de l'emprunteur, celui de la monnaie et celui de la vente.
 
 ::: warning
 Le mot *eurobond* n'a aucun rapport avec l'euro. Il est plus ancien que la monnaie européenne.

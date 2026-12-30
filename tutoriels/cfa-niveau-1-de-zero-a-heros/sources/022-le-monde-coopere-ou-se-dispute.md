@@ -68,11 +68,15 @@ La **subvention à l'exportation** fonctionne autrement : l'État paie ses produ
 
 À l'inverse, des pays voisins peuvent supprimer les barrières entre eux. Il existe plusieurs niveaux, et chacun ajoute quelque chose au précédent.
 
-1. La **zone de libre-échange** (*free trade area*) : plus de droits de douane entre les membres. Chacun garde ses propres droits envers les autres pays.
-2. L'**union douanière** (*customs union*) : en plus, les membres appliquent tous les **mêmes** droits envers l'extérieur.
-3. Le **marché commun** (*common market*) : en plus, les travailleurs et les capitaux circulent librement.
-4. L'**union économique** (*economic union*) : en plus, des institutions et des politiques communes.
-5. L'**union monétaire** : en plus, une seule monnaie.
+Imaginons la France, l'Allemagne et une troisième économie, le Brésil, qui n'est pas membre. Suivons un vélo brésilien.
+
+1. La France et l'Allemagne suppriment les droits de douane entre elles. Mais chacune garde ses propres droits envers le Brésil. C'est une **zone de libre-échange** (*free trade area*). Un problème apparaît : si l'Allemagne taxe le vélo brésilien à 5 % et la France à 15 %, tout le monde le fera entrer par l'Allemagne.
+2. Elles décident donc d'appliquer le **même** droit au vélo brésilien. C'est une **union douanière** (*customs union*).
+3. Elles laissent ensuite les travailleurs et les capitaux passer librement la frontière. Un mécanicien allemand peut travailler à Lyon. C'est un **marché commun** (*common market*).
+4. Elles créent des institutions et des politiques communes. C'est une **union économique** (*economic union*).
+5. Elles adoptent enfin la même monnaie. C'est une **union monétaire**.
+
+À l'examen, repérez la dernière chose mise en commun : c'est elle qui donne le nom.
 
 Est-ce toujours une bonne chose ? Quand un membre remplace sa production coûteuse par celle d'un partenaire plus efficace, il y gagne : on parle de **création** de commerce. Mais il peut aussi abandonner un fournisseur extérieur excellent, qui paie encore une taxe, pour un partenaire moins bon qui n'en paie plus. C'est un **détournement** de commerce (*trade diversion*), et il est coûteux.
 
@@ -103,9 +107,13 @@ Pour défendre leurs intérêts, les États ont des moyens de trois sortes : **m
 
 Vous envisagez d'investir dans un pays où une élection approche. Comment tenir compte de ce risque ? On commence par reconnaître sa nature.
 
-- Certains événements ont une **date connue** : une élection, un référendum. On parle de risque **événementiel** (*event risk*).
-- D'autres surviennent sans prévenir, comme une invasion ou une catastrophe. Le risque est **exogène** (*exogenous*), c'est-à-dire venu de l'extérieur.
-- D'autres enfin sont connus et progressent lentement : le climat, les migrations, les cyberattaques. Le risque est **thématique** (*thematic*).
+Cette élection a une **date connue**. Les investisseurs peuvent s'y préparer et une partie de leur crainte est déjà dans les prix. C'est un risque **événementiel** (*event risk*).
+
+Un tremblement de terre ou une invasion surviennent sans prévenir. On ne peut pas choisir le moment où l'on s'en protège : il faut l'être en permanence, par exemple en ne plaçant pas tout dans le même pays. Le risque est **exogène** (*exogenous*), c'est-à-dire venu de l'extérieur.
+
+Le changement climatique, les migrations ou les cyberattaques sont connus, mais progressent lentement et n'ont pas de date. On peut les intégrer peu à peu dans ses prévisions. Le risque est **thématique** (*thematic*).
+
+La nature du risque indique donc comment s'y préparer.
 
 On pose ensuite trois questions. Quelle est la **probabilité** que cela arrive ? À quelle **vitesse** l'effet se fera-t-il sentir ? Quelle sera son **ampleur**, et sur qui ? Un événement très probable mais sans grandes conséquences mérite peu d'attention. Un événement peu probable mais dévastateur en mérite beaucoup.
 

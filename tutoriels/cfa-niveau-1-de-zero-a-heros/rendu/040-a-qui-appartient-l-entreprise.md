@@ -40,9 +40,11 @@ Même cotée, une entreprise peut avoir de gros actionnaires qui ne vendent jama
 
 Il existe trois façons d'entrer en Bourse.
 
-- L'**introduction en Bourse** (*initial public offering*, IPO). L'entreprise vend des actions au public, avec l'aide de banques. C'est la voie habituelle quand elle a besoin d'argent.
-- La **cotation directe** (*direct listing*). Elle rend simplement ses actions existantes échangeables. C'est moins cher, mais cela n'apporte pas d'argent nouveau.
-- Le rapprochement avec un **SPAC** (*special purpose acquisition company*). Il s'agit d'une société vide, déjà cotée, qui a réuni de l'argent dans le seul but de fusionner avec une entreprise à trouver.
+Supposons d'abord que Merisier veuille 30 millions pour une usine. Elle crée de nouvelles actions et les vend au public, avec l'aide de banques. L'argent arrive dans ses caisses. C'est l'**introduction en Bourse** (*initial public offering*, IPO), la voie la plus fréquente.
+
+Supposons maintenant qu'elle n'ait pas besoin d'argent, mais que ses anciens salariés aimeraient pouvoir vendre leurs actions. Il suffit de rendre les actions existantes échangeables. C'est la **cotation directe** (*direct listing*). Elle coûte moins cher, mais n'apporte rien à l'entreprise.
+
+Supposons enfin qu'elle veuille aller vite et négocier son prix avec un seul interlocuteur. Elle peut se rapprocher d'un **SPAC** (*special purpose acquisition company*) : une société vide, déjà cotée, qui a réuni de l'argent dans le seul but de fusionner avec une entreprise à trouver. En fusionnant avec elle, Merisier devient cotée.
 
 On peut aussi quitter la Bourse. Un investisseur rachète alors toutes les actions. S'il emprunte la plus grande partie du prix, on parle de **rachat à effet de levier** (*leveraged buyout*, LBO). Si les acheteurs sont les dirigeants eux-mêmes, on parle de *management buyout* (MBO).
 

@@ -86,9 +86,11 @@ Votre plus haut historique à vous est la valeur à laquelle vous êtes entré. 
 
 Un fonds qui possède des biens difficiles à vendre ne peut pas rembourser tout le monde du jour au lendemain. Le contrat prévoit donc plusieurs freins.
 
-- La **période de blocage** (*lockup*) : pas de sortie la première année, par exemple. Elle peut être souple (*soft lockup*) : on sort, mais avec une pénalité.
-- Le **préavis** (*notice period*) : il faut prévenir 30 à 90 jours à l'avance.
-- Le **plafonnement** (*gate*) : pas plus de 10 % du fonds, au total, par trimestre.
+Camille a placé de l'argent dans un tel fonds en janvier et voudrait le récupérer.
+
+- Le contrat interdit toute sortie la première année. C'est la **période de blocage** (*lockup*). Certains contrats l'autorisent quand même, avec une pénalité : le blocage est alors souple (*soft lockup*).
+- L'année suivante, elle peut sortir, mais elle doit prévenir 90 jours à l'avance, pour laisser au gérant le temps de vendre. C'est le **préavis** (*notice period*).
+- Beaucoup d'autres clients demandent à sortir en même temps. Or le contrat limite les remboursements à 10 % du fonds par trimestre. Camille ne reçoit qu'une partie de son argent et attend la suite. C'est le **plafonnement** (*gate*).
 
 Ces règles protègent les investisseurs qui restent, puisqu'elles évitent de brader les actifs. Elles peuvent en revanche être très gênantes pour celui qui a besoin de son argent.
 

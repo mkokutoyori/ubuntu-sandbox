@@ -64,7 +64,12 @@ Un **CMBS** (*commercial mortgage-backed security*) rassemble des prêts qui fin
 
 On ne regarde pas le salaire d'une personne, mais ce que rapporte **l'immeuble**. Prenons-en un qui encaisse 5,0 millions de loyers et paie 1,4 million de charges d'exploitation. Son revenu net est de 3,6 millions. Il doit 2,7 millions par an à la banque. Son ratio de couverture, le DSCR du chapitre 68, est de 3,6 ÷ 2,7 = **1,33**. On calcule aussi sa LTV.
 
-Le remboursement anticipé y est beaucoup plus rare, car le contrat en protège l'investisseur (*call protection*). Il peut l'**interdire** pendant quelques années (*lockout*), prévoir une **pénalité** (*prepayment penalty*), dont une version compense exactement les intérêts perdus (*yield maintenance*), ou obliger l'emprunteur à **remplacer** l'immeuble par des titres d'État qui verseront les mêmes sommes (*defeasance*).
+Et si les taux baissent, le propriétaire de l'immeuble remboursera-t-il plus tôt, comme une famille ? Beaucoup plus rarement, car le contrat protège l'investisseur. Cette protection s'appelle *call protection*, et elle prend quatre formes :
+
+- le contrat **interdit** de rembourser pendant quelques années (*lockout*) ;
+- il l'autorise, contre une **pénalité** (*prepayment penalty*) ;
+- cette pénalité est calculée pour compenser exactement les intérêts que l'investisseur perd (*yield maintenance*) ;
+- l'emprunteur récupère son immeuble, mais il doit le **remplacer** par des titres d'État qui verseront les mêmes sommes aux mêmes dates (*defeasance*). L'investisseur continue donc à recevoir ce qui était prévu.
 
 En revanche, un autre risque apparaît. Ces prêts ne remboursent qu'une petite partie du capital en chemin. Le reste, énorme, est dû à la fin. Pour le payer, l'emprunteur compte réemprunter. Si les banques refusent, il ne peut pas rembourser à la date prévue, et l'on prolonge le prêt. C'est le **risque de ballon** (*balloon risk*), une autre forme du risque d'extension.
 

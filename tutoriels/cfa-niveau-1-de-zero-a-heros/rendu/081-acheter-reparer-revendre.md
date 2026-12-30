@@ -22,11 +22,15 @@ On comprend quelle entreprise convient à un LBO : une entreprise **mûre**, ave
 
 Le **capital-risque** (*venture capital*) fait l'inverse. Il finance de jeunes entreprises, souvent sans bénéfice, donc sans dette possible. L'argent arrive par étapes, à mesure que l'entreprise fait ses preuves.
 
-- **Pré-amorçage** (*pre-seed*) : elle n'a qu'une idée. L'argent vient souvent de proches ou de particuliers fortunés.
-- **Amorçage** (*seed*) : elle met au point un produit.
-- **Début** (*early stage*) : elle réalise ses premières ventes.
-- **Expansion** (*later stage*) : elle grandit vite.
-- **Mezzanine** : elle prépare son entrée en Bourse.
+Suivons une jeune société qui veut fabriquer des batteries pour vélos.
+
+1. Elle n'a qu'une idée et un dessin. Sa fondatrice emprunte à ses proches et convainc un particulier fortuné. C'est le **pré-amorçage** (*pre-seed*).
+2. Elle construit une première batterie qui fonctionne. C'est l'**amorçage** (*seed*).
+3. Elle vend ses cent premières batteries. C'est le **début d'activité** (*early stage*).
+4. Les commandes affluent, il lui faut une usine. C'est l'**expansion** (*later stage*).
+5. Elle prépare son entrée en Bourse et a besoin d'un dernier financement. C'est l'étape **mezzanine**.
+
+Plus l'investisseur arrive tôt, plus le risque d'échec est grand, et plus la part de l'entreprise qu'il obtient pour son argent est importante.
 
 La plupart de ces entreprises échouent. Comment peut-on gagner de l'argent ? Imaginons un fonds qui place 1 million dans dix entreprises. Six ferment. Trois rendent 4 millions à elles trois. La dixième multiplie sa valeur par trente. Au total : 0 + 4 + 30 = 34 millions pour 10 investis.
 

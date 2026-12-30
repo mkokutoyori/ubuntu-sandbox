@@ -64,12 +64,19 @@ Trois risques viennent directement des marchés financiers.
 
 La liste est plus longue, et les organisations les oublient plus facilement.
 
-- Le **risque de règlement** (*settlement risk*) : vous livrez vos titres, et l'autre fait faillite avant de vous payer.
-- Le **risque de modèle** (*model risk*) : la formule est fausse, ou l'on s'en sert dans un cas pour lequel elle n'a pas été faite.
-- Le **risque opérationnel** (*operational risk*) : une personne se trompe ou triche, une procédure est mauvaise, un système tombe en panne ou subit une attaque informatique.
-- Le **risque juridique, réglementaire et fiscal** : un procès, une loi nouvelle, un impôt nouveau.
-- Le **risque de solvabilité** (*solvency risk*) : l'organisation n'a plus de quoi payer et ne survit pas, même si son activité était rentable.
-- Le **risque extrême** (*tail risk*) : les catastrophes sont plus fréquentes que ne le prévoit la loi normale. C'est le problème des queues épaisses du chapitre 8.
+Suivons une journée d'un fonds, où aucun prix ne bouge et où tout le monde paie ses dettes. Rien ne peut donc arriver ? Voyons.
+
+À 9 heures, il livre des actions à un acheteur. Celui-ci fait faillite avant d'avoir payé. C'est le **risque de règlement** (*settlement risk*).
+
+À 11 heures, un analyste utilise une formule prévue pour des obligations simples sur une obligation remboursable par anticipation. Le résultat est faux, et la décision aussi. C'est le **risque de modèle** (*model risk*).
+
+À 14 heures, un employé tape 10 000 au lieu de 1 000. Il aurait aussi pu tricher, ou les serveurs tomber en panne à cause d'une attaque. C'est le **risque opérationnel** (*operational risk*). Il vient des personnes, des procédures et des systèmes.
+
+À 16 heures, une loi nouvelle interdit l'un de ses produits. C'est le **risque juridique et réglementaire**, auquel on rattache le risque fiscal.
+
+À 17 heures, le fonds doit rembourser un emprunt et n'a plus assez d'argent sur son compte, bien que son activité soit rentable. S'il ne trouve pas de solution, il disparaît. C'est le **risque de solvabilité** (*solvency risk*).
+
+Il faut ajouter le **risque extrême** (*tail risk*) : les catastrophes sont plus fréquentes que ne le prévoit la loi normale. C'est le problème des queues épaisses du chapitre 8.
 
 Une personne connaît deux risques de plus. Elle peut mourir trop tôt et laisser sa famille sans revenus : c'est le **risque de mortalité** (*mortality risk*). Elle peut au contraire vivre plus longtemps que son épargne : c'est le **risque de longévité** (*longevity risk*).
 

@@ -16,10 +16,13 @@ Le jour de l'introduction, le cours bondit parfois de 40 %. Les journaux parlent
 
 Une fois cotée, elle peut revenir chercher de l'argent. Il existe plusieurs procédés.
 
-- L'**émission complémentaire** (*seasoned* offering) : elle vend de nouvelles actions au public. On parle aussi de *secondary offering*, surtout quand ce sont de gros actionnaires qui vendent les leurs.
-- L'émission avec **droits de souscription** (*rights issue*) : elle propose d'abord les nouvelles actions à ses actionnaires, avec une réduction. Ceux qui participent gardent la même part de l'entreprise.
-- Le **placement privé** (*private placement*) : elle vend directement à quelques investisseurs professionnels, avec moins de formalités.
-- L'**émission préenregistrée** (*shelf registration*) : elle prépare tous les documents une fois, puis vend par morceaux quand le moment lui convient.
+Merisier, déjà cotée, veut 20 millions de plus. La solution la plus simple est de vendre de nouvelles actions au public : c'est l'**émission complémentaire** (*seasoned* offering). On parle aussi de *secondary offering*, surtout quand ce sont de gros actionnaires qui vendent les leurs.
+
+Mais Camille, qui possède déjà des actions, s'inquiète. Avec plus d'actions en circulation, sa part de l'entreprise va diminuer. Merisier peut alors proposer d'abord les nouvelles actions à ses actionnaires, avec une réduction. Si Camille participe, elle garde la même part. C'est l'émission avec **droits de souscription** (*rights issue*).
+
+Si l'entreprise est pressée, elle peut éviter une partie des formalités en vendant directement à quelques investisseurs professionnels. C'est le **placement privé** (*private placement*).
+
+Enfin, si elle prévoit d'avoir besoin d'argent plusieurs fois, elle prépare tous les documents une seule fois, puis vend par morceaux quand le moment lui convient. C'est l'**émission préenregistrée** (*shelf registration*).
 
 ### Les différents lieux d'échange
 
@@ -29,7 +32,13 @@ Imaginez un fonds qui veut vendre 5 millions d'actions. S'il l'affiche, tous ceu
 
 Pour des titres peu échangés, comme beaucoup d'obligations et de petites entreprises, il n'y a pas de carnet public. On appelle un négociant, qui annonce un prix. C'est le marché de **gré à gré** (*over-the-counter*, OTC).
 
-Derrière ces lieux, on trouve trois mécanismes. Dans un marché **dirigé par les ordres** (*order-driven*), des règles automatiques associent acheteurs et vendeurs : c'est le carnet du chapitre 2. Dans un marché **dirigé par les prix** (*quote-driven*), des négociants affichent leurs prix et s'engagent à acheter et à vendre. Dans un marché **de courtage** (*brokered*), un intermédiaire cherche un acheteur au cas par cas, comme pour un immeuble.
+Derrière ces lieux, une même question reçoit trois réponses : qui se trouve en face de vous quand vous achetez ?
+
+- **Un autre investisseur.** Un programme associe automatiquement les acheteurs et les vendeurs, comme le carnet du chapitre 2. Le marché est **dirigé par les ordres** (*order-driven*). C'est le cas des grandes actions, qui attirent toujours du monde.
+- **Un négociant.** Il affiche ses prix et vous vend un titre qu'il possède. Le marché est **dirigé par les prix** (*quote-driven*). C'est utile pour les obligations, car un acheteur et un vendeur du même titre se présentent rarement au même moment.
+- **Personne pour l'instant.** Pour un immeuble ou un très gros bloc d'actions, un intermédiaire doit chercher un acheteur. C'est un marché **de courtage** (*brokered*).
+
+Moins un titre s'échange, plus on descend dans cette liste.
 
 ### Limiter une perte : l'ordre stop
 
