@@ -1,0 +1,17 @@
+# A3
+Un investisseur achète une action 60 euros avec 40 % de marge initiale. La marge de maintien est de 25 %. À quel cours recevra-t-il un appel de marge ?
++ 48 euros | Il emprunte 36 ; 36 ÷ 0,75.
+- 45 euros | On a retiré 25 % du prix d'achat, ce qui ne tient pas compte de l'emprunt.
+- 32 euros | On a pris la mise, 24, au lieu de l'emprunt.
+
+# A3
+Un fonds possède 600 000 actions d'une société dont le volume quotidien moyen est de 100 000. Il ne veut pas dépasser 15 % du volume. Combien de jours lui faut-il pour vendre ?
++ 40 | 600 000 ÷ 15 000.
+- 6 | On a supposé qu'il pouvait être l'unique vendeur du marché.
+- 90 | On a multiplié par la part au lieu de diviser.
+
+# A3
+Pourquoi un gros investisseur utilise-t-il un *dark pool* ?
++ Pour cacher la taille de son ordre avant l'exécution | Un ordre visible ferait bouger le prix contre lui.
+- Pour échapper à toute réglementation | Ces plateformes sont réglementées ; seul l'affichage diffère.
+- Pour obtenir la garantie d'être exécuté | L'exécution y est au contraire incertaine.
