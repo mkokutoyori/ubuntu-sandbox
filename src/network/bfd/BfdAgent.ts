@@ -20,6 +20,7 @@ import { Logger } from '../core/Logger';
 import { buildUdpOverIpv4, type UdpSendRequest } from '../layers/transport/UdpEgress';
 import { decrementForForwarding } from '../layers/internet/InternetLayer';
 import { stampUdpChecksum } from '../layers/transport/UdpChecksum';
+import { selectIpv6SourceAddress } from '../layers/internet/Ipv6Egress';
 
 export interface BfdHost {
   readonly id: string;
@@ -32,6 +33,7 @@ export interface BfdHost {
   sendIpv4FrameArpAware(outPortName: string, ipPkt: IPv4Packet, nextHopIP: IPAddress): void;
   sendIpv6FrameNdpAware?(outPortName: string, packet: IPv6Packet, nextHop: IPv6Address): void;
   sendUdpDatagram?(request: UdpSendRequest): boolean;
+  sendUdpDatagram6?(destination: IPv6Address, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes?: number): boolean;
 }
 
 export interface BfdAgentOptions {
@@ -364,7 +366,7 @@ export class BfdAgent {
   private shouldEmit(s: BfdSessionRuntime): boolean {
     if (!this.config.enabled) return false;
     if (!s.adminUp) return false;
-    if (s.multihopSource !== null) return this.host.sendUdpDatagram !== undefined;
+    if (s.multihopSource !== null) return (IPv6Address.tryParse(s.neighborIp) === null ? this.host.sendUdpDatagram : this.host.sendUdpDatagram6) !== undefined;
     const port = this.host.getPort(s.iface);
     if (!port || !port.getIsUp() || !port.isConnected()) return false;
     return this.sourceFor(s) !== null;
@@ -373,8 +375,9 @@ export class BfdAgent {
   private sourceFor(s: BfdSessionRuntime): IPAddress | IPv6Address | null {
     if (this.host.sourceAddress !== undefined) return this.host.sourceAddress(s.iface);
     const port = this.host.getPort(s.iface);
-    if (IPv6Address.tryParse(s.neighborIp) === null) return port?.getIPAddress() ?? null;
-    return this.host.sendIpv6FrameNdpAware ? port?.getLinkLocalIPv6()?.withScopeId(null) ?? null : null;
+    const neighbour = IPv6Address.tryParse(s.neighborIp);
+    if (neighbour === null) return port?.getIPAddress() ?? null;
+    return port !== undefined && this.host.sendIpv6FrameNdpAware ? selectIpv6SourceAddress(port, neighbour)?.withScopeId(null) ?? null : null;
   }
 
   private emit(s: BfdSessionRuntime, source: IPAddress | IPv6Address, payload: BfdPacket): void {
@@ -446,11 +449,7 @@ export class BfdAgent {
     } else {
       const payload = this.controlPacket(s, final);
       this.countAsSent(s);
-      this.host.sendUdpDatagram?.({
-        destination: new IPAddress(s.neighborIp), source: new IPAddress(s.multihopSource),
-        destinationPort: UDP_PORT_BFD_MULTIHOP, sourcePort: this.sourcePortOf(s),
-        payload, payloadBytes: bfdControlLength(payload), ttl: BFD_HOP_LIMIT, tos: BFD_TOS,
-      });
+      this.sendAcrossHops(s, s.multihopSource, payload);
     }
     this.getBus().publish({
       topic: 'bfd.packet.sent',
@@ -462,6 +461,18 @@ export class BfdAgent {
         yourDiscriminator: s.remoteDiscriminator,
       },
     });
+  }
+
+  private sendAcrossHops(s: BfdSessionRuntime, source: string, payload: BfdPacket): void {
+    const sourcePort = this.sourcePortOf(s);
+    const payloadBytes = bfdControlLength(payload);
+    const neighbour = IPv6Address.tryParse(s.neighborIp);
+    if (neighbour !== null) this.host.sendUdpDatagram6?.(neighbour, UDP_PORT_BFD_MULTIHOP, sourcePort, payload, payloadBytes);
+    else {
+      this.host.sendUdpDatagram?.({
+        destination: new IPAddress(s.neighborIp), source: new IPAddress(source), destinationPort: UDP_PORT_BFD_MULTIHOP, sourcePort, payload, payloadBytes, ttl: BFD_HOP_LIMIT, tos: BFD_TOS,
+      });
+    }
   }
 
   private countAsSent(s: BfdSessionRuntime): void {

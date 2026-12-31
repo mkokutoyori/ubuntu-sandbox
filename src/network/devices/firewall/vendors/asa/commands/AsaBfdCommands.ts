@@ -19,6 +19,9 @@ const KEY_STRING = /^[A-Za-z][A-Za-z0-9]*$/;
 const BFD_MODE = 'config-bfd';
 const CLIENT = 'BGP';
 const DROP_LABEL_WIDTH = 30;
+const ADDRESS_WIDTH = 15;
+
+const addressCell = (address: string): string => `${padToWidth(address, ADDRESS_WIDTH)} `;
 
 const DROP_ROWS: ReadonlyArray<readonly [BfdDropReason, string]> = [
   ['invalid-ttl', 'Invalid TTL'], ['not-configured', 'BFD Not Configured'], ['no-adjacency', 'No BFD Adjacency'], ['invalid-header', 'Invalid Header Bits'],
@@ -133,7 +136,7 @@ export class AsaBfdCommands implements AsaBfdHost {
   private portNamed(nameif: string): string | undefined { return this.fw.nameifHolder(nameif); }
 
   private row(ours: string, theirs: string, discriminators: string, heard: string, holdown: string, state: string, iface: string): string {
-    return `${padToWidth(ours, 16)}${padToWidth(theirs, 16)}${padToWidth(discriminators, 14)}${padToWidth(heard, 9)}${padToWidth(holdown, 24)}${padToWidth(state, 6)}${iface}`.trimEnd();
+    return `${addressCell(ours)}${addressCell(theirs)}${padToWidth(discriminators, 14)}${padToWidth(heard, 9)}${padToWidth(holdown, 24)}${padToWidth(state, 6)}${iface}`.trimEnd();
   }
 
   private listed({ iface, neighborIp, multihopSource }: BfdSessionRuntime, { by, value }: AsaBfdNeighborFilter): boolean {
@@ -148,7 +151,7 @@ export class AsaBfdCommands implements AsaBfdHost {
     if (filter.by === 'interface' && this.portNamed(filter.value ?? '') === undefined) return ASA_INVALID_INPUT;
     const rows = this.sessions().filter((session) => this.listed(session, filter)).flatMap((session) => {
       const { iface, neighborIp, localDiscriminator, remoteDiscriminator, state, remoteState, detectMultiplier, remoteDetectMultiplier, multihopSource } = session;
-      const ours = multihopSource ?? this.fw.getInterfaceTable().get(iface)?.ip ?? '';
+      const ours = multihopSource ?? this.settings.localAddress(iface, neighborIp) ?? '';
       const line = this.row(ours, neighborIp, `${localDiscriminator}/${remoteDiscriminator}`, remoteState === 'down' ? '0' : '1', `${detectionTimeMs(session)} (${remoteDetectMultiplier || detectMultiplier} )`,
         state === 'up' ? 'Up' : 'Down', this.fw.getZoneTable().zoneOf(iface) ?? iface);
       return filter.by === 'details' ? [line, ...bfdSessionDetail(session, [CLIENT])] : [line];
@@ -163,7 +166,9 @@ export class AsaBfdCommands implements AsaBfdHost {
       return `${padToWidth(label, 16)}${[sessions.length, up, sessions.length - up].map((count) => padToWidth(String(count), 8)).join('')}`.trimEnd();
     };
     const title = by === 'client' ? 'Client' : by === 'session' ? 'Protocol' : '';
-    const detail = by === undefined || all.length === 0 ? [] : [line(by === 'client' ? CLIENT : 'IPV4', all)];
+    const six = (session: BfdSessionRuntime): boolean => IPv6Address.tryParse(session.neighborIp) !== null;
+    const families = ([['IPV4', all.filter((session) => !six(session))], ['IPV6', all.filter(six)]] as const).filter(([, sessions]) => sessions.length > 0);
+    const detail = by === undefined || all.length === 0 ? [] : by === 'client' ? [line(CLIENT, all)] : families.map(([label, sessions]) => line(label, sessions));
     return [`${padToWidth(title, 16)}${padToWidth('Session', 8)}${padToWidth('Up', 8)}Down`, ...detail, line('Total', all)].join('\n');
   }
 

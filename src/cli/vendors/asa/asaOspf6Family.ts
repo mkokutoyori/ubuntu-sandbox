@@ -7,6 +7,9 @@ import { OSPF_ROUTE_MATCH } from './asaOspfFamily';
 
 type Ospf6Number = 'cost' | 'priority' | 'helloSec' | 'deadSec' | 'retransmitSec' | 'transmitDelaySec';
 
+type Ospf6Distance = 'any' | 'intra-area' | 'inter-area' | 'external';
+type Ospf6Interval = 'arrivalMs' | 'floodMs' | 'lsaGroupSec' | 'retransmissionMs';
+
 export interface AsaOspf6Host {
   router(pid: string, present: boolean): string;
   routerId(id: string | undefined): string;
@@ -20,6 +23,12 @@ export interface AsaOspf6Host {
   interfaceNumber(which: Ospf6Number, value: string | undefined): string;
   mtuIgnore(on: boolean): string;
   pointToPoint(on: boolean): string;
+  distance(kind: Ospf6Distance, distance: string | undefined): string;
+  forgetDistances(): string;
+  interval(which: Ospf6Interval, value: string | undefined): string;
+  throttle(what: 'lsa' | 'spf', typed: readonly [number, number, number] | undefined): string;
+  encryption(spi: string | undefined, text: string | undefined, present: boolean): string;
+  databaseFilter(on: boolean): string;
   neighbor(address: string, text: string | undefined, present: boolean): string;
   showProcess(process: string | undefined): string;
   showNeighbors(process: string | undefined, text: string | undefined): string;
@@ -42,6 +51,19 @@ const NUMBERS: ReadonlyArray<readonly [string, Ospf6Number, string, readonly [nu
   ['dead-interval', 'deadSec', 'Interval after which a neighbor is declared dead', [1, 65535]], ['retransmit-interval', 'retransmitSec', 'Time between retransmissions', [1, 65535]], ['transmit-delay', 'transmitDelaySec', 'Link state transmit delay', [1, 65535]],
 ];
 
+const INTERVALS: ReadonlyArray<readonly [path: readonly string[], which: Ospf6Interval, description: string, range: readonly [number, number]]> = [
+  [['lsa', 'arrival'], 'arrivalMs', 'Minimum interval in accepting the same LSA, in milliseconds', [0, 600000]],
+  [['pacing', 'flood'], 'floodMs', 'OSPFv3 flood pacing timer, in milliseconds', [5, 100]],
+  [['pacing', 'lsa-group'], 'lsaGroupSec', 'OSPFv3 LSA group pacing timer, in seconds', [10, 1800]],
+  [['pacing', 'retransmission'], 'retransmissionMs', 'OSPFv3 retransmission pacing timer, in milliseconds', [5, 200]],
+];
+const THROTTLED = [['lsa', 'OSPFv3 LSA throttle timers'], ['spf', 'OSPFv3 SPF throttle timers']] as const;
+const THROTTLE_PLACES = [
+  number('initial', 'Delay of the first occurrence, in milliseconds', [0, 600000]), number('hold', 'Minimum delay between two occurrences, in milliseconds', [1, 600000]), number('max', 'Maximum delay, in milliseconds', [1, 600000]),
+];
+const DISTANCES = [['external', 'External type 5 and type 7 routes'], ['inter-area', 'Inter-area routes'], ['intra-area', 'Intra-area routes']] as const;
+const DISTANCE = number('distance', 'Administrative distance', [10, 254]);
+
 export function asaOspf6Family(host: () => AsaOspf6Host): CommandSpec[] {
   const kept = (spec: CommandSpec): CommandSpec => ({ ...spec, undoOmitsArguments: false }) as CommandSpec;
   const router = (id: string, path: readonly CommandStep[], description: string, run: (args: AsaArgs) => string, undo: (args: AsaArgs) => string, options?: readonly OptionSpec[]): CommandSpec =>
@@ -60,11 +82,20 @@ export function asaOspf6Family(host: () => AsaOspf6Host): CommandSpec[] {
     router('redistribute-ospf', ['redistribute', 'ospf', number('source-pid', 'Process ID', [1, 65535])], 'Redistribute the routes of another OSPFv3 process',
       (args) => host().redistribute(`ospf ${args['source-pid']}`, args, true), (args) => host().redistribute(`ospf ${args['source-pid']}`, args, false),
       [{ keyword: 'include-connected', description: 'Include the connected prefixes of the interfaces of the source' }, ...OSPF_ROUTE_MATCH, ...METRICS, TAG]),
+    router('distance', ['distance', DISTANCE], 'Administrative distance', ({ distance }) => host().distance('any', distance), ({ distance }) => (distance === undefined ? host().forgetDistances() : host().distance('any', undefined))),
+    ...DISTANCES.map(([kind, description]) => router(`distance-${kind}`, ['distance', 'ospf', kind, DISTANCE], description, ({ distance }) => host().distance(kind, distance), () => host().distance(kind, undefined))),
+    ...INTERVALS.map(([path, which, description, range]) => router(`timers-${path.join('-')}`, ['timers', ...path, number('value', description, range)], description, ({ value }) => host().interval(which, value), () => host().interval(which, undefined))),
+    ...THROTTLED.map(([what, description]) => router(`timers-throttle-${what}`, ['timers', 'throttle', what, ...THROTTLE_PLACES], description,
+      ({ initial, hold, max }) => host().throttle(what, [Number(initial), Number(hold), Number(max)]), () => host().throttle(what, undefined))),
     router('default-information', ['default-information', 'originate'], 'Distribute a default route', (args) => host().defaultInformation(args, true), (args) => host().defaultInformation(args, false), [{ keyword: 'always', description: 'Always advertise default route' }, ...METRICS]),
     kept(onInterface('area', [PID, 'area', AREA], 'Set the OSPFv3 area of the interface', ({ pid, area }) => host().interfaceArea(pid ?? '', area ?? '', true), ({ pid, area }) => host().interfaceArea(pid ?? '', area ?? '', false))),
     ...NUMBERS.map(([keyword, which, description, range]) => onInterface(keyword, [keyword, number('value', description, range)], description, ({ value }) => host().interfaceNumber(which, value), () => host().interfaceNumber(which, undefined))),
     kept(onInterface('neighbor', ['neighbor', word('address', 'Link-local IPv6 address of the neighbor'), rest('text', 'priority, poll-interval or cost', [], true)], 'Specify a neighbor router',
       ({ address: typed, text }) => host().neighbor(typed ?? '', text, true), ({ address: typed, text }) => host().neighbor(typed ?? '', text, false))),
+    onInterface('encryption', ['encryption', 'ipsec', 'spi', number('spi', 'Security policy index', [256, 4294967295]), 'esp', rest('text', 'null, des, 3des or aes-cdc with its key, then md5 or sha1 with its key')], 'Specify the encryption of the interface',
+      ({ spi, text }) => host().encryption(spi, text, true), () => host().encryption(undefined, undefined, false)),
+    onInterface('encryption-null', ['encryption', 'null'], 'Use no encryption', () => host().encryption(undefined, undefined, true), () => host().encryption(undefined, undefined, false)),
+    onInterface('database-filter', ['database-filter', 'all', 'out'], 'Filter the outgoing LSAs of the interface', () => host().databaseFilter(true), () => host().databaseFilter(false)),
     onInterface('mtu-ignore', ['mtu-ignore'], 'Ignore the MTU in DBD packets', () => host().mtuIgnore(true), () => host().mtuIgnore(false)),
     onInterface('point-to-point', ['network', 'point-to-point', 'non-broadcast'], 'Point-to-point network', () => host().pointToPoint(true), () => host().pointToPoint(false)),
     onInterface('broadcast', ['network', 'broadcast'], 'Broadcast network', () => host().pointToPoint(false), () => host().pointToPoint(false)),

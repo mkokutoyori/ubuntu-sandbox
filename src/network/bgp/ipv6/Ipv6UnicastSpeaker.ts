@@ -2,8 +2,9 @@ import { compareIpv6Text } from '@/network/core/Ipv6Arithmetic';
 import { IPv6Address } from '@/network/core/types';
 import { BGP_DEFAULT_LOCAL_PREF, BGP_WEIGHT_LOCAL, compareBgpPaths, type BgpBestPathPolicy } from '../bestPath';
 import type { BgpAnnounceable, BgpNeighborCfg, BgpPathRow, BgpRouteDecision } from '../BGPEngine';
-import type { BgpOrigin } from '../attributes';
+import { withCommunities, type BgpOrigin } from '../attributes';
 import type { BgpNlri, BgpPathAttributes, BgpUpdateMessage } from '../messages';
+import { describeAggregate, hidesComponent, type BgpIpv6Aggregate } from '../aggregation';
 
 export interface Ipv6UnicastOrigin extends BgpNlri {
   readonly origin: BgpOrigin;
@@ -23,10 +24,15 @@ export interface Ipv6UnicastPeer {
 
 export interface Ipv6UnicastHost {
   readonly localRouterId: () => string;
+  readonly localAsn: () => number;
+  readonly aggregates: () => readonly BgpIpv6Aggregate[];
   readonly bestPathPolicy: () => BgpBestPathPolicy | undefined;
   readonly peers: () => readonly Ipv6UnicastPeer[];
   readonly originated: () => readonly Ipv6UnicastOrigin[];
   readonly accepts: (peerIp: string, attributes: BgpPathAttributes) => boolean;
+  readonly withheld: (peerIp: string, best: readonly Ipv6Path[], every: () => readonly Ipv6Path[]) => (path: Ipv6Path) => boolean;
+  readonly mayAdvertise: (peerIp: string) => boolean;
+  readonly advertised: (peerIp: string) => void;
   readonly outgoing: (peerIp: string, path: BgpAnnounceable, localIp: string) => BgpPathAttributes | null;
   readonly injectedDefault: (peerIp: string, localIp: string) => BgpPathAttributes | null;
   readonly incoming: (peerIp: string, path: Ipv6Path) => Ipv6Path | null;
@@ -54,6 +60,9 @@ const identityOf = (path: Ipv6Path): string => `${keyOf(path)}|${path.source}|${
 function canonical({ network, prefixLength }: BgpNlri): BgpNlri {
   return { network: new IPv6Address(network).getNetworkPrefix(prefixLength).toString(), prefixLength };
 }
+
+const covers = (aggregate: BgpNlri, path: BgpNlri): boolean => path.prefixLength > aggregate.prefixLength
+  && new IPv6Address(path.network).getNetworkPrefix(aggregate.prefixLength).toString() === aggregate.network;
 
 export class Ipv6UnicastSpeaker {
   private readonly received = new Map<string, Map<string, Ipv6Path>>();
@@ -134,20 +143,41 @@ export class Ipv6UnicastSpeaker {
   }
 
   private originated(): Ipv6Path[] {
-    return this.host.originated().map(({ decision, origin, ...announced }) => ({
+    return this.host.originated().map((announced) => this.localPath(announced));
+  }
+
+  private localPath({ decision, origin, ...announced }: Ipv6UnicastOrigin): Ipv6Path {
+    return {
       ...canonical(announced), origin: decision?.origin ?? origin, asPath: decision?.asPathEdit?.asns ?? [], communities: decision?.communities ?? [], med: decision?.med ?? 0,
       medIsSet: decision?.med !== undefined, localPref: decision?.localPref ?? BGP_DEFAULT_LOCAL_PREF, localPrefSet: decision?.localPref !== undefined,
       weight: decision?.weight ?? BGP_WEIGHT_LOCAL, source: 'originated', peerIp: LOCAL_ROUTER, peerRouterId: this.host.localRouterId(), nextHop: null, iface: '', receivedRank: 0,
-    }));
+    };
   }
 
-  private everyPath(): Ipv6Path[] { return [...this.originated(), ...[...this.received.values()].flatMap((table) => [...table.values()])]; }
+  private everyPath(): Ipv6Path[] {
+    const paths = [...this.originated(), ...[...this.received.values()].flatMap((table) => [...table.values()])];
+    return this.host.aggregates().length === 0 ? paths : [...paths, ...this.aggregatePaths(this.bestOf(paths))];
+  }
 
-  private bestPaths(): readonly Ipv6Path[] {
+  private aggregatePaths(best: readonly Ipv6Path[]): Ipv6Path[] {
+    return this.host.aggregates().flatMap((aggregate) => {
+      const components = best.filter((path) => covers(aggregate, path));
+      if (components.length === 0) return [];
+      const { origin, communities, ...described } = describeAggregate(aggregate, components);
+      const path = this.localPath({ network: aggregate.network, prefixLength: aggregate.prefixLength, origin, decision: aggregate.attributes });
+      return [{ ...path, ...described, communities: withCommunities(communities, aggregate.attributes ?? {}), aggregator: { asn: this.host.localAsn(), routerId: this.host.localRouterId() } }];
+    });
+  }
+
+  private isSuppressed(path: Ipv6Path): boolean { return this.host.aggregates().some((aggregate) => covers(aggregate, path) && hidesComponent(aggregate, path)); }
+
+  private bestPaths(): readonly Ipv6Path[] { return this.bestOf(this.everyPath()); }
+
+  private bestOf(paths: readonly Ipv6Path[]): readonly Ipv6Path[] {
     const best = new Map<string, Ipv6Path>();
     const policy = this.host.bestPathPolicy();
     const candidate = (path: Ipv6Path) => ({ ...path, locallyOriginated: path.source === 'originated', isEbgp: path.source === 'ebgp' });
-    for (const path of this.everyPath()) {
+    for (const path of paths) {
       const held = best.get(keyOf(path));
       if (held === undefined || compareBgpPaths(candidate(path), candidate(held), policy) < 0) best.set(keyOf(path), path);
     }
@@ -156,9 +186,15 @@ export class Ipv6UnicastSpeaker {
 
   private advertiseTo(peer: Ipv6UnicastPeer, best: readonly Ipv6Path[]): void {
     const sent = this.advertised.get(peer.ip);
-    if (sent === undefined) return;
+    if (sent === undefined || !this.host.mayAdvertise(peer.ip)) return;
+    const withheld = this.host.withheld(peer.ip, best, () => this.everyPath());
+    const send = (update: BgpUpdateMessage): void => {
+      peer.send(update);
+      this.host.advertised(peer.ip);
+    };
     const wanted = new Map<string, { readonly nlri: BgpNlri; readonly attributes: BgpPathAttributes }>();
     for (const path of best) {
+      if (this.isSuppressed(path) || withheld(path)) continue;
       const attributes = this.host.outgoing(peer.ip, path, peer.localIp);
       if (attributes !== null) wanted.set(keyOf(path), { nlri: { network: path.network, prefixLength: path.prefixLength }, attributes });
     }
@@ -167,13 +203,13 @@ export class Ipv6UnicastSpeaker {
 
     const withdrawn = [...sent].filter(([key]) => !wanted.has(key));
     for (const [key] of withdrawn) sent.delete(key);
-    if (withdrawn.length > 0) peer.send({ type: 'bgp', message: 'update', withdrawn: [], announced: [], ipv6Unreach: { nlri: withdrawn.map(([, { nlri }]) => nlri) } });
+    if (withdrawn.length > 0) send({ type: 'bgp', message: 'update', withdrawn: [], announced: [], ipv6Unreach: { nlri: withdrawn.map(([, { nlri }]) => nlri) } });
     for (const [key, { nlri, attributes }] of wanted) {
       const serial = JSON.stringify(attributes);
       if (sent.get(key)?.serial === serial) continue;
       sent.set(key, { nlri, serial });
       const linkLocalNextHop = attributes.nextHop === peer.localIp ? peer.linkLocalIp : undefined;
-      peer.send({ type: 'bgp', message: 'update', withdrawn: [], announced: [], ipv6Reach: { linkLocalNextHop, nlri: [nlri], attributes } });
+      send({ type: 'bgp', message: 'update', withdrawn: [], announced: [], ipv6Reach: { linkLocalNextHop, nlri: [nlri], attributes } });
     }
   }
 
@@ -187,7 +223,7 @@ export class Ipv6UnicastSpeaker {
     return {
       network: path.network, prefixLength: path.prefixLength, nextHop: path.nextHop ?? UNSPECIFIED, med: path.source === 'originated' && !path.medIsSet ? undefined : path.med,
       localPref: path.localPref, localPrefSet: path.localPrefSet, weight: path.weight, asPath: path.asPath, origin: path.origin, communities: path.communities, source: path.source,
-      peerIp: path.peerIp, peerRouterId: path.peerRouterId, best, valid: true, suppressed: false, asSet: path.asSet ?? [], atomicAggregate: path.atomicAggregate === true, aggregator: path.aggregator,
+      peerIp: path.peerIp, peerRouterId: path.peerRouterId, best, valid: true, suppressed: this.isSuppressed(path), asSet: path.asSet ?? [], atomicAggregate: path.atomicAggregate === true, aggregator: path.aggregator,
     };
   }
 }

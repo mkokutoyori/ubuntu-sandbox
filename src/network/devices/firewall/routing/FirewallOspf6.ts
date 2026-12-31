@@ -12,7 +12,7 @@ import type { IPv6DataPlane, IPv6RouteEntry } from '../../router/IPv6DataPlane';
 import { OSPFv3Engine } from '../../../ospf/OSPFv3Engine';
 import type { RedistributedRoute } from '../../../ospf/LinkStateEngine';
 import { openOspfv3, type Ospfv3Authentication } from '../../../ospf/Ospfv3Authentication';
-import { OSPFV3_DISTANCE, crossesVirtualLink, installOspfv3Routes, ospfv3AddressesOf, sendOspfv3 } from '../../../ospf/Ospfv3Link';
+import { OSPFV3_DISTANCE, VIRTUAL_LINK_HOP_LIMIT, crossesVirtualLink, installOspfv3Routes, ospfv3AddressesOf, sendOspfv3 } from '../../../ospf/Ospfv3Link';
 import {
   OSPF_ROUTER_ID_ABSENT, areasEqual, type LSA, type OSPFAreaType, type OSPFNeighbor, type OSPFNetworkType, type OSPFRouteEntry, type OSPFv3Interface,
 } from '../../../ospf/types';
@@ -73,6 +73,8 @@ function compareIpv6Prefixes(left: string, right: string): number {
   return first.prefixLength - second.prefixLength;
 }
 
+const structureOf = ({ pacing: _pacing, distance: _distance, ...structure }: Ospf6Configuration): string => JSON.stringify(structure);
+
 const isDefault = (route: Pick<IPv6RouteEntry, 'prefixLength'>): boolean => route.prefixLength === 0;
 
 export class FirewallOspf6 {
@@ -91,6 +93,13 @@ export class FirewallOspf6 {
   getConfiguration(): Ospf6Configuration | null { return this.config; }
 
   apply(config: Ospf6Configuration): void {
+    if (this.engine !== null && this.config !== null && structureOf(this.config) === structureOf(config)) {
+      this.config = config;
+      this.paceEngine(this.engine, config);
+      this.reinstallRoutes();
+      this.deps.routesChanged();
+      return;
+    }
     this.stop();
     this.config = config;
     if (config.areas.length === 0 && config.interfaces.length === 0) return;
@@ -101,7 +110,7 @@ export class FirewallOspf6 {
     if (routerId === OSPF_ROUTER_ID_ABSENT) return;
     engine.setRouterId(routerId);
     engine.setReferenceBandwidth(config.referenceBandwidthMbit);
-    engine.setThrottleSPF(config.spfDelaySec * 1000, config.spfHoldSec * 1000, config.spfHoldSec * 1000);
+    this.paceEngine(engine, config);
     engine.setAbrRequiresBackbone(config.abrType !== 'standard');
     engine.setAdjacencyLogging(config.logNeighbourChanges, false);
     applyRestartSettings(engine, config.restart);
@@ -122,6 +131,17 @@ export class FirewallOspf6 {
     this.startedAt = this.now();
     engine.startLSAgeTimer();
     this.refreshInterfaces();
+  }
+
+  private paceEngine(engine: OSPFv3Engine, { pacing, spfDelaySec, spfHoldSec }: Ospf6Configuration): void {
+    const { initial, hold, max } = pacing?.spfThrottle ?? { initial: spfDelaySec * 1000, hold: spfHoldSec * 1000, max: spfHoldSec * 1000 };
+    engine.setThrottleSPF(initial, hold, max);
+    engine.setLsaPacing(pacing?.arrivalMs, pacing?.lsaThrottle, pacing);
+  }
+
+  private distanceOf(routeType: string): number {
+    const { intraArea, interArea, external } = this.config?.distance ?? {};
+    return (routeType === 'intra-area' ? intraArea : routeType === 'inter-area' ? interArea : external) ?? OSPFV3_DISTANCE;
   }
 
   stop(): void {
@@ -189,10 +209,10 @@ export class FirewallOspf6 {
     return this.settingsOf(iface)?.protection;
   }
 
-  private virtualProtections(iface: string, peer?: string): (Ospfv3Authentication | undefined)[] {
+  private virtualProtections(iface: string, peer?: string, hopLimit = VIRTUAL_LINK_HOP_LIMIT): (Ospfv3Authentication | undefined)[] {
     const transit = this.engine?.getInterface(iface)?.areaId;
     const area = this.config?.areas.find((entry) => transit !== undefined && areasEqual(entry.id, transit));
-    return (area?.virtualLinks ?? []).filter((link) => peer === undefined || link.peer === peer).map((link) => link.protection);
+    return (area?.virtualLinks ?? []).filter((link) => (peer === undefined || link.peer === peer) && hopLimit >= VIRTUAL_LINK_HOP_LIMIT - (link.securityHops ?? VIRTUAL_LINK_HOP_LIMIT)).map((link) => link.protection);
   }
 
   refreshInterfaces(): void {
@@ -237,6 +257,7 @@ export class FirewallOspf6 {
       transmitDelay: settings.transmitDelaySec,
       mtu: settings.mtu || port.getIPv6MTU(),
       mtuIgnore: settings.mtuIgnore,
+      withholdsLsas: settings.withholdsLsas,
       unicastNeighbors: settings.networkType.endsWith('non-broadcast') || settings.neighbors.length > 0 ? settings.neighbors : undefined,
     });
   }
@@ -256,7 +277,7 @@ export class FirewallOspf6 {
 
   receive(iface: string, packet: IPv6Packet): void {
     if (!this.engine) return;
-    const candidates = crossesVirtualLink(packet) ? this.virtualProtections(iface) : [this.interfaceProtection(iface)];
+    const candidates = crossesVirtualLink(packet) ? this.virtualProtections(iface, undefined, packet.hopLimit) : [this.interfaceProtection(iface)];
     for (const association of candidates) {
       const opened = openOspfv3(association, packet);
       if (opened) {
@@ -310,7 +331,7 @@ export class FirewallOspf6 {
   private installRoutes(routes: ReadonlyArray<OSPFRouteEntry>): void {
     const names = new Set(this.deps.ports().map((port) => port.getName()));
     installOspfv3Routes(this.deps.dataPlane(), routes, {
-      permits: () => true, owns: (iface) => names.has(iface),
+      permits: () => true, distanceOf: (routeType) => this.distanceOf(routeType), owns: (iface) => names.has(iface),
       replaces: (iface) => names.has(iface) && (this.config === null || this.config.interfaces.some((entry) => entry.iface === iface)),
     });
     const now = this.now();
@@ -483,7 +504,7 @@ export class FirewallOspf6 {
   attachedNetworks(): readonly IPv6RouteEntry[] {
     return (this.engine?.getRoutes() ?? []).filter((route) => route.nextHop === '').map((route) => ({
       prefix: new IPv6Address(route.network), prefixLength: Number(route.mask), nextHop: null, iface: route.iface,
-      type: 'ospf', ad: OSPFV3_DISTANCE, metric: route.cost, routeType: route.routeType,
+      type: 'ospf', ad: this.distanceOf(route.routeType), metric: route.cost, routeType: route.routeType,
       installedAtMs: this.routeAges.get(this.ageKey(route)),
     }));
   }

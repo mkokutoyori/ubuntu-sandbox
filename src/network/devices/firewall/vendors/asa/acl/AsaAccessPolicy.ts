@@ -19,6 +19,7 @@ export interface AccessPolicyDeps extends PolicyCompilerTarget {
 
 const ANY_PROTOCOL = 0;
 const UNNAMED_SOURCE = '0.0.0.0';
+const UNNAMED_IPV6_SOURCE = '::';
 
 export class AsaAccessPolicy {
   readonly catalog: AsaObjectCatalog;
@@ -44,7 +45,7 @@ export class AsaAccessPolicy {
 
   admitsAddress(name: string, address: string): boolean {
     return this.lists.get(name) !== undefined && this.classifies(name, {
-      ingressInterface: '', egressInterface: '', protocol: ANY_PROTOCOL, tos: 0, sourcePort: 0, destPort: 0, sourceIP: UNNAMED_SOURCE, destIP: address,
+      ingressInterface: '', egressInterface: '', protocol: ANY_PROTOCOL, tos: 0, sourcePort: 0, destPort: 0, sourceIP: address.includes(':') ? UNNAMED_IPV6_SOURCE : UNNAMED_SOURCE, destIP: address,
     }, true);
   }
 

@@ -13,6 +13,8 @@ export interface AsaRouteMapMatch {
   prefixLists: string[];
   nextHopLists: string[];
   nextHopPrefixLists: string[];
+  ipv6AccessLists: string[];
+  ipv6PrefixLists: string[];
   ports: string[];
   metric?: number;
   routeTypes: string[];
@@ -27,6 +29,8 @@ export interface AsaRouteMapSet {
   communities?: { readonly typed: readonly string[]; readonly additive: boolean };
   origin?: AsaRouteOrigin;
   nextHops: string[];
+  ipv6NextHops: string[];
+  peerNextHop: boolean;
   verified: AsaVerifiedHop[];
   recursive?: string;
   ports: string[];
@@ -52,6 +56,7 @@ export interface AsaRouteMapClause {
 
 export interface RouteMapWorld {
   readonly addressPasses: (acl: string, address: string, mask: string) => boolean;
+  readonly ipv6AddressPasses: (acl: string, address: string) => boolean;
   readonly prefixLists: () => IpPrefixListStore;
   readonly nameOf: (port: string) => string | undefined;
   readonly asPathPasses: (list: string, asPath: readonly number[]) => boolean;
@@ -73,14 +78,16 @@ const ROUTE_TYPES: Readonly<Record<string, readonly string[]>> = {
   local: ['local'],
 };
 
+const isIpv6 = (address: string): boolean => address.includes(':');
+
 const emptyClause = (sequence: number, action: AsaRouteMapAction): AsaRouteMapClause => ({
   sequence, action,
-  match: { accessLists: [], prefixLists: [], nextHopLists: [], nextHopPrefixLists: [], ports: [], routeTypes: [], asPathLists: [], communityLists: [], exactCommunities: false },
-  set: { nextHops: [], verified: [], ports: [], discards: false, adaptive: [], defaultHops: [], discardsUnrouted: false, prepend: [] },
+  match: { accessLists: [], prefixLists: [], nextHopLists: [], nextHopPrefixLists: [], ipv6AccessLists: [], ipv6PrefixLists: [], ports: [], routeTypes: [], asPathLists: [], communityLists: [], exactCommunities: false },
+  set: { nextHops: [], ipv6NextHops: [], peerNextHop: false, verified: [], ports: [], discards: false, adaptive: [], defaultHops: [], discardsUnrouted: false, prepend: [] },
 });
 
 export const matchesOnlyPackets = ({ match }: AsaRouteMapClause): boolean => match.prefixLists.length + match.nextHopLists.length + match.nextHopPrefixLists.length
-  + match.ports.length + match.routeTypes.length + match.asPathLists.length + match.communityLists.length === 0 && match.metric === undefined;
+  + match.ipv6AccessLists.length + match.ipv6PrefixLists.length + match.ports.length + match.routeTypes.length + match.asPathLists.length + match.communityLists.length === 0 && match.metric === undefined;
 
 export class AsaRouteMaps {
   private readonly maps = new Map<string, AsaRouteMapClause[]>();
@@ -114,7 +121,7 @@ export class AsaRouteMaps {
   clear(): void { this.maps.clear(); }
 
   accessListsUsed(): readonly string[] {
-    return [...this.maps.values()].flat().flatMap(({ match }) => [...match.accessLists, ...match.nextHopLists]);
+    return [...this.maps.values()].flat().flatMap(({ match }) => [...match.accessLists, ...match.nextHopLists, ...match.ipv6AccessLists]);
   }
 
   install(store: RoutePolicyStore): void {
@@ -131,13 +138,15 @@ export class AsaRouteMaps {
 
   private criteria(match: AsaRouteMapMatch): ReadonlyArray<(route: RoutePolicyRouteInput) => boolean> {
     const lists = this.world.prefixLists;
-    const passes = (names: readonly string[], address: string, length: number): boolean => names.some((name) => lists().get(name)?.evaluate(address, length) === 'permit');
+    const passes = (names: readonly string[], address: string, length: number, family: 'ipv4' | 'ipv6' = 'ipv4'): boolean => names.some((name) => lists().get(name, family)?.evaluate(address, length) === 'permit');
     const maskOf = (length: number): string => SubnetMask.fromCIDR(length).toString();
     return [
       (route) => match.accessLists.length + match.prefixLists.length === 0
-        || match.accessLists.some((acl) => this.world.addressPasses(acl, route.network, maskOf(route.prefixLength))) || passes(match.prefixLists, route.network, route.prefixLength),
+        || (!isIpv6(route.network) && (match.accessLists.some((acl) => this.world.addressPasses(acl, route.network, maskOf(route.prefixLength))) || passes(match.prefixLists, route.network, route.prefixLength))),
+      ({ network, prefixLength }) => match.ipv6AccessLists.length + match.ipv6PrefixLists.length === 0
+        || (isIpv6(network) && (match.ipv6AccessLists.some((acl) => this.world.ipv6AddressPasses(acl, network)) || passes(match.ipv6PrefixLists, network, prefixLength, 'ipv6'))),
       ({ nextHop }) => match.nextHopLists.length + match.nextHopPrefixLists.length === 0
-        || (nextHop !== undefined && (match.nextHopLists.some((acl) => this.world.addressPasses(acl, nextHop, HOST_MASK)) || passes(match.nextHopPrefixLists, nextHop, HOST_LENGTH))),
+        || (nextHop !== undefined && !isIpv6(nextHop) && (match.nextHopLists.some((acl) => this.world.addressPasses(acl, nextHop, HOST_MASK)) || passes(match.nextHopPrefixLists, nextHop, HOST_LENGTH))),
       ({ iface }) => match.ports.length === 0 || (iface !== undefined && match.ports.includes(iface)),
       ({ metric }) => match.metric === undefined || metric === match.metric,
       ({ asPath }) => match.asPathLists.length === 0 || (asPath !== undefined && match.asPathLists.some((list) => this.world.asPathPasses(list, asPath))),
@@ -156,7 +165,7 @@ export class AsaRouteMaps {
       ...(set.weight === undefined ? {} : { weight: set.weight }),
       ...(set.origin === undefined ? {} : { origin: set.origin.code }),
       ...(set.communities === undefined ? {} : { communities: set.communities.typed.map((word) => communityTyped(word) ?? word), communityAdditive: set.communities.additive }),
-      ...(set.nextHops.length === 0 ? {} : { ipNextHop: set.nextHops[0] }),
+      ...(set.nextHops.length === 0 ? {} : { ipNextHop: set.nextHops[0] }), ...(set.ipv6NextHops.length === 0 ? {} : { ipv6NextHop: set.ipv6NextHops[0] }), ...(set.peerNextHop ? { nextHopIsPeer: true } : {}),
       ...(set.prepend.length === 0 ? {} : { asPathEdit: { action: 'prepend' as const, asns: set.prepend } }),
     };
   }
@@ -167,6 +176,7 @@ export class AsaRouteMaps {
       ...listed('as-path', match.asPathLists), ...listed('community', [...match.communityLists, ...(match.exactCommunities ? ['exact'] : [])]),
       ...listed('ip address', match.accessLists), ...listed('ip address prefix-list', match.prefixLists),
       ...listed('ip next-hop', match.nextHopLists), ...listed('ip next-hop prefix-list', match.nextHopPrefixLists),
+      ...listed('ipv6 address', match.ipv6AccessLists), ...listed('ipv6 address prefix-list', match.ipv6PrefixLists),
       ...listed('interface', this.named(match.ports)), ...(match.metric === undefined ? [] : [`metric ${match.metric}`]), ...match.routeTypes.map((type) => `route-type ${type}`),
     ];
   }
@@ -178,7 +188,7 @@ export class AsaRouteMaps {
       ...listed('metric', set.metric ?? []), ...given('metric-type', set.metricType), ...given('local-preference', set.localPreference), ...given('weight', set.weight),
       ...given('origin', set.origin === undefined ? undefined : `${set.origin.code}${set.origin.asn === undefined ? '' : ` ${set.origin.asn}`}`),
       ...given('community', set.communities === undefined ? undefined : [...(set.communities.typed.length === 0 ? ['none'] : set.communities.typed), ...(set.communities.additive ? ['additive'] : [])].join(' ')),
-      ...listed('as-path prepend', set.prepend), ...listed('ip next-hop', set.nextHops),
+      ...listed('as-path prepend', set.prepend), ...listed('ip next-hop', [...set.nextHops, ...(set.peerNextHop ? ['peer-address'] : [])]), ...listed('ipv6 next-hop', set.ipv6NextHops),
       ...set.verified.map(({ address, sequence, track }) => `ip next-hop verify-availability ${address} ${sequence} track ${track}`),
       ...given('ip next-hop recursive', set.recursive), ...listed('interface', [...this.named(set.ports), ...(set.discards ? ['Null0'] : [])]),
       ...listed('adaptive-interface cost', this.named(set.adaptive)), ...listed('ip default next-hop', set.defaultHops), ...(set.discardsUnrouted ? ['default interface Null0'] : []),
