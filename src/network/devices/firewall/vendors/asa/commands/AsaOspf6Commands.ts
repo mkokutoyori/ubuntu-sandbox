@@ -10,10 +10,12 @@ import type { Ospf6Prefix, Ospf6Protection } from '../../../routing/DynamicRouti
 import { prefixTyped } from '../acl/AsaPrefix';
 import { WordCursor } from '../acl/WordCursor';
 import {
-  AsaOspf6Process, OSPF6_LINK_TIMERS, OSPF6_NEIGHBOR_OPTIONS, ospf6InterfaceLines, ospf6RouterLines, type AsaOspf6Neighbor, type AsaOspf6VirtualLink, type AsaOspf6Interface, type AsaOspf6Number, ASA_OSPF6_AES, type AsaOspf6Distance, type AsaOspf6Interval, type AsaOspf6Throttled } from '../routing/AsaOspf6State';
+  AsaOspf6Process, OSPF6_LINK_TIMERS, OSPF6_NEIGHBOR_OPTIONS, ospf6InterfaceLines, ospf6RouterLines, type AsaOspf6Neighbor, type AsaOspf6VirtualLink, type AsaOspf6Interface, type AsaOspf6Number, ASA_OSPF6_AES, type AsaOspf6Distance, type AsaOspf6Interval } from '../routing/AsaOspf6State';
 import type { Ospfv3Cipher } from '@/network/ospf/Ospfv3Authentication';
 import { IPSEC_KEY_DIGITS, ipsecHexKey } from '@/network/devices/shells/cisco/CiscoOspfCommands';
 import { matchesTyped, setPassive } from './AsaOspfCommands';
+import type { AsaOspfThrottled } from '../routing/AsaOspfState';
+import { correctedThrottle } from '@/network/ospf/LsaPacing';
 
 const MOST_PROCESSES = 2;
 const LONGEST_LINK_TIMER = 8192;
@@ -163,10 +165,10 @@ export class AsaOspf6Commands implements AsaOspf6Host {
     return this.onProcess(({ intervals }) => { if (value === undefined) intervals.delete(which); else intervals.set(which, Number(value)); });
   }
 
-  throttle(what: AsaOspf6Throttled, typed: readonly [number, number, number] | undefined): string {
+  throttle(what: AsaOspfThrottled, typed: readonly [number, number, number] | undefined): string {
     if (typed === undefined) return this.onProcess(({ throttles }) => { throttles.delete(what); });
     const [initial, hold, max] = typed;
-    const corrected = { initial, hold: Math.max(hold, initial), max: Math.max(max, hold, initial) };
+    const corrected = correctedThrottle({ initial, hold, max });
     const refusal = this.onProcess(({ throttles }) => { throttles.set(what, corrected); });
     if (refusal !== '' || (corrected.hold === hold && corrected.max === max)) return refusal;
     return `% OSPFv3: Throttle timers corrected to: ${corrected.initial} ${corrected.hold} ${corrected.max}`;

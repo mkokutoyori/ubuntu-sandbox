@@ -131,6 +131,19 @@ describe('timers', () => {
     expect(routerLsa(one, '1.1.1.1').lsSequenceNumber).toBe(before + 1);
   });
 
+  it('OSPFv2 takes the same throttles and its own group interval', async () => {
+    const lab = new AsaRoutingLab();
+    const fw = await lab.asa('A', { 1: ['outside', '10.0.0.1'] }, 'router ospf 1', 'network 10.0.0.0 255.255.255.0 area 0', 'timers spf 7 14', 'timers throttle spf 100 200 50', 'timers throttle lsa 10 4000 5000', 'timers lsa-group-pacing 60');
+    const engine = fw.getRouting().ospfProcess(1).getEngine()!;
+    expect(engine.getThrottleSPFConfig()).toEqual({ initial: 100, hold: 200, max: 200 });
+    expect(engine.getLsaPacing()).toMatchObject({ lsaGroupSec: 60, throttle: { initial: 10, hold: 4000, max: 5000 } });
+    expect(await play(fw, 'show running-config router')).toMatch(/\n timers throttle spf 100 200 200\n timers throttle lsa 10 4000 5000\n timers lsa-group-pacing 60\n/);
+    expect(await play(fw, 'show ospf')).toContain('Minimum LSA interval 4 secs');
+    await play(fw, 'configure terminal', 'router ospf 1', 'timers spf 7 14', 'no timers throttle lsa');
+    expect(await play(fw, 'show running-config router')).not.toContain('throttle');
+    expect(engine.getThrottleSPFConfig()).toEqual({ initial: 7000, hold: 14000, max: 14000 });
+  });
+
   it('an IOS router applies its own LSA throttle', async () => {
     const lab = new AsaRoutingLab();
     const router = await lab.router('R1', { 'GigabitEthernet0/0': '10.0.0.1' }, 'router ospf 1', 'network 10.0.0.0 0.0.0.255 area 0', 'timers throttle lsa 200 700 9000', 'timers pacing flood 40', 'timers pacing retransmission 80');

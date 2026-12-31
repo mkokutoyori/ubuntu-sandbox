@@ -2,6 +2,7 @@ import type { AsaArgs } from '@/cli/vendors/asa/asaCommandSpec';
 import type { AsaOspfHost, AsaOspfNumber } from '@/cli/vendors/asa/asaOspfFamily';
 import { networkAddress } from '@/network/core/ip';
 import { isAreaId } from '../../../../../ospf/types';
+import { correctedThrottle } from '../../../../../ospf/LsaPacing';
 import { CliInvalidInput, CliIncomplete } from '../../../../shells/cli/CliDiagnostic';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT, asaRouterIdInUse } from '../AsaMessages';
@@ -203,6 +204,20 @@ export class AsaOspfCommands implements AsaOspfHost {
 
   ospfTimers(delaySec: number | undefined, holdSec: number | undefined): string {
     this.process().spf = delaySec === undefined || holdSec === undefined ? ASA_OSPF_DEFAULT_SPF : { delaySec, holdSec };
+    this.process().throttles.delete('spf');
+    return this.settle();
+  }
+
+  ospfThrottle(what: 'lsa' | 'spf', typed: readonly [number, number, number] | undefined): string {
+    const process = this.process();
+    if (typed === undefined) process.throttles.delete(what);
+    else process.throttles.set(what, correctedThrottle({ initial: typed[0], hold: typed[1], max: typed[2] }));
+    if (what === 'spf') process.spf = ASA_OSPF_DEFAULT_SPF;
+    return this.settle();
+  }
+
+  ospfLsaGroup(seconds: number | undefined): string {
+    this.process().lsaGroupSec = seconds;
     return this.settle();
   }
 

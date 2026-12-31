@@ -1,7 +1,7 @@
 import { OSPF_DEFAULT_DEAD_INTERVAL, OSPF_DEFAULT_HELLO_INTERVAL, OSPF_DEFAULT_RETRANSMIT_INTERVAL, OSPF_DEFAULT_TRANSMIT_DELAY } from '@/network/ospf/types';
 import type { OspfThrottle } from '@/network/ospf/LsaPacing';
-import type { Ospf6Configuration, Ospf6Pacing, Ospf6Prefix, Ospf6Protection } from '../../../routing/DynamicRoutingTypes';
-import { ASA_OSPF_DEFAULT_COST, matchWords, routeTypesMatched, type AsaOspfMatchable } from './AsaOspfState';
+import type { Ospf6Configuration, OspfProcessPacing, Ospf6Prefix, Ospf6Protection } from '../../../routing/DynamicRoutingTypes';
+import { ASA_OSPF_DEFAULT_COST, STANDARD_THROTTLES, throttleLines, type AsaOspfThrottled, matchWords, routeTypesMatched, type AsaOspfMatchable } from './AsaOspfState';
 
 const DEAD_PER_HELLO = 4;
 export const ASA_OSPF6_AES = 'aes-cdc';
@@ -30,10 +30,6 @@ export const OSPF6_INTERVALS: ReadonlyArray<readonly [AsaOspf6Interval, words: s
   ['arrivalMs', 'lsa arrival', 1000], ['floodMs', 'pacing flood', 33], ['lsaGroupSec', 'pacing lsa-group', 240], ['retransmissionMs', 'pacing retransmission', 66],
 ];
 
-export type AsaOspf6Throttled = 'lsa' | 'spf';
-
-const STANDARD_THROTTLES: Readonly<Record<AsaOspf6Throttled, OspfThrottle>> = { lsa: { initial: 0, hold: 5000, max: 5000 }, spf: { initial: 5000, hold: 10000, max: 10000 } };
-
 export interface AsaOspf6Neighbor { readonly address: string; readonly priority?: number; readonly pollSec?: number; readonly cost?: number }
 
 export const OSPF6_NEIGHBOR_OPTIONS: ReadonlyArray<readonly [Exclude<keyof AsaOspf6Neighbor, 'address'>, string]> = [['priority', 'priority'], ['pollSec', 'poll-interval'], ['cost', 'cost']];
@@ -51,7 +47,7 @@ export class AsaOspf6Process {
   readonly summaries: (Ospf6Prefix & { readonly advertise: boolean; readonly tag: number })[] = [];
   readonly distances = new Map<AsaOspf6Distance, number>();
   readonly intervals = new Map<AsaOspf6Interval, number>();
-  readonly throttles = new Map<AsaOspf6Throttled, OspfThrottle>();
+  readonly throttles = new Map<AsaOspfThrottled, OspfThrottle>();
   defaultRoute?: { always: boolean; metric?: number; metricType?: 1 | 2; routeMap?: string };
 
   constructor(readonly pid: number) {}
@@ -94,7 +90,7 @@ const timersOf = (held: AsaOspf6VirtualLink) => ({
   retransmitIntervalSec: held.retransmitSec ?? OSPF_DEFAULT_RETRANSMIT_INTERVAL, transmitDelaySec: held.transmitDelaySec ?? OSPF_DEFAULT_TRANSMIT_DELAY,
 });
 
-function pacingOf({ intervals, throttles }: AsaOspf6Process): Ospf6Pacing {
+function pacingOf({ intervals, throttles }: AsaOspf6Process): OspfProcessPacing {
   return {
     ...Object.fromEntries(OSPF6_INTERVALS.map(([field, , standard]) => [field, intervals.get(field) ?? standard])),
     lsaThrottle: throttles.get('lsa') ?? STANDARD_THROTTLES.lsa, spfThrottle: throttles.get('spf') ?? STANDARD_THROTTLES.spf,
@@ -150,7 +146,7 @@ export function ospf6RouterLines(process: AsaOspf6Process): string[] {
     ...(process.passiveByDefault ? [' passive-interface default', ...names(process.active, 'no passive-interface')] : names(process.passive, 'passive-interface')),
     ...[...process.distances].map(([kind, distance]) => ` distance ${kind === 'any' ? '' : `ospf ${kind} `}${distance}`),
     ...OSPF6_INTERVALS.flatMap(([field, words]) => optional(` timers ${words}`, process.intervals.get(field))),
-    ...[...process.throttles].map(([what, { initial, hold, max }]) => ` timers throttle ${what} ${initial} ${hold} ${max}`),
+    ...throttleLines(process.throttles),
     process.logsAdjacencies ? ' log-adjacency-changes' : ' no log-adjacency-changes',
     ...[...process.redistribute].map(([source, { metric, metricType, tag, routeMap, match, includesConnected }]) => [` redistribute ${source}`, ...(includesConnected === true ? ['include-connected'] : []), ...optional('metric', metric), ...optional('metric-type', metricType), ...matchWords({ match }), ...optional('tag', tag), ...optional('route-map', routeMap)].join(' ')),
     ...process.summaries.map(({ network, prefixLength, advertise, tag }) => ` summary-prefix ${network}/${prefixLength}${advertise ? '' : ' not-advertise'}${tag === 0 ? '' : ` tag ${tag}`}`),

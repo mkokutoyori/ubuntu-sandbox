@@ -18,6 +18,8 @@ export interface AsaOspfHost {
   ospfSummaryAddress(args: AsaArgs, present: boolean): string;
   ospfAreaDefaultCost(area: string, cost: number | undefined): string;
   ospfDistance(args: AsaArgs, present: boolean): string;
+  ospfThrottle(what: 'lsa' | 'spf', typed: readonly [number, number, number] | undefined): string;
+  ospfLsaGroup(seconds: number | undefined): string;
   ospfTimers(delaySec: number | undefined, holdSec: number | undefined): string;
   ospfLogging(kind: 'changes' | 'detail' | null): string;
   ospfInterfaceNumber(setting: AsaOspfNumber, value: number | undefined): string;
@@ -111,6 +113,11 @@ const VIRTUAL_LINK_OPTIONS = [
   { keyword: 'transmit-delay', description: 'LSA transmission delay' },
 ];
 
+export const OSPF_THROTTLED = [['lsa', 'LSA throttle timers'], ['spf', 'SPF throttle timers']] as const;
+export const THROTTLE_PLACES = [
+  number('initial', 'Delay of the first occurrence, in milliseconds', [0, 600000]), number('hold', 'Minimum delay between two occurrences, in milliseconds', [1, 600000]), number('max', 'Maximum delay, in milliseconds', [1, 600000]),
+];
+
 export function asaOspfFamily(host: () => AsaOspfHost): CommandSpec[] {
   const router = (id: string, path: readonly CommandStep[], description: string, run: (args: AsaArgs) => string, undo?: (args: AsaArgs) => string, options?: readonly OptionSpec[]) =>
     asaSpec(`ospf-${id}`, path, description, MODE, run, undo, options);
@@ -188,6 +195,10 @@ export function asaOspfFamily(host: () => AsaOspfHost): CommandSpec[] {
     { ...router('distance', ['distance', 'ospf'], 'OSPF distance', (args) => host().ospfDistance(args, true), (args) => host().ospfDistance(args, false), DISTANCES), requiresOneOption: true } as CommandSpec,
     router('timers-spf', ['timers', 'spf', number('delay', 'Delay between receiving a change to SPF calculation', [1, 65535]), number('hold', 'Hold time between consecutive SPF calculations', [1, 65535])],
       'OSPF SPF timers', (args) => host().ospfTimers(Number(args.delay), Number(args.hold)), () => host().ospfTimers(undefined, undefined)),
+    router('timers-lsa-group-pacing', ['timers', 'lsa-group-pacing', number('seconds', 'Interval between group of LSA being refreshed or maxaged', [10, 1800])],
+      'OSPF LSA group pacing timer', (args) => host().ospfLsaGroup(Number(args.seconds)), () => host().ospfLsaGroup(undefined)),
+    ...OSPF_THROTTLED.map(([what, description]) => router(`timers-throttle-${what}`, ['timers', 'throttle', what, ...THROTTLE_PLACES], description,
+      ({ initial, hold, max }) => host().ospfThrottle(what, [Number(initial), Number(hold), Number(max)]), () => host().ospfThrottle(what, undefined))),
     router('log-adj-changes', ['log-adj-changes'], 'Log changes in adjacency state',
       (args) => host().ospfLogging(args.detail === undefined ? 'changes' : 'detail'), (args) => host().ospfLogging(args.detail === undefined ? null : 'changes'),
       [{ keyword: 'detail', description: 'Log all state changes' }]),

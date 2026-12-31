@@ -184,6 +184,7 @@ export interface OspfConfiguration {
   readonly routerIdWaitsForRestart?: boolean;
   readonly electsAmongNetworks?: boolean;
   readonly spfThrottle?: { readonly delaySec: number; readonly holdSec: number };
+  readonly pacing?: OspfProcessPacing;
   readonly distributeListIn?: string;
   readonly restart?: OspfRestartSettings;
 }
@@ -246,14 +247,14 @@ export interface Ospf6Area {
 
 export type Ospf6Redistribution = OspfConfiguration['redistribute'][number] & { readonly includesConnected?: boolean };
 
-export interface Ospf6Pacing extends OspfPacing {
+export interface OspfProcessPacing extends OspfPacing {
   readonly arrivalMs?: number;
   readonly lsaThrottle?: OspfThrottle;
   readonly spfThrottle?: OspfThrottle;
 }
 
 export interface Ospf6Configuration {
-  readonly pacing?: Ospf6Pacing;
+  readonly pacing?: OspfProcessPacing;
   readonly distance?: OspfConfiguration['distance'];
   readonly routerId: string;
   readonly abrType: string;

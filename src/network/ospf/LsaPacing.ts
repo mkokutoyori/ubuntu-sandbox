@@ -12,6 +12,10 @@ export interface OspfPacing {
 
 const QUIET_FACTOR = 2;
 
+export function correctedThrottle({ initial, hold, max }: OspfThrottle): OspfThrottle {
+  return { initial, hold: Math.max(hold, initial), max: Math.max(max, hold, initial) };
+}
+
 export class LsaOriginationThrottle {
   private readonly holds = new Map<string, number>();
 

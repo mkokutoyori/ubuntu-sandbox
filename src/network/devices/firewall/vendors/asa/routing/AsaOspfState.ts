@@ -1,3 +1,4 @@
+import type { OspfThrottle } from '@/network/ospf/LsaPacing';
 import { nssaWords, type NssaOptions } from '@/network/devices/shells/cisco/ciscoOspfText';
 import { inSameSubnet } from '@/network/core/ip';
 import type { AsaKeyChains } from './AsaKeyChains';
@@ -83,6 +84,14 @@ export interface AsaOspfDefaultRoute {
   routeMap?: string;
 }
 
+export type AsaOspfThrottled = 'lsa' | 'spf';
+
+export const STANDARD_THROTTLES: Readonly<Record<AsaOspfThrottled, OspfThrottle>> = { lsa: { initial: 0, hold: 5000, max: 5000 }, spf: { initial: 5000, hold: 10000, max: 10000 } };
+
+const STANDARD_LSA_GROUP_SEC = 240;
+
+export const throttleLines = (throttles: ReadonlyMap<AsaOspfThrottled, OspfThrottle>): string[] => [...throttles].map(([what, { initial, hold, max }]) => ` timers throttle ${what} ${initial} ${hold} ${max}`);
+
 export class AsaOspfProcess {
   routerId?: string;
   readonly networks: AsaOspfNetwork[] = [];
@@ -96,6 +105,8 @@ export class AsaOspfProcess {
   defaultRoute: AsaOspfDefaultRoute | null = null;
   readonly distance: { 'intra-area'?: number; 'inter-area'?: number; external?: number } = {};
   spf: { readonly delaySec: number; readonly holdSec: number } = ASA_OSPF_DEFAULT_SPF;
+  readonly throttles = new Map<AsaOspfThrottled, OspfThrottle>();
+  lsaGroupSec?: number;
   logsAdjacencies: 'changes' | 'detail' | null = 'changes';
 
   constructor(readonly pid: number) {}
@@ -230,6 +241,7 @@ export function ospfConfigurationOf(
     electsAmongNetworks: true,
     abrType: 'cisco',
     spfThrottle: process.spf,
+    pacing: { lsaGroupSec: process.lsaGroupSec ?? STANDARD_LSA_GROUP_SEC, lsaThrottle: process.throttles.get('lsa') ?? STANDARD_THROTTLES.lsa, spfThrottle: process.throttles.get('spf') },
     areas: [...process.areas].map(([id, area]) => engineArea(process, id, area, chains)),
     summaries: process.summaries.map(({ prefix, mask, advertise, tag }) => ({ network: prefix, mask, advertise, tag })),
     networks: process.networks.map((entry) => ({ id: `${entry.network} ${entry.mask}`, prefix: entry.network, mask: entry.mask, area: areaKey(process, entry.area) })),
@@ -269,6 +281,7 @@ export function ospfRouterLines(process: AsaOspfProcess): string[] {
     ...process.summaries.map((entry) => ` summary-address ${entry.prefix} ${entry.mask}${entry.advertise ? '' : ' not-advertise'}${entry.tag === undefined ? '' : ` tag ${entry.tag}`}`),
     ...passiveLines(process),
     ...(spf.delaySec === ASA_OSPF_DEFAULT_SPF.delaySec && spf.holdSec === ASA_OSPF_DEFAULT_SPF.holdSec ? [] : [` timers spf ${spf.delaySec} ${spf.holdSec}`]),
+    ...throttleLines(process.throttles), ...(process.lsaGroupSec === undefined ? [] : [` timers lsa-group-pacing ${process.lsaGroupSec}`]),
     ...(distances.length === 0 ? [] : [` distance ospf ${distances.join(' ')}`]),
     ...(process.logsAdjacencies === null ? [] : [` log-adj-changes${process.logsAdjacencies === 'detail' ? ' detail' : ''}`]),
     ...[...process.redistribute].map(([from, entry]) => [

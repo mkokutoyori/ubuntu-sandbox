@@ -3,7 +3,7 @@ import type { OptionSpec } from '../../OptionBag';
 import { ROUTE_MAP, address, asaSpec, choice, number, rest, word, type AsaArgs } from './asaCommandSpec';
 import { INTERFACE_MODES } from './asaInterfaceFamily';
 import { ASA_ENABLED_MODES } from './asaModes';
-import { OSPF_ROUTE_MATCH } from './asaOspfFamily';
+import { OSPF_ROUTE_MATCH, OSPF_THROTTLED, THROTTLE_PLACES } from './asaOspfFamily';
 
 type Ospf6Number = 'cost' | 'priority' | 'helloSec' | 'deadSec' | 'retransmitSec' | 'transmitDelaySec';
 
@@ -57,10 +57,6 @@ const INTERVALS: ReadonlyArray<readonly [path: readonly string[], which: Ospf6In
   [['pacing', 'lsa-group'], 'lsaGroupSec', 'OSPFv3 LSA group pacing timer, in seconds', [10, 1800]],
   [['pacing', 'retransmission'], 'retransmissionMs', 'OSPFv3 retransmission pacing timer, in milliseconds', [5, 200]],
 ];
-const THROTTLED = [['lsa', 'OSPFv3 LSA throttle timers'], ['spf', 'OSPFv3 SPF throttle timers']] as const;
-const THROTTLE_PLACES = [
-  number('initial', 'Delay of the first occurrence, in milliseconds', [0, 600000]), number('hold', 'Minimum delay between two occurrences, in milliseconds', [1, 600000]), number('max', 'Maximum delay, in milliseconds', [1, 600000]),
-];
 const DISTANCES = [['external', 'External type 5 and type 7 routes'], ['inter-area', 'Inter-area routes'], ['intra-area', 'Intra-area routes']] as const;
 const DISTANCE = number('distance', 'Administrative distance', [10, 254]);
 
@@ -85,7 +81,7 @@ export function asaOspf6Family(host: () => AsaOspf6Host): CommandSpec[] {
     router('distance', ['distance', DISTANCE], 'Administrative distance', ({ distance }) => host().distance('any', distance), ({ distance }) => (distance === undefined ? host().forgetDistances() : host().distance('any', undefined))),
     ...DISTANCES.map(([kind, description]) => router(`distance-${kind}`, ['distance', 'ospf', kind, DISTANCE], description, ({ distance }) => host().distance(kind, distance), () => host().distance(kind, undefined))),
     ...INTERVALS.map(([path, which, description, range]) => router(`timers-${path.join('-')}`, ['timers', ...path, number('value', description, range)], description, ({ value }) => host().interval(which, value), () => host().interval(which, undefined))),
-    ...THROTTLED.map(([what, description]) => router(`timers-throttle-${what}`, ['timers', 'throttle', what, ...THROTTLE_PLACES], description,
+    ...OSPF_THROTTLED.map(([what, description]) => router(`timers-throttle-${what}`, ['timers', 'throttle', what, ...THROTTLE_PLACES], description,
       ({ initial, hold, max }) => host().throttle(what, [Number(initial), Number(hold), Number(max)]), () => host().throttle(what, undefined))),
     router('default-information', ['default-information', 'originate'], 'Distribute a default route', (args) => host().defaultInformation(args, true), (args) => host().defaultInformation(args, false), [{ keyword: 'always', description: 'Always advertise default route' }, ...METRICS]),
     kept(onInterface('area', [PID, 'area', AREA], 'Set the OSPFv3 area of the interface', ({ pid, area }) => host().interfaceArea(pid ?? '', area ?? '', true), ({ pid, area }) => host().interfaceArea(pid ?? '', area ?? '', false))),

@@ -101,6 +101,10 @@ export class FirewallOspf {
       const { delaySec, holdSec } = config.spfThrottle;
       engine.setThrottleSPF(delaySec * 1000, holdSec * 1000, holdSec * 1000);
     }
+    const { pacing } = config;
+    if (pacing === undefined) return;
+    engine.setLsaPacing(pacing.arrivalMs, pacing.lsaThrottle, pacing);
+    if (pacing.spfThrottle !== undefined) engine.setThrottleSPF(pacing.spfThrottle.initial, pacing.spfThrottle.hold, pacing.spfThrottle.max);
   }
 
   private reconfigure(engine: OSPFEngine, previous: OspfConfiguration, config: OspfConfiguration): void {
