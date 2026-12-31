@@ -108,6 +108,7 @@ export interface CryptoMapEntry {
   tailoredTo?: (peer: IkePeerFacts) => Partial<CryptoMapEntry> | null;
   derivedFrom?: CryptoMapEntry;
   narrowsToAssigned?: boolean;
+  offersAssignedSource?: boolean;
   dfBit?: DfBitPolicy;
   natTDisabled?: boolean;
   validatesIcmpErrors?: boolean;
@@ -131,7 +132,7 @@ export interface CryptoMapEntry {
   exchangeMode?: 'main' | 'aggressive';
   requireXauth?: boolean;
   eapClient?: EapClientCredentials;
-  eapServer?: (peerIdentity: string) => import('../radius/eaptls/InnerAuth').InnerAuthServer;
+  eapServer?: (peerIdentity: string) => import('./Ikev2Eap').EapResponder | null;
   peerList?: import('./CryptoPeers').CryptoPeerList;
   reverseRoute?: import('./ReverseRoute').ReverseRouteSettings;
   /** Huawei `ike-peer NAME` — named peer whose remote-address feeds `peers`. */
@@ -404,6 +405,8 @@ export interface IkeConfigRequest {
   readonly identity?: string;
   readonly credential?: string;
   readonly authenticatedBy?: 'eap';
+  readonly peerIdentity?: string;
+  readonly version?: 1 | 2;
 }
 
 export interface IkeConfigReply {
@@ -749,6 +752,7 @@ export interface IPSec_SA {
    */
   dfBitPolicy: DfBitPolicy;
   validatesIcmpErrors?: boolean;
+  checksSource?: boolean;
   idleTimeSec?: number;
   lastActivityMs: number;
   lastSentMs?: number;

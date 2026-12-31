@@ -93,7 +93,7 @@ async function connectionVerb(ctx: LinuxCommandContext, verb: 'up' | 'down', arg
   if (verb === 'down') return result(charon.down(args[0]).join('\n'), 0);
   const peerName = charon.peerNameOf(args[0]);
   const resolvedPeer = peerName === null ? undefined : await ctx.net.resolveHostname(peerName);
-  return result(charon.up(args[0], resolvedPeer).lines.join('\n'), 0);
+  return result((await charon.up(args[0], resolvedPeer)).lines.join('\n'), 0);
 }
 
 function trapVerb(ctx: LinuxCommandContext, verb: 'route' | 'unroute', args: string[]): IpsecResult {

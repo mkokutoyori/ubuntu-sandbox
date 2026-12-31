@@ -1,4 +1,4 @@
-import type { AsaAccountServiceType, AsaConsole } from '../AsaRunningState';
+import type { AsaAaaMethod, AsaAccountServiceType, AsaConsole } from '../AsaRunningState';
 import type { AsaFirewall } from '../AsaFirewall';
 import type { AaaGroup } from './AaaGroups';
 import type { AccountedSession, AdministrativeAttributes } from './AsaAaaServers';
@@ -59,6 +59,13 @@ export class AdministratorAccess {
     this.fw.logNumbered('113012', `AAA user authentication Successful: local database: user = ${user}`);
     this.logTransaction(true, user);
     return { attributes: this.localAttributes(user) };
+  }
+
+  async provesUser({ group: tag, local }: AsaAaaMethod, user: string, password: string, from: string): Promise<boolean> {
+    const group = this.group(tag);
+    const remote = group === undefined ? undefined : await this.proveRemotely(group, 'ssh', user, password, from);
+    if (remote !== undefined) return remote !== null;
+    return (tag === undefined || local) && this.state.accounts.has(user) && this.proveLocally(user, password, from) !== null;
   }
 
   private localAttributes(user: string): AdministrativeAttributes {
@@ -123,11 +130,13 @@ export class AdministratorAccess {
   usesGroup(tag: string): boolean {
     const { authentication, commandAuthorization, accounting, commandAccounting } = this.state;
     return [...authentication.values()].some((method) => method.group === tag) || commandAuthorization?.group === tag
-      || [...accounting.values()].includes(tag) || commandAccounting?.group === tag;
+      || [...accounting.values()].includes(tag) || commandAccounting?.group === tag || this.vpnMethods().some(({ group }) => group === tag);
   }
+
+  private vpnMethods(): readonly AsaAaaMethod[] { return this.fw.siteToSite().configuration.authenticationMethods(); }
 
   fallsBackToLocal(tag: string): boolean {
     const { authentication, commandAuthorization } = this.state;
-    return [...authentication.values(), ...(commandAuthorization === null ? [] : [commandAuthorization])].some((method) => method.group === tag && method.local);
+    return [...authentication.values(), ...(commandAuthorization === null ? [] : [commandAuthorization]), ...this.vpnMethods()].some((method) => method.group === tag && method.local);
   }
 }

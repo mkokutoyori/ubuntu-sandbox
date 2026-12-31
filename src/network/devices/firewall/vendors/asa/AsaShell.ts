@@ -158,7 +158,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     this.state = fw.runningState();
     this.access = new AsaAccessCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
     this.session = new AsaSession(fw, { mode: () => this.mode, enter: (mode) => { this.mode = mode; }, attended: () => this.attended });
-    this.administration = new AsaAdministration(fw, this.session, (mode) => { this.mode = mode as AsaMode; });
+    this.administration = new AsaAdministration(fw, this.session, (mode, user) => { this.mode = mode as AsaMode; if (user !== undefined) this.siteToSite.selectUser(user); });
     this.aaa = new AsaAaaCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, later: (run) => { this.pendingAsync = run; return ''; }, configures: () => this.mode.startsWith('config') });
     const replay = (lines: readonly string[]): void => {
       const shell = new AsaShell(fw);

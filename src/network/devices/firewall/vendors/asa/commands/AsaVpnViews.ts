@@ -1,3 +1,4 @@
+import { peerAddress } from '@/network/ipsec/IPSecEngine';
 import { encapsulationOverhead } from '@/network/ipsec/EncapsulatedSize';
 import type { IPSec_SA } from '@/network/ipsec/IPSecTypes';
 import { cipherShapeOf, hashNameOf } from '@/network/ipsec/views/IkeAlgorithms';
@@ -12,6 +13,15 @@ import type { IkeVersion } from '../vpn/AsaVpnConfiguration';
 const NO_IPSEC_SA = 'There are no ipsec sas';
 const RULE = '-'.repeat(75);
 const PADDED = 39;
+
+const SESSION_TITLES: Readonly<Record<string, string>> = { l2l: 'LAN-to-LAN', 'ra-ikev1-ipsec': 'IKEv1 IPsec', 'ra-ikev2-ipsec': 'Generic Remote-Access IKEv2 IPsec' };
+const kindOf = ({ client, ike }: AsaVpnSession): string => (client === undefined ? 'l2l' : `ra-ikev${ike.version}-ipsec`);
+
+function filteredBy({ client, peer, group }: AsaVpnSession, by: string): string | undefined {
+  if (by === 'name') return client?.user;
+  if (by === 'a-ipaddress') return client?.address;
+  return by === 'tunnel-group' ? group : by === 'p-ipaddress' ? peerAddress(peer) : client?.address ?? peer;
+}
 
 const hex = (value: number): string => (value >>> 0).toString(16).toUpperCase().padStart(8, '0');
 
@@ -28,7 +38,7 @@ function cipherLabel(word: string): string {
 
 const hashLabel = (word: string): string => hashNameOf(word)?.toUpperCase() ?? 'none';
 
-const ikev1State = ({ state }: IkeSaView): string => (state === 'AM_ACTIVE' ? 'AM_Active' : 'MM_Active');
+const ikev1State = ({ aggressive }: IkeSaView): string => (aggressive ? 'AM_Active' : 'MM_Active');
 
 const espCipher = (sa: Readonly<IPSec_SA>): string => sa.cryptoKeys.espEncAlgorithm;
 const espHash = (sa: Readonly<IPSec_SA>): string => sa.cryptoKeys.espAuthAlgorithm;
@@ -57,16 +67,18 @@ export class AsaVpnViews {
     ].join('\n');
   }
 
+  private typeOf({ remoteAddress }: IkeSaView): string { return this.fw.siteToSite().remoteAccess.clientOf(remoteAddress) === undefined ? 'L2L ' : 'user'; }
+
   private ikev1Rows(associations: readonly IkeSaView[]): string[] {
     if (associations.length === 0) return [];
     return ['IKE Peer            Type Dir Rky State', ...associations.map((each) => (
-      `${padToWidth(each.remoteAddress, 20)}L2L  ${each.initiator ? 'Init' : 'Resp'} No ${ikev1State(each)}`))];
+      `${padToWidth(each.remoteAddress, 20)}${this.typeOf(each)} ${each.initiator ? 'Init' : 'Resp'} No ${ikev1State(each)}`))];
   }
 
   private ikev1Detail(association: IkeSaView, at: number): string[] {
     const { family, keyBits } = cipherShapeOf(association.encryption);
     const cipher = family === 'AES-CBC' && keyBits !== 128 ? `aes-${keyBits}` : family === 'AES-CBC' ? 'aes' : family.toLowerCase();
-    const row = `${at + 1} ${association.remoteAddress} L2L   ${association.initiator ? 'Init' : 'Resp'}  No   ${ikev1State(association)}`;
+    const row = `${at + 1} ${association.remoteAddress} ${this.typeOf(association)}  ${association.initiator ? 'Init' : 'Resp'}  No   ${ikev1State(association)}`;
     return [
       `IKE Peer      Type  Dir   Rky  State      Encrypt Hash  Auth    Lifetime`,
       `${padToWidth(row, row.length + 2)}${padToWidth(cipher, 8)}${padToWidth(hashNameOf(association.integrity) === 'sha1' ? 'SHA' : hashLabel(association.integrity), 6)}`
@@ -146,7 +158,7 @@ export class AsaVpnViews {
       return [
         `    ${direction} esp sas:`, `      spi: 0x${hex(spi)} (${spi >>> 0})`, '         SA State: active',
         `         transform: ${sa.transforms.join(' ')} no compression `,
-        `         in use settings ={L2L, ${sa.mode},  ${sa.natT ? 'NAT-T-Encaps, ' : ''}${sa.pfsGroup === undefined ? '' : `PFS Group ${sa.pfsGroup.replace('group', '')}, `}IKEv${view.ikeVersion}, }`,
+        `         in use settings ={${this.fw.siteToSite().remoteAccess.clientOf(sa.peerIP) === undefined ? 'L2L' : 'RA'}, ${sa.mode},  ${sa.natT ? 'NAT-T-Encaps, ' : ''}${sa.pfsGroup === undefined ? '' : `PFS Group ${sa.pfsGroup.replace('group', '')}, `}IKEv${view.ikeVersion}, }`,
         `         slot: 0, conn_id: ${view.inboundConnId}, crypto-map: ${map}`,
         kilobytes === null ? `         sa timing: remaining key lifetime (sec): ${view.remainingSeconds}`
           : `         sa timing: remaining key lifetime (kB/sec): (${kilobytes}/${view.remainingSeconds})`,
@@ -191,8 +203,10 @@ export class AsaVpnViews {
   summary(): string {
     const sessions = this.fw.vpnSessions();
     const all = sessions.all();
-    if (sessions.sessionTally[1].cumulative + sessions.sessionTally[2].cumulative === 0) return '';
-    const total = sessions.sessionTally[1].cumulative + sessions.sessionTally[2].cumulative;
+    const sites = all.filter(({ client }) => client === undefined);
+    const siteTotal = sessions.sessionTally[1].cumulative + sessions.sessionTally[2].cumulative;
+    const total = siteTotal + sessions.remoteTally[1].cumulative + sessions.remoteTally[2].cumulative;
+    if (total === 0) return '';
     const row = (label: string, active: number, cumulative: number, peak?: number, width = 11): string => (
       `${padToWidth(label, 29)}:${String(active).padStart(7)} :${String(cumulative).padStart(11)}${peak === undefined ? '' : ` :${String(peak).padStart(width)}`}`);
     const kinds = ([1, 2] as const).filter((version) => sessions.sessionTally[version].cumulative > 0).reverse();
@@ -201,8 +215,10 @@ export class AsaVpnViews {
     return [
       RULE, 'VPN Session Summary', RULE,
       `${' '.repeat(31)}Active : Cumulative : Peak Concur : Inactive`, `${' '.repeat(29)}${'-'.repeat(46)}`,
-      row('Site-to-Site VPN', all.length, total, sessions.overallPeak, 12),
-      ...kinds.map((version) => row(`  IKEv${version} IPsec`, sessions.active(version), sessions.sessionTally[version].cumulative, sessions.sessionTally[version].peak, 12)),
+      ...(sessions.remoteTally[2].cumulative === 0 ? [] : [row('Generic IKEv2 Remote Access', sessions.active(2, 'remote'), sessions.remoteTally[2].cumulative, sessions.remoteTally[2].peak, 12)]),
+      ...(sessions.remoteTally[1].cumulative === 0 ? [] : [row('IKEv1 IPsec/L2TP IPsec', sessions.active(1, 'remote'), sessions.remoteTally[1].cumulative, sessions.remoteTally[1].peak, 12)]),
+      ...(kinds.length === 0 ? [] : [row('Site-to-Site VPN', sites.length, siteTotal, sites.length === all.length ? sessions.overallPeak : Math.max(sessions.sessionTally[1].peak, sessions.sessionTally[2].peak), 12)]),
+      ...kinds.map((version) => row(`  IKEv${version} IPsec`, sessions.active(version, 'l2l'), sessions.sessionTally[version].cumulative, sessions.sessionTally[version].peak, 12)),
       RULE, `${row('Total Active and Inactive', all.length, 0).split(':').slice(0, 2).join(':').trimEnd()}             Total Cumulative : ${String(total).padStart(7)}`, RULE, '',
       RULE, 'Tunnels Summary', RULE,
       `${' '.repeat(31)}Active : Cumulative : Peak Concurrent`, `${' '.repeat(29)}${'-'.repeat(46)}`,
@@ -211,16 +227,17 @@ export class AsaVpnViews {
     ].join('\n');
   }
 
-  sessions(wanted: { readonly detail: boolean; readonly index?: string; readonly filter?: { readonly by: string; readonly value: string } }): string {
+  sessions(wanted: { readonly detail: boolean; readonly subject?: string; readonly index?: string; readonly filter?: { readonly by: string; readonly value: string } }): string {
     const { filter } = wanted;
     const shown = this.fw.vpnSessions().all().filter((session) => (wanted.index === undefined || String(session.index) === wanted.index)
-      && (filter === undefined || (filter.by === 'ipaddress' ? session.peer : session.group) === filter.value));
-    if (shown.length === 0) return '';
-    return [`Session Type: LAN-to-LAN${wanted.detail ? ' Detailed' : ''}`, ...shown.flatMap((session) => ['', ...this.session(session, wanted.detail)])].join('\n');
+      && (wanted.subject === undefined || kindOf(session) === wanted.subject) && (filter === undefined || filteredBy(session, filter.by) === filter.value));
+    const kinds = [...new Set(shown.map(kindOf))];
+    return kinds.flatMap((kind) => [`Session Type: ${SESSION_TITLES[kind]}${wanted.detail ? ' Detailed' : ''}`,
+      ...shown.filter((session) => kindOf(session) === kind).flatMap((session) => ['', ...this.session(session, wanted.detail)])]).join('\n');
   }
 
   private session(session: AsaVpnSession, detail: boolean): string[] {
-    const { ike, children, index } = session;
+    const { ike, children, index, client } = session;
     const ikeKind = `IKEv${ike.version}`;
     const childKind = children.some(({ sa }) => sa.natT) ? 'IPsecOverNatT' : 'IPsec';
     const summed = (ikeLabel: string, labels: readonly string[]): string => [
@@ -229,22 +246,26 @@ export class AsaVpnViews {
     const total = (read: (sa: Readonly<IPSec_SA>) => number): number => children.reduce((sum, { sa }) => sum + read(sa), 0);
     const now = this.fw.now();
     return [
-      `Connection   : ${session.group}`, pair(['Index', index], ['IP Addr', session.peer]), pair(['Protocol', children.length === 0 ? ikeKind : `${ikeKind} ${childKind}`]),
+      ...(client === undefined ? [`Connection   : ${session.group}`, pair(['Index', index], ['IP Addr', session.peer])]
+        : [pair(['Username', client.user], ['Index', index]), pair(['Assigned IP', client.address ?? ''], ['Public IP', peerAddress(session.peer)])]),
+      pair(['Protocol', children.length === 0 ? ikeKind : `${ikeKind} ${childKind}`]),
       pair(['Encryption', summed(cipherLabel(ike.encryption), children.map(({ sa }) => cipherLabel(espCipher(sa))))]),
       pair(['Hashing', summed(hashLabel(ike.integrity), children.map(({ sa }) => hashLabel(espHash(sa))))]),
       pair(['Bytes Tx', total((sa) => sa.bytesEncaps)], ['Bytes Rx', total((sa) => sa.bytesDecaps)]),
+      ...(client === undefined ? [] : [pair(['Group Policy', client.policyName], ['Tunnel Group', client.group])]),
       pair(['Login Time', this.fw.deviceClock().weekdayStamp(session.startedMs)]), pair(['Duration', duration(now - session.startedMs)]),
       ...(detail ? ['', `${ikeKind} Tunnels: 1`, ...(children.length === 0 ? [] : [`${childKind} Tunnels: ${children.length}`]), '', ...this.ikeTunnel(session), ...this.childTunnels(session, childKind)] : []),
     ];
   }
 
-  private ikeTunnel({ ike, index, peer }: AsaVpnSession): string[] {
-    const { filter } = this.fw.siteToSite().configuration.policyOf(this.fw.siteToSite().groupOf(peer));
-    const auth = ike.authentication === 'pre-share' ? 'preSharedKeys' : 'rsaCertificate';
+  private ikeTunnel({ ike, index, peer, client }: AsaVpnSession): string[] {
+    const { filter } = client?.policy ?? this.fw.siteToSite().configuration.policyOf(this.fw.siteToSite().groupOf(peer));
+    const proof = ike.authentication === 'pre-share' ? 'preSharedKeys' : 'rsaCertificate';
+    const auth = ike.version === 1 && client !== undefined ? `${proof}Xauth` : proof;
     return [
       `IKEv${ike.version}:`, `  ${pair(['Tunnel ID', `${index}.1`])}`, `  ${pair(['UDP Src Port', ike.port], ['UDP Dst Port', ike.port])}`,
-      ...(ike.version === 1 ? [`  ${pair(['IKE Neg Mode', ike.state === 'AM_ACTIVE' ? 'Aggressive' : 'Main'], ['Auth Mode', auth])}`]
-        : [`  ${pair(['Rem Auth Mode', auth])}`, `  ${pair(['Loc Auth Mode', auth])}`]),
+      ...(ike.version === 1 ? [`  ${pair(['IKE Neg Mode', ike.aggressive ? 'Aggressive' : 'Main'], ['Auth Mode', auth])}`]
+        : [`  ${pair(['Rem Auth Mode', ike.eap?.proves === 'remote' ? 'EAP' : auth])}`, `  ${pair(['Loc Auth Mode', auth])}`]),
       `  ${pair(['Encryption', cipherLabel(ike.encryption)], ['Hashing', hashLabel(ike.integrity)])}`,
       `  ${pair(['Rekey Int (T)', `${ike.lifetimeSeconds} Seconds`], ['Rekey Left(T)', `${ike.lifetimeSeconds - ike.ageSeconds} Seconds`])}`,
       ...(ike.version === 1 ? [`  ${pair(['D/H Group', ike.dhGroup])}`] : [`  ${pair(['PRF', hashLabel(ike.prf ?? ike.integrity)], ['D/H Group', ike.dhGroup])}`]),
