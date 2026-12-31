@@ -117,6 +117,7 @@ export class AsaFirewall extends Firewall {
   private readonly policies = new AsaServicePolicies(
     (acl, flow, addressesOnly) => this.accessRules.classifies(acl, flow, addressesOnly),
     (port) => this.getZoneTable().zoneOf(port),
+    () => this.now(),
   );
 
   private readonly vpn = new AsaVpn({

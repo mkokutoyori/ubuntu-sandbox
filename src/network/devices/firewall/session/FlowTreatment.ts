@@ -38,6 +38,7 @@ export interface FlowTreatment {
   readonly resetsIdle: boolean;
   readonly ignoresTcpState: boolean;
   readonly limits?: ConnectionLimits;
+  readonly admits?: (direction: FlowDirection, bytes: number) => boolean;
 }
 
 export type FlowTreatmentReader = (flow: TreatedFlow) => FlowTreatment;
