@@ -103,7 +103,7 @@ describe('un datagramme UDP sur IPv6 PORTE une somme de controle', () => {
   it('le trajet complet aboutit — donc l\'emetteur a calcule ce que le recepteur exige', async () => {
     const { a, b } = await laboratoire();
     let recu: unknown = null;
-    b.udpBind(9999, ({ udp }) => { recu = udp.payload; });
+    b.udpBind(9999, ({ udp }) => { recu = udp.payload; }, undefined, { families: ['ipv6'] });
     await a.executeCommand(`ping6 -c 1 ${B}`);
     a.sendUdpDatagramTo(new IPv6Address(B), 9999, 40000, 'bonjour', 7);
     expect(recu).toBe('bonjour');
@@ -112,7 +112,7 @@ describe('un datagramme UDP sur IPv6 PORTE une somme de controle', () => {
   it('et le trajet par la BOUCLE aboutit', async () => {
     const { a } = await laboratoire();
     let recu: unknown = null;
-    a.udpBind(7777, ({ udp }) => { recu = udp.payload; });
+    a.udpBind(7777, ({ udp }) => { recu = udp.payload; }, undefined, { families: ['ipv6'] });
     a.sendUdpDatagramTo(new IPv6Address(A), 7777, 40000, 'local', 5);
     expect(recu).toBe('local');
   });
@@ -122,7 +122,7 @@ describe('et la reception applique la RFC 8200 §8.1', () => {
   async function livreA9999(udp: UDPPacket): Promise<boolean> {
     const { a, b } = await laboratoire();
     let recu = false;
-    a.udpBind(9999, () => { recu = true; });
+    a.udpBind(9999, () => { recu = true; }, undefined, { families: ['ipv6'] });
     injecter(a, B, A, udp, b.getPort('eth0')!.getMAC());
     return recu;
   }

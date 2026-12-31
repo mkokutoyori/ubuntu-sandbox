@@ -9365,7 +9365,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const agent = this.getNtpAgent();
     this.udpBind(UDP_PORT_NTP, ({ inPort, sourceIP, udp }) => {
       agent.handleUdp(inPort, sourceIP as IPAddress, udp);
-    }, identity.processName, { pid: identity.pid, service: identity.service });
+    }, identity.processName, { pid: identity.pid, service: identity.service, families: DUAL_STACK });
     if (this.ntpPortOpened) return;
     this.ntpPortOpened = true;
     this.getW32Time().applyConfiguration();

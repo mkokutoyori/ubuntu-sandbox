@@ -3935,7 +3935,7 @@ export abstract class EndHost extends Equipment {
         this.udpBindAddress(address, port, listener, processName, undefined, owner);
         return null;
       }
-      return this.udpBind(port, listener, processName, owner) === false ? 'EADDRINUSE' : null;
+      return this.udpBind(port, listener, processName, { ...owner, families: [ipFamilyOf(address ?? '0.0.0.0')] }) === false ? 'EADDRINUSE' : null;
     } catch (error) {
       if (error instanceof Error && error.message.startsWith('EACCES')) return 'EACCES';
       if (error instanceof Error && error.message.startsWith('EADDRINUSE')) return 'EADDRINUSE';
@@ -3961,7 +3961,7 @@ export abstract class EndHost extends Equipment {
     let localPort: number | false;
     try {
       localPort = this.udpBind(options.localPort ?? PORT_ANY, options.onDatagram ?? (() => undefined), options.processName,
-        { pid: options.pid, uid: options.uid });
+        { pid: options.pid, uid: options.uid, families: [remote instanceof IPv6Address ? 'ipv6' : 'ipv4'] });
     } catch (error) {
       if (error instanceof Error && error.message.startsWith('EACCES')) return 'EACCES';
       throw error;
@@ -4506,6 +4506,13 @@ export abstract class EndHost extends Equipment {
     return this.udpAddressListeners.get(`${own}:${port}`);
   }
 
+  private udpPortHears(port: number, destination: IPAddress | IPv6Address, inPort: string): boolean {
+    const bindings = this.socketTable.bindingsOn(port, 'udp').filter((entry) => !this.udpAddressListeners.has(`${entry.localAddress}:${port}`));
+    const family = destination instanceof IPv6Address ? 'ipv6' : 'ipv4';
+    return bindings.length === 0 || bindings.some((entry) => ipFamilyOf(entry.localAddress) === family
+      && (entry.boundDevice === undefined || entry.boundDevice === inPort));
+  }
+
   private dispatchUdpToListener(
     portName: string, udp: UDPPacket,
     sourceIP: IPAddress | IPv6Address, destinationIP: IPAddress | IPv6Address,
@@ -4525,7 +4532,7 @@ export abstract class EndHost extends Equipment {
     const listener = group !== undefined && group.length > 1
       ? group[reusePortHash(sourceIP.toString(), udp.sourcePort) % group.length].listener
       : this.udpListeners.get(udp.destinationPort);
-    if (!listener) return false;
+    if (!listener || !this.udpPortHears(udp.destinationPort, destinationIP, portName)) return false;
     const accepts = this.udpDestinationFilters.get(udp.destinationPort);
     if (accepts !== undefined && !accepts(destinationIP, portName)) return false;
     listener({ inPort: portName, sourceIP, destinationIP, udp, sourceMAC, ipOptions });
@@ -4785,7 +4792,7 @@ export abstract class EndHost extends Equipment {
         if (!response) return;
         reply = response;
         for (const resume of waiting.splice(0)) resume(response);
-      }, 'resolver');
+      }, 'resolver', { families: [serverIP instanceof IPv6Address ? 'ipv6' : 'ipv4'] });
     } catch {
       return null;
     }
