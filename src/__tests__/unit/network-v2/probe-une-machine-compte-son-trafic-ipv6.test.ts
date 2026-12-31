@@ -293,7 +293,7 @@ describe('UDP over IPv6', () => {
   it('a datagram to a served port: Udp6OutDatagrams on the sender, Udp6InDatagrams on the target, nothing in the IPv4 books', async () => {
     const b = await bench();
     const seen: string[] = [];
-    b.windows.udpBind(40200, ({ udp }) => { seen.push(String(udp.payload)); });
+    b.windows.udpBind(40200, ({ udp }) => { seen.push(String(udp.payload)); }, undefined, { families: ['ipv6'] });
     await b.measure(() => b.linux.executeCommand('ping -6 -c 1 fd00::7'));
     const d = await b.measure(async () => {
       b.linux.sendUdpDatagram6(new IPv6Address('fd00::7'), 40200, 40000, 'hello', 5);
@@ -318,7 +318,7 @@ describe('UDP over IPv6', () => {
 
   it('a datagram with a wrong checksum is a receive error and a checksum error, never a delivery', async () => {
     const b = await bench();
-    b.windows.udpBind(40200, () => undefined);
+    b.windows.udpBind(40200, () => undefined, undefined, { families: ['ipv6'] });
     await b.measure(() => b.linux.executeCommand('ping -6 -c 1 fd00::7'));
     const d = await b.measure(async () => {
       const udp = { type: 'udp' as const, sourcePort: 40000, destinationPort: 40200, length: 9, checksum: 1, payload: 'x' };
@@ -515,7 +515,7 @@ describe('what the IPv6 layer refuses on arrival (net/ipv6/ip6_input.c, ip6_rcv_
 describe('traffic that never leaves the machine is still traffic (real packets only)', () => {
   it('a UDP datagram to ::1 is one packet out and one in, with no frame on the cable', async () => {
     const b = await bench();
-    b.linux.udpBind(40300, () => undefined);
+    b.linux.udpBind(40300, () => undefined, undefined, { families: ['ipv6'] });
     const d = await b.measure(async () => {
       b.linux.sendUdpDatagram6(new IPv6Address('::1'), 40300, 40301, 'x', 1);
     });

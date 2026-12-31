@@ -153,7 +153,7 @@ import {
 } from './linux/http/nginx/NginxFiles';
 import { NGINX_MIME_TYPES, NGINX_MIME_TYPES_PATH } from './linux/http/nginx/NginxMimeTypes';
 import type { NssHostEntry, NssStatus } from './linux/nss/types';
-import { ipFamilyOf, wildcardAddressOf, type IpFamily, type TcpStack } from '../tcp/TcpStack';
+import { DUAL_STACK, ipFamilyOf, type IpFamily, type TcpStack } from '../tcp/TcpStack';
 import { parseDialAddress, type DialAddress } from '../tcp/dial';
 import { scopedToLink } from '../snmp/Endpoint';
 import type { TcpEcnPolicy } from '../tcp/TcpEcn';
@@ -1545,13 +1545,13 @@ export abstract class LinuxMachine extends EndHost
     const bound = [
       this.udpBind(RADCLIENT_COA_SOURCE_PORT, (dgram) => {
         if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.coaClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
-      }, RADIUS_UTILS_SOCKET),
+      }, RADIUS_UTILS_SOCKET, { families: DUAL_STACK }),
       this.udpBind(RADCLIENT_ACCT_SOURCE_PORT, (dgram) => {
         if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.radacctClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
-      }, RADIUS_UTILS_SOCKET),
+      }, RADIUS_UTILS_SOCKET, { families: DUAL_STACK }),
       this.udpBind(RADTEST_SOURCE_PORT, (dgram) => {
         if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.radtestClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
-      }, RADIUS_UTILS_SOCKET),
+      }, RADIUS_UTILS_SOCKET, { families: DUAL_STACK }),
     ];
     return () => {
       for (const port of bound) if (port !== false) this.udpClose(port);
@@ -2924,7 +2924,6 @@ export abstract class LinuxMachine extends EndHost
     if (address.isUnspecified()) {
       return this.udpBind(port, deliver, processName, {
         pid, uid: 0, families: [ipFamilyOf(address.toString())], boundDevice,
-        acceptsDestination: (destination, inPort) => this.wildcardUdpSocketHears(port, destination, inPort),
       }) !== false;
     }
     try {
@@ -2933,12 +2932,6 @@ export abstract class LinuxMachine extends EndHost
     } catch {
       return false;
     }
-  }
-
-  private wildcardUdpSocketHears(port: number, destination: DialAddress, inPort: string): boolean {
-    const wildcard = wildcardAddressOf(ipFamilyOf(destination.toString()));
-    return this.socketTable.getAll().some((entry) => entry.protocol === 'udp' && entry.localPort === port && entry.remoteAddress === '*'
-      && entry.localAddress === wildcard && (entry.boundDevice === undefined || entry.boundDevice === inPort));
   }
 
   private sendScopedUdpDatagram6(
@@ -2955,7 +2948,6 @@ export abstract class LinuxMachine extends EndHost
       udpBind: (port, listener, name, { family, iface }) => this.udpBind(port,
         (delivery) => listener({ ...delivery, sourceIP: scopedToLink(delivery.sourceIP, delivery.inPort) }), name, {
           families: [family], boundDevice: iface ?? undefined,
-          acceptsDestination: (destination, inPort) => ipFamilyOf(destination.toString()) === family && (iface === null || iface === inPort),
         }),
       udpClose: (port) => this.udpClose(port),
       hasInterface: (name) => this.ports.has(name),
@@ -3058,7 +3050,7 @@ export abstract class LinuxMachine extends EndHost
         if (this.ntpPortsBound.has(port)) return true;
         const bound = this.udpBind(port, ({ inPort, sourceIP, udp }) => {
           this.getNtpAgent().handleUdp(inPort, sourceIP as IPAddress, udp);
-        }, 'chronyd') !== false;
+        }, 'chronyd', { families: DUAL_STACK }) !== false;
         if (bound) this.ntpPortsBound.add(port);
         return bound;
       },
@@ -5183,7 +5175,7 @@ export abstract class LinuxMachine extends EndHost
     const bound = this.udpBind(requested, ({ sourceIP, udp }) => {
       if (!isUndecodedPayload(udp.payload)) return;
       device.receive({ ip: sourceIP.toString(), port: udp.sourcePort }, udp.payload.bytes);
-    }, `wg-${name}`, { pid: 0, uid: 0 });
+    }, `wg-${name}`, { pid: 0, uid: 0, families: DUAL_STACK });
     if (bound === false) {
       this.wireguardPorts.delete(name);
       return 'Address already in use';

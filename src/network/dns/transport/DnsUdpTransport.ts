@@ -4,6 +4,7 @@ import { RRType } from '@/network/dns/wire/RRType';
 import { encodeDnsMessage, decodeDnsMessage } from '@/network/dns/wire/DnsMessageCodec';
 import { findOpt, CLASSIC_UDP_PAYLOAD_SIZE, DEFAULT_EDNS_PAYLOAD_SIZE } from '@/network/dns/wire/EdnsOptRecord';
 import type { DnsMessage } from '@/network/dns/wire/DnsMessage';
+import { DUAL_STACK } from '@/network/tcp/TcpStack';
 import type { ResourceRecord, ResourceRecordData } from '@/network/dns/wire/ResourceRecord';
 import { observedExchange, type DnsPacketObserver } from '@/network/dns/transport/DnsPacketObserver';
 
@@ -144,7 +145,7 @@ export function bindDnsUdpServer(
 ): void {
   if (address === undefined) releaseResolvedStub(host, 'udp', port);
   const bind = (listener: Parameters<EndHost['udpBind']>[1]): void => {
-    if (address === undefined) host.udpBind(port, listener, processName, owner);
+    if (address === undefined) host.udpBind(port, listener, processName, { families: DUAL_STACK, ...owner });
     else host.udpBindAddress(address, port, listener, processName, boundDevice);
   };
   bind(({ sourceIP, destinationIP, udp }) => {

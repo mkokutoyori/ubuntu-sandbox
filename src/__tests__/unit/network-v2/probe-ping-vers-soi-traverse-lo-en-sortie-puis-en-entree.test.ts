@@ -309,8 +309,8 @@ describe('the size rule is decided by the route : before anything is asked of th
 describe('UDP to oneself crosses the same two chains', () => {
   const PORT = 5000;
 
-  function listener(host: LinuxPC): void {
-    host.udpListen(PORT, 'probe', {});
+  function listener(host: LinuxPC, address: string): void {
+    host.udpListen(PORT, 'probe', {}, undefined, address);
   }
 
   const received = async (host: LinuxPC, tool: 'iptables' | 'ip6tables'): Promise<number> => {
@@ -329,7 +329,7 @@ describe('UDP to oneself crosses the same two chains', () => {
     ['IPv6', 'ip6tables', (host: LinuxPC) => host.sendUdpDatagram6(new IPv6Address('::1'), PORT, 4000, 'x', 1)],
   ] as const)('%s : TEMOIN, then OUTPUT refuses the send, then INPUT loses it', async (_name, tool, send) => {
     const host = machine();
-    listener(host);
+    listener(host, tool === 'ip6tables' ? '::' : '0.0.0.0');
     expect(send(host)).toBe(true);
     expect(await received(host, tool)).toBe(1);
 
@@ -347,7 +347,7 @@ describe('UDP to oneself crosses the same two chains', () => {
 
   it('a REJECT in OUTPUT refuses the send like a DROP does', async () => {
     const host = machine();
-    listener(host);
+    listener(host, '0.0.0.0');
     await sudo(host, `iptables -A OUTPUT -o lo -p udp --dport ${PORT} -j REJECT`);
     expect(host.sendUdpDatagram(new IPAddress('127.0.0.1'), PORT, 4000, 'x', 1)).toBe(false);
   });

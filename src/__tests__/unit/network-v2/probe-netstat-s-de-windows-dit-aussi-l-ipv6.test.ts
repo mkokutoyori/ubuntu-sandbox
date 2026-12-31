@@ -281,7 +281,7 @@ describe('the IPv6 blocks count what the machine saw in IPv6', () => {
 
   it('a datagram to a bound UDP port over IPv6 is a datagram of the IPv6 block, and a closed port a "no port"', async () => {
     const { linux, windows } = await lab();
-    windows.udpBind(40200, () => undefined);
+    windows.udpBind(40200, () => undefined, undefined, { families: ['ipv4', 'ipv6'] });
     const seen = async () => {
       const text = await windows.executeCommand('netstat -s');
       const six = blockOf(text, 'UDP Statistics for IPv6');

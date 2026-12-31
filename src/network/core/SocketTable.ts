@@ -521,6 +521,12 @@ export class SocketTable {
     return this.getAll().filter(s => s.state === 'ESTABLISHED');
   }
 
+  bindingsOn(port: number, protocol: SocketProtocol): SocketEntry[] {
+    const bindings: SocketEntry[] = [];
+    for (const entry of this.sockets.values()) if (entry.localPort === port && entry.protocol === protocol) bindings.push(entry);
+    return bindings;
+  }
+
   findByLocalPort(port: number, protocol?: SocketProtocol): SocketEntry | undefined {
     for (const s of this.sockets.values()) {
       if (s.localPort === port && (protocol === undefined || s.protocol === protocol)) {

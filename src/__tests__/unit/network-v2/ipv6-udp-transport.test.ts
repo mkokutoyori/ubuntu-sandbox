@@ -36,7 +36,7 @@ describe('UDP over IPv6 — real datagram delivery (RFC 8200)', () => {
   it('delivers a datagram to a listener bound on the IPv6 destination port', async () => {
     const { pc1, pc2 } = buildLan();
     const received: UdpDelivery[] = [];
-    pc2.udpBind(9999, (delivery) => received.push(delivery));
+    pc2.udpBind(9999, (delivery) => received.push(delivery), undefined, { families: ['ipv6'] });
 
     const sent = pc1.sendUdpDatagram6(new IPv6Address('2001:db8::2'), 9999, 5555, { text: 'hi6' }, 3);
     await waitUntil(() => received.length > 0);
@@ -55,8 +55,8 @@ describe('UDP over IPv6 — real datagram delivery (RFC 8200)', () => {
 
     pc2.udpBind(7, ({ sourceIP, udp }) => {
       pc2.sendUdpDatagram6(sourceIP as IPv6Address, udp.sourcePort, 7, udp.payload, 4);
-    });
-    pc1.udpBind(51000, (delivery) => answers.push(delivery));
+    }, undefined, { families: ['ipv6'] });
+    pc1.udpBind(51000, (delivery) => answers.push(delivery), undefined, { families: ['ipv6'] });
 
     pc1.sendUdpDatagram6(new IPv6Address('2001:db8::2'), 7, 51000, 'ping', 4);
     await waitUntil(() => answers.length > 0);
@@ -70,7 +70,7 @@ describe('UDP over IPv6 — real datagram delivery (RFC 8200)', () => {
   it('delivers loopback datagrams locally without touching the wire', () => {
     const { pc1 } = buildLan();
     const received: UdpDelivery[] = [];
-    pc1.udpBind(8888, (delivery) => received.push(delivery));
+    pc1.udpBind(8888, (delivery) => received.push(delivery), undefined, { families: ['ipv6'] });
 
     const sent = pc1.sendUdpDatagram6(new IPv6Address('::1'), 8888, 4444, 'local6', 6);
 
@@ -87,7 +87,7 @@ describe('UDP over IPv6 — real datagram delivery (RFC 8200)', () => {
   it('sendUdpDatagramTo dispatches to the IPv6 path for an IPv6 destination', async () => {
     const { pc1, pc2 } = buildLan();
     const received: UdpDelivery[] = [];
-    pc2.udpBind(1234, (delivery) => received.push(delivery));
+    pc2.udpBind(1234, (delivery) => received.push(delivery), undefined, { families: ['ipv6'] });
 
     pc1.sendUdpDatagramTo(new IPv6Address('2001:db8::2'), 1234, 6000, 'via-dispatch', 12);
     await waitUntil(() => received.length > 0);
