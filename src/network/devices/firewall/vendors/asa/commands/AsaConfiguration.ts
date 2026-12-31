@@ -10,6 +10,7 @@ import type { AsaAdministration } from './AsaAdministration';
 import { interfacesBootShutdown } from '@/network/devices/inspection/InterfaceStatusView';
 import type { AsaAccessCommands } from './AsaAccessCommands';
 import type { AsaNatCommands } from './AsaNatCommands';
+import type { AsaInspectPolicyCommands } from './AsaInspectPolicyCommands';
 import type { AsaServicePolicyCommands } from './AsaServicePolicyCommands';
 import type { AsaFailoverCommands } from './AsaFailoverCommands';
 import type { AsaFlowExportCommands } from './AsaFlowExportCommands';
@@ -57,6 +58,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     private readonly threat: () => AsaThreatCommands,
     private readonly multicast: () => AsaMulticastCommands,
     private readonly pki: () => AsaPkiCommands,
+    private readonly inspectPolicies: () => AsaInspectPolicyCommands,
     private readonly replay: (lines: readonly string[]) => void,
   ) {}
 
@@ -72,11 +74,17 @@ export class AsaConfiguration implements AsaConfigurationHost {
   }
 
   private section(words: readonly string[]): string[] {
+    const everything = words[0] === 'all';
+    if (everything) return words[1] === 'policy-map' ? this.kept(words.slice(1), this.fw.servicePolicies().configurationLines(true)) : [ASA_INVALID_INPUT];
+    return this.kept(words, this.lines());
+  }
+
+  private kept(words: readonly string[], lines: readonly string[]): string[] {
     const named = words[0] === 'interface' && words[1] !== undefined ? this.fw.interfaceTyped(words.slice(1).join(' ')) : undefined;
     const wanted = (named === undefined ? words : ['interface', named]).map((word) => word.toLowerCase());
     const kept: string[] = [];
     let keeping = false;
-    for (const line of this.lines()) {
+    for (const line of lines) {
       if (line === '!') { keeping = false; continue; }
       if (!line.startsWith(' ')) {
         const typed = line.toLowerCase().replace(/^no /, '').split(' ');
@@ -100,6 +108,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       'names', ...[...state.names].map(([name, address]) => `name ${address} ${name}`),
       ...this.multicast().routingLines(),
       '!', ...this.interfaceLines(),
+      ...fw.servicePolicies().applications.patterns.lines(),
       ...policy.timeRangeLines(),
       ...state.banners.lines(),
       ...fw.deviceClock().lines(),
@@ -277,6 +286,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (SERVICE_POLICY_SECTIONS.includes(section)) return this.servicePolicies.clearConfiguration(section, name);
     if (VPN_SECTIONS.includes(section)) return this.siteToSite.clearConfiguration(section, name);
     if (section === 'aaa-server') return this.aaa.clearConfiguration(name);
+    if (section === 'regex') { if (name !== undefined) return ASA_INVALID_INPUT; this.inspectPolicies().clearRegexes(); return ''; }
     if (section === 'event') { if (name !== 'manager') return ASA_INVALID_INPUT; this.events().clear(); return ''; }
     if (section === 'route-map' || section === 'prefix-list') return this.routeMaps().clear(section, name);
     if (section === 'sla' && name !== 'monitor') return name === undefined ? ASA_INCOMPLETE : ASA_INVALID_INPUT;

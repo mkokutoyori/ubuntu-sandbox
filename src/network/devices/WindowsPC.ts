@@ -7775,6 +7775,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         resolveCurlName(name, family ?? null, { v4: (n) => this.resolveHostname(n), v6: (n) => this.resolveHostname6(n), destinations: this.destinationSelectionPort() }),
       tcpStack: () => this.getTcpStack(),
       interfaceAddress: (name: string): string | null => this.getPorts().find(port => port.getName() === name)?.getIPAddress()?.toString() ?? null,
+      resetText: 'Connection was reset',
       ownsAddress: (address: string): boolean => {
         const ip = IPAddress.tryParse(address);
         return ip !== null && this.isLocalAddress(ip);

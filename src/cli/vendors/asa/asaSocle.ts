@@ -11,6 +11,7 @@ import { isArgumentSpec } from '../../ArgumentTypes';
 import { asaInterfaceFamily, type AsaInterfaceHost } from './asaInterfaceFamily';
 import { asaRoutingFamily, type AsaRoutingHosts } from './asaRoutingFamily';
 import { asaServicePolicyFamily, type AsaServicePolicyHost } from './asaServicePolicyFamily';
+import { asaInspectPolicyFamily, type AsaInspectPolicyHost } from './asaInspectPolicyFamily';
 import { asaNatFamily, type AsaNatHost } from './asaNatFamily';
 import { asaConnectionFamily, type AsaConnectionHost } from './asaConnectionFamily';
 import { asaTroubleshootingFamily, type AsaTroubleshootingHost } from './asaTroubleshootingFamily';
@@ -63,6 +64,7 @@ export interface AsaSocleHosts {
   readonly configuration: () => AsaConfigurationHost;
   readonly routing: () => AsaRoutingHosts;
   readonly servicePolicies: () => AsaServicePolicyHost;
+  readonly inspectPolicies: () => AsaInspectPolicyHost;
   readonly translations: () => AsaNatHost;
   readonly connections: () => AsaConnectionHost;
   readonly troubleshooting: () => AsaTroubleshootingHost;
@@ -123,6 +125,7 @@ export class AsaSocle {
     for (const spec of asaAdministrationFamily(hosts.administration)) this.table.declare(spec);
     for (const spec of asaInterfaceFamily(hosts.interfaces)) this.table.declare(spec);
     for (const spec of asaServicePolicyFamily(hosts.servicePolicies)) this.table.declare(spec);
+    for (const spec of asaInspectPolicyFamily(hosts.inspectPolicies)) this.table.declare(spec);
     for (const spec of asaNatFamily(hosts.translations)) this.table.declare(spec);
     for (const spec of asaConnectionFamily(hosts.connections)) this.table.declare(spec);
     for (const spec of asaTroubleshootingFamily(hosts.troubleshooting)) this.table.declare(spec);

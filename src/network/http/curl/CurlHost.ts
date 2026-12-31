@@ -27,6 +27,7 @@ export interface CurlHost {
   readFile(path: string): string | null;
   fileStatus?(path: string): { readonly kind: 'file' | 'directory'; readonly mtimeMs: number } | null;
   readonly manualBuiltIn?: boolean;
+  readonly resetText?: string;
   writeFile(target: string, content: string): boolean;
   writeRefusal?(target: string): string | null;
   readonly signal?: AbortSignal;

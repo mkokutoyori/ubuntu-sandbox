@@ -783,6 +783,7 @@ export class Firewall extends Equipment {
         closeCrossFamily(this.getVdom(vdom).sessions, session);
         if (translatedLeg) return;
         if (reason === 'timeout') this.resetExpiredSession(vdom, session);
+        if (reason === 'appliance-reset') this.resetBothEnds(vdom, session);
         this.trafficLogger?.onSessionClosed(session, reason);
         this.exportNetflow(session);
         this.sessionObserver?.(session, reason);
@@ -4659,12 +4660,15 @@ export class Firewall extends Equipment {
   }
 
   private resetExpiredSession(vdomName: string, session: FirewallSession): void {
-    if (session.c2s.protocol !== IP_PROTO_TCP || session.nextSequence === undefined) return;
     const rule = this.vdoms.require(vdomName).policy.ordered().find(r => r.id === session.policyId);
-    if (rule?.timeoutSendRst !== true && session.treatment?.resetsIdle !== true) return;
+    if (rule?.timeoutSendRst === true || session.treatment?.resetsIdle === true) this.resetBothEnds(vdomName, session);
+  }
 
-    const towardServer = session.nextSequence.c2s;
-    const towardClient = session.nextSequence.s2c;
+  private resetBothEnds(vdomName: string, session: FirewallSession): void {
+    if (session.c2s.protocol !== IP_PROTO_TCP || session.nextSequence === undefined) return;
+    const { c2s, s2c } = session.nextSequence;
+    const towardServer = c2s === undefined ? undefined : session.streamShift?.shifted('c2s', c2s) ?? c2s;
+    const towardClient = s2c === undefined ? undefined : session.streamShift?.shifted('s2c', s2c) ?? s2c;
     if (towardServer !== undefined) {
       this.sendSessionReset(vdomName, session.s2c.destIP, session.s2c.destPort,
         session.s2c.sourceIP, session.s2c.sourcePort, towardServer);

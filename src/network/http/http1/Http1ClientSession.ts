@@ -1,5 +1,6 @@
 import type { TcpStack, TcpSocket } from '@/network/tcp/TcpStack';
 import { whileUnacknowledged } from '@/network/tcp/OutstandingData';
+import type { TcpCloseReason } from '@/network/tcp/types';
 import type { HttpMessage } from '../semantics/types';
 import { encodeRequest, parseResponse, type Http1EncodeOptions } from './Http1Wire';
 import type { IEventBus } from '@/events/EventBus';
@@ -8,7 +9,7 @@ import { randomRequestId } from '../events';
 export interface Http1SendResult {
   ok: boolean;
   error?: string;
-  failure?: 'refused' | 'timeout' | 'unreachable' | 'prohibited' | 'response-timeout';
+  failure?: 'refused' | 'timeout' | 'unreachable' | 'prohibited' | 'response-timeout' | 'reset';
   elapsedMs?: number;
   response?: HttpMessage;
 }
@@ -49,6 +50,10 @@ export class Http1ClientSession {
 
   private connectFailure: NonNullable<Http1SendResult['failure']> = 'refused';
 
+  private noAnswer(closedBy: TcpCloseReason | null, fail: (error: string) => Http1SendResult): Http1SendResult {
+    return closedBy === 'rst' ? { ...fail('Connection reset by peer'), failure: 'reset' } : fail('Empty reply from server');
+  }
+
   private connectError(): string {
     const reason = { refused: 'Connection refused', timeout: 'Connection timed out', unreachable: 'No route to host', prohibited: 'Connection refused' }[this.connectFailure];
     return `Failed to connect to ${this.targetIp} port ${this.port}: ${reason}`;
@@ -69,11 +74,14 @@ export class Http1ClientSession {
     if (!socket) return { ...fail(this.connectError()), failure: this.connectFailure };
 
     let raw: string | null = null;
+    let closedBy: TcpCloseReason | null = null;
     const unsubscribe = socket.onData((data) => { raw = String(data); });
+    const stopClose = socket.onClose((reason) => { closedBy = reason; });
     socket.write(encodeRequest(request, opts));
     unsubscribe();
+    stopClose();
 
-    if (raw === null) return fail('Empty reply from server');
+    if (raw === null) return this.noAnswer(closedBy, fail);
     const parsed = parseResponse(raw, { suppressBody: request.method === 'HEAD' });
     if (parsed.ok === false) return fail(parsed.reason);
 
@@ -119,29 +127,35 @@ export class Http1ClientSession {
     if (!socket) return { ...fail(this.connectError()), failure: this.connectFailure };
 
     let raw: string | null = null;
-    const unsubscribe = socket.onData((data) => { raw = String(data); });
+    let closedBy: TcpCloseReason | null = null;
+    let wake = (): void => undefined;
+    const unsubscribe = socket.onData((data) => { raw = String(data); wake(); });
+    const stopEnd = socket.onEnd(() => { closedBy ??= 'fin'; wake(); });
+    const stopClose = socket.onClose((reason) => { closedBy ??= reason; wake(); });
+    const stopListening = (): void => { unsubscribe(); stopEnd(); stopClose(); };
+    const settled = (): boolean => raw !== null || closedBy !== null;
     socket.write(encodeRequest(request, opts));
-    for (let tour = 0; raw === null && tour < MICROTASK_BUDGET; tour++) {
+    for (let tour = 0; !settled() && tour < MICROTASK_BUDGET; tour++) {
       await Promise.resolve();
     }
-    if (wait === undefined) await whileUnacknowledged(socket, this.tcpStack.clock(), () => raw !== null);
+    if (wait === undefined) await whileUnacknowledged(socket, this.tcpStack.clock(), settled);
     let waitedMs = 0;
-    if (raw === null && wait !== undefined) {
+    if (!settled() && wait !== undefined) {
       const clock = this.tcpStack.clock();
       const startedAt = clock.now();
       await new Promise<void>((resolve) => {
         const timer = clock.setTimeout(resolve, wait.timeoutMs);
-        const stop = socket.onData((data) => { raw = String(data); clock.clear(timer); stop(); resolve(); });
+        wake = () => { clock.clear(timer); resolve(); };
       });
       waitedMs = Math.round(clock.now() - startedAt);
-      if (raw === null) {
-        unsubscribe();
+      if (!settled()) {
+        stopListening();
         return { ...fail('Operation timed out'), failure: 'response-timeout', elapsedMs: waitedMs };
       }
     }
-    unsubscribe();
+    stopListening();
 
-    if (raw === null) return fail('Empty reply from server');
+    if (raw === null) return this.noAnswer(closedBy, fail);
     const parsed = parseResponse(raw, { suppressBody: request.method === 'HEAD' });
     if (parsed.ok === false) return fail(parsed.reason);
 

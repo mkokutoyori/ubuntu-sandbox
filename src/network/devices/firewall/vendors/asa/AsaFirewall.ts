@@ -1,4 +1,6 @@
 import type { FirewallSession } from '../../session/SessionTable';
+import { AsaConnections, connectionSocket, type AsaConnectionEnd } from './connections/AsaConnections';
+import type { InspectedEnd, InspectedEnds } from './mpf/inspection/InspectorContext';
 import type { FlowDirection } from '../../session/TcpStateMachine';
 import type { TreatedFlow } from '../../session/FlowTreatment';
 import type { IScheduler } from '@/events/Scheduler';
@@ -119,7 +121,14 @@ export class AsaFirewall extends Firewall {
     (acl, flow, addressesOnly) => this.accessRules.classifies(acl, flow, addressesOnly),
     (port) => this.getZoneTable().zoneOf(port),
     () => this.now(),
+    { endsOf: (session) => this.inspectedEndsOf(session), log: (id, text) => this.logNumbered(id, text) },
   );
+
+  private inspectedEndsOf(session: FirewallSession): InspectedEnds {
+    const { initiator, responder, outer, inner } = new AsaConnections(this).of(session);
+    const seen = (end: AsaConnectionEnd): InspectedEnd => ({ address: end.address, socket: connectionSocket(end) });
+    return { client: seen(initiator), server: seen(responder), outer: outer.address, inner: inner.address };
+  }
 
   private readonly vpn = new AsaVpn({
     engine: () => this.getIpsecEngine(),
