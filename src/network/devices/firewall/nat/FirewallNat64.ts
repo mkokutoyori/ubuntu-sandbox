@@ -83,7 +83,7 @@ export class FirewallNat64 {
     this.deps.sessions(vdom).clearMatching(session => session.crossFamily?.pool === pool);
   }
 
-  forward6(ingress: string, packet: IPv6Packet): boolean {
+  forward6(ingress: string, packet: IPv6Packet, reassembled = false): boolean {
     if (this.vipServing(packet, true) === undefined || !this.deps.servedByNaf(packet.destinationIP, ingress)) return false;
     const whole = this.deps.reassemble(ingress, packet);
     if (whole === null) return true;
@@ -114,7 +114,7 @@ export class FirewallNat64 {
     this.deps.observe(naf, 'out', whole);
     this.deps.observe(naf, 'in', translated.packet);
     this.trackIpv4Leg(vdom, translated.packet, egress.iface, translated.pool, admitted);
-    this.deps.forward(egress.iface, whole === packet ? translated.packet : fragmentable(translated.packet), egress.nextHop);
+    this.deps.forward(egress.iface, whole === packet && !reassembled ? translated.packet : fragmentable(translated.packet), egress.nextHop);
     return true;
   }
 

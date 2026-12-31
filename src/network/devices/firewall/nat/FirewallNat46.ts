@@ -1,4 +1,4 @@
-import { computeIPv4Checksum, IPv6Address, type IPv4Packet, type IPv6Packet } from '@/network/core/types';
+import { computeIPv4Checksum, IPv6Address, type ICMPv6Packet, type IPAddress, type IPv4Packet, type IPv6Packet } from '@/network/core/types';
 import { ipv6FromBigInt, ipv6ToBigInt } from '@/network/core/Ipv6Arithmetic';
 import { IPV4_FLAG_DF } from '@/network/core/Ipv4Fragmentation';
 import { translatableProtocol, type Nat64NexthopMtu } from '@/network/nat/nat64/PacketTranslation';
@@ -15,6 +15,7 @@ export interface Nat46Pool {
   readonly name: string;
   readonly from: bigint;
   readonly to: bigint;
+  readonly sourceFor?: (client: IPAddress) => bigint | undefined;
 }
 
 export interface Nat46Destination extends Nat46Target {
@@ -26,6 +27,7 @@ export interface FirewallNat46Deps {
   vdomOf(iface: string): string;
   sessions(vdom: string): SessionTable;
   reassemble(ingress: string, packet: IPv6Packet): IPv6Packet | null;
+  sharesPoolAddresses(): boolean;
   routedToNaf4(vdom: string, address: string): boolean;
   routedToNaf6(address: IPv6Address): boolean;
   egress6(address: IPv6Address): string | undefined;
@@ -85,7 +87,7 @@ export class FirewallNat46 {
     const found = [...this.vips.values()].find(entry => entry.vdom === vdom
       && (entry.vip.definition.followsNat44 ? entry.ruleId === nat44RuleId : nat44RuleId === undefined)
       && entry.vip.serves(arrival));
-    if (found === undefined || !this.deps.routedToNaf4(vdom, packet.destinationIP.toString())) return undefined;
+    if (found === undefined || !this.deps.sharesPoolAddresses() && !this.deps.routedToNaf4(vdom, packet.destinationIP.toString())) return undefined;
     return { ...found.vip.target(packet.destinationIP, destination.port), ruleId: found.ruleId };
   }
 
@@ -104,7 +106,9 @@ export class FirewallNat46 {
     for (const name of poolNames) {
       const pool = this.pools.get(scoped(vdom, name))?.pool;
       if (pool === undefined) continue;
-      const held = allocatePoolEndpoint(pool, ipv4.source.port, false, (address, port) =>
+      const fixed = pool.sourceFor?.(packet.sourceIP);
+      if (pool.sourceFor !== undefined && fixed === undefined) continue;
+      const held = allocatePoolEndpoint(fixed === undefined ? pool : { from: fixed, to: fixed }, ipv4.source.port, fixed !== undefined, (address, port) =>
         translator.isFree(protocol, { source: { ip: ipv6FromBigInt(address).toString(), port }, destination: server(port) }));
       if (held === undefined) continue;
       if (simulated) return true;
@@ -134,9 +138,10 @@ export class FirewallNat46 {
     }
   }
 
-  forward6(ingress: string, packet: IPv6Packet): boolean {
+  forward6(ingress: string, packet: IPv6Packet, reassembled = false): boolean {
     const vdom = this.deps.vdomOf(ingress);
-    if (!this.poolServes(vdom, packet.destinationIP) || !this.deps.routedToNaf6(packet.destinationIP)) return false;
+    if (!this.poolServes(vdom, packet.destinationIP) || (!this.deps.sharesPoolAddresses() && !this.deps.routedToNaf6(packet.destinationIP))) return false;
+    if (this.deps.sharesPoolAddresses() && ((packet.payload as ICMPv6Packet | undefined)?.icmpType === 'echo-request' || !this.translatorOf(vdom).toIpv4(packet).ok)) return false;
     const whole = this.deps.reassemble(ingress, packet);
     if (whole === null) return true;
     if (whole.hopLimit <= 1) return false;
@@ -151,7 +156,7 @@ export class FirewallNat46 {
     const naf = nafInterface(vdom);
     this.deps.observe(naf, 'out', whole);
     this.deps.observe(naf, 'in', result.packet);
-    this.deps.receiveIpv4(naf, whole === packet ? result.packet : afterReassembly(result.packet));
+    this.deps.receiveIpv4(naf, whole === packet && !reassembled ? result.packet : afterReassembly(result.packet));
     const client = held?.session.crossFamily?.peer;
     if (held !== undefined && client !== undefined) mirrorTcpState(sessions, client, held.session);
     return true;

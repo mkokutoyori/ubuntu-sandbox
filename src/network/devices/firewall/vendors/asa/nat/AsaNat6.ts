@@ -157,6 +157,8 @@ export class AsaNat6 implements Nat66Rules {
 
   pools64(ingress: string, packet: IPv6Packet): readonly string[] { return this.fw.nat64Rules.poolsFor(ingress, packet); }
 
+  pools46(probe: PolicyProbe): readonly string[] { return this.fw.nat64Rules.clientPoolsFor(probe); }
+
   answersFor(iface: string, target: IPv6Address): boolean {
     if (this.fw.nat64Rules.serves(iface, target)) return true;
     const address = ipv6ToBigInt(target);
