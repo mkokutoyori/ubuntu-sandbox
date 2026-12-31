@@ -10,6 +10,7 @@ const DENIED = reason('acl-drop', 'Flow is denied by configured rule');
 const NO_ROUTE = reason('no-route', 'No route to host');
 const NAT_FAILED = reason('nat-xlate-failed', 'NAT failed');
 export const ASA_SHUNNED = reason('shunned', 'Packet shunned');
+export const ASA_SPOOFED = reason('rpf-violated', 'Reverse-path verify failed');
 const INSPECTION = reason('inspect-fail', 'Inspection failure');
 
 const BY_VERDICT: Partial<Readonly<Record<VerdictReason, AsaDropReason>>> = Object.freeze({
@@ -25,7 +26,7 @@ const BY_VERDICT: Partial<Readonly<Record<VerdictReason, AsaDropReason>>> = Obje
   'nat-reverse-path': reason('nat-rpf-failed', 'NAT reverse path failed'),
   'interface-down': reason('interface-down', 'Interface is down'),
   'ttl-expired': reason('ttl-exceeded', 'ttl exceeded'),
-  'reverse-path-failed': reason('rpf-violated', 'Reverse-path verify failed'),
+  'reverse-path-failed': ASA_SPOOFED,
   'ha-subordinate': reason('fo-standby', 'Dropped by standby unit'),
 });
 

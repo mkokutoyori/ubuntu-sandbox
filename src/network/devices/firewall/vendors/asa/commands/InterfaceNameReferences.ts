@@ -15,6 +15,10 @@ const NAME_POSITION: Readonly<Record<string, (words: readonly string[]) => numbe
   'flow-export': (words) => (words[1] === 'destination' ? 2 : -1),
   ipv6: (words) => (words[1] === 'route' ? 2 : words[1] === 'neighbor' ? 3 : words[1] === 'icmp' ? words.length - 1 : words[1] === 'dhcprelay' && words[2] !== 'timeout' ? (words[2] === 'enable' ? 3 : 4) : -1),
   arp: () => 1,
+  ip: (words) => (words[1] === 'verify' ? 4 : -1),
+  fragment: () => 3,
+  sysopt: (words) => (words[1] === 'noproxyarp' ? 2 : -1),
+  service: (words) => (words[2] === 'interface' ? 3 : -1),
   mroute: () => 3,
   pim: (words) => (words[1] === 'bsr-candidate' ? 2 : -1),
   'access-group': (words) => words.indexOf('interface') + 1,
@@ -35,7 +39,7 @@ const NAME_POSITION: Readonly<Record<string, (words: readonly string[]) => numbe
   'passive-interface': () => 1,
   'distribute-list': (words) => words.indexOf('interface') + 1,
   neighbor: (words) => (words[2] === 'interface' ? 3 : -1),
-  no: (words) => (words[1] === 'passive-interface' ? 2 : -1),
+  no: (words) => (words[1] === 'passive-interface' ? 2 : words[1] === 'service' && words[3] === 'interface' ? 4 : -1),
 };
 
 const PAIR = /^(\s*nat \()([^,)]+),([^)]+)(\).*)$/;

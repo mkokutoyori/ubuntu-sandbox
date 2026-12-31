@@ -32,6 +32,7 @@ const NAMED_SECTIONS = ['access-group', 'access-list', 'object', 'object-group',
 const SERVICE_POLICY_SECTIONS = ['class-map', 'policy-map', 'service-policy', 'timeout'];
 const VPN_SECTIONS = ['crypto', 'tunnel-group', 'tunnel-group-map', 'group-policy', 'sysopt'];
 const FAILOVER_SECTIONS = ['failover', 'monitor-interface', 'prompt'];
+const GUARD_SECTIONS = ['ip', 'fragment', 'service', 'sysopt'] as const;
 const OWN_LINE = /^failover lan unit /;
 const NO_STARTUP = 'No Configuration';
 
@@ -118,6 +119,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...this.namedInterfaceLines(),
       ...fw.failover().settings.lines(),
       ...fw.failover().settings.monitoringLines(),
+      ...fw.guards().reversePathLines(),
+      ...fw.guards().fragmentLines(),
       ...(state.icmp.rules.length === 0 && state.icmp.unreachable === DEFAULT_UNREACHABLE_RATE ? [] : state.icmp.lines()),
       ...[...state.staticArps].map(([where, mac]) => `arp ${where} ${mac}`),
       ...this.translations.configurationLines(ASA_NAT_SECTIONS.manual),
@@ -143,6 +146,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...administration.late,
       ...this.aaa.accountingLines(),
       ...this.snmp.lines(),
+      ...fw.guards().serviceLines(),
+      ...fw.guards().sysoptLines(),
       ...vpn.sysoptLines(),
       ...vpn.poolLines(), ...vpn.assignmentLines(),
       ...this.reachability.slaLines(),
@@ -283,11 +288,13 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (section === 'router') return rest.length < 2 && this.fw.dynamicRouting().clear(name, rest[0]) ? '' : ASA_INVALID_INPUT;
     if (section === 'crypto' && name === 'ca') return this.pki().clearSection(rest.join(' ')) ? '' : ASA_INVALID_INPUT;
     if (section === 'key') { if (name !== 'chain' || rest.length > 1) return ASA_INVALID_INPUT; this.fw.dynamicRouting().keyChains.clear(rest[0]); return ''; }
+    if (section === 'ip') return this.clearReversePath([name, ...rest]);
     if (rest.length > 0) return ASA_INVALID_INPUT;
     if (FAILOVER_SECTIONS.includes(section)) return name === undefined ? this.failover.clearConfiguration(section) : ASA_INVALID_INPUT;
     if (section === 'all') { this.clearEverything(); return ''; }
     if (NAMED_SECTIONS.includes(section)) return this.access.clearConfiguration(section, name) ? '' : ASA_INVALID_INPUT;
     if (SERVICE_POLICY_SECTIONS.includes(section)) return this.servicePolicies.clearConfiguration(section, name);
+    if (section === 'sysopt' && name === undefined) { this.fw.guards().clear('sysopt'); this.fw.holdClosedConnections(false); }
     if (VPN_SECTIONS.includes(section)) return this.siteToSite.clearConfiguration(section, name);
     if (section === 'aaa-server') return this.aaa.clearConfiguration(name);
     if (section === 'event') { if (name !== 'manager') return ASA_INVALID_INPUT; this.events().clear(); return ''; }
@@ -295,6 +302,12 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (section === 'sla' && name !== 'monitor') return name === undefined ? ASA_INCOMPLETE : ASA_INVALID_INPUT;
     if (name !== undefined && section !== 'sla') return ASA_INVALID_INPUT;
     this.clearSection(section);
+    return '';
+  }
+
+  private clearReversePath(words: readonly (string | undefined)[]): string {
+    if (words.join(' ') !== 'verify reverse-path') return words[1] === undefined ? ASA_INCOMPLETE : ASA_INVALID_INPUT;
+    this.fw.guards().clear('ip');
     return '';
   }
 
@@ -324,6 +337,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.fw.policyRoutes().costs.clear();
     this.routeMaps().clear('route-map', undefined);
     this.routeMaps().clear('prefix-list', undefined);
+    for (const section of GUARD_SECTIONS) this.fw.guards().clear(section);
+    this.fw.holdClosedConnections(false);
     this.siteToSite.clearAll();
     this.fw.servicePolicies().restoreDefaults();
     for (const section of ['access-group', 'access-list', 'nat', 'route', 'object-group', 'object', 'time-range']) {
@@ -348,6 +363,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       for (const route of state.routeLines.splice(0)) this.fw.removeRoute(route.network, route.mask, route.gateway);
       return;
     }
+    if (section === 'fragment' || section === 'service') { this.fw.guards().clear(section); return; }
     if (section === 'ddns') { this.fw.dynamicDns().clearMethods(); return; }
     if (section === 'dhcpd') { this.fw.dhcpService().clearServer(); return; }
     if (section === 'dhcprelay') { this.fw.dhcpService().clearRelay(); return; }

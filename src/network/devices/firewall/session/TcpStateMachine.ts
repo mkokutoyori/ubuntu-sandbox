@@ -30,6 +30,7 @@ export interface TcpTimeouts {
   readonly timeWait: number;
   readonly closing: number;
   readonly reset: number;
+  readonly resetLingers?: boolean;
 }
 
 export interface TcpStateMachineOptions {
@@ -92,6 +93,8 @@ export class TcpStateMachine {
     }
   }
 
+  get released(): boolean { return (this.current === 'closed' || this.current === 'time-wait') && this.timeoutSec === 0; }
+
   onFirstPacket(flags: ObservedTcpFlags): TcpVerdict {
     if (!tcpFlagsAreValid(flags)) return rejected('invalid-tcp-flags');
 
@@ -110,7 +113,7 @@ export class TcpStateMachine {
     if (!tcpFlagsAreValid(flags)) return rejected('invalid-tcp-flags');
 
     if (flags.rst) {
-      this.current = 'closed';
+      this.current = this.timeouts.resetLingers === true && this.current === 'fin-wait-2' ? 'time-wait' : 'closed';
       return ACCEPTED;
     }
 

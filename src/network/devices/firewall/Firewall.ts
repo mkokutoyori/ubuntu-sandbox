@@ -132,6 +132,7 @@ import { ProxiedSessions } from './session/ProxiedSessions';
 import { answersProxiedConnection, upstreamLegOf, type UpstreamLeg } from './inspection/TcpInterceptor';
 import { withHostHeader, safeSearchRewrite, translatedRequest } from './inspection/ContentInspector';
 import { createCoreStages, type FirewallServices, firstBlocking, inspectedFlowOf, sessionTimeoutFor, tcpTimeoutsFor } from './pipeline/stages/coreStages';
+import type { MssBounds } from './pipeline/stages/coreStages';
 import { buildSimulatedPacket } from './pipeline/SimulatedPacket';
 import {
   UnknownSimulationInterfaceError,
@@ -425,7 +426,7 @@ export class Firewall extends Equipment {
   private readonly bridges = new Map<string, BridgeFdb>();
   private readonly fragments = new FragmentReassembly();
   private readonly fragments6 = new Ipv6FragmentReassembly(() => this.getScheduler());
-  private readonly sessionTimers: { -readonly [K in keyof SessionTimeoutProfile]: number };
+  private readonly sessionTimers: { -readonly [K in keyof SessionTimeoutProfile]: SessionTimeoutProfile[K] };
   private readonly sessionHelpers: SessionHelperTable;
   private readonly ipMacBindings = new IpMacBindings();
   private readonly multicastPolicies = new MulticastPolicies();
@@ -4090,7 +4091,7 @@ export class Firewall extends Equipment {
     }
     if (frame.etherType === ETHERTYPE_IPV6) {
       this.ipv6.dataPlane().processPacket(
-        iface, frame.payload as IPv6Packet, frame.srcMAC);
+        iface, this.preparedIpv6(frame.payload as IPv6Packet), frame.srcMAC);
       return;
     }
     if (frame.etherType === ETHERTYPE_IPV4) {
@@ -4112,6 +4113,20 @@ export class Firewall extends Equipment {
   protected capturedAnswer(_client: { ip: string; port: number }, _request: HttpMessage): Promise<HttpMessage> | null { return null; }
 
   reinject(iface: string, packet: IPv4Packet): void { this.handleIpv4Frame(iface, packet); }
+
+  protected preparedIpv6(packet: IPv6Packet): IPv6Packet { return packet; }
+
+  protected refusesLocally(_iface: string, _packet: IPv4Packet): boolean { return false; }
+
+  protected answerClosedPortsWhen(answers: (iface: string) => boolean): void { this.tcp.setClosedPortAnswers(answers); }
+
+  protected localRefused(_iface: string, _packet: IPv4Packet): void { return; }
+
+  protected answersRefusal(_context: PacketContext): boolean { return false; }
+
+  protected fragmentCeiling(_packet: IPv4Packet): number | undefined { return undefined; }
+
+  protected boundMssWith(bounds: () => MssBounds): void { this.services.mssBounds = bounds; }
 
   protected refusesSource(_iface: string, _packet: IPv4Packet): boolean { return false; }
 
@@ -4545,7 +4560,10 @@ export class Firewall extends Equipment {
       if (!this.ipMacBindings.permits(packet.sourceIP, frame.srcMAC, scope)) return;
     }
     this.monitorOnInterface(portName, packet);
-    if (decision.kind === 'local') { this.deliverLocally(portName, packet); return; }
+    if (decision.kind === 'local') {
+      if (frame === undefined || !this.refusesLocally(portName, packet)) this.deliverLocally(portName, packet);
+      return;
+    }
 
     if (this.carriesRoutedMulticast(packet)) { this.forwardMulticast(portName, packet); return; }
 
@@ -4589,7 +4607,7 @@ export class Firewall extends Equipment {
       if (context.verdict?.reason === 'auth-required') {
         this.captivePortal.capture(portName, packet);
       }
-      if (context.verdict?.reason === 'policy-deny' && context.matchedPolicy?.sendDenyPacket === true) {
+      if (context.verdict?.reason === 'policy-deny' && context.matchedPolicy?.sendDenyPacket === true || this.answersRefusal(context)) {
         this.sendDenyReply(portName, packet);
       }
       if (context.verdict?.reason === 'ttl-expired') {
@@ -4724,7 +4742,7 @@ export class Firewall extends Equipment {
       TCP_BASE_HEADER_BYTES + segmentPayloadSize(segment)), route.nextHop);
   }
 
-  private sendDenyReply(ingressPort: string, packet: IPv4Packet): void {
+  protected sendDenyReply(ingressPort: string, packet: IPv4Packet): void {
     if (packet.protocol === IP_PROTO_UDP) {
       this.sendIcmpError(ingressPort, packet, 'destination-unreachable', ICMP_UNREACH_PORT, {});
       return;
@@ -4985,7 +5003,7 @@ export class Firewall extends Equipment {
       allowsPing: (iface, p) => this.allowsAccess(this.servingInterface(iface, p), 'ping'),
       reply: (iface, p) => { this.forward(iface, p); },
       localInVerdict: (iface, p) => this.localInVerdict(iface, p),
-      logLocalIn: (iface, p, accepted) => this.logLocalTraffic(iface, p, accepted),
+      logLocalIn: (iface, p, accepted) => { this.logLocalTraffic(iface, p, accepted); if (!accepted) this.localRefused(iface, p); },
     }, portName, packet);
   }
 
@@ -5118,6 +5136,8 @@ export class Firewall extends Equipment {
 
   private fittingPieces(egressPort: string, packet: IPv4Packet): readonly IPv4Packet[] {
     const mtu = this.interfaces.get(egressPort)?.mtu;
+    const ceiling = this.fragmentCeiling(packet);
+    if (ceiling !== undefined && ceiling < packet.totalLength) return fragmentIPv4(packet, Math.min(ceiling, mtu ?? ceiling));
     if (mtu === undefined || packet.totalLength <= mtu) return [packet];
     if ((packet.flags & IPV4_FLAG_DF) !== 0) return [packet];
     return fragmentIPv4(packet, mtu);

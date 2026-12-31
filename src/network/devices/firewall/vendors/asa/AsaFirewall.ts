@@ -40,7 +40,7 @@ import { AsaMulticast, type AsaRegisterFilter } from './multicast/AsaMulticast';
 import { isDenyAction, type SecurityRule } from '../../model/SecurityRule';
 import type { Ipv4SendRequest } from '@/network/layers/internet/Ipv4Egress';
 import { AsaThreatDetection } from './threat/AsaThreatDetection';
-import { ASA_SHUNNED } from './asp/AsaDropReasons';
+import { ASA_SHUNNED, ASA_SPOOFED } from './asp/AsaDropReasons';
 import { AsaNetflow, type AsaFlowEvent } from './netflow/AsaNetflow';
 import { AsaEventManager } from './commands/AsaEventCommands';
 import { AsaIpv6 } from './ipv6/AsaIpv6';
@@ -71,6 +71,9 @@ import type { FirewallSnmpIdentity } from '../../mgmt/FirewallSnmp';
 import { AsaSnmp } from './snmp/AsaSnmp';
 import { asaSnmpIdentity } from './snmp/AsaSnmpObjects';
 import { AsaBfd } from './bfd/AsaBfd';
+import { asaProtocolName } from './acl/AsaLiterals';
+import { AsaPacketGuards, isTcp, TIMEWAIT_HOLD_SEC } from './guards/AsaPacketGuards';
+import { INGRESS_INTERFACE_DEFAULTS } from '../../l3/IngressInterfaceOptions';
 import type { BfdAgent } from '@/network/bfd/BfdAgent';
 import type { BgpConfiguration } from '../../routing/DynamicRoutingTypes';
 import { AsaDhcp } from './dhcp/AsaDhcp';
@@ -95,6 +98,7 @@ const PORT_UNREACHABLE = 3;
 const IKE_LIFETIME_SEC = 86400;
 const DEFAULT_MESSAGE_LEVEL = 6;
 const BY_ACCESS_RULES: ReadonlySet<string> = new Set(['policy-deny', 'implicit-deny', 'security-level']);
+const RESET_REASONS: ReadonlySet<string> = new Set([...BY_ACCESS_RULES, 'no-session-non-syn', 'tcp-state-violation']);
 const UNPROTECTED_SERVICES = ['ping'];
 const TUNNEL = /^tu(?:n(?:n(?:e(?:l)?)?)?)?\s*(\d{1,5})$/i;
 const LAST_TUNNEL = 1024;
@@ -181,6 +185,7 @@ export class AsaFirewall extends Firewall {
     });
     this.setTrafficLogger(this.trafficLog);
     this.applySshAlgorithms();
+    this.guardPackets();
     this.setAdminSecretMatcher(matchesAsaPassword);
     this.setAdminLockout(0, 0);
     this.getNtp().apply({ ...NTP_DEFAULTS, servers: [], serverMode: false });
@@ -308,7 +313,7 @@ export class AsaFirewall extends Firewall {
     return this.failover().takes(portName, frame) || this.multicastState?.takes(portName, frame) === true;
   }
 
-  override proxyArpAnswers(address: string, iface: string): boolean { return this.failover().isActive() && super.proxyArpAnswers(address, iface); }
+  override proxyArpAnswers(address: string, iface: string): boolean { return this.failover().isActive() && !this.guards().withoutProxyArp.has(this.nameOf(iface)) && super.proxyArpAnswers(address, iface); }
 
   override factorySerialOf(name: string): string { return asaVirtualSerial(name); }
 
@@ -557,6 +562,8 @@ export class AsaFirewall extends Firewall {
   protected override packetRefused(context: PacketContext, frame: EthernetFrame | undefined): void {
     this.limitReached(context);
     const reason = this.drops.count(context);
+    const spoofed = context.originalPacket;
+    if (context.verdict?.reason === 'reverse-path-failed' && spoofed.type === 'ipv4') this.reversePathFailed(context.ingressPort, asaProtocolName(spoofed.protocol), spoofed.sourceIP.toString(), spoofed.destinationIP.toString());
     this.threats().refused(context, reason?.code);
     if (reason !== undefined && frame !== undefined) this.packetCaptures.dropped(context.ingressPort, frame, reason);
   }
@@ -638,6 +645,78 @@ export class AsaFirewall extends Firewall {
   }
 
   protected override capturedAnswer(client: { ip: string; port: number }, request: HttpMessage): Promise<HttpMessage> | null { return this.traffic?.answers(client, request) ?? null; }
+
+  private packetGuards?: AsaPacketGuards;
+
+  guards(): AsaPacketGuards { return (this.packetGuards ??= new AsaPacketGuards()); }
+
+  private nameOf(port: string): string { return this.getZoneTable().zoneOf(port) ?? port; }
+
+  private guardPackets(): void {
+    this.setStrictSourceCheck(true);
+    this.bindIngressInterfaceOptions((port) => ({ ...INGRESS_INTERFACE_DEFAULTS, srcCheck: this.guards().reversePath.has(this.nameOf(port)) }));
+    this.answerClosedPortsWhen((port) => this.guards().resetsOutside || !this.isLeastSecure(port));
+    this.boundMssWith(() => this.guards().mss);
+    this.getFragmentReassembly().watchWith({
+      limitsOf: (port) => { const nameif = this.getZoneTable().zoneOf(port); return nameif === undefined ? undefined : this.guards().fragmentLimits(nameif); },
+      assembled: (port) => { this.guards().tally(this.nameOf(port)).assembled++; },
+      discarded: (cause, packet, port, { size, chain }) => {
+        this.guards().tally(this.nameOf(port)).discards[cause]++;
+        const where = `src = ${packet.sourceIP}, dest = ${packet.destinationIP}, proto = ${asaProtocolName(packet.protocol)}, id = ${packet.identification}`;
+        if (cause === 'chain') this.logNumbered('209005', `Discard IP fragment set with more than ${chain} elements: ${where}`);
+        if (cause === 'size') this.logNumbered('209003', `Fragment database limit of ${size} exceeded: ${where}`);
+      },
+    });
+  }
+
+  fragmentsQueued(nameif: string): number { const port = this.portNamed(nameif); return port === undefined ? 0 : this.getFragmentReassembly().queuedOn(port, this.now()); }
+
+  forgetFragments(nameif: string): void { const port = this.portNamed(nameif); if (port !== undefined) this.getFragmentReassembly().forgetQueue(port); }
+
+  holdClosedConnections(on: boolean): void {
+    this.guards().holdsClosed = on;
+    this.setSessionTimers({ tcpTimeWait: on ? TIMEWAIT_HOLD_SEC : ASA_PROFILE.timeouts.tcpTimeWait, tcpResetLingers: on });
+  }
+
+  protected override fragmentCeiling(packet: IPv4Packet): number | undefined { return packet.largestFragmentBytes; }
+
+  protected override preparedIpv6(packet: IPv6Packet): IPv6Packet {
+    return this.ownsIpv6(packet.destinationIP) ? packet : this.guards().bounded6(packet);
+  }
+
+  private ownsIpv6(address: IPv6Address): boolean {
+    return this.interfaceNames().some((name) => this.getPort(name)?.getIPv6Addresses().some((held) => held.address.equals(address)) === true);
+  }
+
+  protected override refusesLocally(iface: string, packet: IPv4Packet): boolean {
+    if (!this.guards().reversePath.has(this.nameOf(iface)) || packet.sourceIP.toUint32() === 0) return false;
+    if (this.getVdom().routes.resolveNextHop(packet.sourceIP.toString())?.iface === iface) return false;
+    this.drops.add(ASA_SPOOFED);
+    this.reversePathFailed(iface, asaProtocolName(packet.protocol), packet.sourceIP.toString(), packet.destinationIP.toString());
+    return true;
+  }
+
+  private reversePathFailed(iface: string, protocol: string, source: string, destination: string): void {
+    const nameif = this.nameOf(iface);
+    this.guards().countReversePath(nameif);
+    this.logNumbered('106021', `Deny ${protocol.toUpperCase()} reverse path check from ${source} to ${destination} on interface ${nameif}`);
+  }
+
+  protected override answersRefusal(context: PacketContext): boolean {
+    const { originalPacket: packet, ingressPort, verdict } = context;
+    if (!isTcp(packet) || !RESET_REASONS.has(verdict?.reason ?? '') || !this.failover().isActive()) return false;
+    const egress = context.egressPort ?? this.egressInterfaceOf(packet.destinationIP.toString());
+    return egress !== undefined && this.guards().answersDenied(this.nameOf(ingressPort), this.securityLevelOf(ingressPort) ?? 0, this.securityLevelOf(egress) ?? 0);
+  }
+
+  protected override localRefused(iface: string, packet: IPv4Packet): void {
+    if (isTcp(packet) && this.guards().resetsOutside && this.isLeastSecure(iface)) this.sendDenyReply(iface, packet);
+  }
+
+  private isLeastSecure(iface: string): boolean {
+    const level = (port: string): number => this.securityLevelOf(port) ?? 0;
+    return this.interfaceNames().filter((port) => this.getZoneTable().zoneOf(port) !== undefined).every((port) => level(iface) <= level(port));
+  }
 
   protected override refusesSource(iface: string, packet: IPv4Packet): boolean {
     if (this.threatDetection?.refuses(iface, packet) !== true) return this.traffic?.refuses(iface, packet) === true;
