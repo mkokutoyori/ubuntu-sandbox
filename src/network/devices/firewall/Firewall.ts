@@ -3428,6 +3428,7 @@ export class Firewall extends Equipment {
           sendIpv4FrameArpAware: (iface, packet, nextHop) => this.sendIpv4FrameArpAware(iface, packet, nextHop),
           sendIpv6FrameNdpAware: (iface, packet, nextHop) => { this.ipv6.dataPlane().sendFrameNdpAware(iface, packet, nextHop); },
           sendUdpDatagram: (request) => this.sendUdpDatagram(request),
+          sendUdpDatagram6: (destination, destinationPort, sourcePort, payload, payloadBytes) => this.sendUdpDatagram6(destination, destinationPort, sourcePort, payload, payloadBytes),
         },
         () => this.getBus(),
         () => this.getScheduler(),
@@ -3455,8 +3456,7 @@ export class Firewall extends Equipment {
       if (peer.bfd !== true) this.getRouting().getBgp().holdDown(peer.ip, false);
     }
     for (const ip of bfdPeers) {
-      const egress = this.routedEgress(ip, this.activeVdom);
-      if (agent !== null) this.watchBgpPeer(agent, ip, egress?.iface);
+      if (agent !== null) this.watchBgpPeer(agent, ip, this.egressInterfaceOf(ip));
     }
     return undefined;
   }

@@ -441,9 +441,12 @@ export interface TcpConnectOptions {
   ttl?: TimeToLive | HopLimit;
   diffServ?: DiffServField;
   ttlFloor?: TtlFloor;
+  discoversPathMtu?: boolean;
   allowHalfOpen?: boolean;
   iface?: string;
 }
+
+export type TcpPeerShape = Required<Pick<TcpConnectOptions, 'ttlFloor' | 'discoversPathMtu'>> & Pick<TcpConnectOptions, 'ttl'>;
 
 export interface TcpBindOptions {
   /**
@@ -483,6 +486,7 @@ export class TcpSocket {
   ttl: TimeToLive | HopLimit | null = null;
   diffServ: DiffServField = DiffServField.DEFAULT;
   ttlFloor: TtlFloor = TtlFloor.NONE;
+  discoversPathMtu = true;
   boundIface?: string;
   readonly ecn = new TcpEcn();
   allowHalfOpen = false;
@@ -1429,6 +1433,7 @@ export class TcpStack {
     socket.ttl = opts.ttl ?? null;
     socket.diffServ = opts.diffServ ?? DiffServField.DEFAULT;
     socket.ttlFloor = opts.ttlFloor ?? TtlFloor.NONE;
+    socket.discoversPathMtu = opts.discoversPathMtu !== false;
     socket.allowHalfOpen = opts.allowHalfOpen ?? false;
     socket.boundIface = opts.iface;
     socket.passive = false;
@@ -1882,6 +1887,14 @@ export class TcpStack {
 
   private readonly md5Keys = new TcpMd5Keys();
 
+  private readonly peerShapes = new Map<string, TcpPeerShape>();
+
+  setPeerShape(remoteIp: string, localPort: number, shape: TcpPeerShape | undefined): void {
+    const key = `${remoteIp}|${localPort}`;
+    if (shape === undefined) this.peerShapes.delete(key);
+    else this.peerShapes.set(key, shape);
+  }
+
   setMd5Secret(peer: string, port: number, secret: string | undefined): void { this.md5Keys.set(peer, port, secret); }
 
   private handleSegment(
@@ -1934,7 +1947,9 @@ export class TcpStack {
         this.dropped(senderIp, seg.sourcePort, 'no-listener');
         return true;
       }
-      if (!listener.ttlFloor.admits(receivedTtl)) {
+      const shape = this.peerShapes.get(`${senderIp}|${seg.destinationPort}`);
+      const ttlFloor = shape?.ttlFloor ?? listener.ttlFloor;
+      if (!ttlFloor.admits(receivedTtl)) {
         this.dropped(senderIp, seg.sourcePort, 'ttl-below-floor');
         return true;
       }
@@ -1943,9 +1958,10 @@ export class TcpStack {
       socket.viaIpv6 = listener.dualStack === true && socket.family === 'ipv4';
       socket.pendingListener = listener;
       socket.windowSize = listener.receiveWindow;
-      socket.ttl = listener.ttl;
+      socket.ttl = shape?.ttl ?? listener.ttl;
+      socket.discoversPathMtu = shape?.discoversPathMtu !== false;
       socket.diffServ = listener.diffServ;
-      socket.ttlFloor = listener.ttlFloor;
+      socket.ttlFloor = ttlFloor;
       socket.allowHalfOpen = listener.allowHalfOpen;
       const announcedMss = Math.min(
         mssForMtu(socket.family, this.pathMtuTo(senderIp, this.resolveEgress(senderIp, undefined, dstIp))), listener.maxSegmentSize);
@@ -3335,7 +3351,7 @@ export class TcpStack {
     if (secret !== undefined) signTcpSegment(seg, source, socket.remoteIp, secret);
     seg.checksum = computeTcpChecksum(seg, source, socket.remoteIp);
     this.shipSegment(egress, source, socket.remoteIp, seg, {
-      ttl: socket.ttl?.value, tos: socket.diffServ.withEcn(marking.codepoint).value,
+      ttl: socket.ttl?.value, tos: socket.diffServ.withEcn(marking.codepoint).value, ...(socket.discoversPathMtu ? {} : { dontFragment: false }),
     }, emission === 'retransmission');
     return sentTsVal;
   }

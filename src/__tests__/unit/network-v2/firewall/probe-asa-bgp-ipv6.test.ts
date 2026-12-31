@@ -12,33 +12,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import { BgpStreamDecoder, encodeBgpMessage } from '@/network/bgp/BgpWire';
-import type { AsaFirewall } from '@/network/devices/firewall/vendors/asa/AsaFirewall';
-import { AsaRoutingLab, play, reopenedFrom } from '@/__tests__/support/asaRoutingLab';
+import { AsaRoutingLab, ipv6BgpPair as pair, ipv6BgpProcess as family, ipv6BgpRoutes as routes, play, reopenedFrom } from '@/__tests__/support/asaRoutingLab';
 
 const SETTLED = 130;
 const HOLD_TIME = 180;
-const family = (asn: number, id: string, ...lines: string[]): string[] => [`router bgp ${asn}`, `bgp router-id ${id}`, 'address-family ipv6 unicast', ...lines, 'exit-address-family', 'exit'];
-const STATIC = ['ipv6 route inside 2001:db8:20::/48 2001:db8:1::10', 'ipv6 route inside 2001:db8:21::/48 2001:db8:1::10'];
-const routes = (fw: AsaFirewall): Promise<string> => play(fw, 'end', 'show ipv6 route bgp');
-
-async function pair(left: readonly string[], right: readonly string[], asns: readonly [number, number] = [65001, 65002]) {
-  const lab = new AsaRoutingLab();
-  const box = (name: string, inside: number, host: number, ...lines: string[]) => lab.asa(name, {
-    0: ['inside', `192.168.${inside}.1`, `ipv6 address 2001:db8:${inside}::1/64`], 1: ['outside', `10.0.0.${host}`, `ipv6 address 2001:db8:f::${host}/64`],
-  }, ...lines);
-  const one = await box('ONE', 1, 1, ...STATIC, ...left);
-  const two = await box('TWO', 2, 2, ...right);
-  lab.cable(one, 'GigabitEthernet0/1', two, 'GigabitEthernet0/1');
-  lab.cable(await lab.host('PC1', '192.168.1.10', '192.168.1.1'), 'eth0', one, 'GigabitEthernet0/0');
-  lab.cable(await lab.host('PC2', '192.168.2.10', '192.168.2.1'), 'eth0', two, 'GigabitEthernet0/0');
-  await lab.pass(SETTLED);
-  const change = async (fw: AsaFirewall, ...lines: string[]): Promise<void> => {
-    await play(fw, 'end', 'configure terminal', `router bgp ${fw === one ? asns[0] : asns[1]}`, 'address-family ipv6', ...lines, 'end');
-    await lab.pass(SETTLED);
-  };
-  return { lab, one, two, change };
-}
-
 const LEFT = family(65001, '1.1.1.1', 'neighbor 2001:db8:f::2 remote-as 65002', 'network 2001:db8:1::/64', 'redistribute static metric 7');
 const RIGHT = family(65002, '2.2.2.2', 'neighbor 2001:DB8:F::1 remote-as 65001', 'network 2001:db8:2::/64');
 

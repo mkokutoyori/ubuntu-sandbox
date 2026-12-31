@@ -6,7 +6,7 @@ import { BGP_TABLE_LEGEND, bgpAsPathText, bgpPathColumns, bgpPathTail } from '..
 import { padToWidth } from '../../../../shells/cli/TextTable';
 import { formatIosElapsed } from '../../../../shells/cisco/iosElapsed';
 import type { AsaFirewall } from '../AsaFirewall';
-import type { AsaBgpProcess } from '../routing/AsaBgpState';
+import { advertisementIntervalOf, type AsaBgpProcess } from '../routing/AsaBgpState';
 
 const NETWORK_ENTRY_BYTES = 200;
 const PATH_ENTRY_BYTES = 80;
@@ -146,18 +146,23 @@ export class AsaBgpViews {
       const timers = engine?.sessionTimersOf(peer.address);
       const silence = engine?.sessionSilences(peer.address);
       const history = engine?.connectionHistory(peer.address);
+      const settings = process.neighbors.get(peer.address) ?? process.ipv6?.neighbors.get(peer.address);
+      const { localAs, securityHops, ignoresPathMtu } = settings ?? {};
       return [
-        `BGP neighbor is ${peer.address}, remote AS ${peer.remoteAs}, ${peer.remoteAs === process.asn ? 'internal' : 'external'} link`,
+        `BGP neighbor is ${peer.address}, remote AS ${peer.remoteAs},${localAs === undefined ? '' : ` local AS ${localAs.asn}${localAs.how === '' ? '' : ` ${localAs.how}`},`} ${peer.remoteAs === process.asn ? 'internal' : 'external'} link`,
         ...(peer.description === undefined ? [] : [` Description: ${peer.description}`]),
         `  BGP version 4, remote router ID ${peer.remoteRouterId || '0.0.0.0'}`,
         `  BGP state = ${state}${peer.isUp ? `, up for ${formatIosElapsed(peer.uptimeSec * 1000)}` : ''}`,
         ...(timers && silence ? [`  Last read ${formatIosElapsed(silence.readMs)}, last write ${formatIosElapsed(silence.writeMs)}, hold time is ${timers.holdSec}, keepalive interval is ${timers.keepaliveSec} seconds`] : []),
         ...(peer.isUp ? ['  Neighbor capabilities:', '    Route refresh: advertised and received(new)', `    Address family ${family.name}: advertised and received`] : []),
+        ...(settings === undefined ? [] : [`  Default minimum time between advertisement runs is ${advertisementIntervalOf(settings, process.asn)} seconds`]),
         '',
         ` For address family: ${family.name}`,
         `  BGP table version ${family.version}, neighbor version ${peer.tableVersionSent}/0`,
         `  Connections established ${history?.established ?? 0}; dropped ${history?.dropped ?? 0}`,
         `  Last reset ${history?.sinceResetMs === undefined ? 'never' : formatIosElapsed(history.sinceResetMs)}`,
+        `  Transport(tcp) path-mtu-discovery is ${ignoresPathMtu === true ? 'disabled' : 'enabled'}`,
+        ...(securityHops === undefined ? [] : [`External BGP neighbor may be up to ${securityHops} hops away.`]),
       ].join('\n');
     }).join('\n\n');
   }

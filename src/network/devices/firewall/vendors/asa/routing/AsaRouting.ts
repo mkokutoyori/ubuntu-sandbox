@@ -34,6 +34,7 @@ export class AsaRouting {
     this.keyChains = new AsaKeyChains({ localMs: () => fw.localNow(), utcMs: () => fw.deviceClock().utcMs(fw.localNow()) });
     this.routeMaps = new AsaRouteMaps({
       addressPasses: (acl, address, mask) => fw.accessPolicy().admitsRoute(acl, address, mask),
+      ipv6AddressPasses: (acl, address) => fw.accessPolicy().admitsAddress(acl, address),
       prefixLists: () => fw.getRouting().getPrefixLists(), nameOf: (port) => fw.getZoneTable().zoneOf(port),
       asPathPasses: (list, asPath) => fw.getRouting().getAsPathLists().get(list)?.evaluate(asPath) === 'permit',
       communitiesPass: (list, communities, exact) => fw.getRouting().getCommunityLists().get(list)?.evaluate(communities, exact) === 'permit',
@@ -132,7 +133,7 @@ export class AsaRouting {
     const process = this.state.bgp;
     this.compileFilters();
     const configuration = process === undefined ? BGP_DEFAULTS : bgpConfigurationOf(process, this.running(), { byAccessList: (acl) => this.routeFilter(acl), byPrefixList: (list) => this.prefixFilter(list) });
-    const watched = (ip: string): boolean => this.bfdTimers.has(this.fw.egressInterfaceOf(ip) ?? '');
+    const watched = (ip: string): boolean => this.bfdTimers.has(this.fw.bfdSettings().portToward(ip) ?? '');
     this.fw.applyBgpWithBfd({ ...configuration, neighbours: configuration.neighbours.map((peer) => ({ ...peer, bfd: peer.bfd === true && watched(peer.ip) })) });
     if (this.bfdTimers.size === 0) return;
     const wanted = this.fw.getRouting().getBgp().bfdNeighbours();

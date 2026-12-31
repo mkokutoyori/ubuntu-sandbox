@@ -1,3 +1,5 @@
+import type { BgpRouteDecision } from './BGPEngine';
+
 export const BGP_ORIGINS = ['igp', 'egp', 'incomplete'] as const;
 
 export type BgpOrigin = typeof BGP_ORIGINS[number];
@@ -20,4 +22,15 @@ export function isBgpOrigin(word: string): word is BgpOrigin {
 
 export function isBgpWellKnownCommunity(word: string): boolean {
   return COMMUNITIES.has(word.toLowerCase());
+}
+
+export function withCommunities(held: readonly string[], decision: BgpRouteDecision): readonly string[] {
+  if (decision.communities === undefined) return held;
+  return decision.communityAdditive === true ? [...new Set([...held, ...decision.communities])] : [...decision.communities];
+}
+
+export function withAsPath(held: readonly number[], decision: BgpRouteDecision): number[] {
+  const edit = decision.asPathEdit;
+  if (edit === undefined) return [...held];
+  return edit.action === 'replace' ? [...edit.asns] : [...edit.asns, ...held];
 }
