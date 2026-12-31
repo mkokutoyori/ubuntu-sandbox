@@ -1,4 +1,4 @@
-import type { UDPPacket } from '../core/types';
+import { IPv6Address, type UDPPacket } from '../core/types';
 import type { DialAddress } from '../tcp/dial';
 import type { IpFamily } from '../tcp/TcpStack';
 import { parseEndpoint, readEndpointHost, scopedAddress, transportTarget } from './Endpoint';
@@ -40,6 +40,7 @@ function failure(text: string, errno: string): string {
 export const EACCES = (text: string): string => failure(text, '13 ("Permission denied")');
 export const EADDRINUSE = (text: string): string => failure(text, '98 ("Address already in use")');
 export const EADDRNOTAVAIL = (text: string): string => failure(text, '99 ("Cannot assign requested address")');
+export const EINVAL = (text: string): string => failure(text, '22 ("Invalid argument")');
 export const EPROTONOSUPPORT = (text: string): string => failure(text, '93 ("Protocol not supported")');
 export const ENODEV = (text: string, iface: string): string =>
   `Binding socket to interface ${iface} failed: No such device\n${failure(text, '19 ("No such device")')}`;
@@ -63,6 +64,7 @@ function openEndpoint(
 ): string | null {
   const { address, iface, port } = endpoint;
   if (iface !== null && !platform.hasInterface(iface)) return ENODEV(text, iface);
+  if (address instanceof IPv6Address && address.isLinkLocal() && !platform.hasInterface(iface ?? address.getScopeId() ?? '')) return EINVAL(text);
   if (callerUid !== 0 && port < PRIVILEGED_PORT_LIMIT) return EACCES(text);
   if (!address.isUnspecified() && !platform.isLocalAddress(address)) return EADDRNOTAVAIL(text);
   return platform.udpBind(endpoint, (datagram) => deliver(port, datagram)) ? null : EADDRINUSE(text);
