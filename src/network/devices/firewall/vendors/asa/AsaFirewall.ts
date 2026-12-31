@@ -37,6 +37,10 @@ import { TrafficAccess } from './aaa/TrafficAccess';
 import type { Nat66Rules } from '../../nat/FirewallNat66';
 import { AsaNat64 } from './nat/AsaNat64';
 import { AsaNat6 } from './nat/AsaNat6';
+import { IMPLEMENTED_CIPHERS, IMPLEMENTED_MACS } from '../../../../protocols/ssh/transport/SshAlgorithms';
+import { SSH_CIPHER_LEVELS, type SshCipherFamily } from './AsaRunningState';
+import { AsaLoginHistory } from './utilities/AsaLoginHistory';
+import { AsaPerformance } from './utilities/AsaPerformance';
 import { AsaPki } from './pki/AsaPki';
 import { AsaMulticast, type AsaRegisterFilter } from './multicast/AsaMulticast';
 import { isDenyAction, type SecurityRule } from '../../model/SecurityRule';
@@ -208,6 +212,7 @@ export class AsaFirewall extends Firewall {
     for (const port of this.getPorts()) this.closeManagement(port.getName());
     this.factoryName = name;
     this.treatFlowsWith((flow) => this.policies.treat(flow));
+    this.applyArpTimeout();
     this.protectTrafficWith(this.vpn);
     this.getIpsecEngine().setConfigMethod((peer, request, negotiated) => this.vpn.remoteAccess.answer(peer, request, negotiated));
     this.dhcpConfiguration.watch();
@@ -689,9 +694,38 @@ export class AsaFirewall extends Firewall {
 
   protected override nat66Rules(): Nat66Rules { return this.nat6; }
 
-  protected override connectionIntercepted(context: PacketContext, arrived: IPv4Packet): void { this.threatDetection?.intercepted(context, arrived); }
+  protected override connectionIntercepted(context: PacketContext, arrived: IPv4Packet): void { this.performance().note('TCP Intercept'); this.threatDetection?.intercepted(context, arrived); }
 
   protected override routerAdvertised(iface: string, router: IPv6Address, advertisement: NDPRouterAdvertisement): void { this.ipv6Settings().advertised(iface, router, advertisement); }
+
+  applyArpTimeout(): void { this.ageArpAfter(this.state.housekeeping.arpTimeoutSec); }
+
+  private readonly burnedInMacs = new Map<string, string>();
+
+  applyMacAddress(name: string): void {
+    const port = this.getPort(name);
+    if (port === undefined) return;
+    if (!this.burnedInMacs.has(name)) this.burnedInMacs.set(name, port.getMAC().toString());
+    const chosen = this.state.housekeeping.macAddresses.get(name);
+    port.setMAC(new MACAddress(chosen === undefined ? this.burnedInMacs.get(name)! : chosen.replace(/\./g, '').match(/../g)!.join(':')));
+    this.announceAddresses();
+  }
+
+  private measures?: AsaPerformance;
+
+  performance(): AsaPerformance { return (this.measures ??= new AsaPerformance(() => this.now(), () => this.now() - this.getUptimeMs())); }
+
+  private stopPerformance?: () => void;
+
+  watchPerformance(): void {
+    this.stopPerformance?.();
+    const performance = this.performance();
+    this.stopPerformance = performance.verbose ? this.every(performance.intervalSec * 1000, () => { for (const line of performance.lines()) this.consolePrinter?.(line); }) : undefined;
+  }
+
+  private consolePrinter?: (line: string) => void;
+
+  printOnConsole(sink: ((line: string) => void) | undefined): void { this.consolePrinter = sink; }
 
   protected override policyMatched(rule: SecurityRule): void {
     const line = this.accessPolicy().compiler.lineOf(rule.id);
@@ -954,6 +988,9 @@ export class AsaFirewall extends Firewall {
   }
 
   override powerOff(): void {
+    this.stopPerformance?.();
+    this.measures = undefined;
+    this.logins.clear();
     super.powerOff();
     this.cancelReload();
     this.localHosts.clear();
@@ -985,17 +1022,36 @@ export class AsaFirewall extends Firewall {
       telnetCredentialPrompts: { username: 'Username: ', password: 'Password: ' },
       telnetAttempts: Number.POSITIVE_INFINITY,
       passwordAdmitted: (transport) => (transport === 'ssh' || transport === 'telnet') && state.authentication.has(transport),
-      signIn: (transport, user, password, source) => this.administrators().authenticate(transport, user, password, source).then((admission) => admission?.enters === true),
+      signIn: (transport, user, password, source) => (this.quotaReached(transport, user) ? Promise.resolve(false)
+        : this.administrators().authenticate(transport, user, password, source).then((admission) => admission?.enters === true)),
       linePasswordMatches: (typed) => state.loginPassword !== null && matchesAsaPassword(state.loginPassword, typed),
       preLogin: () => this.bannerLines('motd', 'login'),
       greeting: (user, transport) => [
-        ...(transport === 'ssh' ? this.bannerLines('motd') : []), ...(user === '' ? [] : [`User ${user} logged in to ${this.getName()}`]),
+        ...(transport === 'ssh' ? this.bannerLines('motd') : []), ...(user === '' ? [] : [`User ${user} logged in to ${this.getName()}`, ...this.pastLogins(user)]),
         'Type help or \'?\' for a list of available commands.', ...this.bannerLines('exec'),
       ].join('\n'),
     };
   }
 
   runningState(): AsaRunningState { return this.state; }
+
+  private readonly logins = new AsaLoginHistory(() => this.getSystemClockMs(), () => this.state.housekeeping.loginHistoryDays);
+
+  loginHistory(): AsaLoginHistory { return this.logins; }
+
+  private pastLogins(user: string): readonly string[] {
+    const days = this.state.housekeeping.loginHistoryDays;
+    if (days === null || !this.logins.users().includes(user)) return [];
+    return [`Successful logins over the last ${days} days: ${this.logins.summary(user).logins}`, `Authentication failures since the last login: ${this.logins.failuresBefore(user)}`];
+  }
+
+  private quotaReached(transport: string, user: string): boolean {
+    if (transport !== 'ssh' && transport !== 'telnet') return false;
+    const { housekeeping } = this.state;
+    const open = [...this.administrativeSessions('ssh'), ...this.administrativeSessions('telnet')];
+    return open.length >= housekeeping.quota('aggregate') || open.filter((each) => each.transport === transport).length >= housekeeping.quota(transport)
+      || open.filter((each) => each.username === user).length >= housekeeping.quota('user');
+  }
 
   readonly localHosts = new AsaLocalHosts();
   readonly trafficSince = new AsaTrafficWindow();
@@ -1116,6 +1172,11 @@ export class AsaFirewall extends Firewall {
 
   getNtpAgent(): NtpAgent { return this.getNtp().getAgent(); }
 
+  private sshNames(family: SshCipherFamily, known: readonly string[], custom: readonly string[]): readonly string[] {
+    const level = this.state.sshLevels.get(family);
+    return level === undefined ? custom : SSH_CIPHER_LEVELS[family][level].filter((name) => known.includes(name));
+  }
+
   applySshAlgorithms(): void {
     const kex = this.state.sshKeyExchangeGroup === null ? null : ASA_KEY_EXCHANGE_GROUPS[this.state.sshKeyExchangeGroup];
     const declared = this.managementSshHostKeys();
@@ -1123,8 +1184,8 @@ export class AsaFirewall extends Firewall {
     this.setSshAlgorithms({
       hostKey: [...declared.map(({ algorithm }) => algorithm).filter((algorithm) => algorithm !== 'ssh-rsa'), ...(rsa ? ASA_HOST_KEY_ALGORITHMS : [])],
       ...(kex === null ? {} : { kex: [kex] }),
-      ...(this.state.sshEncryptionCustom.length > 0 ? { ciphers: this.state.sshEncryptionCustom } : {}),
-      ...(this.state.sshIntegrityCustom.length > 0 ? { macs: this.state.sshIntegrityCustom } : {}),
+      ...(this.sshNames('encryption', IMPLEMENTED_CIPHERS, this.state.sshEncryptionCustom).length > 0 ? { ciphers: this.sshNames('encryption', IMPLEMENTED_CIPHERS, this.state.sshEncryptionCustom) } : {}),
+      ...(this.sshNames('integrity', IMPLEMENTED_MACS, this.state.sshIntegrityCustom).length > 0 ? { macs: this.sshNames('integrity', IMPLEMENTED_MACS, this.state.sshIntegrityCustom) } : {}),
     });
   }
 

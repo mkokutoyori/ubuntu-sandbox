@@ -27,6 +27,7 @@ export class AsaTrafficLog implements TrafficLogger {
   onSessionOpened(session: FirewallSession): void {
     this.fw.netflow().created(session);
     this.fw.trafficAccess().opened(session);
+    this.measure(session);
     this.fw.threats().statistics.opened(session);
     const connection = this.connections.of(session);
     this.fw.localHosts.opened(connection);
@@ -38,6 +39,14 @@ export class AsaTrafficLog implements TrafficLogger {
     const { outer, inner, protocol } = connection;
     this.fw.logNumbered(messages.built,
       `Built ${way} ${xlateProtocolName(protocol)} connection ${session.id} for ${connectionSocket(outer)} ${mapped(outer)} to ${connectionSocket(inner)} ${mapped(inner)}`);
+  }
+
+  private measure({ c2s, translation }: FirewallSession): void {
+    const performance = this.fw.performance();
+    performance.note('Connections');
+    if (c2s.protocol === IP_PROTO_TCP) performance.note('TCP Conns');
+    if (c2s.protocol === IP_PROTO_UDP) performance.note('UDP Conns');
+    if (translation?.slotKey !== undefined) performance.note('Xlates');
   }
 
   onSessionClosed(session: FirewallSession, reason: SessionCloseReason): void {

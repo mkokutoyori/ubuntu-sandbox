@@ -2797,6 +2797,8 @@ export class Firewall extends Equipment {
 
   protected refusesNewConnections(): boolean { return this.load.refusesNewSessions(); }
 
+  protected ageArpAfter(seconds: number): void { this.arp.setAging(seconds); }
+
   protected treatFlowsWith(reader: FlowTreatmentReader): void { this.services.treatmentFor = reader; }
 
   setSessionTimers(timers: Partial<SessionTimeoutProfile>): void {

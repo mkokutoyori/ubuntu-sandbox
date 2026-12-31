@@ -1,3 +1,4 @@
+import type { AsaUtilityCommands } from './AsaUtilityCommands';
 import { bytesToHex, utf8ToBytes } from '@/crypto/encoding';
 import { md5 } from '@/crypto/hash';
 import type { AsaConfigurationHost } from '@/cli/vendors/asa/asaConfigurationFamily';
@@ -58,6 +59,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     private readonly multicast: () => AsaMulticastCommands,
     private readonly pki: () => AsaPkiCommands,
     private readonly inspectPolicies: () => AsaInspectPolicyCommands,
+    private readonly utilities: () => AsaUtilityCommands,
     private readonly replay: (lines: readonly string[]) => void,
   ) {}
 
@@ -104,6 +106,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     const lines = [
       `hostname ${fw.getName()}`,
       ...administration.early,
+      ...this.utilities().lines().aliases,
       state.namesShown ? 'names' : 'no names', ...state.nameLines(),
       ...this.multicast().routingLines(),
       ...fw.dynamicDns().methodLines(),
@@ -132,6 +135,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...fw.guards().reversePathLines(),
       ...fw.guards().fragmentLines(),
       ...(state.icmp.rules.length === 0 && state.icmp.unreachable === DEFAULT_UNREACHABLE_RATE ? [] : state.icmp.lines()),
+      ...this.utilities().lines().network,
       ...[...state.staticArps].map(([where, mac]) => `arp ${where} ${mac}`),
       ...this.translations.configurationLines(ASA_NAT_SECTIONS.manual),
       '!',
@@ -152,6 +156,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...fw.servicePolicies().timeouts.lines(),
       ...this.aaa.lines(),
       ...this.aaa.trafficLines(),
+      ...this.utilities().administrationLines(),
       ...administration.late,
       ...this.aaa.accountingLines(),
       ...this.snmp.lines(),
@@ -198,6 +203,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       return [
         `interface ${name}`,
         ...(this.fw.isManagementOnly(name) ? [' management-only'] : []),
+        ...this.utilities().interfaceLines(name),
         ...(info?.description ? [` description ${info.description}`] : []),
         ...(forcedSpeeds.has(name) ? [` speed ${forcedSpeeds.get(name)}`] : []),
         ...(forcedDuplexes.has(name) ? [` duplex ${forcedDuplexes.get(name)}`] : []),
@@ -261,6 +267,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...(state.sshScopy ? ['ssh scopy enable'] : []),
       ...(state.sshKeyExchangeGroup === null ? [] : [`ssh key-exchange group ${state.sshKeyExchangeGroup}`]),
       ...(state.sshHostKeyType === null ? [] : [`ssh key-exchange hostkey ${state.sshHostKeyType}`]),
+      ...[...state.sshLevels].map(([family, level]) => `ssh cipher ${family} ${level}`),
       ...(state.sshEncryptionCustom.length === 0 ? [] : [`ssh cipher encryption custom ${state.sshEncryptionCustom.join(':')}`]),
       ...(state.sshIntegrityCustom.length === 0 ? [] : [`ssh cipher integrity custom ${state.sshIntegrityCustom.join(':')}`]),
     ];
@@ -352,7 +359,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.fw.holdClosedConnections(false);
     this.siteToSite.clearAll();
     this.fw.servicePolicies().restoreDefaults();
-    for (const section of ['access-group', 'access-list', 'nat', 'route', 'snmp-server', 'object-group', 'object', 'time-range']) {
+    for (const section of ['command-alias', 'quota', 'access-group', 'access-list', 'nat', 'route', 'snmp-server', 'object-group', 'object', 'time-range']) {
       if (NAMED_SECTIONS.includes(section)) this.access.clearConfiguration(section, undefined);
       else this.clearSection(section);
     }
@@ -397,7 +404,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (section === 'clock') { this.time.clearClock(); return; }
     if (section === 'ntp') { this.time.clearNtp(); return; }
     if (section === 'interface') { this.clearInterfaces(); return; }
-    this.replay(this.section([section]).map((line) => `no ${line.trim()}`));
+    this.replay(this.section([section]).map((line) => (line.startsWith('no ') ? line.slice(3) : `no ${line.trim()}`)));
   }
 
   private clearInterfaces(keepsLinks = false): void {
@@ -405,7 +412,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.fw.bfdSettings().clearInterfaces();
     this.fw.dynamicDns().forgetInterfaces();
     this.replay(this.fw.interfaceNames().filter((name) => !this.fw.failover().settings.reserves(name)).flatMap((name) => (this.fw.getVlanInterface(name) !== undefined || this.fw.getPort(name) === undefined ? [`no interface ${name}`] : [
-      `interface ${name}`, 'no nameif', 'no ip address', 'no description', 'no speed', 'no duplex', 'no management-only',
+      `interface ${name}`, 'no nameif', 'no ip address', 'no description', 'no speed', 'no duplex', ...(this.fw.runningState().housekeeping.macAddresses.has(name) ? ['no mac-address'] : []), 'no management-only',
       ...(keepsLinks ? [] : [interfacesBootShutdown() ? 'shutdown' : 'no shutdown']),
     ])));
   }

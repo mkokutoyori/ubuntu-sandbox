@@ -1,3 +1,4 @@
+import { AsaHousekeeping } from './utilities/AsaHousekeeping';
 import { AsaPasswordPolicy } from './accounts/AsaPasswordPolicy';
 import type { DefaultTftpServer } from './files/AsaFileUrl';
 import { AsaIcmpRules } from './AsaIcmpRules';
@@ -60,6 +61,19 @@ export interface AsaAaaMethod { readonly group?: string; readonly local: boolean
 export const ASA_CONSOLES = ['serial', 'enable', 'telnet', 'ssh', 'http'] as const;
 export type AsaConsole = typeof ASA_CONSOLES[number];
 
+export type SshCipherFamily = 'encryption' | 'integrity';
+export type SshCipherLevel = 'all' | 'fips' | 'high' | 'low' | 'medium';
+const WEAK_ENCRYPTION = ['3des-cbc', 'aes128-cbc', 'aes192-cbc', 'aes256-cbc', 'aes128-ctr', 'aes192-ctr', 'aes256-ctr'];
+const WEAK_INTEGRITY = ['hmac-sha1', 'hmac-sha1-96', 'hmac-md5', 'hmac-md5-96', 'hmac-sha2-256'];
+const STRONG_INTEGRITY = ['hmac-sha1', 'hmac-sha2-256'];
+export const SSH_CIPHER_LEVELS: Readonly<Record<SshCipherFamily, Readonly<Record<SshCipherLevel, readonly string[]>>>> = {
+  encryption: {
+    all: ['3des-cbc', 'aes128-cbc', 'aes192-cbc', 'aes256-cbc', 'aes128-ctr', 'aes128-gcm@openssh.com', 'chacha20-poly1305@openssh.com', 'aes192-ctr', 'aes256-ctr'],
+    fips: ['aes128-cbc', 'aes256-cbc', 'aes128-gcm@openssh.com'], high: ['aes256-cbc', 'aes128-gcm@openssh.com', 'chacha20-poly1305@openssh.com', 'aes256-ctr'], low: WEAK_ENCRYPTION, medium: WEAK_ENCRYPTION,
+  },
+  integrity: { all: WEAK_INTEGRITY, fips: STRONG_INTEGRITY, high: STRONG_INTEGRITY, low: WEAK_INTEGRITY, medium: WEAK_INTEGRITY },
+};
+
 export type AsaCommandForm = 'show' | 'clear' | 'configure';
 
 export interface AsaCommandPrivilege {
@@ -81,6 +95,7 @@ export class AsaRunningState {
   readonly natInstalledAt = new Map<string, number>();
   mostXlates = 0;
   readonly banners = new AsaBanners();
+  readonly housekeeping = new AsaHousekeeping();
   readonly icmp = new AsaIcmpRules();
   managementAccess: string | null = null;
   pagerLines = ASA_DEFAULT_PAGE;
@@ -96,6 +111,7 @@ export class AsaRunningState {
   sshHostKeyType: 'rsa' | 'ecdsa' | 'eddsa' | null = null;
   sshEncryptionCustom: string[] = [];
   sshIntegrityCustom: string[] = [];
+  readonly sshLevels = new Map<SshCipherFamily, SshCipherLevel>();
   readonly authentication = new Map<AsaConsole, AsaAaaMethod>();
   readonly accounting = new Map<AsaConsole, string>();
   commandAccounting: { readonly group: string; readonly privilege: number } | null = null;

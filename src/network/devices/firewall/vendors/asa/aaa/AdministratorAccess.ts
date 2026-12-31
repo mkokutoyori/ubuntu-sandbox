@@ -20,6 +20,8 @@ export type AccountedConsole = Extract<AsaConsole, 'serial' | 'telnet' | 'ssh' |
 
 interface Proof { readonly attributes: AdministrativeAttributes; readonly group?: AaaGroup }
 
+const originOf = (console: AsaConsole, from: string): string => (console === 'serial' ? 'console' : from);
+
 export class AdministratorAccess {
   private readonly admissions = new Map<string, Admission>();
 
@@ -82,9 +84,13 @@ export class AdministratorAccess {
     const group = this.group(method?.group);
     let proof = group === undefined ? undefined : await this.proveRemotely(group, console, user, password, from);
     if (proof === undefined && (method === undefined || method.local)) proof = this.proveLocally(user, password, from);
-    if (!proof || (proof.group === undefined && this.isShutOut(console, user))) return null;
+    if (!proof || (proof.group === undefined && this.isShutOut(console, user))) {
+      if (console !== 'enable') this.fw.loginHistory().record(user, originOf(console, from), false);
+      return null;
+    }
     const admission = await this.authorize(console, user, proof);
     if (console !== 'enable' && admission.enters) this.admissions.set(user, admission);
+    if (console !== 'enable') this.fw.loginHistory().record(user, originOf(console, from), admission.enters, admission.privilege);
     return admission;
   }
 

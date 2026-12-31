@@ -2,7 +2,7 @@ import { parsePipeFilter, applyPipeFilter } from '../../../shells/cli-utils';
 import { IMPLEMENTED_CIPHERS, IMPLEMENTED_MACS } from '../../../../protocols/ssh/transport/SshAlgorithms';
 import {
   ASA_DEFAULT_DNS_GROUP, DNS_DEFAULT_RETRIES, DNS_DEFAULT_TIMEOUT, ASA_KEY_EXCHANGE_GROUPS, ASA_SSH_DEFAULT_TIMEOUT_MINUTES,
-  type AsaManagementService, type AsaManagementSource, type AsaRunningState,
+  SSH_CIPHER_LEVELS, type SshCipherLevel, type AsaManagementService, type AsaManagementSource, type AsaRunningState,
 } from './AsaRunningState';
 import type { AsaFirewall } from './AsaFirewall';
 import { IPAddress } from '../../../../core/types';
@@ -21,6 +21,8 @@ import { AsaAaaCommands } from './commands/AsaAaaCommands';
 import { AsaSystemCommands } from './commands/AsaSystemCommands';
 import { AsaFlowExportCommands } from './commands/AsaFlowExportCommands';
 import { AsaMulticastCommands } from './commands/AsaMulticastCommands';
+import { AsaUtilityCommands } from './commands/AsaUtilityCommands';
+import type { AliasMode } from './utilities/AsaHousekeeping';
 import { AsaPkiCommands } from './commands/AsaPkiCommands';
 import { AsaThreatCommands } from './commands/AsaThreatCommands';
 import { AsaReload } from './maintenance/AsaReload';
@@ -156,6 +158,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   private readonly maintenance: AsaReload;
   private readonly threat: AsaThreatCommands;
   private readonly pki: AsaPkiCommands;
+  private readonly utilities: AsaUtilityCommands;
   private readonly multicast: AsaMulticastCommands;
   private readonly flowExport: AsaFlowExportCommands;
   private readonly events: AsaEventCommands;
@@ -195,12 +198,15 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     this.system = new AsaSystemCommands(fw, () => this.typed);
     this.reachability = new AsaReachabilityCommands(fw, (mode) => { this.mode = mode as AsaMode; });
     this.siteToSite = new AsaVpnCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
-    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, this.siteToSite, this.failover, this.logging, this.aaa, this.time, this.snmp, this.reachability, () => this.routeMaps, () => this.events, () => this.flowExport, () => this.ipv6, () => this.ospf6, () => this.threat, () => this.multicast, () => this.pki, () => this.inspectPolicies, replay);
+    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, this.siteToSite, this.failover, this.logging, this.aaa, this.time, this.snmp, this.reachability, () => this.routeMaps, () => this.events, () => this.flowExport, () => this.ipv6, () => this.ospf6, () => this.threat, () => this.multicast, () => this.pki, () => this.inspectPolicies, () => this.utilities, replay);
     this.interfaces = new AsaInterfaceCommands(fw, {
       enter: (mode) => { this.mode = mode; },
       configurationLines: () => this.configuration.lines(),
       replay,
     }, this.siteToSite, this.dhcp);
+    this.utilities = new AsaUtilityCommands(fw, {
+      monitors: () => this.monitoring, selectedPort: () => this.interfaces.selectedRoutedPort(),
+    });
     this.threat = new AsaThreatCommands(fw);
     this.pki = new AsaPkiCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, later: (run) => { this.pendingAsync = run; return ''; } });
     this.multicast = new AsaMulticastCommands(fw, () => this.interfaces.selectedRoutedPort());
@@ -275,7 +281,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     if (!this.socleInstance) {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
-        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, reachability: () => this.reachability, routeMaps: () => this.routeMaps, files: () => this.files, ipv6: () => this.ipv6, dhcp6: () => this.dhcp6, ddns: () => this.ddns, ospf6: () => this.ospf6, bfd: () => this.bfd, guards: () => this.guards, maintenance: () => this.maintenance, keyChains: () => this.keyChains, bgpLists: () => this.bgpLists, threat: () => this.threat, multicast: () => this.multicast, pki: () => this.pki, flowExport: () => this.flowExport, events: () => this.events, pager: () => this, logging: () => this.logging, terminal: () => this,
+        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, reachability: () => this.reachability, routeMaps: () => this.routeMaps, files: () => this.files, ipv6: () => this.ipv6, dhcp6: () => this.dhcp6, ddns: () => this.ddns, ospf6: () => this.ospf6, bfd: () => this.bfd, guards: () => this.guards, maintenance: () => this.maintenance, keyChains: () => this.keyChains, bgpLists: () => this.bgpLists, threat: () => this.threat, multicast: () => this.multicast, pki: () => this.pki, utilities: () => this.utilities, flowExport: () => this.flowExport, events: () => this.events, pager: () => this, logging: () => this.logging, terminal: () => this,
         servicePolicies: () => this.servicePolicies, inspectPolicies: () => this.inspectPolicies, translations: () => this.translations,
         connections: () => this.connections, troubleshooting: () => this.troubleshooting,
       }, (mode) => { this.mode = mode as AsaMode; });
@@ -323,6 +329,11 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   }
 
   help(inputBeforeQuestion: string): readonly string[] {
+    const aliases = /\s/.test(inputBeforeQuestion) ? [] : this.state.housekeeping.shownAliases(inputBeforeQuestion, this.aliasMode());
+    return aliases.length === 0 ? this.commandHelp(inputBeforeQuestion) : [...aliases, ...this.commandHelp(inputBeforeQuestion)];
+  }
+
+  private commandHelp(inputBeforeQuestion: string): readonly string[] {
     return helpOrRefusal(renderContinuationHelp(inputBeforeQuestion, mergeHelpLines(
       this.legacyLines(inputBeforeQuestion), this.socleLines(inputBeforeQuestion))),
       ASA_INVALID_INPUT);
@@ -332,10 +343,19 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     return ASA_VOCABULARY[this.mode];
   }
 
+  private aliasMode(): AliasMode | undefined {
+    if (this.mode === 'exec' || this.mode === 'privileged') return 'exec';
+    if (this.mode === 'config') return 'configure';
+    return this.mode === 'config-if' || this.mode === 'config-subif' ? 'interface' : undefined;
+  }
+
+  private expanded(line: string): string { return this.state.housekeeping.expand(line, this.aliasMode()); }
+
   execute(rawLine: string): string {
     const read = this.pki.read(rawLine);
     if (read !== undefined) { this.settleNames(); return read; }
-    const line = rawLine.trim();
+    const typed = rawLine.trim();
+    const line = typed.endsWith('?') ? typed : this.expanded(typed);
     if (line.length === 0) return '';
 
     const piped = parsePipeFilter(line);
@@ -439,7 +459,9 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   }
 
   subscribeOutput(sink: (line: string) => void): () => void {
-    return this.fw.getLoggingConfig().subscribeMonitor((line) => { if (this.monitoring) sink(line); });
+    this.fw.printOnConsole(sink);
+    const stop = this.fw.getLoggingConfig().subscribeMonitor((line) => { if (this.monitoring) sink(line); });
+    return () => { this.fw.printOnConsole(undefined); stop(); };
   }
 
   private contextOf(mode: AsaMode): readonly string[] {
@@ -500,7 +522,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   }
 
   interactionPlanFor(commandLine: string): CommandInteractionPlan | null {
-    const line = commandLine.trim();
+    const line = this.expanded(commandLine.trim());
     if (!line) return null;
     if (this.state.commandAuthorization?.group === undefined) return this.authorized(line) ? this.dialogueFor(line) : null;
     const plan = this.dialogueFor(line);
@@ -828,7 +850,10 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   private sshCipher(rest: string[], negated: boolean): string {
     const family = rest[0];
     if (family !== 'encryption' && family !== 'integrity') return ASA_INVALID_INPUT;
-    if (negated) {
+    const level = rest[1] as SshCipherLevel;
+    if (negated || level in SSH_CIPHER_LEVELS[family]) {
+      if (negated) this.state.sshLevels.delete(family);
+      else this.state.sshLevels.set(family, level);
       if (family === 'encryption') this.state.sshEncryptionCustom = [];
       else this.state.sshIntegrityCustom = [];
     } else {
@@ -836,6 +861,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
       const names = rest[2].split(':');
       const known = family === 'encryption' ? IMPLEMENTED_CIPHERS : IMPLEMENTED_MACS;
       if (names.some((name) => !known.includes(name))) return ASA_INVALID_INPUT;
+      this.state.sshLevels.delete(family);
       if (family === 'encryption') this.state.sshEncryptionCustom = names;
       else this.state.sshIntegrityCustom = names;
     }

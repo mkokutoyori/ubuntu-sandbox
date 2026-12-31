@@ -46,7 +46,8 @@ export class ArpService implements INeighborResolver<string> {
   private readonly pending = new Map<string, PendingResolution[]>();
   private readonly deps: ArpServiceDeps;
   private readonly now: () => number;
-  private readonly agingMs: number;
+  private agingMs: number;
+  private ages = false;
 
   constructor(deps: ArpServiceDeps) {
     this.deps = deps;
@@ -54,11 +55,17 @@ export class ArpService implements INeighborResolver<string> {
     this.agingMs = (deps.agingSec ?? DEFAULT_AGING_SEC) * 1000;
   }
 
+  setAging(seconds: number): void {
+    this.agingMs = seconds * 1000;
+    this.ages = true;
+  }
+
   private keyOf(address: string, iface: string): string {
     return `${this.deps.scopeOf?.(iface) ?? ''}${SCOPE_SEPARATOR}${address}`;
   }
 
   private held(address: string, iface?: string): ARPEntry | undefined {
+    if (this.ages) this.sweep();
     if (iface !== undefined) return this.cache.get(this.keyOf(address, iface));
     return this.entries().find(candidate => candidate.address === address)?.entry;
   }
@@ -69,6 +76,7 @@ export class ArpService implements INeighborResolver<string> {
   }
 
   entries(scope?: string): readonly ScopedArpEntry[] {
+    if (this.ages) this.sweep();
     return [...this.cache].map(([key, entry]) => {
       const cut = key.indexOf(SCOPE_SEPARATOR);
       return { scope: key.slice(0, cut), address: key.slice(cut + 1), entry };
