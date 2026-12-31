@@ -2,7 +2,8 @@ import type { AsaBgpListHost } from '@/cli/vendors/asa/asaBgpListFamily';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INVALID_INPUT } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';
-import { communityTyped, kindOfNumber, type AsaCommunityList, type AsaListAction, type AsaListEntry } from '../routing/AsaBgpLists';
+import { communityTyped } from '../../../../router/policy/CommunityList';
+import { kindOfNumber, type AsaCommunityList, type AsaListAction, type AsaListEntry } from '../routing/AsaBgpLists';
 
 const MOST_COMMUNITIES = 16;
 const LARGEST_LIST_NUMBER = 500;

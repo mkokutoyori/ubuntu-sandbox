@@ -1,7 +1,7 @@
 import { SubnetMask } from '@/network/core/types';
-import type { RoutePolicyApply, RoutePolicyRouteInput, RoutePolicyStore } from '../../../../router/policy/RoutePolicy';
+import { isRouteOfType, type RoutePolicyApply, type RoutePolicyRouteInput, type RoutePolicyStore } from '../../../../router/policy/RoutePolicy';
 import type { IpPrefixListStore } from '../../../../router/policy/IpPrefixList';
-import { communityTyped } from './AsaBgpLists';
+import { communityTyped } from '../../../../router/policy/CommunityList';
 import { MICROSECONDS_PER_DELAY_UNIT } from './AsaEigrpState';
 
 export type AsaRouteMapAction = 'permit' | 'deny';
@@ -66,17 +66,6 @@ export interface RouteMapWorld {
 const HOST_MASK = '255.255.255.255';
 const HOST_LENGTH = 32;
 const EIGRP_WORDS = 5;
-
-const ROUTE_TYPES: Readonly<Record<string, readonly string[]>> = {
-  internal: ['intra-area', 'inter-area', 'internal'],
-  external: ['external-type1', 'external-type2', 'external'],
-  'external type-1': ['external-type1'],
-  'external type-2': ['external-type2'],
-  'nssa-external': ['nssa-external-type1', 'nssa-external-type2'],
-  'nssa-external type-1': ['nssa-external-type1'],
-  'nssa-external type-2': ['nssa-external-type2'],
-  local: ['local'],
-};
 
 const isIpv6 = (address: string): boolean => address.includes(':');
 
@@ -151,7 +140,7 @@ export class AsaRouteMaps {
       ({ metric }) => match.metric === undefined || metric === match.metric,
       ({ asPath }) => match.asPathLists.length === 0 || (asPath !== undefined && match.asPathLists.some((list) => this.world.asPathPasses(list, asPath))),
       ({ communities }) => match.communityLists.length === 0 || match.communityLists.some((list) => this.world.communitiesPass(list, communities ?? [], match.exactCommunities)),
-      ({ routeType }) => match.routeTypes.length === 0 || match.routeTypes.some((type) => ROUTE_TYPES[type].includes(routeType ?? '')),
+      ({ routeType }) => match.routeTypes.length === 0 || match.routeTypes.some((type) => isRouteOfType(type, routeType)),
     ];
   }
 

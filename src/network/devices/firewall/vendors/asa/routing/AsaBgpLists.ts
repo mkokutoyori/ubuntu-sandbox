@@ -1,4 +1,5 @@
 import type { FirewallRouting } from '../../../routing/FirewallRouting';
+import { communityTyped } from '../../../../router/policy/CommunityList';
 
 export type AsaListAction = 'permit' | 'deny';
 
@@ -11,18 +12,7 @@ export interface AsaCommunityList {
 }
 
 const LARGEST_STANDARD_NUMBER = 99;
-const WELL_KNOWN: Readonly<Record<string, string>> = { internet: 'internet', 'local-as': 'local-as', 'no-advertise': 'no-advertise', 'no-export': 'no-export' };
-const LARGEST_COMMUNITY = 4294967200;
 const HALF = 65536;
-
-export function communityTyped(word: string): string | undefined {
-  const known = WELL_KNOWN[word.toLowerCase()];
-  if (known !== undefined) return known;
-  const pair = /^(\d{1,5}):(\d{1,5})$/.exec(word);
-  if (pair !== null) return Number(pair[1]) < HALF && Number(pair[2]) < HALF ? `${Number(pair[1])}:${Number(pair[2])}` : undefined;
-  const value = /^\d{1,10}$/.test(word) ? Number(word) : NaN;
-  return value >= 1 && value <= LARGEST_COMMUNITY ? `${Math.floor(value / HALF)}:${value % HALF}` : undefined;
-}
 
 export function communityShown(community: string, newFormat: boolean): string {
   const [asn, value] = community.split(':').map(Number);

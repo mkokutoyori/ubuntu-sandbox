@@ -74,6 +74,19 @@ export function upsertRedistribute(list: RedistributeSource[], source: Redistrib
   if (i >= 0) list[i] = source; else list.push(source);
 }
 
+export function withoutRedistribution(list: readonly RedistributeSource[], typed: RedistributeSource): RedistributeSource[] {
+  const named = typed.metric !== undefined || typed.metricType !== undefined || typed.routeMap !== undefined || typed.subnets === true || typed.tail !== undefined;
+  return list.flatMap((held) => {
+    if (redistributeKey(held) !== redistributeKey(typed)) return [held];
+    if (!named) return [];
+    const { protocol, processId } = held;
+    return [{
+      protocol, processId, metric: typed.metric === undefined ? held.metric : undefined, metricType: typed.metricType === undefined ? held.metricType : undefined,
+      routeMap: typed.routeMap === undefined ? held.routeMap : undefined, subnets: typed.subnets === true ? undefined : held.subnets, tail: typed.tail === undefined ? held.tail : undefined,
+    }];
+  });
+}
+
 export interface RipExtras {
   version: 1 | 2 | null;
   autoSummary: boolean;
@@ -171,6 +184,8 @@ export interface BgpProcess {
    * ligne de toute configuration MP-BGP.
    */
   defaultIpv4Unicast: boolean;
+  defaultMetric?: number;
+  originatesDefault?: boolean;
   /** @see RipExtras.extras */
   extras: string[];
 }

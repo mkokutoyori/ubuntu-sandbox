@@ -111,6 +111,10 @@ export interface BgpNeighborCfg {
   localAs?: BgpLocalAs;
   connectionMode?: BgpConnectionMode;
   gracefulRestart?: boolean;
+  ownAsAllowed?: number;
+  unsuppresses?: BgpPathTest;
+  securityHops?: number;
+  hopLimit?: number;
 }
 export interface BgpGracefulRestart {
   readonly restartTimeSec: number;
@@ -143,6 +147,7 @@ export const BGP_REDISTRIBUTED_SOURCES = ['connected', 'static', 'rip', 'ospf', 
 export interface BgpRedistribution {
   source: typeof BGP_REDISTRIBUTED_SOURCES[number];
   med?: number;
+  includesDefault?: boolean;
   accepts?: (network: string, prefixLength: number) => boolean;
   decisionOf?: (network: string, mask: string) => BgpRouteDecision;
 }
@@ -186,6 +191,7 @@ export interface BgpWire {
    *  not a reachable cabled BGP peer (state stays Idle). */
   connect(neighborIp: string): BgpPeerLink | null;
   authenticate?(neighborIp: string, secret: string | undefined): void;
+  shape?(neighborIp: string): void;
 }
 
 const EBGP_AD = 20;
@@ -527,7 +533,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     for (const redistribution of this.config.redistribute) {
       const candidates = redistribution.source === 'connected'
         ? conn.map((c) => ({ network: c.network, mask: c.mask }))
-        : (this.deviceCtx.ribRoutes?.() ?? []).filter((route) => route.type === redistribution.source);
+        : (this.deviceCtx.ribRoutes?.() ?? []).filter((route) => route.type === redistribution.source || (redistribution.includesDefault === true && redistribution.source === 'static' && route.type === 'default'));
       for (const candidate of candidates) {
         const length = candidate.mask.toCIDR();
         if (redistribution.accepts?.(String(candidate.network), length) === false) continue;
@@ -759,6 +765,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   }
 
   neighborTransportChanged(ip: string): void {
+    this.wire?.shape?.(ip);
     this.wire?.authenticate?.(ip, this.config.neighbors.get(ip)?.password);
     const ps = this.peers.get(ip);
     if (ps) {
@@ -1023,7 +1030,8 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   private acceptsPath(ip: string, { asPath, asSet }: BgpPathAttributes): boolean {
     const { asn, enforcesFirstAs, longestAsPath } = this.config;
     const presented = this.presentedAsn(ip);
-    if ([asn, presented].some((own) => asPath.includes(own) || asSet?.includes(own) === true)) return false;
+    const allowed = this.config.neighbors.get(ip)?.ownAsAllowed ?? 0;
+    if ([asn, presented].some((own) => asPath.filter((each) => each === own).length > allowed || asSet?.includes(own) === true)) return false;
     if (longestAsPath !== undefined && asPath.length > longestAsPath) return false;
     const remoteAs = this.peers.get(ip)?.session.remoteAsn ?? asn;
     return enforcesFirstAs !== true || remoteAs === asn || asPath[0] === remoteAs;
@@ -1314,9 +1322,10 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     const table = this.refreshTableVersion();
     const withheld = withheldBy(cfg?.conditional, () => table.map(describedPath), () => this.everyPath().map(describedPath));
     for (const e of table) {
-      if (this.isSuppressed(e) || withheld(describedPath(e))) continue;
+      const path = describedPath(e);
+      if (withheld(path) || (this.isSuppressed(e) && cfg?.unsuppresses?.(path.network, path.prefixLength, path.asPath, path.communities) !== true)) continue;
       const nlri: BgpNlri = { network: String(e.network), prefixLength: e.mask.toCIDR() };
-      const attrs = this.outgoing(ip, describedPath(e), ps.link.localIp);
+      const attrs = this.outgoing(ip, path, ps.link.localIp);
       if (attrs !== null) desired.set(`${e.network}/${e.mask}`, { nlri, attrs });
     }
 

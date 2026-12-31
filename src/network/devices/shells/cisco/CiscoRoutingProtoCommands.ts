@@ -11,7 +11,7 @@ import { BGP_TABLE_LEGEND, bgpPathColumns, bgpPathTail } from '../cli/bgpPathCol
 import { decryptType7 } from '@/crypto/passwords/ciscoType7';
 import { formatIosElapsed } from './iosElapsed';
 import { IPAddress, SubnetMask } from '../../../core/types';
-import { isValidIPv4 } from '../../../core/ip';
+import { isValidIPv4, isValidSubnetMask } from '../../../core/ip';
 import { CliInvalidInput, CliIncomplete } from '../cli/CliDiagnostic';
 import { boundedInteger, INTERFACE_NAME } from '@/cli/ArgumentTypes';
 import { refuseUnknownSelector } from './showSelectors';
@@ -21,7 +21,7 @@ import type { CiscoShellContext } from './CiscoConfigCommands';
 import { classfulMask } from './CiscoConfigCommands';
 import type { RoutingConfigRepository }
   from '../../inspection/config/RoutingConfigRepository';
-import { parseRedistribute, upsertRedistribute }
+import { parseRedistribute, upsertRedistribute, withoutRedistribution }
   from '../../inspection/config/RoutingConfigRepository';
 import type { CommandSpec } from '@/cli/CommandTable';
 import type { ArgumentSpec, EnumValue } from '@/cli/ArgumentTypes';
@@ -32,6 +32,8 @@ import { showIpProtocols } from './CiscoShowCommands';
 import {
   showIpEigrpNeighbors, showIpEigrpNeighborsDetail,
   showIpEigrpTopology, showIpEigrpInterfaces, eigrpProtocolBlock, eigrpTrafficLines } from './CiscoEigrpShow';
+import { neighborSettingKey, removesNeighborSetting } from '../../router/bgp/iosBgpProjection';
+import { distributionTyped, offsetTyped, type PolicyVerdict } from '../../router/eigrp/iosEigrpProjection';
 import { BGP_WEIGHT_MAX, BGP_HOLD_TIME_MAX as BGP_TIMER_MAX } from '@/network/bgp/attributes';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
@@ -153,6 +155,13 @@ export function toWildcard(mask: string | undefined): string | undefined {
 function ripRoutableNetwork(addr: string): boolean {
   const first = parseInt(addr.split('.')[0], 10);
   return first > 0 && first < 224 && first !== 127;
+}
+
+function holdSetting(held: string[], line: string): void {
+  const key = neighborSettingKey(line);
+  const at = held.findIndex((each) => neighborSettingKey(each) === key);
+  if (at < 0) held.push(line);
+  else held[at] = line;
 }
 
 function pushOnce(list: string[], value: string): boolean {
@@ -370,6 +379,7 @@ function judgeBgpProcessOption(words: readonly string[]): void {
     return;
   }
   if (!BGP_VALUE_OPTIONS.has(option)) throw new CliInvalidInput({ token: words[0] });
+  if (option === 'dampening' && words.length === 1) return;
   if (words.length < 2) throw new CliIncomplete();
   const refused = BGP_OPTION_VALUE_JUDGES[option]?.(words.slice(1));
   if (refused !== undefined) throw new CliInvalidInput({ token: words[1 + refused] });
@@ -427,6 +437,25 @@ const BGP_OPTION_VALUE_JUDGES: Readonly<Record<string, (tail: readonly string[])
   },
 };
 
+const AGGREGATE_FLAGS: readonly string[] = ['as-set', 'summary-only'];
+const AGGREGATE_MAPS: readonly string[] = ['suppress-map', 'advertise-map', 'attribute-map'];
+
+function judgeAggregate(words: readonly string[]): void {
+  if (words.length < 2) throw new CliIncomplete();
+  if (!isValidIPv4(words[0])) throw new CliInvalidInput({ token: words[0] });
+  if (!isValidSubnetMask(words[1])) throw new CliInvalidInput({ token: words[1] });
+  for (let at = 2; at < words.length; at++) {
+    if (AGGREGATE_FLAGS.includes(words[at])) continue;
+    if (!AGGREGATE_MAPS.includes(words[at])) throw new CliInvalidInput({ token: words[at] });
+    if (words[++at] === undefined) throw new CliIncomplete();
+  }
+}
+
+const isAggregateOf = (line: string, typed: readonly string[]): boolean => {
+  const [keyword, network, mask] = line.split(/\s+/);
+  return keyword === 'aggregate-address' && network === typed[0] && mask === typed[1];
+};
+
 function judgeProtoExtraTail(keyword: string, args: readonly string[]): number | undefined {
   if (keyword === 'validate-update-source' || keyword === 'no validate-update-source') {
     return args.length > 0 ? 0 : undefined;
@@ -444,6 +473,11 @@ function judgeProtoExtraTail(keyword: string, args: readonly string[]): number |
     return args.length === 0 ? undefined : 0;
   }
   return undefined;
+}
+
+function sameBgpNetwork(line: string, typed: readonly string[]): boolean {
+  const prefixOf = (words: readonly string[]): string => `${words[0]} ${words.includes('mask') ? words[words.indexOf('mask') + 1] : classfulMask(new IPAddress(words[0]))}`;
+  return prefixOf(line.split(/\s+/)) === prefixOf(typed);
 }
 
 function judgeBgpNetworkTail(args: readonly string[]): void {
@@ -521,10 +555,7 @@ function buildRouterSubmodeOn(
       }
     } else {
       const proc = bgp();
-      if (proc && !pushOnce(proc.networks, args.join(' '))) return '';
-      const mask = args[1] === 'mask' && args[2]
-        ? args[2] : String(classfulMask(new IPAddress(args[0])));
-      bgpEng().getConfig().networks.push({ network: args[0], mask });
+      if (proc) proc.networks = [...proc.networks.filter((line) => !sameBgpNetwork(line, args)), args.join(' ')];
     }
     converge();
     return '';
@@ -549,9 +580,7 @@ function buildRouterSubmodeOn(
       return '';
     }
     const proc = bgp();
-    if (proc) proc.networks = proc.networks.filter((n) => n.split(/\s+/)[0] !== args[0]);
-    const engineConfig = bgpEng().getConfig();
-    engineConfig.networks = engineConfig.networks.filter((n) => n.network !== args[0]);
+    if (proc) proc.networks = proc.networks.filter((line) => !sameBgpNetwork(line, args));
     converge();
     return '';
   });
@@ -687,6 +716,7 @@ function buildRouterSubmodeOn(
     } else {
       const proc = bgp();
       if (proc) upsertRedistribute(proc.redistribute, parsed);
+      converge();
     }
     return '';
   });
@@ -707,9 +737,28 @@ function buildRouterSubmodeOn(
       if (!source) return '% Invalid input detected.';
       ctx.r().ripRemoveRedistribution(source);
       repo.rip.redistribute = repo.rip.redistribute.filter((s) => s.protocol !== source);
+      return '';
     }
+    const typed = parseRedistribute(a);
+    if (typed === null) throw new CliInvalidInput({ token: a[0] });
+    const family = inFamily();
+    const proc = bgp();
+    if (family?.kind === 'vrf') {
+      const entry = proc?.vrfFamilies.get(family.vrf);
+      if (entry) entry.redistribute = entry.redistribute.filter((source) => source !== typed.protocol);
+      ctx.r().setVrfBgpRedistribution(family.vrf, entry?.redistribute as Array<'connected' | 'static'> ?? []);
+      return '';
+    }
+    if (proc) proc.redistribute = withoutRedistribution(proc.redistribute, typed);
+    converge();
     return '';
   });
+  const setBgpDefaultRoute = (originates: boolean): void => {
+    const proc = bgp();
+    if (curProto(ctx).proto !== 'bgp' || !proc) return;
+    proc.originatesDefault = originates;
+    converge();
+  };
   routerTrie.registerGreedy('default-information', 'Default route control', (a) => {
     if (a.length < 1) return CISCO_ERRORS.INCOMPLETE;
     if (a[0].toLowerCase() !== 'originate') throw new CliInvalidInput({ token: a[0] });
@@ -723,14 +772,14 @@ function buildRouterSubmodeOn(
     if (curProto(ctx).proto === 'rip') {
       repo.rip.defaultInfoOriginate = true;
       ctx.r().ripSetDefaultInformationOriginate(true);
-    }
+    } else setBgpDefaultRoute(true);
     return '';
   });
   routerTrie.registerGreedy('no default-information', 'Stop default route origination', () => {
     if (curProto(ctx).proto === 'rip') {
       repo.rip.defaultInfoOriginate = false;
       ctx.r().ripSetDefaultInformationOriginate(false);
-    }
+    } else setBgpDefaultRoute(false);
     return '';
   });
   routerTrie.registerGreedy('default-metric', 'Set default metric', (a) => {
@@ -742,7 +791,19 @@ function buildRouterSubmodeOn(
     } else if (curProto(ctx).proto === 'eigrp') {
       if (Number.isNaN(m)) throw new CliInvalidInput({ token: a[0] });
       eigrp().defaultMetric = m;
+    } else {
+      if (!unsignedWithin(a[0], 1, 4294967295)) throw new CliInvalidInput({ token: a[0] });
+      const proc = bgp();
+      if (proc) proc.defaultMetric = m;
+      converge();
     }
+    return '';
+  });
+  routerTrie.registerGreedy('no default-metric', 'Restore the default metric', () => {
+    const proc = bgp();
+    if (curProto(ctx).proto !== 'bgp' || !proc) return '';
+    proc.defaultMetric = undefined;
+    converge();
     return '';
   });
   routerTrie.registerGreedy('distance', 'Administrative distance', (a) => {
@@ -783,7 +844,9 @@ function buildRouterSubmodeOn(
         if (boundedInteger(a[at], 0, BGP_TIMER_MAX) === null) throw new CliInvalidInput({ token: a[at] });
       }
       if (a.length > 3) throw new CliInvalidInput({ token: a[3] });
-      const b = bgp(); if (b) pushOnce(b.extras, line);
+      const b = bgp();
+      if (b) b.extras = [...b.extras.filter((held) => !held.startsWith('timers ')), line];
+      converge();
     }
     else if (p === 'eigrp') {
       if (a[0]?.toLowerCase() !== 'active-time') throw new CliInvalidInput({ token: a[0] });
@@ -796,6 +859,11 @@ function buildRouterSubmodeOn(
     return '';
   });
   routerTrie.registerGreedy('no timers', 'Restore default timers', (a) => {
+    const proc = bgp();
+    if (curProto(ctx).proto === 'bgp' && proc) {
+      proc.extras = proc.extras.filter((held) => !held.startsWith('timers '));
+      converge();
+    }
     if (curProto(ctx).proto !== 'rip') return '';
     if ((a[0] ?? 'basic').toLowerCase() !== 'basic') return CISCO_ERRORS.INVALID_INPUT;
     repo.rip.timersBasic = undefined;
@@ -886,7 +954,7 @@ function buildRouterSubmodeOn(
         else if (a[1] === 'description') groupe.description = a.slice(2).join(' ');
         else if (a[1] === 'update-source') groupe.updateSource = a[2];
         else if (a[1] === 'activate') groupe.activated = true;
-        else groupe.attrs.push(raw ?? a.join(' '));
+        else holdSetting(groupe.attrs, raw ?? `neighbor ${a.join(' ')}`);
         // L'ordre ne doit pas compter : régler le gabarit APRÈS que des
         // membres l'ont rejoint doit les atteindre quand même.
         for (const membre of repo.applyBgpPeerGroup(a[0])) {
@@ -918,7 +986,7 @@ function buildRouterSubmodeOn(
         else if (a[1] === 'peer-group') n.peerGroup = a[2];
         else if (a[1] === 'activate') n.activated = true;
         else if (a[1] === 'send-community' && a[2] === 'extended' && inFamily()?.kind === 'vpnv4') n.activated = n.activated ?? false;
-        else n.attrs.push(raw ?? a.join(' '));
+        else holdSetting(n.attrs, raw ?? `neighbor ${a.join(' ')}`);
       }
       // Drive the real BGP engine session config.
       const ec = bgpEng().getConfig();
@@ -932,7 +1000,6 @@ function buildRouterSubmodeOn(
       } else if (a[1] === 'fall-over') {
         bn.fallsOverWithBfd = true;
       } else if (a[1] === 'password') {
-        if (n) n.attrs = n.attrs.filter((line, at) => at === n.attrs.length - 1 || !NEIGHBOR_PASSWORD.test(line));
         bn.password = typedPassword(a.slice(2));
         bgpEng().neighborTransportChanged(a[0]);
       } else if (OFF_LINK_ATTRIBUTES.includes(a[1])) {
@@ -1067,7 +1134,9 @@ function buildRouterSubmodeOn(
       pushOnce(b.extras, `no bgp ${FAST_EXTERNAL_FALLOVER}`);
       return '';
     }
-    b.extras = b.extras.filter((line) => line !== `bgp ${a.join(' ')}`);
+    const undone = `bgp ${a.join(' ')}`;
+    b.extras = b.extras.filter((line) => line !== undone && !line.startsWith(`${undone} `));
+    converge();
     return '';
   });
   routerTrie.registerGreedy('bgp', 'BGP option', (a) => {
@@ -1098,13 +1167,22 @@ function buildRouterSubmodeOn(
         bgpEng().getConfig().fastExternalFallover = true;
         b.extras = b.extras.filter((line) => line !== `no bgp ${FAST_EXTERNAL_FALLOVER}`);
       } else if (b) pushOnce(b.extras, `bgp ${a.join(' ')}`.trim());
+      converge();
     }
     return '';
   });
   routerTrie.registerGreedy('aggregate-address', 'BGP aggregate', (a, raw) => {
-    // Verbatim, NOT in `networks`: rendered from there it came back as
-    // ` network aggregate-address …`, a line IOS rejects on reload.
-    bgp()?.extras.push(raw ?? `aggregate-address ${a.join(' ')}`);
+    judgeAggregate(a);
+    const proc = bgp();
+    if (proc) proc.extras = [...proc.extras.filter((line) => !isAggregateOf(line, a)), raw ?? `aggregate-address ${a.join(' ')}`];
+    converge();
+    return '';
+  });
+  routerTrie.registerGreedy('no aggregate-address', 'Remove a BGP aggregate', (a) => {
+    const proc = bgp();
+    if (a.length < 2) return CISCO_ERRORS.INCOMPLETE;
+    if (proc) proc.extras = proc.extras.filter((line) => !isAggregateOf(line, a));
+    converge();
     return '';
   });
   let addressFamily: { kind: 'vpnv4' } | { kind: 'vrf'; vrf: string } | null = null;
@@ -1134,11 +1212,11 @@ function buildRouterSubmodeOn(
     return '';
   });
   /*
-   * Trois mots OUVRENT une famille sans etre des commandes :
-   * `redistribute` demande un protocole, `eigrp` une sous-commande,
-   * `offset-list` ses operandes. Les trois annoncaient `<cr>`.
+   * Deux mots OUVRENT une famille sans etre des commandes :
+   * `redistribute` demande un protocole, `eigrp` une sous-commande.
+   * Les deux annoncaient `<cr>`.
    */
-  for (const kw of ['redistribute', 'eigrp', 'offset-list']) {
+  for (const kw of ['redistribute', 'eigrp']) {
     routerTrie.requireArgs(kw, 1);
   }
   const PROTO_EXTRAS = [
@@ -1146,22 +1224,41 @@ function buildRouterSubmodeOn(
     'validate-update-source', 'no validate-update-source',
     'traffic-share', 'distribute-list',
   ];
+  const EIGRP_POLICIES: Readonly<Record<string, (words: readonly string[]) => PolicyVerdict<unknown>>> = {
+    'distribute-list': distributionTyped, 'offset-list': offsetTyped,
+  };
+  for (const kw of Object.keys(EIGRP_POLICIES)) {
+    routerTrie.registerGreedy(`no ${kw}`, `Remove a routing option (${kw})`, (args) => {
+      requireProto(ctx, kw);
+      const holder = curProto(ctx).proto === 'rip' ? repo.rip : eigrp();
+      holder.extras = holder.extras.filter((line) => line !== `${kw} ${args.join(' ')}`);
+      converge();
+      return '';
+    });
+  }
   for (const kw of PROTO_EXTRAS) {
     routerTrie.registerGreedy(kw, `Routing option (${kw})`, (args) => {
       requireProto(ctx, kw);
-      if (kw === 'offset-list') {
+      const p = curProto(ctx).proto;
+      const verdict = p === 'eigrp' ? EIGRP_POLICIES[kw]?.(args) : undefined;
+      if (verdict !== undefined && 'refusedAt' in verdict) {
+        if (args[verdict.refusedAt] === undefined) throw new CliIncomplete();
+        throw new CliInvalidInput({ token: args[verdict.refusedAt] });
+      }
+      if (kw === 'offset-list' && p === 'rip') {
         const refus = jugerOffsetList(args);
         if (refus !== '') return refus;
       }
       const tailRefused = judgeProtoExtraTail(kw, args);
       if (tailRefused !== undefined) throw new CliInvalidInput({ token: args[tailRefused] });
-      const p = curProto(ctx).proto;
       const line = `${kw}${args.length ? ' ' + args.join(' ') : ''}`;
       if (p === 'rip') pushOnce(repo.rip.extras, line);
-      else pushOnce(eigrp().extras, line);
+      else if (pushOnce(eigrp().extras, line) && kw in EIGRP_POLICIES) converge();
       return '';
     });
   }
+  for (const path of ['distribute-list', 'no distribute-list']) routerTrie.requireArgs(path, 2);
+  for (const path of ['offset-list', 'no offset-list']) routerTrie.requireArgs(path, 3);
   routerTrie.requireArgs('address-family', 1);
   routerTrie.requireArgs('no neighbor', 1);
   for (const kw of ['synchronization', 'no synchronization']) {
@@ -1183,6 +1280,9 @@ function buildRouterSubmodeOn(
         bgpEng().neighborTransportChanged(a[0]);
       } else {
         const n = proc.neighbors.get(a[0]);
+        const holder = n ?? proc.peerGroups.get(a[0]);
+        if (holder) holder.attrs = holder.attrs.filter((line) => !removesNeighborSetting(a.slice(1), line));
+        if (n && a[1] === 'description') n.description = undefined;
         if (n && a[1] === 'activate') n.activated = false;
         if (n && a[1] === 'peer-group') n.peerGroup = undefined;
         const engineNeighbour = bgpEng().getConfig().neighbors.get(a[0]);

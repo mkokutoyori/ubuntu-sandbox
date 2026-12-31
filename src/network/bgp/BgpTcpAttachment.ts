@@ -1,7 +1,8 @@
 import type { Port } from '../hardware/Port';
 
 export type PortAddressing = Pick<Port, 'getIPAddress' | 'getSubnetMask' | 'getIsUp'>;
-import type { TcpStack } from '../tcp/TcpStack';
+import type { TcpPeerShape, TcpStack } from '../tcp/TcpStack';
+import { TimeToLive, TtlFloor } from '../core/IpHeaderFields';
 import { tryIpToUint32, ipToUint32, prefixLengthToMaskUint32 } from '../core/ip';
 import type { BGPEngine, BgpPeerLink } from './BGPEngine';
 import { BGP_PORT } from './messages';
@@ -19,6 +20,7 @@ export class BgpTcpAttachment {
   constructor(private readonly engine: BGPEngine, private readonly host: BgpTcpHost) {
     engine.setWire({
       connect: (ip) => this.connect(ip),
+      shape: (ip) => { this.host.tcpStack().setPeerShape(ip, BGP_PORT, this.shapeOf(ip)); },
       authenticate: (ip, secret) => { this.host.tcpStack().setMd5Secret(ip, BGP_PORT, secret); },
     });
   }
@@ -48,13 +50,19 @@ export class BgpTcpAttachment {
     const sourceAddress = sourcePort?.getIPAddress()?.toString();
     if (!egress && sourceAddress === undefined) return null;
     const socket = this.host.tcpStack().connect(
-      neighborIp, BGP_PORT, sourceAddress === undefined ? undefined : { localIp: sourceAddress });
+      neighborIp, BGP_PORT, { ...this.shapeOf(neighborIp), ...(sourceAddress === undefined ? {} : { localIp: sourceAddress }) });
     if (!socket || socket.state !== 'established') { socket?.close(); return null; }
     return {
       neighborIp,
       localIp: sourceAddress ?? egress!.localIp, localIface: egress?.localIface ?? '',
       transport: bgpTransport(socket),
     };
+  }
+
+  private shapeOf(neighborIp: string): TcpPeerShape | undefined {
+    const { securityHops, hopLimit } = this.engine.hasNeighbor(neighborIp) ?? {};
+    if (securityHops !== undefined) return { ttl: new TimeToLive(TimeToLive.MAX), ttlFloor: TtlFloor.of(TimeToLive.MAX - securityHops), discoversPathMtu: true };
+    return hopLimit === undefined ? undefined : { ttl: new TimeToLive(hopLimit), ttlFloor: TtlFloor.NONE, discoversPathMtu: true };
   }
 
   private mayReach(neighborIp: string): boolean {

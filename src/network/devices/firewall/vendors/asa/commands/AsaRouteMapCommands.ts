@@ -8,7 +8,7 @@ import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
 import { networkOfLength, PREFIX_BITS, PREFIX_LIST_WORDS, prefixTyped, type AsaPrefixFamily } from '../acl/AsaPrefix';
 import { WordCursor } from '../acl/WordCursor';
-import { communityTyped } from '../routing/AsaBgpLists';
+import { communityTyped } from '../../../../router/policy/CommunityList';
 import type { AsaRouteMapAction, AsaRouteMapClause } from '../routing/AsaRouteMaps';
 
 const FIRST_SEQUENCE = 5;

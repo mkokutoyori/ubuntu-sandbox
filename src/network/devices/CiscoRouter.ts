@@ -8,6 +8,12 @@
  */
 
 import { getGlobalConfig } from './router/config/CiscoGlobalConfig';
+import { IosRoutePolicies } from './router/policy/iosRoutePolicies';
+import { IosBgpProjection } from './router/bgp/iosBgpProjection';
+import { eigrpPoliciesOf } from './router/eigrp/iosEigrpProjection';
+import type { BgpProcess } from './inspection/config/RoutingConfigRepository';
+import { ciscoRouterStores, type CiscoRouterStores } from './inspection/config/ciscoRouterStores';
+import { resolveInterfaceName } from './shells/cisco/CiscoConfigCommands';
 import type { SecretVault } from '../core/secrets/SecretVault';
 import type { IkeCertAuthConfig, IkePeerVerifier } from '../ipsec/IkeCertAuthConfig';
 import type { EapResponder, EapResponderRequest } from '../ipsec/Ikev2Eap';
@@ -111,6 +117,7 @@ const CISCO_UDP_OWNERS: ReadonlyMap<number, string> = new Map([
   [UDP_PORT_VXLAN, 'vxlan'],
 ]);
 
+const NO_SEGMENT_SETTING = JSON.stringify([undefined, undefined, undefined, false]);
 const TUNNEL_BW_KBPS = 100;
 const TUNNEL_DELAY_US = 50_000;
 
@@ -132,7 +139,63 @@ export class CiscoRouter extends Router {
     return getGlobalConfig(this).dhcpRelayInfoTrustAll || this.getPort(iface)?.isDhcpRelayInfoTrusted() === true;
   }
 
+  declare private stores?: CiscoRouterStores;
+  declare readonly _ciscoAsPathLists?: ReadonlyMap<string, readonly string[]>;
+  declare readonly _ciscoCommunityLists?: ReadonlyMap<string, readonly string[]>;
+
+  private routerStores(): CiscoRouterStores { return (this.stores ??= ciscoRouterStores(() => this.getIpPrefixListStore())); }
+
+  private policies: IosRoutePolicies | null = null;
+  private bgpProjection: IosBgpProjection | null = null;
+  private readonly bgpSegments = new Map<string, string>();
+
+  private routePolicies(): IosRoutePolicies {
+    return (this.policies ??= new IosRoutePolicies({
+      accessLists: () => this._getACLEngineInternal().getAccessListsInternal(), prefixLists: () => this.getIpPrefixListStore(),
+      routeMap: (name) => this.routerStores().policy.allRouteMaps().get(name),
+      asPathRules: (name) => this._ciscoAsPathLists?.get(name),
+      communityRules: (name) => {
+        const lists = this._ciscoCommunityLists;
+        const kind = (['standard', 'expanded'] as const).find((each) => lists?.has(`${each} ${name}`));
+        return kind === undefined ? undefined : { kind, rules: lists!.get(`${kind} ${name}`)! };
+      },
+      interfaceNamed: (words) => this.interfaceNamed(words),
+    }));
+  }
+
+  private interfaceNamed(words: string): string | undefined { return resolveInterfaceName(this, words) ?? undefined; }
+
+  private projectRoutingPolicies(): void {
+    const configured = this.routerStores().routing;
+    const eigrp = this.getEIGRPEngine();
+    const process = eigrp.isEnabled() ? configured.allEigrp().find(({ asn }) => asn === eigrp.getConfig().asn) : undefined;
+    if (process !== undefined) {
+      const { filters, offsets } = eigrpPoliciesOf(process.extras, { policies: this.routePolicies(), interfaceNamed: (words) => this.interfaceNamed(words) });
+      eigrp.setRouteFilters(filters);
+      eigrp.setMetricOffsets(offsets);
+    }
+    const bgp = this.getBGPEngine().isEnabled() ? configured.getBgp() : undefined;
+    if (bgp) this.projectBgp(bgp);
+  }
+
+  private projectBgp(process: BgpProcess): void {
+    const engine = this.getBGPEngine();
+    const projection = (this.bgpProjection ??= new IosBgpProjection({ policies: this.routePolicies(), routes: () => this._getRoutingTableInternal() }));
+    Object.assign(engine.getConfig(), projection.process(process));
+    for (const [ip, neighbor] of process.neighbors) {
+      const held = engine.getConfig().neighbors.get(ip);
+      if (held === undefined) continue;
+      const settings = projection.neighbor(process, neighbor);
+      Object.assign(held, settings);
+      const segments = JSON.stringify([settings.localAs, settings.securityHops, settings.hopLimit, settings.mayBeOffLink]);
+      if (segments === (this.bgpSegments.get(ip) ?? NO_SEGMENT_SETTING)) continue;
+      this.bgpSegments.set(ip, segments);
+      engine.neighborTransportChanged(ip);
+    }
+  }
+
   override convergeDynamicRouting(): void {
+    this.projectRoutingPolicies();
     super.convergeDynamicRouting();
     this.watchBgpNeighbours();
   }
@@ -713,7 +776,7 @@ export class CiscoRouter extends Router {
   }
 
   protected createShell(): IRouterShell {
-    return new CiscoIOSShell();
+    return new CiscoIOSShell(this.routerStores());
   }
 
   /**

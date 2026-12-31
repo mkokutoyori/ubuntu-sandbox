@@ -49,7 +49,7 @@ import {
 import type { RibRoute, RoutingPeer } from '../routing/types';
 import type { ConnectedNetwork } from '../routing/RoutingPeerLocator';
 import {
-  compositeMetric, kValuesMatch,
+  compositeMetric, delayOfMetric, kValuesMatch,
   EIGRP_DEFAULT_K_VALUES,
   EIGRP_FALLBACK_BANDWIDTH_KBPS, EIGRP_FALLBACK_DELAY_USEC,
   type EigrpKValues,
@@ -115,6 +115,13 @@ export interface EigrpRouteFilter {
   readonly iface?: string;
   readonly source?: EigrpExternalProtocol;
   readonly permits: (network: string, prefixLength: number) => boolean;
+}
+
+export interface EigrpMetricOffset {
+  readonly direction: 'in' | 'out';
+  readonly iface?: string;
+  readonly offset: number;
+  readonly selects: (network: string, prefixLength: number) => boolean;
 }
 
 export interface EigrpKnownPath {
@@ -386,6 +393,16 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
 
   setRouteFilters(filters: readonly EigrpRouteFilter[]): void { this.routeFilters = filters; }
 
+  private metricOffsets: readonly EigrpMetricOffset[] = [];
+
+  setMetricOffsets(offsets: readonly EigrpMetricOffset[]): void { this.metricOffsets = offsets; }
+
+  private withOffset(direction: 'in' | 'out', iface: string, tlv: EigrpRouteTlv): EigrpRouteTlv {
+    const selecting = this.metricOffsets.filter((held) => held.direction === direction && (held.iface === undefined || held.iface === iface) && held.selects(tlv.network, tlv.prefixLength));
+    const chosen = selecting.find((held) => held.iface !== undefined) ?? selecting[0];
+    return chosen === undefined ? tlv : { ...tlv, delayUsec: tlv.delayUsec + delayOfMetric(chosen.offset) };
+  }
+
   setSummaries(summaries: ReadonlyMap<string, readonly EigrpSummary[]>): void { this.summaries = summaries; }
 
   setInterfaceSummaries(iface: string, summaries: readonly EigrpSummary[]): void { this.summaries = new Map([...this.summaries, [iface, summaries]]); }
@@ -414,7 +431,8 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
 
   private acceptedFrom(neighbor: WireNeighbor): EigrpRouteTlv[] {
     return neighbor.advertised.filter((tlv) => (this.defaultRouteExchange.accepts || tlv.prefixLength > 0)
-      && (this.defaultRouteExchange.admits?.('in', tlv.network, tlv.prefixLength) ?? true) && this.passes('in', neighbor.iface, tlv));
+      && (this.defaultRouteExchange.admits?.('in', tlv.network, tlv.prefixLength) ?? true) && this.passes('in', neighbor.iface, tlv))
+      .map((tlv) => this.withOffset('in', neighbor.iface, tlv));
   }
 
   removeRedistribution(source: 'static' | 'connected' | 'rip' | 'ospf' | 'bgp'): void {
@@ -1070,7 +1088,7 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
     const configured = (this.summaries.get(egressIface) ?? []).filter(({ asn }) => asn === undefined || asn === this.config.asn);
     const summarized = this.config.autoSummary && (this.stub === null || this.stub.summary) ? this.summarizedAcrossClassfulBoundary(allowed, egressIface) : allowed;
     const sent = configured.length === 0 || this.stub?.summary === false ? summarized : this.summarizedBy(configured, summarized);
-    return this.stub === null ? sent : sent.filter((tlv) => !allowed.includes(tlv) || this.stubMaySend(tlv));
+    return (this.stub === null ? sent : sent.filter((tlv) => !allowed.includes(tlv) || this.stubMaySend(tlv))).map((tlv) => this.withOffset('out', egressIface, tlv));
   }
 
   private stubMaySend(tlv: EigrpRouteTlv): boolean {

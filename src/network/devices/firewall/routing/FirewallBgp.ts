@@ -14,6 +14,7 @@ import type { CommunityListStore } from '../../router/policy/CommunityList';
 import type { AsPathListStore } from '../../router/policy/AsPathList';
 import type { RoutePolicyStore } from '../../router/policy/RoutePolicy';
 import { bgpTransport } from '../../../bgp/bgpTransport';
+import { composeBgpPolicy } from '../../../bgp/neighborPolicy';
 import type { TcpPeerShape, TcpSocket, TcpStack } from '../../../tcp/TcpStack';
 import type { TcpSegment } from '../../../tcp/types';
 import type { IEventBus } from '../../../../events/EventBus';
@@ -66,8 +67,6 @@ const EXTERNAL_DISTANCE = 20;
 const INTERNAL_DISTANCE = 200;
 const UNTRUSTED_DISTANCE = 255;
 const DIRECTLY_CONNECTED_TTL = 1;
-
-type RouteJudge = (network: string, prefixLength: number, asPath: readonly number[], communities: readonly string[]) => BgpRouteDecision | null;
 
 function decisionOf(apply: RoutePolicyApply, network = ''): BgpRouteDecision {
   return {
@@ -285,19 +284,14 @@ export class FirewallBgp {
   }
 
   private filtersOf(peer: BgpNeighbour, config: BgpConfiguration): Pick<BgpNeighborCfg, 'inboundPolicy' | 'outboundPolicy'> {
-    const policy = (
-      list: string | undefined, map: string | undefined, paths: string | undefined, distributions: readonly (NamedRouteFilter | undefined)[],
-    ): RouteJudge | undefined => {
-      const filters = distributions.filter((filter): filter is NamedRouteFilter => filter !== undefined);
-      if (!list && !map && !paths && filters.length === 0) return undefined;
-      return (network, prefixLength, asPath, communities) => {
-        if (list && this.deps.prefixLists().get(list, peer.ipv6 === true ? 'ipv6' : 'ipv4')?.evaluate(network, prefixLength) !== 'permit') return null;
-        if (paths && this.deps.asPathLists().get(paths)?.evaluate(asPath) !== 'permit') return null;
-        const mask = SubnetMask.fromCIDR(prefixLength).toString();
-        if (filters.some((filter) => !filter.permits(network, mask))) return null;
-        return map ? this.judge(map, { network, prefixLength, asPath, communities }) : {};
-      };
-    };
+    const policy = (list: string | undefined, map: string | undefined, paths: string | undefined, distributions: readonly (NamedRouteFilter | undefined)[]) => composeBgpPolicy({
+      admits: [
+        list ? (network, prefixLength) => this.deps.prefixLists().get(list, peer.ipv6 === true ? 'ipv6' : 'ipv4')?.evaluate(network, prefixLength) === 'permit' : undefined,
+        paths ? (_network, _prefixLength, asPath) => this.deps.asPathLists().get(paths)?.evaluate(asPath) === 'permit' : undefined,
+        ...distributions.map((filter): RouteTest | undefined => (filter === undefined ? undefined : (network, prefixLength) => filter.permits(network, SubnetMask.fromCIDR(prefixLength).toString()))),
+      ],
+      ...(map ? { judge: (network, prefixLength, asPath, communities) => this.judge(map, { network, prefixLength, asPath, communities }) } : {}),
+    });
     const inboundPolicy = policy(peer.prefixListIn, peer.routeMapIn, peer.asPathListIn, [peer.distributeIn, ...(peer.ipv6 === true ? [] : [config.distributeIn])]);
     const outboundPolicy = policy(peer.prefixListOut, peer.routeMapOut, peer.asPathListOut, [peer.distributeOut, ...(peer.ipv6 === true ? [] : [config.distributeOut])]);
     return { ...(inboundPolicy === undefined ? {} : { inboundPolicy }), ...(outboundPolicy === undefined ? {} : { outboundPolicy }) };

@@ -55,6 +55,10 @@ export interface EigrpPathMetrics {
   readonly reliability?: number;
 }
 
+const DELAY_UNIT_USEC = 10;
+
+export const delayOfMetric = (metric: number): number => (metric * DELAY_UNIT_USEC) / EIGRP_METRIC_MULTIPLIER;
+
 function clampByte(v: number, fallback: number): number {
   if (!Number.isFinite(v)) return fallback;
   return Math.min(255, Math.max(1, Math.floor(v)));
@@ -70,7 +74,7 @@ export function compositeMetric(
 ): number {
   const bwKbps = Math.max(1, Math.floor(path.bandwidthKbps));
   const scaledBw = Math.floor(EIGRP_BANDWIDTH_SCALE / bwKbps);
-  const scaledDelay = Math.floor(path.delayUsec / 10);
+  const scaledDelay = Math.round((path.delayUsec * EIGRP_METRIC_MULTIPLIER) / DELAY_UNIT_USEC) / EIGRP_METRIC_MULTIPLIER;
   const load = clampByte(path.load ?? 1, 1);
   const reliability = clampByte(path.reliability ?? 255, 255);
 
@@ -80,7 +84,7 @@ export function compositeMetric(
   if (k.k5 !== 0) {
     bracket = Math.floor(bracket * (k.k5 / (reliability + k.k4)));
   }
-  const metric = bracket * EIGRP_METRIC_MULTIPLIER;
+  const metric = Math.floor(bracket * EIGRP_METRIC_MULTIPLIER);
   return Math.min(Math.max(metric, 0), EIGRP_METRIC_INFINITY);
 }
 

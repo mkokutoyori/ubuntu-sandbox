@@ -41,7 +41,7 @@ function tlv(type: number, value: readonly number[]): number[] {
 }
 
 function delayField(delayUsec: number): number {
-  return Math.min(MAX_FIELD, Math.round(delayUsec / DELAY_UNIT_USEC) * EIGRP_METRIC_MULTIPLIER);
+  return Math.min(MAX_FIELD, Math.round((delayUsec * EIGRP_METRIC_MULTIPLIER) / DELAY_UNIT_USEC));
 }
 
 function bandwidthField(bandwidthKbps: number): number {
