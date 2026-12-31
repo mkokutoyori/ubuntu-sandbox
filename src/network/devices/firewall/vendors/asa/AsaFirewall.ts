@@ -74,6 +74,7 @@ import { AsaBfd } from './bfd/AsaBfd';
 import type { BfdAgent } from '@/network/bfd/BfdAgent';
 import type { BgpConfiguration } from '../../routing/DynamicRoutingTypes';
 import { AsaDhcp } from './dhcp/AsaDhcp';
+import { AsaDynamicDns } from './ddns/AsaDynamicDns';
 import { AsaDhcp6 } from './dhcp/AsaDhcp6';
 import type { Dhcpv6RelayBindings, Dhcpv6RelayDestination } from '@/network/dhcpv6/Dhcpv6RelayBindings';
 import { AsaFailover } from './failover/AsaFailover';
@@ -155,6 +156,7 @@ export class AsaFirewall extends Firewall {
       };
     },
     mayInitiate: () => this.failover().isActive(),
+    localNow: () => this.localNow(),
     setTunnelState: (name, up) => { this.getInterfaceTable().setUp(name, up); },
     every: (milliseconds, run) => this.every(milliseconds, run),
     transmit: (legs) => { for (const { iface, packet } of legs) this.forward(iface, packet); },
@@ -189,6 +191,7 @@ export class AsaFirewall extends Firewall {
     this.protectTrafficWith(this.vpn);
     this.getIpsecEngine().setConfigMethod((peer, request, negotiated) => this.vpn.remoteAccess.answer(peer, request, negotiated));
     this.dhcpConfiguration.watch();
+    this.dynamicNames.watch();
     this.snmpServer.watch();
     const mine = (event: { payload: { deviceId: string } }): boolean => event.payload.deviceId === this.id;
     this.getBus().subscribe('ipsec.ike.sa-installed', (event) => {
@@ -265,6 +268,10 @@ export class AsaFirewall extends Firewall {
   private failoverUnit?: AsaFailover;
 
   dhcpService(): AsaDhcp { return this.dhcpConfiguration; }
+
+  private readonly dynamicNames = new AsaDynamicDns(this);
+
+  dynamicDns(): AsaDynamicDns { return this.dynamicNames; }
 
   private dhcp6State?: AsaDhcp6;
   dhcp6Service(): AsaDhcp6 { return (this.dhcp6State ??= new AsaDhcp6(this)); }
@@ -397,6 +404,7 @@ export class AsaFirewall extends Firewall {
       this.getIpsecEngine().clearAllSAs();
     }
     this.dhcpConfiguration.apply();
+    this.dynamicNames.settle();
   }
 
   logFailover(id: string, text: string): void {
@@ -753,6 +761,7 @@ export class AsaFirewall extends Firewall {
     this.multicastState?.apply();
     this.vpn?.addressChanged();
     this.dhcpConfiguration?.apply();
+    this.dynamicNames?.settle();
   }
 
   private readonly managementClosed = true;

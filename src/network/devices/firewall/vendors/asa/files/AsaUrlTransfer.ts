@@ -17,7 +17,7 @@ export interface UrlExchange {
   readonly body?: string;
 }
 
-export type UrlResult = { readonly content: string } | { readonly failure: string };
+export type UrlResult = { readonly content: string } | { readonly failure: string; readonly status?: number };
 
 const ABSENT = 'No such file or directory';
 const DENIED = 'Permission denied';
@@ -48,7 +48,7 @@ export class AsaUrlTransfer {
       ? await performCurlFtp(host, address.url, options.options, body === undefined ? null : wireStringOfFileText(body), startOperation(host, options.options))
       : await performCurlRequest(host, address.url, options.options);
     const failure = failureOf(outcome, address.url.scheme);
-    return failure !== undefined || outcome.ok === false ? { failure: failure ?? OTHER_FAILURE } : { content: fileTextOfWireString(outcome.body) };
+    return failure !== undefined || outcome.ok === false ? { failure: failure ?? OTHER_FAILURE, status: outcome.ok ? outcome.statusCode : undefined } : { content: fileTextOfWireString(outcome.body) };
   }
 
   private host(body: string | undefined): CurlHost {

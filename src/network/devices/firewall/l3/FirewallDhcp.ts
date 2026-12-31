@@ -9,7 +9,7 @@ import { DHCPClient } from '../../../dhcp/DHCPClient';
 import { WireDhcpChannel } from '../../../dhcp/DhcpServerChannel';
 import { dhcpClientFrame } from '../../../dhcp/DhcpClientFrame';
 import { dhcpLinkDestination, dhcpServerReplyFrame } from '../../../dhcp/DhcpServerReplyFrame';
-import type { DHCPClientLease, DHCPClientState, DhcpUnicastTarget } from '../../../dhcp/types';
+import type { DHCPClientLease, DHCPClientState, DhcpClientFqdn, DhcpUnicastTarget } from '../../../dhcp/types';
 import { DHCPPacket, DHCP_OPTION, DHCP_WIRE_BYTES } from '../../../dhcp/DHCPPacket';
 import { buildDhcpServerReply, dhcpReplyRoute, type DhcpReplyRoute } from '../../../dhcp/DhcpServerExchange';
 import type { IEventBus } from '../../../../events/EventBus';
@@ -221,6 +221,8 @@ export class FirewallDhcp {
     this.client.renewLease(iface);
     return '';
   }
+
+  setClientFqdn(policy: (iface: string) => DhcpClientFqdn | undefined): void { this.client.setFqdnPolicy(policy); }
 
   startClient(iface: string): void {
     if (this.client.getState(iface).lease === null) this.client.requestLease(iface, {});

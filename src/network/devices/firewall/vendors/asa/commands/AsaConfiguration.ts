@@ -97,6 +97,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...administration.early,
       state.namesShown ? 'names' : 'no names', ...state.nameLines(),
       ...this.multicast().routingLines(),
+      ...fw.dynamicDns().methodLines(),
       '!', ...this.interfaceLines(),
       ...policy.timeRangeLines(),
       ...state.banners.lines(),
@@ -143,7 +144,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...this.aaa.accountingLines(),
       ...this.snmp.lines(),
       ...vpn.sysoptLines(),
-      ...vpn.poolLines(),
+      ...vpn.poolLines(), ...vpn.assignmentLines(),
       ...this.reachability.slaLines(),
       ...this.pki().lines(),
       ...vpn.cryptoLines(),
@@ -152,6 +153,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...(state.managementAccess === null ? [] : [`management-access ${state.managementAccess}`]),
       ...fw.dhcpService().serverLines(),
       ...fw.dhcpService().relayLines(),
+      ...fw.dynamicDns().clientLines(),
       ...fw.dhcp6Service().poolLines(),
       ...fw.dhcp6Service().relayLines(),
       ...this.threat().lines(),
@@ -193,6 +195,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
           : shared !== undefined ? ` ip address ${shared.active} ${shared.mask}${shared.standby === undefined ? '' : ` standby ${shared.standby}`}`
           : info?.ip && info.mask ? ` ip address ${info.ip} ${info.mask}` : ' no ip address',
         ...dhcp.interfaceLines(name),
+        ...this.fw.dynamicDns().interfaceLines(name),
         ...this.fw.dynamicRouting().interfaceLines(name),
         ...this.routeMaps().interfaceLines(name),
         ...this.ipv6().interfaceLines(name),
@@ -329,6 +332,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     }
     for (const section of ['track', 'sla', 'icmp', 'management-access', 'pager', 'terminal', 'snmp-server', 'banner', 'clock', 'ntp', 'dhcprelay', 'dhcpd', 'ssh', 'telnet', 'dns', 'logging', 'smtp-server', 'ftp', 'tftp-server', 'mtu', 'arp', 'aaa', 'username', 'passwd', 'privilege', 'same-security-traffic']) this.clearSection(section);
     this.aaa.clearConfiguration(undefined);
+    this.fw.dynamicDns().clear();
     this.clearInterfaces(replicated);
     this.clearSection('name');
     this.fw.runningState().enablePasswords.clear();
@@ -344,6 +348,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       for (const route of state.routeLines.splice(0)) this.fw.removeRoute(route.network, route.mask, route.gateway);
       return;
     }
+    if (section === 'ddns') { this.fw.dynamicDns().clearMethods(); return; }
     if (section === 'dhcpd') { this.fw.dhcpService().clearServer(); return; }
     if (section === 'dhcprelay') { this.fw.dhcpService().clearRelay(); return; }
     if (section === 'nat') { this.translations.clearConfiguration(); return; }
@@ -370,6 +375,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
   private clearInterfaces(keepsLinks = false): void {
     this.fw.dynamicRouting().forgetInterfaces();
     this.fw.bfdSettings().clearInterfaces();
+    this.fw.dynamicDns().forgetInterfaces();
     this.replay(this.fw.interfaceNames().filter((name) => !this.fw.failover().settings.reserves(name)).flatMap((name) => (this.fw.getVlanInterface(name) !== undefined || this.fw.getPort(name) === undefined ? [`no interface ${name}`] : [
       `interface ${name}`, 'no nameif', 'no ip address', 'no description', 'no speed', 'no duplex', 'no management-only',
       ...(keepsLinks ? [] : [interfacesBootShutdown() ? 'shutdown' : 'no shutdown']),

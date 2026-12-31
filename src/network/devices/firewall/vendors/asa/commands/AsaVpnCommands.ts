@@ -35,6 +35,7 @@ const PROPOSAL_CHOICES: Readonly<Record<'encryption' | 'integrity', readonly str
 const ESP_CIPHERS = ['esp-aes', 'esp-aes-192', 'esp-aes-256', 'esp-null'];
 const ESP_HASHES = ['esp-sha-hmac', 'esp-none'];
 const POOLS_CEILING = 6;
+const REUSE_DELAY_CEILING = 480;
 const NAME_SERVERS_CEILING = 2;
 const NARROW_MASKS = ['255.255.255.254', '255.255.255.255'];
 const EAP_NEEDS_CERTIFICATE = 'ERROR: The local-authentication method is required to be certificate based\nif remote-authentication allows EAP';
@@ -532,6 +533,7 @@ export class AsaVpnCommands implements AsaVpnHost {
 
   private acceptsName(which: NameAttribute, word: string): boolean {
     if (which === 'groupLock') return this.configuration.tunnelGroups.has(word);
+    if (which === 'accessHours') return this.fw.accessPolicy().getTimeRange(word) !== undefined;
     return which !== 'domain' || /^[a-z\d.-]+$/i.test(word);
   }
 
@@ -609,6 +611,19 @@ export class AsaVpnCommands implements AsaVpnHost {
     return this.settled();
   }
 
+  addressAssignment(text: string | undefined, present: boolean): string {
+    const { configuration } = this;
+    const words = WordCursor.of(text);
+    const source = words.done() && !present ? undefined : words.require((word) => (word === 'aaa' || word === 'local' ? word : undefined));
+    const delays = source === 'local' && words.accept('reuse-delay');
+    const delay = delays && (present || !words.done()) ? words.require(wholeWithin(0, REUSE_DELAY_CEILING)) : 0;
+    words.finish();
+    if (source !== 'local') configuration.assignsFromAaa = present;
+    if (source !== 'aaa') configuration.assignsFromPools = present || delays;
+    if (source !== 'aaa' && (delays || !present)) configuration.reuseDelayMinutes = present ? delay : 0;
+    return this.settled();
+  }
+
   private interfaceOf(words: WordCursor): string {
     const nameif = /^\((.+)\)$/.exec(words.peek() ?? '')?.[1];
     if (nameif === undefined) return '';
@@ -660,12 +675,14 @@ export class AsaVpnCommands implements AsaVpnHost {
   showPool(name: string): string {
     const pool = this.configuration.pools.get(name);
     if (pool === undefined) return ASA_INVALID_INPUT;
-    const used = this.fw.getModeCfgPool().assignmentsOf(name).map(({ address }) => address);
+    const leases = this.fw.getModeCfgPool();
+    const used = leases.assignmentsOf(name).map(({ address }) => address);
+    const held = leases.restingIn(name);
     const all = Array.from({ length: pool.last.toUint32() - pool.first.toUint32() + 1 }, (_, at) => IPAddress.fromUint32(pool.first.toUint32() + at).toString());
-    const free = all.filter((address) => !used.includes(address));
+    const free = all.filter((address) => !used.includes(address) && !held.includes(address));
     return [
       'Begin           End             Mask                            Free      Held        In use',
-      `${padToWidth(pool.first.toString(), 16)}${padToWidth(pool.last.toString(), 16)}${padToWidth(pool.mask ?? '', 16)}${padToWidth(String(free.length), 20, 'right')}${padToWidth('0', 10, 'right')}${padToWidth(String(used.length), 12, 'right')}`,
+      `${padToWidth(pool.first.toString(), 16)}${padToWidth(pool.last.toString(), 16)}${padToWidth(pool.mask ?? '', 16)}${padToWidth(String(free.length), 20, 'right')}${padToWidth(String(held.length), 10, 'right')}${padToWidth(String(used.length), 12, 'right')}`,
       '', 'Available Addresses:', ...free, ...(used.length === 0 ? [] : ['', 'In Use Addresses:', ...used]),
     ].join('\n');
   }
@@ -764,6 +781,8 @@ export class AsaVpnCommands implements AsaVpnHost {
 
   clearAll(): void {
     this.configuration.pools.clear();
+    this.addressAssignment('aaa', true);
+    this.addressAssignment('local reuse-delay 0', true);
     this.configuration.userAttributes.clear();
     for (const section of ['crypto', 'tunnel-group-map', 'tunnel-group', 'group-policy', 'sysopt']) this.clearConfiguration(section, undefined);
   }
