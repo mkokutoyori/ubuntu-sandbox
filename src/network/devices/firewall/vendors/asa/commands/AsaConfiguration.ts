@@ -126,6 +126,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...this.translations.configurationLines(ASA_NAT_SECTIONS.autoAfter),
       ...policy.lists.bindingLines(),
       ...this.routeMaps().prefixLines(),
+      ...fw.dynamicRouting().bgpLists.lines(),
       ...this.routeMaps().routeMapLines(),
       ...this.multicast().pimLines(),
       ...fw.dynamicRouting().keyChains.lines(),
@@ -293,6 +294,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.failover.clearConfiguration('prompt');
     this.fw.dynamicRouting().clear();
     this.fw.dynamicRouting().keyChains.clear();
+    this.fw.dynamicRouting().bgpLists.clear();
     this.events().clear();
     this.threat().clear();
     this.multicast().clear();

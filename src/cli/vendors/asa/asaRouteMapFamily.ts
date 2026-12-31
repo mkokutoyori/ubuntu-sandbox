@@ -3,7 +3,7 @@ import { asaSpec, number, rest, word } from './asaCommandSpec';
 import { INTERFACE_MODES } from './asaInterfaceFamily';
 import { ASA_ENABLED_MODES } from './asaModes';
 
-export type AsaRouteMapWhich = 'ip address' | 'ip next-hop' | 'interface' | 'metric' | 'route-type'
+export type AsaRouteMapWhich = 'as-path' | 'community' | 'origin' | 'ip address' | 'ip next-hop' | 'interface' | 'metric' | 'route-type'
   | 'metric-type' | 'local-preference' | 'weight' | 'as-path prepend' | 'ip df' | 'ip dscp' | 'ip default next-hop' | 'default interface' | 'adaptive-interface cost';
 
 export interface AsaRouteMapHost {
@@ -26,6 +26,8 @@ const MATCHES: ReadonlyArray<readonly [AsaRouteMapWhich, string, string]> = [
   ['interface', 'Match first hop interface of route', 'Interface names'],
   ['metric', 'Match metric of route', 'Metric value'],
   ['route-type', 'Match route-type of route', 'local, internal, external or nssa-external'],
+  ['as-path', 'Match BGP AS path list', 'AS path access lists'],
+  ['community', 'Match BGP community list', 'Community lists, and exact'],
 ];
 
 const SETS: ReadonlyArray<readonly [AsaRouteMapWhich, string, string]> = [
@@ -33,6 +35,8 @@ const SETS: ReadonlyArray<readonly [AsaRouteMapWhich, string, string]> = [
   ['metric-type', 'Type of metric for destination routing protocol', 'type-1 or type-2'],
   ['local-preference', 'BGP local preference path attribute', 'Preference value'],
   ['weight', 'BGP weight for routing table', 'Weight value'],
+  ['community', 'BGP community attribute', 'Communities and additive, or none'],
+  ['origin', 'BGP origin code', 'igp, egp and an autonomous system number, or incomplete'],
   ['as-path prepend', 'Prepend string for a BGP AS-path attribute', 'Autonomous system numbers'],
   ['ip next-hop', 'Next hop address', 'Addresses, recursive or verify-availability'],
   ['interface', 'Output interface', 'Interface names, or Null0'],

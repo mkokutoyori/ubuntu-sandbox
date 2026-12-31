@@ -98,7 +98,7 @@ export class AsaFirewall extends Firewall {
       return port === undefined ? undefined : this.getInterfaceTable().get(port)?.ip;
     },
     classLists: () => [
-      ...(this.policies?.accessListsUsed() ?? []), ...(this.packetCaptures?.accessListsUsed() ?? []), ...(this.vpn?.configuration.accessListsUsed() ?? []), ...(this.routing?.routeMaps.accessListsUsed() ?? []), ...(this.multicastState?.accessListsUsed() ?? []),
+      ...(this.policies?.accessListsUsed() ?? []), ...(this.packetCaptures?.accessListsUsed() ?? []), ...(this.vpn?.configuration.accessListsUsed() ?? []), ...(this.routing?.accessListsUsed() ?? []), ...(this.multicastState?.accessListsUsed() ?? []),
     ],
     firstMatch: (rules, flow) => this.getVdom().evaluator.evaluateExplicit(rules, { ingressZone: '', egressZone: '', ...flow })?.rule,
     applyBindings: ({ ingress, egress, everywhere }) => {

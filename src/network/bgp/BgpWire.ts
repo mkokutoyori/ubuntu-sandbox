@@ -3,7 +3,7 @@ import { ipv4ToBytes, u16, u24, u32 } from '@/network/core/WireBytes';
 import { BGP_ORIGINS, type BgpOrigin } from './attributes';
 import {
   AFI_IPV4, AFI_L2VPN, SAFI_MPLS_VPN, SAFI_VPLS, SAFI_EVPN, BGP_ERROR, BGP_HEADER_ERROR, BGP_UPDATE_ERROR,
-  type BgpAddressFamily, type BgpLayer2Info, type BgpMessage, type BgpNlri, type BgpOpenMessage, type BgpPathAttributes,
+  type BgpAddressFamily, type BgpAggregator, type BgpLayer2Info, type BgpMessage, type BgpNlri, type BgpOpenMessage, type BgpPathAttributes,
   type BgpEvpnRoute, type BgpUpdateMessage, type BgpVpnv4Nlri, type BgpVpnv4Withdrawal, type BgpVplsNlri,
 } from './messages';
 
@@ -14,9 +14,11 @@ const TYPE_OPEN = 1;
 const TYPE_UPDATE = 2;
 const TYPE_NOTIFICATION = 3;
 const TYPE_KEEPALIVE = 4;
+const TYPE_ROUTE_REFRESH = 5;
 const AS_TRANS = 23456;
 const PARAMETER_CAPABILITIES = 2;
 const CAPABILITY_MULTIPROTOCOL = 1;
+const CAPABILITY_ROUTE_REFRESH = 2;
 const CAPABILITY_GRACEFUL_RESTART = 64;
 const CAPABILITY_FOUR_OCTET_AS = 65;
 const RESTART_TIME_MASK = 0x0fff;
@@ -28,6 +30,8 @@ const ATTR_AS_PATH = 2;
 const ATTR_NEXT_HOP = 3;
 const ATTR_MED = 4;
 const ATTR_LOCAL_PREF = 5;
+const ATTR_ATOMIC_AGGREGATE = 6;
+const ATTR_AGGREGATOR = 7;
 const ATTR_COMMUNITIES = 8;
 const ATTR_MP_REACH = 14;
 const ATTR_MP_UNREACH = 15;
@@ -38,6 +42,7 @@ const FLAG_EXTENDED_LENGTH = 0x10;
 const FLAGS_WELL_KNOWN = FLAG_TRANSITIVE;
 const FLAGS_OPTIONAL_NON_TRANSITIVE = FLAG_OPTIONAL;
 const FLAGS_OPTIONAL_TRANSITIVE = FLAG_OPTIONAL | FLAG_TRANSITIVE;
+const AS_SET = 1;
 const AS_SEQUENCE = 2;
 const MAX_SEGMENT_ASNS = 255;
 const LABEL_SHIFT = 4;
@@ -153,19 +158,20 @@ function attribute(flags: number, type: number, value: readonly number[]): [numb
   return [type, [long ? flags | FLAG_EXTENDED_LENGTH : flags, type, ...(long ? u16(value.length) : [value.length]), ...value]];
 }
 
-function asPathBytes(asPath: readonly number[]): number[] {
+function asPathBytes(asPath: readonly number[], asSet: readonly number[] = []): number[] {
   const segments: number[] = [];
   for (let at = 0; at < asPath.length; at += MAX_SEGMENT_ASNS) {
     const chunk = asPath.slice(at, at + MAX_SEGMENT_ASNS);
     segments.push(AS_SEQUENCE, chunk.length, ...chunk.flatMap(u32));
   }
+  if (asSet.length > 0) segments.push(AS_SET, asSet.length, ...asSet.flatMap(u32));
   return segments;
 }
 
-function commonAttributes(origin: BgpOrigin, asPath: readonly number[], med: number | undefined, localPref: number | undefined): Array<[number, number[]]> {
+function commonAttributes(origin: BgpOrigin, asPath: readonly number[], med: number | undefined, localPref: number | undefined, asSet?: readonly number[]): Array<[number, number[]]> {
   return [
     attribute(FLAGS_WELL_KNOWN, ATTR_ORIGIN, [BGP_ORIGINS.indexOf(origin)]),
-    attribute(FLAGS_WELL_KNOWN, ATTR_AS_PATH, asPathBytes(asPath)),
+    attribute(FLAGS_WELL_KNOWN, ATTR_AS_PATH, asPathBytes(asPath, asSet)),
     ...(med === undefined ? [] : [attribute(FLAGS_OPTIONAL_NON_TRANSITIVE, ATTR_MED, u32(med))]),
     ...(localPref === undefined ? [] : [attribute(FLAGS_WELL_KNOWN, ATTR_LOCAL_PREF, u32(localPref))]),
   ];
@@ -247,7 +253,9 @@ function updateAttributes(update: BgpUpdateMessage): Array<[number, number[]]> {
   const entries: Array<[number, number[]]> = [];
   const attrs = update.attributes;
   if (attrs !== undefined) {
-    entries.push(...commonAttributes(attrs.origin, attrs.asPath, attrs.med, attrs.localPref), attribute(FLAGS_WELL_KNOWN, ATTR_NEXT_HOP, ipv4ToBytes(attrs.nextHop)));
+    entries.push(...commonAttributes(attrs.origin, attrs.asPath, attrs.med, attrs.localPref, attrs.asSet), attribute(FLAGS_WELL_KNOWN, ATTR_NEXT_HOP, ipv4ToBytes(attrs.nextHop)));
+    if (attrs.atomicAggregate === true) entries.push(attribute(FLAGS_WELL_KNOWN, ATTR_ATOMIC_AGGREGATE, []));
+    if (attrs.aggregator !== undefined) entries.push(attribute(FLAGS_OPTIONAL_TRANSITIVE, ATTR_AGGREGATOR, [...u32(attrs.aggregator.asn), ...ipv4ToBytes(attrs.aggregator.routerId)]));
     const communities = (attrs.communities ?? []).map(communityValue).filter((value): value is number => value !== null);
     if (communities.length > 0) entries.push(attribute(FLAGS_OPTIONAL_TRANSITIVE, ATTR_COMMUNITIES, communities.flatMap(u32)));
   }
@@ -283,6 +291,7 @@ function gracefulRestartCapability(restartTimeSec: number): number[] {
 function openBody(open: BgpOpenMessage): number[] {
   const capabilities = [
     ...(open.capabilities?.multiprotocol ?? []).map((family) => [CAPABILITY_MULTIPROTOCOL, 4, ...u16(family.afi), 0, family.safi]),
+    ...(open.capabilities?.routeRefresh === true ? [[CAPABILITY_ROUTE_REFRESH, 0]] : []),
     ...(open.capabilities?.gracefulRestartSec === undefined ? [] : [gracefulRestartCapability(open.capabilities.gracefulRestartSec)]),
     [CAPABILITY_FOUR_OCTET_AS, 4, ...u32(open.asn)],
   ];
@@ -305,6 +314,9 @@ export function encodeBgpMessage(message: BgpMessage): Uint8Array {
   } else if (message.message === 'update') {
     type = TYPE_UPDATE;
     body = updateBody(message);
+  } else if (message.message === 'route-refresh') {
+    type = TYPE_ROUTE_REFRESH;
+    body = [...u16(message.afi), 0, message.safi];
   } else if (message.message === 'notification') {
     type = TYPE_NOTIFICATION;
     body = [message.errorCode, message.errorSubcode, ...bytesOfText(message.data ?? '')];
@@ -321,6 +333,7 @@ function decodeOpen(body: readonly number[]): BgpOpenMessage {
   let asn = read16(body, 1);
   const multiprotocol: BgpAddressFamily[] = [];
   let gracefulRestartSec: number | undefined;
+  let routeRefresh = false;
   const parametersEnd = 10 + body[9];
   let at = 10;
   while (at + 2 <= parametersEnd) {
@@ -333,6 +346,7 @@ function decodeOpen(body: readonly number[]): BgpOpenMessage {
         const size = body[cursor + 1];
         if (code === CAPABILITY_MULTIPROTOCOL && size === 4) multiprotocol.push({ afi: read16(body, cursor + 2), safi: body[cursor + 5] });
         if (code === CAPABILITY_GRACEFUL_RESTART && size >= 2) gracefulRestartSec = read16(body, cursor + 2) & RESTART_TIME_MASK;
+        if (code === CAPABILITY_ROUTE_REFRESH) routeRefresh = true;
         if (code === CAPABILITY_FOUR_OCTET_AS && size === 4) asn = read32(body, cursor + 2);
         cursor += 2 + size;
       }
@@ -341,7 +355,8 @@ function decodeOpen(body: readonly number[]): BgpOpenMessage {
   }
   return {
     type: 'bgp', message: 'open', version: body[0], asn, holdTimeSec: read16(body, 3), bgpIdentifier: uint32ToIp(read32(body, 5)),
-    ...(multiprotocol.length > 0 || gracefulRestartSec !== undefined ? { capabilities: { multiprotocol, ...(gracefulRestartSec === undefined ? {} : { gracefulRestartSec }) } } : {}),
+    ...(multiprotocol.length > 0 || gracefulRestartSec !== undefined || routeRefresh
+      ? { capabilities: { multiprotocol, ...(gracefulRestartSec === undefined ? {} : { gracefulRestartSec }), ...(routeRefresh ? { routeRefresh } : {}) } } : {}),
   };
 }
 
@@ -360,21 +375,25 @@ function decodePrefixes(bytes: readonly number[], start: number, end: number): B
   return entries;
 }
 
-function decodeAsPath(value: readonly number[]): number[] {
+function decodeAsPath(value: readonly number[]): { readonly asPath: number[]; readonly asSet: number[] } {
   const asPath: number[] = [];
+  const asSet: number[] = [];
   let at = 0;
   while (at < value.length) {
     const count = value[at + 1];
     if (at + 2 + count * 4 > value.length) throw malformed(BGP_UPDATE_ERROR.MALFORMED_AS_PATH, 'AS_PATH segment past the end of the attribute');
-    for (let index = 0; index < count; index++) asPath.push(read32(value, at + 2 + index * 4));
+    for (let index = 0; index < count; index++) (value[at] === AS_SET ? asSet : asPath).push(read32(value, at + 2 + index * 4));
     at += 2 + count * 4;
   }
-  return asPath;
+  return { asPath, asSet };
 }
 
 interface DecodedAttributes {
   origin?: BgpOrigin;
   asPath: number[];
+  asSet: number[];
+  atomicAggregate?: true;
+  aggregator?: BgpAggregator;
   nextHop?: string;
   med?: number;
   localPref?: number;
@@ -386,7 +405,7 @@ interface DecodedAttributes {
 }
 
 function decodeAttributes(bytes: readonly number[], start: number, end: number): DecodedAttributes {
-  const decoded: DecodedAttributes = { asPath: [], communities: [], extended: [] };
+  const decoded: DecodedAttributes = { asPath: [], asSet: [], communities: [], extended: [] };
   let at = start;
   while (at < end) {
     if (at + 3 > end) throw malformed(BGP_UPDATE_ERROR.MALFORMED_ATTRIBUTE_LIST, 'attribute header past the end of the list');
@@ -398,7 +417,9 @@ function decodeAttributes(bytes: readonly number[], start: number, end: number):
     if (valueAt + length > end) throw malformed(BGP_UPDATE_ERROR.ATTRIBUTE_LENGTH_ERROR, 'attribute value past the end of the list');
     const value = bytes.slice(valueAt, valueAt + length);
     if (type === ATTR_ORIGIN) decoded.origin = BGP_ORIGINS[value[0]];
-    else if (type === ATTR_AS_PATH) decoded.asPath = decodeAsPath(value);
+    else if (type === ATTR_AS_PATH) Object.assign(decoded, decodeAsPath(value));
+    else if (type === ATTR_ATOMIC_AGGREGATE) decoded.atomicAggregate = true;
+    else if (type === ATTR_AGGREGATOR) decoded.aggregator = { asn: read32(value, 0), routerId: uint32ToIp(read32(value, 4)) };
     else if (type === ATTR_NEXT_HOP) decoded.nextHop = uint32ToIp(read32(value, 0));
     else if (type === ATTR_MED) decoded.med = read32(value, 0);
     else if (type === ATTR_LOCAL_PREF) decoded.localPref = read32(value, 0);
@@ -494,6 +515,8 @@ function decodeUpdate(body: readonly number[]): BgpUpdateMessage {
       origin, asPath: attrs.asPath, nextHop: attrs.nextHop,
       ...(attrs.med === undefined ? {} : { med: attrs.med }), ...(attrs.localPref === undefined ? {} : { localPref: attrs.localPref }),
       ...(attrs.communities.length > 0 ? { communities: attrs.communities } : {}),
+      ...(attrs.asSet.length > 0 ? { asSet: attrs.asSet } : {}),
+      ...(attrs.atomicAggregate === undefined ? {} : { atomicAggregate: attrs.atomicAggregate }), ...(attrs.aggregator === undefined ? {} : { aggregator: attrs.aggregator }),
     };
     update.attributes = path;
   }
@@ -546,6 +569,7 @@ function decodeBody(type: number, body: readonly number[]): BgpMessage {
   if (type === TYPE_NOTIFICATION) {
     return { type: 'bgp', message: 'notification', errorCode: body[0] ?? 0, errorSubcode: body[1] ?? 0, ...(body.length > 2 ? { data: textOfBytes(body.slice(2)) } : {}) };
   }
+  if (type === TYPE_ROUTE_REFRESH) return { type: 'bgp', message: 'route-refresh', afi: read16(body, 0), safi: body[3] };
   return { type: 'bgp', message: 'keepalive' };
 }
 
@@ -564,7 +588,7 @@ export class BgpStreamDecoder {
       if (length < HEADER_BYTES || length > MAX_MESSAGE_BYTES) {
         throw new BgpWireError(BGP_ERROR.MESSAGE_HEADER, BGP_HEADER_ERROR.BAD_MESSAGE_LENGTH, `message length ${length}`);
       }
-      if (type < TYPE_OPEN || type > TYPE_KEEPALIVE) throw new BgpWireError(BGP_ERROR.MESSAGE_HEADER, BGP_HEADER_ERROR.BAD_MESSAGE_TYPE, `message type ${type}`);
+      if (type < TYPE_OPEN || type > TYPE_ROUTE_REFRESH) throw new BgpWireError(BGP_ERROR.MESSAGE_HEADER, BGP_HEADER_ERROR.BAD_MESSAGE_TYPE, `message type ${type}`);
       if (this.pending.length < length) break;
       const body = this.pending.slice(HEADER_BYTES, length);
       this.pending = this.pending.slice(length);

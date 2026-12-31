@@ -61,6 +61,7 @@ export type TcpOption =
   | { kind: 'sack-permitted' }
   | { kind: 'sack'; blocks: ReadonlyArray<{ start: number; end: number }> }
   | { kind: 'timestamp'; tsVal: number; tsEcr: number }
+  | { kind: 'md5-signature'; digest: string }
   | { kind: 'nop' }
   | { kind: 'end' };
 
@@ -169,8 +170,16 @@ export function seqWithin(first: number, value: number, last: number): boolean {
 export function computeTcpChecksum(
   seg: TcpSegment, srcIp: string, dstIp: string,
 ): number {
+  const { words, payload } = tcpDigestedWords(seg, srcIp, dstIp);
+  pushBytesAsWords(words, payload);
+  return onesComplement(words);
+}
+
+export function tcpDigestedWords(
+  seg: TcpSegment, srcIp: string, dstIp: string, optionBytes = 0,
+): { readonly words: number[]; readonly payload: ReturnType<typeof payloadBytes> } {
   const bytes = payloadBytes(seg.payload);
-  const tcpLen = 20 + bytes.length;
+  const tcpLen = 20 + optionBytes + bytes.length;
 
   const words: number[] = [];
   pushPseudoHeader(words, srcIp, dstIp, IP_PROTO_TCP_NUMBER, tcpLen);
@@ -179,9 +188,7 @@ export function computeTcpChecksum(
   words.push((seg.acknowledgement >>> 16) & 0xffff, seg.acknowledgement & 0xffff);
   words.push(((seg.dataOffset & 0xf) << 12) | tcpFlagBits(seg.flags), seg.window & 0xffff);
   words.push(0, seg.urgentPointer & 0xffff);
-  pushBytesAsWords(words, bytes);
-
-  return onesComplement(words);
+  return { words, payload: bytes };
 }
 
 export function verifyTcpChecksum(

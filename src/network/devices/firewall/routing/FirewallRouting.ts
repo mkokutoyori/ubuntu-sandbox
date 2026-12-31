@@ -64,7 +64,7 @@ export interface FirewallRoutingDeps {
   readonly withdrawRoute: (source: RoutingSource, network: string, mask: string) => void;
   readonly removeRoutes: (source: RoutingSource) => void;
   readonly resolvedMac: (ip: string, iface: string) => MACAddress | undefined;
-  readonly nextHopTowards: (ip: string) => { readonly iface: string; readonly nextHop: string } | undefined;
+  readonly nextHopTowards: (ip: string) => { readonly iface: string; readonly nextHop: string; readonly route?: FirewallRoute } | undefined;
   readonly tcp: () => TcpStack;
   readonly egressToward?: (ip: string) => { localIp: string; localIface: string } | null;
   readonly listenBgp: (accept: (socket: TcpSocket) => void) => void;
@@ -122,6 +122,7 @@ export class FirewallRouting {
       bus: deps.bus,
       tcp: deps.tcp,
       egressToward: deps.egressToward,
+      nextHopTowards: deps.nextHopTowards,
       ports: deps.ports,
       connectedRoutes: deps.connectedRoutes,
       selectedRoutes: deps.selectedRoutes,
@@ -296,6 +297,10 @@ export class FirewallRouting {
   getAccessLists(): AccessListStore { return this.accessLists; }
 
   getPrefixLists(): IpPrefixListStore { return this.prefixLists; }
+
+  getAsPathLists(): AsPathListStore { return this.asPathLists; }
+
+  getCommunityLists(): CommunityListStore { return this.communityLists; }
 
   getRoutePolicies(): RoutePolicyStore { return this.routePolicies; }
 
