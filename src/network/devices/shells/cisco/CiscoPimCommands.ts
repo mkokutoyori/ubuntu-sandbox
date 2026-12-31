@@ -1,3 +1,4 @@
+import type { CiscoRouter } from '../../CiscoRouter';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { CommandSpec } from '@/cli/CommandTable';
@@ -62,7 +63,8 @@ export function pimInterfaceSpecs(ctx: IfCtx): CommandSpec[] {
     for (const port of ctx.selectedPorts()) apply(a, port);
     return '';
   };
-  const disable = (): string => onPorts((a, port) => a.disableInterface(port));
+  const igmp = () => (ctx.r() as Partial<Pick<CiscoRouter, 'getIgmpAgent'>>).getIgmpAgent?.();
+  const disable = (): string => onPorts((a, port) => { a.disableInterface(port); igmp()?.disableInterface(port); });
   const enableMode = (mode: PimMode, description: string): CommandSpec => ({
     ...base,
     id: `config-if-ip-pim-${mode}-mode`,
@@ -70,7 +72,10 @@ export function pimInterfaceSpecs(ctx: IfCtx): CommandSpec[] {
     description,
     undoDescription: 'Disable PIM on interface',
     run: () => {
-      onPorts((a, port) => a.enableInterface(port, mode));
+      onPorts((a, port) => {
+        a.enableInterface(port, mode);
+        if (igmp()?.getInterfaceRuntime(port)?.enabled !== true) igmp()?.enableInterface(port);
+      });
       return mode === 'sparse' ? '' : PIM_DENSE_MODE_NOTE;
     },
     undo: disable,
@@ -384,12 +389,12 @@ export function pimShowSpecs(ctx: ShowCtx): CommandSpec[] {
     const mroutes = a.listMroutes().filter((m) => !groupFilter || m.groupAddress === groupFilter);
     const lines: string[] = ['IP Multicast Routing Table',
       "Flags: D - Dense, S - Sparse, s - SSM Group, C - Connected, L - Local,",
-      "       J - Join SPT",
+      "       F - Register flag, T - SPT-bit set, J - Join SPT",
       "Outgoing interface flags: H - Hardware switched, A - Assert winner",
       ''];
     for (const m of mroutes) {
       const src = m.sourceAddress ?? '*';
-      lines.push(`(${src}, ${m.groupAddress}), ${hms(simulationNowMs() - m.uptimeMs)}/${hms(Math.max(0, m.joinExpiryMs - simulationNowMs()))}, RP ${m.rpAddress ?? '0.0.0.0'}, flags: S`);
+      lines.push(`(${src}, ${m.groupAddress}), ${hms(simulationNowMs() - m.uptimeMs)}/${hms(Math.max(0, m.joinExpiryMs - simulationNowMs()))}, ${m.sourceAddress === null ? `RP ${m.rpAddress ?? '0.0.0.0'}, flags: S` : `flags: ${m.registering && m.registerSuppressedUntilMs === undefined ? 'F' : ''}${m.onSourceTree ? 'T' : ''}`}`);
       lines.push(`  Incoming interface: ${m.incomingInterface ?? 'Null'}, RPF nbr ${m.upstreamNeighborIp ?? '0.0.0.0'}`);
       lines.push(`  Outgoing interface list:`);
       if (m.outgoingInterfaces.size === 0) {

@@ -136,12 +136,11 @@ export class OSPFEngine extends LinkStateEngine {
     }));
   }
 
-  protected override wireCopies(iface: string, packet: OSPFPacket): OSPFPacket[] {
-    const ifc = this.interfaces.get(iface);
+  protected override wireCopies(ifc: OSPFInterface | undefined, packet: OSPFPacket): OSPFPacket[] {
     const authType = ifc?.authType ?? 0;
     if (!ifc || authType === 0) return [{ ...structuredClone(packet), authType: 0, authKey: undefined }];
     if (authType === 1) return [{ ...structuredClone(packet), authType: 1, authKey: ifc.authKey }];
-    const keys = [...(ifc.md5Keys ?? [])].sort(([first], [second]) => second - first);
+    const keys = [...(ifc.keyRing?.sendKeys() ?? ifc.md5Keys ?? [])].sort(([first], [second]) => second - first);
     if (keys.length === 0) return [];
     const sequence = this.nextCryptoSequence();
     const newestKeyId = keys[0][0];
@@ -161,7 +160,8 @@ export class OSPFEngine extends LinkStateEngine {
     if (localType !== (packet.authType ?? 0)) return 'type';
     if (localType === 1) return iface.authKey === packet.authKey ? null : 'key';
     if (localType !== 2) return null;
-    const secret = iface.md5Keys?.get(packet.authKeyId ?? -1);
+    const keyId = packet.authKeyId ?? -1;
+    const secret = iface.keyRing === undefined ? iface.md5Keys?.get(keyId) : iface.keyRing.acceptedKey(keyId);
     if (secret === undefined) return 'key id';
     if (!ospfDigestMatches(packet, secret)) return 'digest';
     const lastSequence = iface.neighbors.get(packet.routerId)?.authSequence;
@@ -263,7 +263,7 @@ export class OSPFEngine extends LinkStateEngine {
       routerId: this.config.routerId,
       areaId: iface.areaId,
       networkMask: this.isVirtual(iface) ? '0.0.0.0' : iface.mask,
-      helloInterval: iface.helloInterval,
+      helloInterval: this.announcedHelloInterval(iface),
       options: this.optionsFor(iface.areaId),
       priority: iface.priority,
       deadInterval: iface.deadInterval,

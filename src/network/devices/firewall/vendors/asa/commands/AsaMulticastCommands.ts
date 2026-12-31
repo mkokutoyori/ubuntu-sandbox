@@ -24,6 +24,13 @@ const TOPOLOGY_LEGEND = [
   '    RA - Really Alive, LH - Last Hop, DSS - Don\'t Signal Sources,', '    RR - Register Received, SR', '',
 ];
 
+const FORWARDING_LEGEND = [
+  'Entry Flags: C - Directly Connected, S - Signal, IA - Inherit A flag,', '             AR - Activity Required, D - Drop', 'Forwarding counts: Pkt Count/Pkts per second/Avg Pkt Size/Kbits per second',
+  'Other counts: Total/RPF failed/Other drops', 'Interface flags: A - Accept, F - Forward, NS - Negate Signalling', '             IC - Internal Copy, NP - Not platform switched', '             SP - Signal Present',
+  'Interface Counts: FS Pkt Count/PS Pkt Count',
+];
+const ENTRY_LIFETIME_MS = 210_000;
+
 const clock = (milliseconds: number): string => {
   const seconds = Math.max(0, Math.floor(milliseconds / 1000));
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map((part) => String(part).padStart(2, '0')).join(':');
@@ -95,6 +102,11 @@ export class AsaMulticastCommands implements AsaMulticastHost {
     return this.settled();
   }
 
+  acceptRegister(kind: 'list' | 'route-map' | undefined, name: string | undefined): string {
+    this.state.registerFilter = kind === undefined || name === undefined ? undefined : { kind, name };
+    return this.settled();
+  }
+
   staticRoute(source: string, mask: string, text: string, present: boolean): string {
     const words = WordCursor.of(text);
     const towards = words.take();
@@ -126,8 +138,9 @@ export class AsaMulticastCommands implements AsaMulticastHost {
   routingLines(): string[] { return this.state.running === undefined ? [] : ['multicast-routing']; }
 
   pimLines(): string[] {
-    const { rendezvousPoints, bsr, sharedTreeOnly } = this.state;
+    const { rendezvousPoints, bsr, sharedTreeOnly, registerFilter } = this.state;
     return [
+      ...(registerFilter === undefined ? [] : [`pim accept-register ${registerFilter.kind} ${registerFilter.name}`]),
       ...rendezvousPoints.map(({ address, acl }) => ['pim rp-address', address, ...(acl === undefined ? [] : [acl])].join(' ')),
       ...(bsr === undefined ? [] : [['pim bsr-candidate', bsr.nameif, ...(bsr.hashLength === undefined ? [] : [bsr.hashLength]), ...(bsr.priority === undefined ? [] : [bsr.priority])].join(' ')]),
       ...(sharedTreeOnly === undefined ? [] : [`pim spt-threshold infinity${sharedTreeOnly.acl === undefined ? '' : ` group-list ${sharedTreeOnly.acl}`}`]),
@@ -141,7 +154,7 @@ export class AsaMulticastCommands implements AsaMulticastHost {
   clear(section?: string): void {
     const { state } = this;
     if (section === undefined || section === 'multicast-routing') state.enable(false);
-    if (section === undefined || section === 'pim') { state.rendezvousPoints.length = 0; state.bsr = state.sharedTreeOnly = undefined; }
+    if (section === undefined || section === 'pim') { state.rendezvousPoints.length = 0; state.bsr = state.sharedTreeOnly = state.registerFilter = undefined; }
     if (section === undefined || section === 'mroute') state.routes.length = 0;
     if (section === undefined) state.interfaces.clear();
     state.apply();
@@ -216,6 +229,7 @@ export class AsaMulticastCommands implements AsaMulticastHost {
     const now = this.state.clock();
     return [...LEGEND, ...this.entries(group).flatMap((entry) => {
       const members = [...entry.outgoingInterfaces];
+      if (entry.sourceAddress !== null) return this.sourceRoute(entry, now);
       const settings = members.map((port) => this.state.settingsOf(port));
       const connected = members.some((port) => this.state.running!.igmp.hasMember(port, entry.groupAddress));
       const flags = ['S', connected ? 'C' : '', settings.some(({ joined }) => joined.has(entry.groupAddress)) ? 'L' : '', members.length === 0 ? 'P' : '', connected && !this.keepsSharedTree(entry.groupAddress) ? 'J' : ''].join('');
@@ -226,9 +240,59 @@ export class AsaMulticastCommands implements AsaMulticastHost {
     })].join('\n').trimEnd();
   }
 
-  private keepsSharedTree(group: string): boolean {
-    const kept = this.state.sharedTreeOnly;
-    return kept !== undefined && (kept.acl === undefined || this.fw.accessPolicy().admitsAddress(kept.acl, group));
+  private sourceRoute(entry: PimMroutEntry, now: number): string[] {
+    const flags = ['S', entry.registering === true && entry.registerSuppressedUntilMs === undefined ? 'F' : '', entry.outgoingInterfaces.size === 0 ? 'P' : '', entry.onSourceTree ? 'T' : '', entry.switched ? 'J' : ''].join('');
+    const uptime = clock(now - entry.uptimeMs);
+    return [`(${entry.sourceAddress}, ${entry.groupAddress}), ${uptime}/${clock(ENTRY_LIFETIME_MS - (now - entry.lastDataMs))}, flags: ${flags}`,
+      `  Incoming interface: ${this.nameOf(entry.incomingInterface ?? '')}`, `  RPF nbr: ${entry.upstreamNeighborIp ?? entry.sourceAddress}`, '  Outgoing interface list:',
+      ...[...entry.outgoingInterfaces].map((port) => `    ${this.nameOf(port)}, Forward, ${uptime}/${entry.downstream.has(port) ? clock(entry.downstream.get(port)! - now) : 'never'}`), ''];
+  }
+
+  private keepsSharedTree(group: string): boolean { return this.state.running!.pim.sourceTrees.keepsSharedTree(group); }
+
+  showForwarding(group: string | undefined): string {
+    if (this.state.running === undefined) return '';
+    return [...FORWARDING_LEGEND, ...this.entries(group).flatMap((entry) => {
+      const seconds = Math.max(1, (this.state.clock() - entry.uptimeMs) / 1000);
+      const average = entry.packets === 0 ? 0 : Math.round(entry.bytes / entry.packets);
+      const line = (port: string, flags: string): string => `   ${this.nameOf(port)} Flags: ${flags}`;
+      return [`(${entry.sourceAddress ?? '*'},${entry.groupAddress}) Flags: ${entry.sourceAddress === null ? 'C' : 'K'}`,
+        `  Forwarding: ${entry.packets}/${Math.floor(entry.packets / seconds)}/${average}/${Math.floor(entry.bytes * 8 / seconds / 1000)}, Other: 0/0/0`,
+        ...(entry.incomingInterface === null ? [] : [line(entry.incomingInterface, 'A')]), ...[...entry.outgoingInterfaces].map((port) => line(port, 'F NS'))];
+    })].join('\n');
+  }
+
+  showPimTraffic(): string {
+    if (this.state.running === undefined) return '';
+    const { received, sent } = this.state.pimTraffic;
+    const row = (title: string, left: number, right: number): string => `${padToWidth(title, 41)}${left}${String(right).padStart(28 - String(left).length + 1)}`;
+    const total = (counts: typeof received): number => Object.values(counts).reduce((sum, count) => sum + count, 0);
+    const errors = ['Malformed Packets', 'Bad Checksums', 'Send Errors', 'Packet Sent on Loopback Errors', 'Packets Received on PIM-disabled Interface', 'Packets Received with Unknown PIM Version'];
+    return ['PIM Traffic Counters', `Elapsed time since counters cleared: ${clock(this.state.clock() - this.state.pimSinceMs)}`, '', `${' '.repeat(30)}Received     Sent`,
+      row('Valid PIM Packets', total(received), total(sent)), row('Hello', received.hello, sent.hello), row('Join-Prune', received['join-prune'], sent['join-prune']), row('Register', received.register, sent.register),
+      row('Register Stop', received['register-stop'], sent['register-stop']), row('Assert', 0, 0), row('Bidir DF Election', 0, 0), '', 'Errors:', ...errors.map((title) => `${padToWidth(title, 69)}0`)].join('\n');
+  }
+
+  clearPimTraffic(): string { this.state.clearPimTraffic(); return ''; }
+
+  showPimTunnel(): string {
+    const agent = this.state.running?.pim;
+    if (agent === undefined) return '';
+    const row = (name: string, rp: string, source: string): string => `${padToWidth(name, 14)}${padToWidth(rp, 11)}${source}`;
+    const points = [...new Set(agent.listRps().map(({ rpAddress }) => rpAddress))];
+    return [row('Interface', 'RP Address', 'Source Address'), ...points.flatMap((rp, at) => [
+      row(`Encapstunnel${at}`, rp, this.fw.localAddressToward(rp) ?? NO_ROUTER), ...(this.fw.getInterfaceTable().owningInterface(rp) !== undefined ? [row(`Decapstunnel${at}`, rp, '-')] : []),
+    ])].join('\n');
+  }
+
+  showRangeList(address: string | undefined): string {
+    const agent = this.state.running?.pim;
+    if (agent === undefined) return '';
+    const up = clock(this.state.clock() - this.state.startedMs);
+    const range = (entry: { readonly groupRangeAddress: string; readonly groupRangeMaskBits: number }): string => ` ${entry.groupRangeAddress}/${entry.groupRangeMaskBits} Up: ${up}`;
+    return [...(address === undefined ? ['config SSM Exp: never Src: 0.0.0.0', range({ groupRangeAddress: '232.0.0.0', groupRangeMaskBits: 8 })] : []),
+      ...agent.listRps().filter(({ rpAddress }) => address === undefined || rpAddress === address).flatMap((rp) => [
+        `${rp.isStatic ? 'config' : 'BSR'} SM RP: ${rp.rpAddress} Exp: ${rp.expiresMs === undefined ? 'never' : clock(rp.expiresMs - this.state.clock())} Src: ${rp.isStatic ? NO_ROUTER : agent.getConfig().currentBsr?.address ?? NO_ROUTER}`, range(rp)])].join('\n');
   }
 
   showPimInterface(nameif: string | undefined): string {
@@ -288,7 +352,7 @@ export class AsaMulticastCommands implements AsaMulticastHost {
     return [...TOPOLOGY_LEGEND, ...this.entries(group).flatMap((entry) => {
       const interval = entry.incomingInterface === null ? 0 : this.state.settingsOf(entry.incomingInterface).joinPruneIntervalSec * 1000;
       const uptime = clock(now - entry.uptimeMs);
-      return [`(*,${entry.groupAddress}) SM Up: ${uptime} RP: ${entry.rpAddress ?? NO_ROUTER}`,
+      return [`(${entry.sourceAddress ?? '*'},${entry.groupAddress})${entry.onSourceTree ? 'SPT' : ''} SM Up: ${uptime} RP: ${entry.rpAddress ?? NO_ROUTER}`,
         `JP: ${entry.outgoingInterfaces.size === 0 ? 'Null(never)' : `Join(${entry.incomingInterface === null ? 'never' : clock(interval - (now - entry.lastJoinSentMs))})`} RPF: ${entry.incomingInterface === null ? '' : this.nameOf(entry.incomingInterface)},${entry.upstreamNeighborIp ?? NO_ROUTER} Flags: LH`,
         ...[...entry.outgoingInterfaces].map((port) => `  ${padToWidth(this.nameOf(port), 19)}${uptime} fwd LI LH`), ''];
     })].join('\n').trimEnd();

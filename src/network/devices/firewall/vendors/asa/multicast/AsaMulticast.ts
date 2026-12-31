@@ -1,9 +1,8 @@
 import { IgmpAgent } from '@/network/igmp/IgmpAgent';
 import { IP_PROTO_IGMP, isReservedMulticast } from '@/network/igmp/types';
 import { inSameSubnet, isMulticastIpv4 } from '@/network/core/ip';
-import { IPAddress, ETHERTYPE_IPV4, SubnetMask, type EthernetFrame, type IPv4Packet } from '@/network/core/types';
+import { ETHERTYPE_IPV4, SubnetMask, type EthernetFrame, type IPv4Packet } from '@/network/core/types';
 import { PimAgent } from '@/network/pim/PimAgent';
-import { forwardingOf } from '@/network/pim/forwarding';
 import { followMembership } from '@/network/pim/membership';
 import { IP_PROTO_PIM } from '@/network/pim/types';
 import type { AsaFirewall } from '../AsaFirewall';
@@ -35,9 +34,13 @@ export interface AsaStaticMroute { readonly source: string; readonly mask: strin
 
 export interface AsaRendezvousPoint { readonly address: string; readonly acl?: string }
 
+export type AsaRegisterFilter = { readonly kind: 'list' | 'route-map'; readonly name: string };
+
 export interface AsaBsrCandidate { readonly nameif: string; readonly hashLength?: number; readonly priority?: number }
 
 type MessageKind = 'queries' | 'reports' | 'leaves';
+export type PimMessageKind = 'hello' | 'join-prune' | 'register' | 'register-stop';
+const noPim = (): Record<Direction, Record<PimMessageKind, number>> => ({ received: { hello: 0, 'join-prune': 0, register: 0, 'register-stop': 0 }, sent: { hello: 0, 'join-prune': 0, register: 0, 'register-stop': 0 } });
 type Direction = 'received' | 'sent';
 
 const KIND: Readonly<Record<string, MessageKind>> = { 'membership-query': 'queries', 'v1-membership-report': 'reports', 'v2-membership-report': 'reports', 'leave-group': 'leaves' };
@@ -51,8 +54,11 @@ export class AsaMulticast {
   readonly routes: AsaStaticMroute[] = [];
   bsr?: AsaBsrCandidate;
   sharedTreeOnly?: { readonly acl?: string };
+  registerFilter?: AsaRegisterFilter;
   traffic = none();
   trafficSinceMs = 0;
+  pimTraffic = noPim();
+  pimSinceMs = 0;
   startedMs = 0;
   private agents?: Agents;
 
@@ -72,12 +78,14 @@ export class AsaMulticast {
 
   enable(on: boolean): void {
     if (on === (this.agents !== undefined)) return;
-    if (on) { this.agents = this.start(); this.startedMs = this.clock(); this.clearTraffic(); this.apply(); return; }
+    if (on) { this.agents = this.start(); this.startedMs = this.clock(); this.clearTraffic(); this.clearPimTraffic(); this.apply(); return; }
     this.agents!.release();
     this.agents = undefined;
   }
 
   clearTraffic(): void { this.traffic = none(); this.trafficSinceMs = this.clock(); }
+
+  clearPimTraffic(): void { this.pimTraffic = noPim(); this.pimSinceMs = this.clock(); }
 
   clock(): number { return this.fw.scheduler().now(); }
 
@@ -85,16 +93,20 @@ export class AsaMulticast {
     const { fw } = this;
     const host = {
       id: fw.id, name: fw.name, getHostname: () => fw.getHostname(), getPort: (name: string) => fw.getPort(name), getPorts: () => [...fw.getPorts()],
-      sendFrame: (port: string, frame: EthernetFrame) => { fw.sendFrame(port, frame); }, sendIpv4Packet: fw.sendRouted.bind(fw), nextHopTowards: (address: string) => fw.nextHopTowards(address),
+      sendFrame: (port: string, frame: EthernetFrame) => { fw.sendFrame(port, frame); }, sendIpv4Packet: fw.sendRouted.bind(fw), nextHopTowards: (address: string) => this.reverseRoute(address),
+      emitMulticast: (port: string, packet: IPv4Packet, ingress: string) => { if (this.crosses(port, packet.destinationIP.toString())) fw.releaseMulticast(ingress, port, packet); },
     };
     const igmp = new IgmpAgent(host, () => fw.getBus(), () => fw.scheduler());
     const pim = new PimAgent(host, () => fw.getBus(), () => fw.scheduler());
     const bus = fw.getBus();
     const count = (direction: Direction, messageType: string): void => { const kind = KIND[messageType]; if (kind !== undefined) this.traffic[direction][kind]++; };
+    const countPim = (direction: Direction, messageType: string): void => { if (messageType in this.pimTraffic[direction]) this.pimTraffic[direction][messageType as PimMessageKind]++; };
     const followed = [
       ...followMembership(bus, fw.id, pim),
       bus.subscribe('igmp.packet.received', ({ payload }) => { if (payload.deviceId === fw.id) count('received', payload.messageType); }),
       bus.subscribe('igmp.packet.sent', ({ payload }) => { if (payload.deviceId === fw.id) count('sent', payload.messageType); }),
+      bus.subscribe('pim.packet.received', ({ payload }) => { if (payload.deviceId === fw.id) countPim('received', payload.messageType); }),
+      bus.subscribe('pim.packet.sent', ({ payload }) => { if (payload.deviceId === fw.id) countPim('sent', payload.messageType); }),
     ];
     igmp.start();
     pim.start();
@@ -137,6 +149,8 @@ export class AsaMulticast {
     for (const { rpAddress } of agent.listRps().filter(({ isStatic }) => isStatic)) agent.removeStaticRp(rpAddress);
     for (const { address, acl } of this.rendezvousPoints) agent.addStaticRp(address, undefined, undefined, this.criterion(acl));
     agent.setSptThreshold(this.sharedTreeOnly === undefined ? null : 'infinity');
+    agent.sourceTrees.infinityFor = this.criterion(this.sharedTreeOnly?.acl);
+    agent.sourceTrees.admitsRegister = this.registerFilter === undefined ? undefined : (source, group) => this.fw.admitsRegister(this.registerFilter!, source, group);
     const port = this.bsr === undefined ? undefined : this.fw.portNamed(this.bsr.nameif);
     const address = port === undefined ? undefined : this.fw.getPort(port)?.getIPAddress()?.toString();
     if (address === undefined) agent.clearBsrCandidate();
@@ -148,7 +162,7 @@ export class AsaMulticast {
   }
 
   accessListsUsed(): readonly string[] {
-    return [...[...this.interfaces.values()].flatMap(({ accessGroup, neighborFilter, boundary }) => [accessGroup, neighborFilter, boundary]), ...this.rendezvousPoints.map(({ acl }) => acl)].flatMap((name) => name ?? []);
+    return [...[...this.interfaces.values()].flatMap(({ accessGroup, neighborFilter, boundary }) => [accessGroup, neighborFilter, boundary]), ...this.rendezvousPoints.map(({ acl }) => acl), this.sharedTreeOnly?.acl, this.registerFilter?.kind === 'list' ? this.registerFilter.name : undefined].flatMap((name) => name ?? []);
   }
 
   takes(port: string, frame: EthernetFrame): boolean {
@@ -161,22 +175,20 @@ export class AsaMulticast {
     return true;
   }
 
-  copiesOf(port: string, packet: IPv4Packet): readonly { readonly port: string; readonly packet: IPv4Packet }[] {
+  forward(port: string, packet: IPv4Packet): void {
     const group = packet.destinationIP.toString();
-    if (this.agents === undefined || isReservedMulticast(group)) return [];
-    const forwarding = forwardingOf(this.agents.pim, port, packet, (source) => this.interfaceTowards(source));
-    if (forwarding.kind !== 'forward' || !this.crosses(port, group)) return [];
-    return forwarding.interfaces.filter((egress) => this.crosses(egress, group) && this.fw.admitsMulticast(port, egress, packet)).map((egress) => ({ port: egress, packet: { ...forwarding.packet } }));
+    if (this.agents !== undefined && !isReservedMulticast(group) && this.crosses(port, group)) this.agents.pim.forwardData(port, packet);
   }
 
   private crosses(port: string, group: string): boolean { return this.criterion(this.settingsOf(port).boundary)?.(group) ?? true; }
 
-  interfaceTowards(source: IPAddress): string | undefined {
-    const address = source.toString();
+  private reverseRoute(address: string): { readonly iface: string; readonly nextHop?: string } | undefined {
     const typed = this.routes.filter((route) => inSameSubnet(route.source, address, route.mask))
       .sort((left, right) => left.distance - right.distance || new SubnetMask(right.mask).toCIDR() - new SubnetMask(left.mask).toCIDR())[0];
     const unicast = this.fw.nextHopTowards(address);
-    if (typed === undefined || (unicast !== undefined && unicast.distance < typed.distance)) return unicast?.iface;
-    return typed.nameif === undefined ? this.fw.nextHopTowards(typed.rpf!)?.iface : this.fw.portNamed(typed.nameif);
+    if (typed === undefined || (unicast !== undefined && unicast.distance < typed.distance)) return unicast;
+    if (typed.rpf !== undefined) { const via = this.fw.nextHopTowards(typed.rpf); return via && { iface: via.iface, nextHop: typed.rpf }; }
+    const iface = this.fw.portNamed(typed.nameif ?? '');
+    return iface === undefined ? undefined : { iface };
   }
 }

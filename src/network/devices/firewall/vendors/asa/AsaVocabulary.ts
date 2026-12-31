@@ -42,12 +42,15 @@ export const ASA_VOCABULARY: Readonly<Record<AsaMode, readonly string[]>> = Obje
   'config-group-policy': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-aaa-server-group': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-aaa-server-host': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-ldap-attribute-map': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-username': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-sla-monitor': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-sla-monitor-echo': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-route-map': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-applet': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-router-ospf6': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-keychain': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-keychain-key': Object.freeze(['end', 'exit', 'logout', 'quit']),
 });
 
 export const ASA_COMMAND_HELP: Readonly<Record<string, string>> = Object.freeze({

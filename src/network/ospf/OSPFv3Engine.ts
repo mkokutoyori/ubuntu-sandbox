@@ -252,7 +252,7 @@ export class OSPFv3Engine extends LinkStateEngine {
       interfaceId,
       priority: iface.priority,
       options: this.optionsFor(iface.areaId),
-      helloInterval: iface.helloInterval,
+      helloInterval: this.announcedHelloInterval(iface),
       deadInterval: iface.deadInterval,
       designatedRouter: iface.dr,
       backupDesignatedRouter: iface.bdr,

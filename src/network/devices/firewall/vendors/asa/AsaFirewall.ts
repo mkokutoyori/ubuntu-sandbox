@@ -27,8 +27,9 @@ import { AsaPolicyRoutes } from './routing/AsaPolicyRoutes';
 import { fileTextByteLength } from '@/crypto/encoding';
 import type { FirewallFile } from '../../Firewall';
 import { AsaFlash, DIRECTORY_BYTES } from './files/AsaFlash';
+import { authenticateOverLdap } from '../../identity/LdapAuthentication';
 import { AsaPki } from './pki/AsaPki';
-import { AsaMulticast } from './multicast/AsaMulticast';
+import { AsaMulticast, type AsaRegisterFilter } from './multicast/AsaMulticast';
 import { isDenyAction } from '../../model/SecurityRule';
 import type { Ipv4SendRequest } from '@/network/layers/internet/Ipv4Egress';
 import { AsaThreatDetection } from './threat/AsaThreatDetection';
@@ -184,6 +185,7 @@ export class AsaFirewall extends Firewall {
 
   private readonly aaaGroups = new AsaAaaServers({
     now: () => this.now(), radius: () => this.radius, accounting: () => this.radiusAccounting, tacacs: () => this.tacacs,
+    ldap: (address, host, profile, user, password) => authenticateOverLdap({ tcp: this.getTcpStack(), authority: () => undefined }, address, host, profile, user, password),
     addressOf: (host) => this.addressOfHost(host), reaches: (address, nameif) => this.egressInterfaceOf(address) === this.portNamed(nameif),
     sourceToward: (address) => this.localAddressToward(address) ?? '', fallsBackToLocal: ({ tag }) => this.administrators().fallsBackToLocal(tag),
     marked: ({ tag, protocol }, server, state) => {
@@ -499,9 +501,21 @@ export class AsaFirewall extends Firewall {
     }).action);
   }
 
+  releaseMulticast(ingress: string, egress: string, packet: IPv4Packet): void {
+    if (this.getInterfaceTable().isUp(egress) && this.admitsMulticast(ingress, egress, packet)) this.emitMulticast(egress, packet);
+  }
+
+  admitsRegister({ kind, name }: AsaRegisterFilter, source: string, group: string): boolean {
+    const flow = { ingressInterface: '', egressInterface: '', protocol: 0, tos: 0, sourcePort: 0, destPort: 0, sourceIP: source, destIP: group };
+    const listed = (acl: string): boolean => this.accessPolicy().lists.get(acl) !== undefined && this.accessPolicy().classifies(acl, flow, true);
+    if (kind === 'list') return listed(name);
+    const clause = this.dynamicRouting().routeMaps.clauses(name)?.find(({ match }) => match.accessLists.length === 0 || match.accessLists.some(listed));
+    return clause?.action === 'permit';
+  }
+
   protected override forwardMulticast(portName: string, packet: IPv4Packet): void {
     if (this.multicastState === undefined || !this.failover().isActive()) return;
-    for (const copy of this.multicastState.copiesOf(portName, packet)) if (this.getInterfaceTable().isUp(copy.port)) this.emitMulticast(copy.port, copy.packet);
+    this.multicastState.forward(portName, packet);
   }
 
   private threatDetection?: AsaThreatDetection;

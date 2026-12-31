@@ -4,15 +4,19 @@ import type { RadiusClientAgent } from '../../../../../radius/RadiusClientAgent'
 import { parseAuthorization } from '../../../../../radius/authorization';
 import type { TacacsClientAgent } from '../../../../../tacacs/TacacsClientAgent';
 import { shellAccountingArguments } from '../../../../../tacacs/shellAccounting';
-import { AaaGroup, type AaaServer, emptyStatistics } from './AaaGroups';
+import type { LdapAuthenticationResult, LdapServerProfile } from '../../../identity/LdapAuthentication';
+import { AaaGroup, type AaaServer, emptyStatistics, type LdapAttributeMap } from './AaaGroups';
 import { AaaTransactions, type Attempt } from './AaaTransactions';
 
 const ACCOUNTING_SOURCE_PORT = 49998;
+const LDAP_PRIVILEGE = 'cvpn3000-privilege-level';
+const ADMINISTRATIVE_SERVICE = 6;
 
 export interface AdministrativeAttributes {
   readonly serviceType?: number;
   readonly privilege?: number;
   readonly authorized?: boolean;
+  readonly mapped?: ReadonlyMap<string, string>;
 }
 
 export type AaaVerdict =
@@ -33,6 +37,7 @@ export interface AsaAaaServersPorts {
   radius(): RadiusClientAgent;
   accounting(): RadiusAccountingClient;
   tacacs(): TacacsClientAgent;
+  ldap(address: string, host: string, profile: LdapServerProfile, user: string, password: string): LdapAuthenticationResult;
   addressOf(host: string): Promise<string | null>;
   reaches(address: string, nameif: string): boolean;
   sourceToward(address: string): string;
@@ -44,6 +49,7 @@ type Delivery<T> = (server: AaaServer, address: string) => Promise<T | undefined
 
 export class AsaAaaServers {
   readonly groups = new Map<string, AaaGroup>();
+  readonly attributeMaps = new Map<string, LdapAttributeMap>();
   private readonly refusals = new Set<string>();
   private readonly transactions: AaaTransactions;
   private nextTask = 1;
@@ -92,7 +98,8 @@ export class AsaAaaServers {
   ): Promise<AaaVerdict | undefined> {
     server.statistics.authentications++;
     const verdict = group.protocol === 'radius'
-      ? await this.askRadius(server, address, user, password) : await this.askTacacs(server, address, user, password, purpose);
+      ? await this.askRadius(server, address, user, password)
+      : group.protocol === 'ldap' ? this.askLdap(server, address, user, password, purpose) : await this.askTacacs(server, address, user, password, purpose);
     if (verdict?.accepted === true) server.statistics.accepts++;
     if (verdict?.accepted === false) server.statistics.rejects++;
     return verdict;
@@ -126,9 +133,26 @@ export class AsaAaaServers {
     return status === 'pass' ? { accepted: true, address, attributes: {} } : { accepted: false, address };
   }
 
+  private askLdap(server: AaaServer, address: string, user: string, password: string, purpose: 'login' | 'enable'): AaaVerdict | undefined {
+    const { ldap } = server;
+    if (ldap.namingAttribute === undefined || purpose === 'enable') return { accepted: false, address };
+    const map = this.attributeMaps.get(ldap.attributeMap ?? '');
+    const { kind, attributes } = this.ports.ldap(address, server.host, {
+      port: server.portFor('ldap'), baseDn: ldap.baseDn, cnid: ldap.namingAttribute, bindType: ldap.loginDn === undefined ? 'anonymous' : 'regular', username: ldap.loginDn ?? '', password: ldap.loginPassword ?? '',
+      security: ldap.overSsl ? 'ldaps' : 'disable', identityCheck: false, memberAttribute: 'memberOf', groupMemberCheck: 'user-attr', groupSearchBase: ldap.groupBaseDn ?? '', groupObjectFilter: '', recursive: false,
+      oneLevel: !ldap.subtree, alsoRead: [...map?.names.keys() ?? []],
+    }, user, password);
+    if (kind === 'unreachable') return undefined;
+    this.measured(server, 0);
+    if (kind === 'reject') return { accepted: false, address };
+    const mapped = map?.translate(attributes ?? new Map()) ?? new Map<string, string>();
+    const privilege = Number(mapped.get(LDAP_PRIVILEGE));
+    return { accepted: true, address, attributes: { mapped, ...(Number.isInteger(privilege) && privilege >= 0 && privilege <= 15 && mapped.has(LDAP_PRIVILEGE) ? { privilege, serviceType: ADMINISTRATIVE_SERVICE } : {}) } };
+  }
+
   private tacacsToward(server: AaaServer, address: string): TacacsClientAgent {
     const tacacs = this.ports.tacacs();
-    tacacs.addServer(address, server.key ?? '', { port: server.serverPort, timeoutMs: server.timeoutSec * 1000 });
+    tacacs.addServer(address, server.key ?? '', { port: server.portFor('tacacs+'), timeoutMs: server.timeoutSec * 1000 });
     return tacacs;
   }
 

@@ -128,6 +128,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...this.routeMaps().prefixLines(),
       ...this.routeMaps().routeMapLines(),
       ...this.multicast().pimLines(),
+      ...fw.dynamicRouting().keyChains.lines(),
       ...fw.dynamicRouting().routerLines(),
       ...state.routeLines.map((route) => `route ${route.nameif} ${route.network} ${route.mask} ${route.gateway} ${route.metric}${route.track === undefined ? '' : ` track ${route.track}`}`),
       ...this.multicast().routeLines(),
@@ -266,6 +267,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (section === undefined) return ASA_INCOMPLETE;
     if (section === 'router') return rest.length < 2 && this.fw.dynamicRouting().clear(name, rest[0]) ? '' : ASA_INVALID_INPUT;
     if (section === 'crypto' && name === 'ca') return this.pki().clearSection(rest.join(' ')) ? '' : ASA_INVALID_INPUT;
+    if (section === 'key') { if (name !== 'chain' || rest.length > 1) return ASA_INVALID_INPUT; this.fw.dynamicRouting().keyChains.clear(rest[0]); return ''; }
     if (rest.length > 0) return ASA_INVALID_INPUT;
     if (FAILOVER_SECTIONS.includes(section)) return name === undefined ? this.failover.clearConfiguration(section) : ASA_INVALID_INPUT;
     if (section === 'all') { this.clearEverything(); return ''; }
@@ -290,6 +292,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.failover.clearConfiguration('monitor-interface');
     this.failover.clearConfiguration('prompt');
     this.fw.dynamicRouting().clear();
+    this.fw.dynamicRouting().keyChains.clear();
     this.events().clear();
     this.threat().clear();
     this.multicast().clear();
