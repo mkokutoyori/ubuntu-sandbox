@@ -2,7 +2,7 @@ import type { BgpPathRow } from '@/network/bgp/BGPEngine';
 import { classfulMask, inSameSubnet, networkAddress, prefixLengthToMaskUint32, uint32ToIp } from '@/network/core/ip';
 import { SubnetMask } from '@/network/core/types';
 import { communityShown } from '../routing/AsaBgpLists';
-import { bgpAsPathText, bgpPathColumns, bgpPathTail } from '../../../../shells/cli/bgpPathColumns';
+import { BGP_TABLE_LEGEND, bgpAsPathText, bgpPathColumns, bgpPathTail } from '../../../../shells/cli/bgpPathColumns';
 import { padToWidth } from '../../../../shells/cli/TextTable';
 import { formatIosElapsed } from '../../../../shells/cisco/iosElapsed';
 import type { AsaFirewall } from '../AsaFirewall';
@@ -13,14 +13,6 @@ const PATH_ENTRY_BYTES = 80;
 const ATTRIBUTE_ENTRY_BYTES = 208;
 const AS_PATH_ENTRY_BYTES = 40;
 const COMMUNITY_ENTRY_BYTES = 24;
-
-const LEGEND: readonly string[] = [
-  'Status codes: s suppressed, d damped, h history, * valid, > best, i - internal,',
-  '              r RIB-failure, S Stale, m multipath, b backup-path, x best-external',
-  'Origin codes: i - IGP, e - EGP, ? - incomplete',
-  '',
-  '   Network          Next Hop            Metric LocPrf Weight Path',
-];
 
 const NOT_IN_TABLE = '% Network not in table';
 const ORIGIN_NAMES: Readonly<Record<BgpPathRow['origin'], string>> = { igp: 'IGP', egp: 'EGP', incomplete: 'incomplete' };
@@ -76,7 +68,7 @@ export class AsaBgpViews {
     const bgp = this.fw.getRouting().getBgp();
     return [
       `BGP table version is ${version}, local router ID is ${bgp.routerId()}`,
-      ...LEGEND,
+      ...BGP_TABLE_LEGEND,
       ...paths.map((path, at) => {
         const above = paths[at - 1];
         const repeated = above?.network === path.network && above.prefixLength === path.prefixLength;

@@ -1531,30 +1531,6 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     })).sort((a, b) => String(a.network).localeCompare(String(b.network)));
   }
 
-  /**
-   * Ce que nous avons RÉELLEMENT annoncé à ce voisin — son Adj-RIB-Out,
-   * pas la Loc-RIB. Les deux diffèrent dès qu'un filtre ou le split
-   * horizon iBGP s'applique, et `show ip bgp neighbors <ip>
-   * advertised-routes` demande la première.
-   */
-  getAdvertisedRoutes(neighborIp: string): BgpTableRow[] {
-    const ps = this.peers.get(neighborIp);
-    if (!ps) return [];
-    const rows: BgpTableRow[] = [];
-    for (const { nlri, attrs } of ps.adjRibOut.values()) {
-      rows.push({
-        network: new IPAddress(nlri.network),
-        mask: SubnetMask.fromCIDR(nlri.prefixLength),
-        nextHop: attrs.nextHop ? new IPAddress(String(attrs.nextHop)) : null,
-        asPath: [...attrs.asPath],
-        weight: 0,
-        localPref: attrs.localPref ?? BGP_DEFAULT_LOCAL_PREF,
-        origin: 'i' as const,
-      });
-    }
-    return rows.sort((a, b) => String(a.network).localeCompare(String(b.network)));
-  }
-
   private closeAndAnnounce(ip: string, ps: { session: BgpSession }, ceaseSubcode: number): void {
     const previous = this.neighbors.view().find((n) => n.id === ip)?.state;
     ps.session.close(ceaseSubcode);

@@ -29,6 +29,14 @@ function nextHopAndMetric({ nextHop, med }: BgpPathCells): string {
   return `${lead}${right(med, METRIC_END - NEXT_HOP_WIDTH)}`;
 }
 
+export const BGP_TABLE_LEGEND: readonly string[] = [
+  'Status codes: s suppressed, d damped, h history, * valid, > best, i - internal,',
+  '              r RIB-failure, S Stale, m multipath, b backup-path, x best-external',
+  'Origin codes: i - IGP, e - EGP, ? - incomplete',
+  '',
+  '   Network          Next Hop            Metric LocPrf Weight Path',
+];
+
 export function bgpPathColumns(prefix: string, path: BgpPathCells): string {
   const lead = prefix.length >= PREFIX_WIDTH ? `${prefix}\n${' '.repeat(WRAPPED_INDENT)}` : padToWidth(prefix, PREFIX_WIDTH);
   return `${path.suppressed === true ? 's' : path.valid === false ? ' ' : '*'}${path.best ? '>' : ' '}${path.internal ? 'i' : ' '}${lead}${nextHopAndMetric(path)}${right(path.localPref, 7)}${right(path.weight, 7)}`;
