@@ -70,6 +70,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
     if (name === undefined || this.fw.getVlanInterface(name) === undefined) return ASA_INVALID_INPUT;
     this.withdrawName(name);
     this.fw.failover().forgetAddress(name);
+    this.fw.dynamicDns().forgetInterface(name);
     this.fw.removeVlanInterface(name);
     if (this.selected === name) this.selected = undefined;
     return '';
