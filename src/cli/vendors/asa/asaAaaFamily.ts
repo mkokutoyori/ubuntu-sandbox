@@ -7,6 +7,10 @@ export type AsaLdapSetting = 'baseDn' | 'groupBaseDn' | 'subtree' | 'namingAttri
 
 export interface AsaAaaHost {
   ldapSetting(which: AsaLdapSetting, text: string | undefined): string;
+  trafficRule(service: 'authentication' | 'authorization' | 'accounting', acl: string, nameif: string, tag: string, present: boolean): string;
+  httpPrompt(text: string | undefined): string;
+  showUsers(user: string | undefined): string;
+  clearUsers(user: string | undefined): string;
   attributeMap(name: string, present: boolean): string;
   mapName(attribute: string, cisco: string, present: boolean): string;
   mapValue(attribute: string, from: string, to: string, present: boolean): string;
@@ -71,6 +75,13 @@ export function asaAaaFamily(host: () => AsaAaaHost): CommandSpec[] {
     `aaa-${which}`, [which, number('seconds', description, [1, most])], description, [HOST], ({ seconds }) => host().serverWait(which, seconds), () => host().serverWait(which, undefined));
   return [
     ...ldapSpecs(host),
+    ...(['authentication', 'authorization', 'accounting'] as const).map((service) => ({
+      ...asaSpec(`aaa-${service}-match`, ['aaa', service, 'match', word('acl', 'Extended access list of the traffic'), word('nameif', 'Interface the users come from'), word('tag', 'Name of the AAA server group')], `Traffic that needs ${service}`, ['config'],
+        ({ acl, nameif, tag }) => host().trafficRule(service, acl ?? '', nameif ?? '', tag ?? '', true), ({ acl, nameif, tag }) => host().trafficRule(service, acl ?? '', nameif ?? '', tag ?? '', false)), undoOmitsArguments: false,
+    }) as CommandSpec),
+    asaSpec('auth-prompt', ['auth-prompt', 'prompt', rest('text', 'Challenge text, up to 235 characters')], 'Challenge text for the users of the firewall', ['config'], ({ text }) => host().httpPrompt(text), () => host().httpPrompt(undefined)),
+    asaSpec('show-uauth', ['show', 'uauth', word('user', 'Name of the user', true)], 'Display the authenticated users', ASA_ENABLED_MODES, ({ user }) => host().showUsers(user)),
+    asaSpec('clear-uauth', ['clear', 'uauth', word('user', 'Name of the user', true)], 'Forget the authenticated users', ASA_ENABLED_MODES, ({ user }) => host().clearUsers(user)),
     { ...asaSpec('aaa-server', ['aaa-server', rest('text', 'Name of the group, then protocol, [(interface)] host, or active|fail host')], 'Configure a AAA server group or a AAA server, or change the state of a server', ['privileged', 'config'],
       ({ text }) => host().aaaServer(text ?? '', true), ({ text }) => host().aaaServer(text ?? '', false)), undoOmitsArguments: false } as CommandSpec,
     groupSetting('max-failed-attempts', '<1-5>  Number of failed transactions before a server is deactivated'),

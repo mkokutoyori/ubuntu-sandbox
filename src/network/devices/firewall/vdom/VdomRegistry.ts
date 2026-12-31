@@ -16,6 +16,8 @@ import { RouteTable } from '../l3/RouteTable';
 import { PolicyRouteTable } from '../l3/PolicyRouteTable';
 import { SessionTtlTable } from '../session/SessionTtlTable';
 import { SessionTable, type FirewallSession, type SessionCloseReason } from '../session/SessionTable';
+import type { FlowDirection } from '../session/TcpStateMachine';
+import type { SecurityRule } from '../model/SecurityRule';
 import { ExpectedFlowTable } from '../session/ExpectedFlowTable';
 import { PolicyEvaluator } from '../policy/PolicyEvaluator';
 import { DosPolicyStore } from '../dos/DosPolicyStore';
@@ -124,6 +126,8 @@ export interface VdomRegistryDeps {
   readonly sameSecurityInterAllowed: () => boolean;
   readonly onSessionClosed: (
     vdom: string, session: FirewallSession, reason: SessionCloseReason) => void;
+  readonly onSessionTraffic: (session: FirewallSession, direction: FlowDirection, bytes: number) => void;
+  readonly onPolicyHit: (rule: SecurityRule) => void;
   readonly onSessionCountChanged?: (count: number, created: boolean) => void;
   readonly realServerPool?: (name: string) => RealServerPool | undefined;
   readonly onLogRecord?: (record: FirewallLogRecord) => void;
@@ -271,6 +275,7 @@ export class VdomRegistry {
     const sessions = new SessionTable({
       now: deps.now,
       scheduler: deps.scheduler,
+      onTraffic: deps.onSessionTraffic,
       onCreated: () => deps.onSessionCountChanged?.(sessions.count(), true),
       onClosed: (session, reason) => {
         expectedFlows.forgetChildrenOf(session.id);
@@ -301,6 +306,7 @@ export class VdomRegistry {
       scheduleActive: (schedule, at) => schedules.activeAt(schedule, at),
       sameSecurityInterAllowed: deps.sameSecurityInterAllowed,
       now: deps.now,
+      onHit: deps.onPolicyHit,
     });
 
     const nat = deps.natEngine({

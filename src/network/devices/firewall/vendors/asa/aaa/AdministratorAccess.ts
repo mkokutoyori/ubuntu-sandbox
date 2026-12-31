@@ -77,6 +77,12 @@ export class AdministratorAccess {
     return admission;
   }
 
+  async verifiesTraffic(tag: string | undefined, user: string, password: string, from: string): Promise<boolean> {
+    const group = this.group(tag);
+    if (tag !== undefined && group === undefined) return false;
+    return Boolean(group === undefined ? this.proveLocally(user, password, from) : await this.proveRemotely(group, 'ssh', user, password, from));
+  }
+
   private async authorize(console: AsaConsole, user: string, { attributes, group }: Proof): Promise<Admission> {
     const authorization = this.state.execAuthorization;
     if (authorization === null || console === 'serial') return { user, enters: true, enables: true, privilege: attributes.privilege };
@@ -123,7 +129,7 @@ export class AdministratorAccess {
   usesGroup(tag: string): boolean {
     const { authentication, commandAuthorization, accounting, commandAccounting } = this.state;
     return [...authentication.values()].some((method) => method.group === tag) || commandAuthorization?.group === tag
-      || [...accounting.values()].includes(tag) || commandAccounting?.group === tag;
+      || this.fw.trafficAccess().usesGroup(tag) || [...accounting.values()].includes(tag) || commandAccounting?.group === tag;
   }
 
   fallsBackToLocal(tag: string): boolean {

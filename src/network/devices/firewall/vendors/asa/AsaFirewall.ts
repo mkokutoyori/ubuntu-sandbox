@@ -1,11 +1,12 @@
 import type { FirewallSession } from '../../session/SessionTable';
+import type { FlowDirection } from '../../session/TcpStateMachine';
 import type { TreatedFlow } from '../../session/FlowTreatment';
 import type { IScheduler } from '@/events/Scheduler';
 import { logFactsOf } from '../../logging/logFacts';
 import type { PacketContext } from '../../pipeline/PacketContext';
 import { AsaDropCounters } from './asp/AsaDropCounters';
 import { AsaCaptures } from './capture/AsaCaptures';
-import { IPAddress, IP_PROTO_ICMP, IP_PROTO_UDP, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet } from '../../../../core/types';
+import { IPAddress, IP_PROTO_ICMP, IP_PROTO_UDP, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet, type IPv6Address, type NDPRouterAdvertisement } from '../../../../core/types';
 import { certificateMapPermits } from '@/network/devices/router/pki/CertificateMap';
 import type { SshHostKey, SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
 import { Firewall, type FirewallOptions, type ReplayRejection } from '../../Firewall';
@@ -28,9 +29,14 @@ import { fileTextByteLength } from '@/crypto/encoding';
 import type { FirewallFile } from '../../Firewall';
 import { AsaFlash, DIRECTORY_BYTES } from './files/AsaFlash';
 import { authenticateOverLdap } from '../../identity/LdapAuthentication';
+import type { HttpMessage } from '@/network/http/semantics/types';
+import { TrafficAccess } from './aaa/TrafficAccess';
+import type { Nat66Rules } from '../../nat/FirewallNat66';
+import { AsaNat64 } from './nat/AsaNat64';
+import { AsaNat6 } from './nat/AsaNat6';
 import { AsaPki } from './pki/AsaPki';
 import { AsaMulticast, type AsaRegisterFilter } from './multicast/AsaMulticast';
-import { isDenyAction } from '../../model/SecurityRule';
+import { isDenyAction, type SecurityRule } from '../../model/SecurityRule';
 import type { Ipv4SendRequest } from '@/network/layers/internet/Ipv4Egress';
 import { AsaThreatDetection } from './threat/AsaThreatDetection';
 import { ASA_SHUNNED } from './asp/AsaDropReasons';
@@ -98,11 +104,12 @@ export class AsaFirewall extends Firewall {
       return port === undefined ? undefined : this.getInterfaceTable().get(port)?.ip;
     },
     classLists: () => [
-      ...(this.policies?.accessListsUsed() ?? []), ...(this.packetCaptures?.accessListsUsed() ?? []), ...(this.vpn?.configuration.accessListsUsed() ?? []), ...(this.routing?.accessListsUsed() ?? []), ...(this.multicastState?.accessListsUsed() ?? []),
+      ...(this.policies?.accessListsUsed() ?? []), ...(this.packetCaptures?.accessListsUsed() ?? []), ...(this.vpn?.configuration.accessListsUsed() ?? []), ...(this.routing?.accessListsUsed() ?? []), ...(this.multicastState?.accessListsUsed() ?? []), ...(this.traffic?.accessListsUsed() ?? []),
     ],
     firstMatch: (rules, flow) => this.getVdom().evaluator.evaluateExplicit(rules, { ingressZone: '', egressZone: '', ...flow })?.rule,
     applyBindings: ({ ingress, egress, everywhere }) => {
       this.setPolicyBindings(everywhere ? this.getInterfaceTable().names() : ingress, egress);
+      this.nat64Rules?.refresh();
     },
   });
 
@@ -111,6 +118,7 @@ export class AsaFirewall extends Firewall {
   private readonly policies = new AsaServicePolicies(
     (acl, flow, addressesOnly) => this.accessRules.classifies(acl, flow, addressesOnly),
     (port) => this.getZoneTable().zoneOf(port),
+    () => this.now(),
   );
 
   private readonly vpn = new AsaVpn({
@@ -523,8 +531,31 @@ export class AsaFirewall extends Firewall {
 
   threats(): AsaThreatDetection { return (this.threatDetection ??= new AsaThreatDetection(this)); }
 
+  private traffic?: TrafficAccess;
+
+  trafficAccess(): TrafficAccess { return (this.traffic ??= new TrafficAccess(this)); }
+
+  protected override sessionCarried(session: FirewallSession, direction: FlowDirection, bytes: number): void { this.threatDetection?.statistics.carried(session, direction, bytes); }
+
+  readonly nat6 = new AsaNat6(this);
+
+  readonly nat64Rules = new AsaNat64(this);
+
+  protected override nat66Rules(): Nat66Rules { return this.nat6; }
+
+  protected override connectionIntercepted(context: PacketContext, arrived: IPv4Packet): void { this.threatDetection?.intercepted(context, arrived); }
+
+  protected override routerAdvertised(iface: string, router: IPv6Address, advertisement: NDPRouterAdvertisement): void { this.ipv6Settings().advertised(iface, router, advertisement); }
+
+  protected override policyMatched(rule: SecurityRule): void {
+    const line = this.accessPolicy().compiler.lineOf(rule.id);
+    if (line !== undefined) this.threats().statistics.matched(line);
+  }
+
+  protected override capturedAnswer(client: { ip: string; port: number }, request: HttpMessage): Promise<HttpMessage> | null { return this.traffic?.answers(client, request) ?? null; }
+
   protected override refusesSource(iface: string, packet: IPv4Packet): boolean {
-    if (this.threatDetection?.refuses(iface, packet) !== true) return false;
+    if (this.threatDetection?.refuses(iface, packet) !== true) return this.traffic?.refuses(iface, packet) === true;
     this.drops.add(ASA_SHUNNED);
     this.logNumbered('401004', `Shunned packet: ${packet.sourceIP} ==> ${packet.destinationIP} on interface ${this.getZoneTable().zoneOf(iface) ?? iface}`);
     return true;
@@ -568,6 +599,7 @@ export class AsaFirewall extends Firewall {
     this.state.natRules.set(rule.id, rule);
     this.state.natInstalledAt.set(rule.id, this.now());
     this.natRulesCompiler.install(rule, line);
+    this.nat64Rules.refresh();
   }
 
   removeNat(id: string): void {
@@ -575,6 +607,7 @@ export class AsaFirewall extends Firewall {
     this.state.natRules.delete(id);
     this.state.natInstalledAt.delete(id);
     this.getNatPolicy().remove(id);
+    this.nat64Rules.refresh();
   }
 
   private forgetSlotsOf(id: string): void { this.dropSlots((slot) => slot.ruleId === id); }
