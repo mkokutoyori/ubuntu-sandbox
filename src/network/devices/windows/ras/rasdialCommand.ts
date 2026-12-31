@@ -116,7 +116,7 @@ export async function runRasdial(port: RasdialPort, args: readonly string[]): Pr
   const server = await port.resolveServer(serverName);
   if (server === null) return failureLines(entry.name, 'connecting', ERROR_DNSNAME_NOT_RESOLVABLE).join('\n');
   const identity = request.domain === null || request.domain === '' ? request.user : `${request.domain}\\${request.user}`;
-  const outcome = port.dialer().dial(entry, serverName, server, identity, request.password);
+  const outcome = await port.dialer().dial(entry, serverName, server, identity, request.password);
   if (outcome.ok === false) return failureLines(entry.name, outcome.phase, outcome.error).join('\n');
   port.phonebook.setConnectionStatus(scope, entry.name, 'Connected');
   return [

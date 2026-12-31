@@ -10,10 +10,12 @@ function toAddress(value: number): string {
   return [value >>> 24, (value >>> 16) & 255, (value >>> 8) & 255, value & 255].join('.');
 }
 
+export type AddressPoolSource = Pick<Phase1Tunnel, 'name' | 'modeCfg' | 'poolStart' | 'poolEnd' | 'poolNetmask' | 'splitInclude' | 'dnsServers'>;
+
 export class ModeCfgPool {
   private readonly assigned = new Map<string, ModeCfgAssignment>();
 
-  configuredFor(tunnel: Phase1Tunnel): boolean {
+  configuredFor(tunnel: AddressPoolSource): boolean {
     return tunnel.modeCfg === true
       && (tunnel.poolStart ?? '').length > 0
       && (tunnel.poolEnd ?? '').length > 0;
@@ -49,7 +51,7 @@ export class ModeCfgPool {
   }
 
   assign(
-    tunnel: Phase1Tunnel, peer: string, user?: string,
+    tunnel: AddressPoolSource, peer: string, user?: string,
   ): ModeCfgAssignment | 'exhausted' | undefined {
     if (!this.configuredFor(tunnel)) return undefined;
 

@@ -1,12 +1,15 @@
 import type { AsaVpnHost } from '@/cli/vendors/asa/asaVpnFamily';
 import { isValidIPv4 } from '@/network/core/ip';
+import { IPAddress } from '@/network/core/types';
+import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { DEFAULT_GROUP_POLICY, type AsaGroupPolicy, type AsaMinutes, type AsaSplitPolicy, type AsaUserAttributes, type ListAttribute, type NameAttribute } from '../vpn/AsaGroupPolicies';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';
 import {
-  BUILT_IN_TUNNEL_GROUPS, DEFAULT_GROUP_METHODS, DEFAULT_GROUP_POLICY, DEFAULT_KEEPALIVE, DUMMY_TRAFFIC_RANGES, type AsaDfBit, type AsaDummyTraffic, type AsaFragmentation, type AsaGroupMethod,
-  type AsaCryptoMapEntry, type AsaGroupPolicy, type AsaIkev1Policy, type AsaIkev2Policy, type AsaIpsecChoices, type AsaIpsecProfile, type AsaIpsecProposal,
-  type AsaMinutes, type AsaTunnelGroup, type AsaTunnelInterface, type AsaVpnConfiguration, type IkeVersion, type SecurityAssociationLimits,
+  BUILT_IN_TUNNEL_GROUPS, DEFAULT_GROUP_METHODS, DEFAULT_KEEPALIVE, DUMMY_TRAFFIC_RANGES, type AsaDfBit, type AsaDummyTraffic, type AsaFragmentation, type AsaGroupMethod,
+  type AsaCryptoMapEntry, type AsaIkev1Policy, type AsaIkev2Policy, type AsaIpsecChoices, type AsaIpsecProfile, type AsaIpsecProposal,
+  type AsaTunnelGroup, type AsaTunnelInterface, type AsaVpnConfiguration, type IkeVersion, type SecurityAssociationLimits,
 } from '../vpn/AsaVpnConfiguration';
 import type { AsaModeControl } from './AsaAccessCommands';
 import { AsaVpnViews } from './AsaVpnViews';
@@ -31,6 +34,10 @@ const PROPOSAL_CHOICES: Readonly<Record<'encryption' | 'integrity', readonly str
 };
 const ESP_CIPHERS = ['esp-aes', 'esp-aes-192', 'esp-aes-256', 'esp-null'];
 const ESP_HASHES = ['esp-sha-hmac', 'esp-none'];
+const POOLS_CEILING = 6;
+const NAME_SERVERS_CEILING = 2;
+const NARROW_MASKS = ['255.255.255.254', '255.255.255.255'];
+const EAP_NEEDS_CERTIFICATE = 'ERROR: The local-authentication method is required to be certificate based\nif remote-authentication allows EAP';
 const GROUP_METHODS: readonly AsaGroupMethod[] = ['ike-id', 'ou', 'peer-ip', 'rules'];
 const DF_BITS: readonly AsaDfBit[] = ['clear-df', 'copy-df', 'set-df'];
 const FRAGMENTATION_POINTS: readonly AsaFragmentation[] = ['after-encryption', 'before-encryption'];
@@ -60,6 +67,7 @@ export class AsaVpnCommands implements AsaVpnHost {
   private tunnelGroup?: AsaTunnelGroup;
   private groupPolicy?: { readonly name: string; readonly attributes: AsaGroupPolicy };
   private tunnel?: AsaTunnelInterface;
+  private user?: AsaUserAttributes;
 
   constructor(private readonly fw: AsaFirewall, private readonly modes: AsaModeControl) { this.views = new AsaVpnViews(fw); }
 
@@ -68,7 +76,7 @@ export class AsaVpnCommands implements AsaVpnHost {
   private settled(): string { this.fw.siteToSite().apply(); return ''; }
 
   forgetSelection(): void {
-    this.ikev1Policy = this.ikev2Policy = this.proposal = this.profile = this.tunnelGroup = this.groupPolicy = this.tunnel = undefined;
+    this.ikev1Policy = this.ikev2Policy = this.proposal = this.profile = this.tunnelGroup = this.groupPolicy = this.tunnel = this.user = undefined;
   }
 
   private open(mode: string): string { this.modes.enter(mode); return ''; }
@@ -388,8 +396,8 @@ export class AsaVpnCommands implements AsaVpnHost {
     if (!present) {
       if (known === undefined || (words.done() && this.configuration.groupMapsTo(name)) || (name in BUILT_IN_TUNNEL_GROUPS && words.done())) return ASA_INVALID_INPUT;
       if (words.done() || words.accept('type')) tunnelGroups.delete(name);
-      else if (words.accept('general-attributes')) known.policy = undefined;
-      else { words.expect('ipsec-attributes'); known.ikev1Key = known.localKey = known.remoteKey = known.keepalive = known.trustpoint = known.localTrustpoint = known.remoteCertificate = known.sendsChain = undefined; }
+      else if (words.accept('general-attributes')) known.policy = known.addressPools = known.authentication = undefined;
+      else { words.expect('ipsec-attributes'); known.ikev1Key = known.localKey = known.remoteKey = known.keepalive = known.trustpoint = known.localTrustpoint = known.remoteCertificate = known.sendsChain = known.eap = known.userAuthentication = undefined; }
       return this.settled();
     }
     if (words.accept('type')) {
@@ -425,6 +433,7 @@ export class AsaVpnCommands implements AsaVpnHost {
     const text = typed === undefined ? undefined : words.require((word) => (word.length > (hex ? 2 * KEY_CEILING : KEY_CEILING) || (hex && !/^(?:[\da-f]{2})+$/i.test(word)) ? undefined : word));
     words.finish();
     this.tunnelGroup![side] = text === undefined ? undefined : { text, hex };
+    if (side === 'localKey' && text !== undefined && this.tunnelGroup!.eap !== undefined) { this.tunnelGroup!.localKey = undefined; return EAP_NEEDS_CERTIFICATE; }
     if (side === 'localKey' && text !== undefined) this.tunnelGroup!.localTrustpoint = undefined;
     return this.settled();
   }
@@ -484,7 +493,7 @@ export class AsaVpnCommands implements AsaVpnHost {
     const { groupPolicies, tunnelGroups } = this.configuration;
     const words = WordCursor.of(text);
     if (!present) {
-      const used = [...tunnelGroups.values()].some(({ policy }) => policy === name);
+      const used = [...tunnelGroups.values()].some(({ policy }) => policy === name) || [...this.configuration.userAttributes.values()].some(({ groupPolicy }) => groupPolicy === name);
       if (words.accept('attributes') && groupPolicies.has(name)) { groupPolicies.set(name, {}); return this.settled(); }
       return name !== DEFAULT_GROUP_POLICY && !used && groupPolicies.delete(name) ? this.settled() : ASA_INVALID_INPUT;
     }
@@ -503,21 +512,64 @@ export class AsaVpnCommands implements AsaVpnHost {
     return this.open('config-group-policy');
   }
 
-  vpnFilter(text: string | undefined): string {
+  selectUser(name: string): void {
+    this.forgetSelection();
+    const { userAttributes } = this.configuration;
+    const held = userAttributes.get(name) ?? {};
+    userAttributes.set(name, held);
+    this.user = held;
+  }
+
+  private get attributes(): AsaGroupPolicy { return this.groupPolicy?.attributes ?? this.user!; }
+
+  namedAttribute(which: NameAttribute, text: string | undefined): string {
     const words = WordCursor.of(text);
-    if (text === undefined) this.groupPolicy!.attributes.filter = undefined;
-    else if (words.accept('none')) this.groupPolicy!.attributes.filter = null;
+    const value = text === undefined ? undefined : words.accept('none') ? null : (words.expect('value'), words.require((word) => (this.acceptsName(which, word) ? word : undefined)));
+    words.finish();
+    this.attributes[which] = value;
+    return this.settled();
+  }
+
+  private acceptsName(which: NameAttribute, word: string): boolean {
+    if (which === 'groupLock') return this.configuration.tunnelGroups.has(word);
+    return which !== 'domain' || /^[a-z\d.-]+$/i.test(word);
+  }
+
+  listAttribute(which: ListAttribute, text: string | undefined): string {
+    const words = WordCursor.of(text);
+    if (text === undefined || words.accept('none')) this.attributes[which] = text === undefined ? undefined : null;
     else {
       words.expect('value');
-      this.groupPolicy!.attributes.filter = words.take();
+      const [read, most] = which === 'addressPools' ? [(word: string) => (this.configuration.pools.has(word) ? word : undefined), POOLS_CEILING] : [(word: string) => (isValidIPv4(word) ? word : undefined), NAME_SERVERS_CEILING];
+      const values = this.several(words, read);
+      if (values.length > most) return ASA_INVALID_INPUT;
+      this.attributes[which] = values;
     }
     words.finish();
     return this.settled();
   }
 
+  splitPolicy(policy: string | undefined): string { this.attributes.splitPolicy = policy as AsaSplitPolicy | undefined; return this.settled(); }
+
+  simultaneousLogins(text: string | undefined): string {
+    const count = text === undefined ? undefined : wholeWithin(0, FOREVER)(text);
+    if (text !== undefined && count === undefined) return ASA_INVALID_INPUT;
+    this.attributes.logins = count;
+    return this.settled();
+  }
+
+  clientBanner(text: string | undefined): string {
+    if (text === undefined) { this.attributes.banner = undefined; return this.settled(); }
+    if (text.trim() === 'none') { this.attributes.banner = null; return this.settled(); }
+    const line = /^value (.+)$/.exec(text)?.[1];
+    if (line === undefined) return ASA_INVALID_INPUT;
+    this.attributes.banner = [...this.attributes.banner ?? [], line];
+    return this.settled();
+  }
+
   vpnMinutes(which: 'idleMinutes' | 'sessionMinutes', text: string | undefined): string {
     const words = WordCursor.of(text);
-    this.groupPolicy!.attributes[which] = text === undefined ? undefined
+    this.attributes[which] = text === undefined ? undefined
       : words.require<AsaMinutes>((word) => (word === 'none' ? word : wholeWithin(1, MINUTES_CEILING)(word)));
     words.finish();
     return this.settled();
@@ -525,8 +577,97 @@ export class AsaVpnCommands implements AsaVpnHost {
 
   tunnelProtocols(text: string | undefined): string {
     const typed = text === undefined ? undefined : this.several(WordCursor.of(text), among(TUNNEL_PROTOCOLS));
-    this.groupPolicy!.attributes.protocols = typed === undefined ? undefined : TUNNEL_PROTOCOLS.filter((protocol) => typed.includes(protocol));
+    this.attributes.protocols = typed === undefined ? undefined : TUNNEL_PROTOCOLS.filter((protocol) => typed.includes(protocol));
     return this.settled();
+  }
+
+  userPolicy(name: string | undefined): string {
+    if (name !== undefined && !this.configuration.groupPolicies.has(name)) return ASA_INVALID_INPUT;
+    this.user!.groupPolicy = name;
+    return this.settled();
+  }
+
+  framedAddress(text: string | undefined): string {
+    const words = WordCursor.of(text);
+    this.user!.framed = text === undefined ? undefined : { address: words.require((word) => IPAddress.tryParse(word) ?? undefined), mask: words.require((word) => (isValidIPv4(word) ? word : undefined)) };
+    words.finish();
+    return this.settled();
+  }
+
+  addressPool(text: string, present: boolean): string {
+    const { configuration } = this;
+    const words = WordCursor.of(text);
+    const name = words.require((word) => (word.length <= NAME_CEILING ? word : undefined));
+    if (!present) return configuration.poolInUse(name) || !configuration.pools.delete(name) ? ASA_INVALID_INPUT : this.settled();
+    const [first, last] = words.require((word) => {
+      const ends = word.split('-').map((end) => IPAddress.tryParse(end));
+      return ends.length === 2 && ends[0] !== null && ends[1] !== null && ends[0].toUint32() <= ends[1].toUint32() ? ends as [IPAddress, IPAddress] : undefined;
+    });
+    const mask = words.accept('mask') ? words.require((word) => (isValidIPv4(word) && !NARROW_MASKS.includes(word) ? word : undefined)) : undefined;
+    words.finish();
+    configuration.pools.set(name, { first, last, mask });
+    return this.settled();
+  }
+
+  private interfaceOf(words: WordCursor): string {
+    const nameif = /^\((.+)\)$/.exec(words.peek() ?? '')?.[1];
+    if (nameif === undefined) return '';
+    words.take();
+    return this.fw.portNamed(nameif) === undefined ? words.refuse() : nameif;
+  }
+
+  private perInterface<Value>(held: Map<string, Value> | undefined, text: string, present: boolean, read: (words: WordCursor) => Value): Map<string, Value> | undefined {
+    const words = WordCursor.of(text);
+    const values = new Map(held);
+    const nameif = this.interfaceOf(words);
+    if (present) { values.set(nameif, read(words)); words.finish(); }
+    else if (!values.delete(nameif)) words.refuse();
+    return values.size === 0 ? undefined : values;
+  }
+
+  groupAddressPools(text: string, present: boolean): string {
+    const group = this.tunnelGroup!;
+    group.addressPools = this.perInterface(group.addressPools, text, present, (words) => {
+      const names = this.several(words, (word) => (this.configuration.pools.has(word) ? word : undefined));
+      return names.length > POOLS_CEILING ? words.refuse() : names;
+    });
+    return this.settled();
+  }
+
+  authenticationServers(text: string, present: boolean): string {
+    const group = this.tunnelGroup!;
+    group.authentication = this.perInterface(group.authentication, text, present, (words) => {
+      if (words.accept('LOCAL')) return { local: true };
+      const tag = words.require((word) => (this.fw.aaaServers().groups.has(word) ? word : undefined));
+      return { group: tag, local: words.accept('LOCAL') };
+    });
+    return this.settled();
+  }
+
+  userAuthentication(text: string, present: boolean): string {
+    const group = this.tunnelGroup!;
+    group.userAuthentication = this.perInterface(group.userAuthentication, text, present, (words) => words.require((word) => (word === 'none' || word === 'xauth' ? word : undefined)));
+    return this.settled();
+  }
+
+  acceptsEap(queryIdentity: boolean, on: boolean): string {
+    const group = this.tunnelGroup!;
+    if (on && group.localTrustpoint === undefined) return EAP_NEEDS_CERTIFICATE;
+    group.eap = on ? { queryIdentity } : undefined;
+    return this.settled();
+  }
+
+  showPool(name: string): string {
+    const pool = this.configuration.pools.get(name);
+    if (pool === undefined) return ASA_INVALID_INPUT;
+    const used = this.fw.getModeCfgPool().assignmentsOf(name).map(({ address }) => address);
+    const all = Array.from({ length: pool.last.toUint32() - pool.first.toUint32() + 1 }, (_, at) => IPAddress.fromUint32(pool.first.toUint32() + at).toString());
+    const free = all.filter((address) => !used.includes(address));
+    return [
+      'Begin           End             Mask                            Free      Held        In use',
+      `${padToWidth(pool.first.toString(), 16)}${padToWidth(pool.last.toString(), 16)}${padToWidth(pool.mask ?? '', 16)}${padToWidth(String(free.length), 20, 'right')}${padToWidth('0', 10, 'right')}${padToWidth(String(used.length), 12, 'right')}`,
+      '', 'Available Addresses:', ...free, ...(used.length === 0 ? [] : ['', 'In Use Addresses:', ...used]),
+    ].join('\n');
   }
 
   permitTunnelled(permits: boolean): string { this.configuration.permitsTunnelled = permits; return this.settled(); }
@@ -622,6 +763,8 @@ export class AsaVpnCommands implements AsaVpnHost {
   }
 
   clearAll(): void {
+    this.configuration.pools.clear();
+    this.configuration.userAttributes.clear();
     for (const section of ['crypto', 'tunnel-group-map', 'tunnel-group', 'group-policy', 'sysopt']) this.clearConfiguration(section, undefined);
   }
 
@@ -661,13 +804,16 @@ export class AsaVpnCommands implements AsaVpnHost {
   logoff(text: string): string {
     const words = WordCursor.of(text);
     const sessions = this.fw.vpnSessions().all();
-    const what = words.require(among(['all', 'index', 'ipaddress', 'l2l', 'protocol', 'tunnel-group']));
-    const value = what === 'all' || what === 'l2l' ? '' : words.take();
+    const what = words.require(among(['all', 'index', 'ipaddress', 'l2l', 'name', 'protocol', 'ra-ikev1-ipsec', 'ra-ikev2-ipsec', 'tunnel-group']));
+    const value = what === 'all' || what === 'l2l' || what.startsWith('ra-') ? '' : words.take();
     words.accept('noconfirm');
     words.finish();
     const leaving = sessions.filter((session) => {
       if (what === 'index') return String(session.index) === value;
       if (what === 'ipaddress') return session.peer === value;
+      if (what === 'l2l') return session.client === undefined;
+      if (what === 'name') return session.client?.user === value;
+      if (what.startsWith('ra-')) return session.client !== undefined && what === `ra-ikev${session.ike.version}-ipsec`;
       if (what === 'tunnel-group') return session.group === value;
       if (what === 'protocol') return value === `ikev${session.ike.version}`;
       return true;
@@ -697,11 +843,13 @@ export class AsaVpnCommands implements AsaVpnHost {
     while (!words.done()) {
       if (words.accept('detail')) detail = true;
       else if (words.accept('l2l')) subject = 'l2l';
+      else if (words.accept('ra-ikev1-ipsec')) subject = 'ra-ikev1-ipsec';
+      else if (words.accept('ra-ikev2-ipsec')) subject = 'ra-ikev2-ipsec';
       else if (words.accept('index')) index = words.take();
-      else if (words.accept('filter')) filter = { by: words.require(among(['ipaddress', 'name', 'tunnel-group'])), value: words.take() };
+      else if (words.accept('filter')) filter = { by: words.require(among(['a-ipaddress', 'ipaddress', 'name', 'p-ipaddress', 'tunnel-group'])), value: words.take() };
       else { words.take(); words.refuse(); }
     }
     if (subject === undefined && index === undefined) return ASA_INCOMPLETE;
-    return this.views.sessions({ detail, index, filter });
+    return this.views.sessions({ detail, index, filter, subject });
   }
 }
