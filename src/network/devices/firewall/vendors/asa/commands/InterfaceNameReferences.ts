@@ -6,6 +6,7 @@ export interface InterfaceNameReference {
 const NAME_POSITION: Readonly<Record<string, (words: readonly string[]) => number>> = {
   route: () => 1,
   mtu: () => 1,
+  'tftp-server': () => 1,
   'management-access': () => 1,
   icmp: (words) => (words[1] === 'unreachable' ? -1 : words.length - 1),
   'snmp-server': (words) => (words[1] === 'host' ? 2 : -1),

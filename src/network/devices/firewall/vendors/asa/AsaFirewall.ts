@@ -43,6 +43,7 @@ import type { FirewallLogEvent, FirewallLogFacts } from '../../logging/SyslogCat
 import { TlsClientSession } from '../../../../tls/TlsClientSession';
 import { tlsClientStream } from '../../../../tls/TlsClientStream';
 import type { SyslogStream, SyslogStreamOptions } from '../../../../syslog/SyslogAgent';
+import { AsaRemoteFiles } from './files/AsaRemoteFiles';
 import { AsaLogDelivery } from './logging/AsaLogDelivery';
 import { AsaLogging, SYSLOG_FACILITIES } from './logging/AsaLogging';
 import type { AsaLogHost } from './logging/AsaLoggingSettings';
@@ -276,6 +277,10 @@ export class AsaFirewall extends Firewall {
     files.write(path, content);
     return true;
   }
+
+  private remoteFileClient?: AsaRemoteFiles;
+
+  remoteFiles(): AsaRemoteFiles { return (this.remoteFileClient ??= new AsaRemoteFiles(this)); }
 
   private readonly logDelivery = new AsaLogDelivery(this);
 

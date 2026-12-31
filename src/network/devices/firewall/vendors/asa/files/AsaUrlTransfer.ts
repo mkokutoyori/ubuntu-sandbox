@@ -4,6 +4,7 @@ import { parseCurlArgs } from '@/network/http/curl/CurlArgs';
 import type { CurlHost } from '@/network/http/curl/CurlHost';
 import { parseCurlUrl, performCurlRequest, startOperation, type CurlOutcome } from '@/network/http/curl/CurlTransfer';
 import { performCurlFtp } from '@/network/http/curl/CurlFtp';
+import type { TcpStack } from '@/network/tcp/TcpStack';
 import type { AsaFirewall } from '../AsaFirewall';
 
 export interface UrlCredentials { readonly user: string; readonly password: string }
@@ -12,6 +13,7 @@ export interface UrlExchange {
   readonly url: string;
   readonly credentials?: UrlCredentials;
   readonly activeMode?: boolean;
+  readonly ascii?: boolean;
   readonly body?: string;
 }
 
@@ -32,13 +34,13 @@ const failureOf = (outcome: CurlOutcome, scheme: string): string | undefined => 
 };
 
 export class AsaUrlTransfer {
-  constructor(private readonly fw: AsaFirewall) {}
+  constructor(private readonly fw: AsaFirewall, private readonly tcp: TcpStack = fw.getTcpStack()) {}
 
-  async exchange({ url, credentials, activeMode = false, body }: UrlExchange): Promise<UrlResult> {
+  async exchange({ url, credentials, activeMode = false, ascii = false, body }: UrlExchange): Promise<UrlResult> {
     const address = parseCurlUrl(url);
     const options = parseCurlArgs([
       '-H', 'User-Agent:', ...(credentials === undefined ? [] : ['-u', `${credentials.user}:${credentials.password}`]),
-      ...(activeMode ? ['-P', '-'] : []), ...(body === undefined ? [] : ['-T', BODY_FILE]), url,
+      ...(activeMode ? ['-P', '-'] : []), ...(ascii ? ['-B'] : []), ...(body === undefined ? [] : ['-T', BODY_FILE]), url,
     ]);
     if (address.ok === false || options.ok === false) return { failure: ABSENT };
     const host = this.host(body);
@@ -53,7 +55,7 @@ export class AsaUrlTransfer {
     const { fw } = this;
     return {
       resolveHostname: async (name) => (isValidIPv4(name) ? name : (await fw.addressBehind(name))?.toString() ?? null),
-      tcpStack: () => fw.getTcpStack(),
+      tcpStack: () => this.tcp,
       interfaceAddress: (nameif) => fw.getInterfaceTable().get(fw.portNamed(nameif) ?? '')?.ip ?? null,
       ownsAddress: (address) => fw.getInterfaceTable().owningInterface(address) !== undefined,
       trustAnchors: () => fw.pki().peerVerifier().trustAnchors,

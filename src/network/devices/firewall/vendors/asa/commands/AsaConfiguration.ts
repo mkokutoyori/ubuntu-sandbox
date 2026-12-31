@@ -103,6 +103,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...policy.timeRangeLines(),
       ...state.banners.lines(),
       state.ftpPassive ? 'ftp mode passive' : 'no ftp mode passive',
+      ...(state.tftpServer === undefined ? [] : [['tftp-server', state.tftpServer.nameif, state.tftpServer.host, state.tftpServer.path].filter(Boolean).join(' ')]),
       ...fw.deviceClock().lines(),
       ...this.dnsLines(),
       ...(fw.sameSecurityTrafficEnabled('inter-interface') ? ['same-security-traffic permit inter-interface'] : []),
@@ -232,6 +233,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...state.managementSources.filter((source) => source.service === 'ssh').map((source) => `ssh ${source.network} ${source.mask} ${source.iface}`),
       `ssh timeout ${state.sshTimeoutMinutes}`,
       ...(state.sshVersion === null ? [] : [`ssh version ${state.sshVersion}`]),
+      ...(state.sshStrictHostKeyCheck ? [] : ['no ssh stricthostkeycheck']),
       ...(state.sshScopy ? ['ssh scopy enable'] : []),
       ...(state.sshKeyExchangeGroup === null ? [] : [`ssh key-exchange group ${state.sshKeyExchangeGroup}`]),
       ...(state.sshHostKeyType === null ? [] : [`ssh key-exchange hostkey ${state.sshHostKeyType}`]),
@@ -315,7 +317,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       if (NAMED_SECTIONS.includes(section)) this.access.clearConfiguration(section, undefined);
       else this.clearSection(section);
     }
-    for (const section of ['track', 'sla', 'icmp', 'management-access', 'pager', 'terminal', 'snmp-server', 'banner', 'clock', 'ntp', 'dhcprelay', 'dhcpd', 'ssh', 'telnet', 'dns', 'logging', 'smtp-server', 'ftp', 'mtu', 'arp', 'aaa', 'username', 'passwd', 'privilege', 'same-security-traffic']) this.clearSection(section);
+    for (const section of ['track', 'sla', 'icmp', 'management-access', 'pager', 'terminal', 'snmp-server', 'banner', 'clock', 'ntp', 'dhcprelay', 'dhcpd', 'ssh', 'telnet', 'dns', 'logging', 'smtp-server', 'ftp', 'tftp-server', 'mtu', 'arp', 'aaa', 'username', 'passwd', 'privilege', 'same-security-traffic']) this.clearSection(section);
     this.aaa.clearConfiguration(undefined);
     this.clearInterfaces(replicated);
     this.clearSection('name');
@@ -341,6 +343,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (section === 'flow-export') { this.flowExport().clear(); return; }
     if (section === 'track' || section === 'sla') { this.reachability.clear(section); return; }
     if (section === 'ftp') { state.ftpPassive = true; return; }
+    if (section === 'tftp-server') { state.tftpServer = undefined; return; }
     if (section === 'icmp') { state.icmp.clear(); return; }
     if (section === 'management-access') { state.managementAccess = null; return; }
     if (section === 'pager') { state.pagerLines = ASA_DEFAULT_PAGE; return; }

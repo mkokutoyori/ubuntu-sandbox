@@ -1,16 +1,18 @@
 import type { AsaFileHost } from '@/cli/vendors/asa/asaFileFamily';
 import { fileTextByteLength } from '@/crypto/encoding';
-import { parseTftpUrl, tftpGet, tftpSend } from '@/network/devices/shells/cisco/CiscoTftpCopy';
+import { CliIncomplete, CliInvalidInput } from '@/network/devices/shells/cli/CliDiagnostic';
+import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import type { CommandInteractionPlan } from '@/shell/interaction/CommandInteraction';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INVALID_INPUT } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';
+import { ABSENT, AsaCopy, confirmation, flashFailure, question, type CopyRequest } from '../files/AsaCopy';
+import type { RemoteFile } from '../files/AsaFileUrl';
 
-const ABSENT = 'No such file or directory';
-const COPY_SECONDS = '0.210';
+export const FILE_VERBS = ['copy', 'delete', 'mkdir', 'rmdir', 'rename'] as const;
+export type FileVerb = typeof FILE_VERBS[number];
 
-const CONFIGURATIONS = ['running-config', 'startup-config'];
-
-const configurationNamed = (typed: string): string => CONFIGURATIONS.find((name) => name.startsWith(typed.toLowerCase())) ?? typed;
+const NAME_PROMPTS = { delete: 'Delete filename', mkdir: 'Create directory filename', rmdir: 'Remove directory filename' };
 
 export interface AsaFileShell {
   readonly mergeStartup: () => string;
@@ -23,11 +25,15 @@ export interface AsaFileShell {
 export class AsaFileCommands implements AsaFileHost {
   private directory = '';
 
-  constructor(private readonly fw: AsaFirewall, private readonly shell: AsaFileShell) {}
+  private readonly transfers: AsaCopy;
+
+  constructor(private readonly fw: AsaFirewall, private readonly shell: AsaFileShell) {
+    this.transfers = new AsaCopy(fw, { ...shell, directory: () => this.directory });
+  }
 
   private get flash() { return this.fw.flash(); }
 
-  private failure(what: string, path: string, why: string): string { return `%Error ${what} disk0:/${path} (${why})`; }
+  private failure(what: string, path: string, why: string): string { return flashFailure(what, path, why); }
 
   private path(typed: string): string | undefined { return this.flash.resolve(typed, this.directory); }
 
@@ -85,11 +91,15 @@ export class AsaFileCommands implements AsaFileHost {
     words.finish();
     const path = this.path(typed);
     if (path === undefined) return ASA_INVALID_INPUT;
-    const pattern = new RegExp(`^${path.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join(recursive ? '.*' : '[^/]*')}$`);
-    const doomed = this.flash.files.list().filter(({ name, directory }) => directory !== true && pattern.test(name));
+    const doomed = this.matching(path, recursive);
     if (doomed.length === 0) return this.failure('deleting', path, ABSENT);
-    for (const { name } of doomed) this.flash.files.remove(name);
+    for (const name of doomed) this.flash.files.remove(name);
     return '';
+  }
+
+  private matching(path: string, recursive: boolean): readonly string[] {
+    const pattern = new RegExp(`^${path.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join(recursive ? '.*' : '[^/]*')}$`);
+    return this.flash.files.list().filter(({ name, directory }) => directory !== true && pattern.test(name)).map(({ name }) => name);
   }
 
   rename(text: string): string {
@@ -102,44 +112,120 @@ export class AsaFileCommands implements AsaFileHost {
 
   more(text: string): string {
     const typed = AsaFileCommands.words(text).take();
-    const url = parseTftpUrl(typed);
-    if (url !== null) return this.shell.later(tftpGet(this.fw.getUdpEndpoint(), url).then((got) => ('erreur' in got ? got.erreur : got.texte)));
+    const end = this.transfers.end(typed);
+    if (end?.kind === 'remote') return this.shell.later(this.transfers.contentAt(end.file, end.file.password).then((got) => ('refusal' in got ? got.refusal : got.content)));
     const path = this.path(typed);
     if (path === undefined) return ASA_INVALID_INPUT;
     return this.flash.files.read(path) ?? this.failure('opening', path, ABSENT);
   }
 
   copy(text: string): string {
-    const words = AsaFileCommands.words(text);
-    const [from, to] = [configurationNamed(words.take()), configurationNamed(words.take())];
+    const request = this.transfers.parse(text);
+    return request === undefined ? ASA_INVALID_INPUT : this.answered(this.transfers.copied(request, typedPassword(request)));
+  }
+
+  verify(text: string): string { return this.answered(this.transfers.verified(text)); }
+
+  configureNet(text: string | undefined): string {
+    const words = WordCursor.of(text);
+    const nameif = words.after(1) !== undefined || (words.peek() !== undefined && !words.peek()!.includes(':')) ? words.take() : undefined;
+    if (nameif !== undefined && this.fw.portNamed(nameif) === undefined) return ASA_INVALID_INPUT;
+    const file = this.netFile(words.done() ? undefined : words.take(), nameif);
     words.finish();
-    if (from === 'running-config' && to === 'startup-config') return this.shell.writeMemory();
-    if (from === 'startup-config' && to === 'running-config') return this.shell.mergeStartup();
-    const url = parseTftpUrl(from);
-    if (url !== null) {
-      if (parseTftpUrl(to) !== null) return ASA_INVALID_INPUT;
-      return this.shell.later(tftpGet(this.fw.getUdpEndpoint(), url).then((got) => ('erreur' in got ? got.erreur : `${got.trace}${this.store(got.texte, to)}`)));
+    return file === undefined ? ASA_INVALID_INPUT : this.answered(this.transfers.copied({ unasked: true, raw: false, from: { kind: 'remote', file }, to: { kind: 'running-config' } }));
+  }
+
+  writeNet(text: string | undefined): string {
+    const words = WordCursor.of(text);
+    const file = this.netFile(words.done() ? undefined : words.take());
+    words.finish();
+    return file === undefined ? ASA_INVALID_INPUT : this.answered(this.transfers.copied({ unasked: true, raw: false, from: { kind: 'running-config' }, to: { kind: 'remote', file } }));
+  }
+
+  private netFile(typed: string | undefined, nameif?: string): RemoteFile | undefined {
+    const standard = this.fw.runningState().tftpServer;
+    const [, bracketed = '', name = ''] = typed === undefined ? [] : /^(\[[^\]]+\]|[^:[\]]*):(.*)$/.exec(typed) ?? [];
+    if (typed !== undefined && !typed.includes(':')) return undefined;
+    const typedHost = bracketed.replace(/^\[|\]$/g, '');
+    const host = typedHost || standard?.host;
+    if (host === undefined) return undefined;
+    const base = standard?.path ?? '';
+    const path = name === '' ? base : name.startsWith('/') || base === '' ? name.replace(/^\//, '') : `${base.replace(/\/$/, '')}/${name}`;
+    const through = nameif ?? (standard?.nameif);
+    return { scheme: 'tftp', host, path, ...(through === undefined ? {} : { nameif: through }) };
+  }
+
+  tftpServer(text: string): string {
+    const words = WordCursor.of(text);
+    const nameif = words.require((word) => (this.fw.portNamed(word) === undefined ? undefined : word));
+    const host = words.take();
+    const path = words.done() ? '' : words.take();
+    words.finish();
+    this.fw.runningState().tftpServer = { nameif, host, path };
+    return '';
+  }
+
+  forgetTftpServer(): string { this.fw.runningState().tftpServer = undefined; return ''; }
+
+  fileInformation(text: string): string {
+    const path = this.path(text.trim());
+    if (path === undefined) return ASA_INVALID_INPUT;
+    const content = this.flash.files.read(path);
+    if (content === null) return this.failure('opening', path, ABSENT);
+    return [`disk0:/${path}:`, `  type is ${/[^\t\n\r -~]/.test(content) ? 'binary' : 'ascii text'}`, `  file size is ${fileTextByteLength(content)} bytes`].join('\n');
+  }
+
+  fileSystems(): string {
+    const { files } = this.flash;
+    return ['File Systems:', '', '   Size(b)     Free(b)    Type Flags Prefixes', `* ${padToWidth(String(files.capacityBytes()), 12)}${padToWidth(String(files.freeBytes()), 12)}disk    rw     disk0: flash:`].join('\n');
+  }
+
+  fileDescriptors(): string { return 'No open file descriptors'; }
+
+  private answered(outcome: string | Promise<string>): string { return typeof outcome === 'string' ? outcome : this.shell.later(outcome); }
+
+  dialogue(verb: FileVerb, text: string): CommandInteractionPlan | null {
+    const unasked = /(^| )\/noconfirm( |$)/.test(text);
+    try {
+      if (verb === 'copy') {
+        const request = this.transfers.parse(text);
+        return request === undefined ? null : this.transfers.dialogue(request);
+      }
+      return unasked ? null : this.confirmed(verb, text);
+    } catch (refused) {
+      if (refused instanceof CliIncomplete || refused instanceof CliInvalidInput) return null;
+      throw refused;
     }
-    const content = this.contentOf(from);
-    return content === undefined ? ASA_INVALID_INPUT : content.startsWith('%Error') ? content : this.store(content, to);
   }
 
-  private contentOf(source: string): string | undefined {
-    if (source === 'running-config' || source === 'system:running-config') return this.shell.runningText();
-    if (source === 'startup-config') return this.fw.runningState().startupConfiguration ?? this.failure('opening', 'startup-config', ABSENT);
-    if (source.startsWith('capture:')) return this.shell.captureText(source.slice('capture:'.length).replace(/^\//, ''));
-    const path = this.path(source);
-    return path === undefined ? undefined : this.flash.files.read(path) ?? this.failure('opening', path, ABSENT);
+  private confirmed(verb: Exclude<FileVerb, 'copy'>, text: string): CommandInteractionPlan | null {
+    const words = AsaFileCommands.words(text);
+    const recursive = verb === 'delete' && words.accept('/recursive');
+    const names = [words.take(), ...(verb === 'rename' ? [words.take()] : [])];
+    if (!words.done() || names.some((name) => this.path(name) === undefined)) return null;
+    const asks = verb === 'rename' ? ['Source filename', 'Destination filename'] : [NAME_PROMPTS[verb]];
+    const doomed = (): string | undefined => {
+      const [first] = this.matching(this.path(names[0]) ?? '', recursive);
+      return first === undefined ? undefined : `Delete disk0:/${first}? [confirm]`;
+    };
+    const commands = (): string => `${verb} /noconfirm ${recursive ? '/recursive ' : ''}${names.map((name) => `disk0:/${this.path(name)}`).join(' ')}`;
+    return {
+      steps: [
+        ...names.flatMap((_, at) => question(() => `${asks[at]} [${names[at].replace(/^(?:disk0|flash):\/?/i, '')}]? `, (typed) => { if (this.path(typed) !== undefined) names[at] = typed; })),
+        ...(verb === 'delete' ? [
+          { kind: 'branch' as const, to: () => (doomed() === undefined ? 'removes' : null) },
+          { kind: 'output' as const, lines: [''] },
+          ...confirmation(() => doomed() ?? '', 'confirmed'),
+          { kind: 'label' as const, name: 'removes' },
+        ] : []),
+        { kind: 'run', run: async (rt) => { const said = await rt.exec(commands()); if (said !== '') rt.output(said); } },
+        { kind: 'label', name: 'over' },
+      ],
+    };
   }
+}
 
-  private store(content: string, target: string): string {
-    const done = `\n${fileTextByteLength(content)} bytes copied in ${COPY_SECONDS} secs`;
-    const url = parseTftpUrl(target);
-    if (url !== null) return this.shell.later(tftpSend(this.fw.getUdpEndpoint(), url, content).then((sent) => ('error' in sent ? sent.error : `!${done}`)));
-    if (target === 'running-config') { this.fw.mergeConfiguration(content); return done; }
-    if (target === 'startup-config') { this.fw.keepSavedConfiguration(content); return done; }
-    const path = this.path(target);
-    if (path === undefined || path === '') return ASA_INVALID_INPUT;
-    return this.fw.storeFile(path, content) ? done : this.failure('writing', path, this.flash.holds(path) ? 'No space left on device' : ABSENT);
-  }
+function typedPassword({ from, to }: CopyRequest): string | undefined {
+  const file = from.kind === 'remote' ? from.file : to.kind === 'remote' ? to.file : undefined;
+  return file?.scheme === 'ftp' ? undefined : file?.password;
 }

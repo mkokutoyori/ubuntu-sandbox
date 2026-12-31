@@ -1,3 +1,4 @@
+import type { DefaultTftpServer } from './files/AsaFileUrl';
 import { AsaIcmpRules } from './AsaIcmpRules';
 import { AsaBanners } from './AsaBanners';
 import type { SmtpServer } from './logging/AsaLoggingSettings';
@@ -101,6 +102,8 @@ export class AsaRunningState {
   readonly denyFlow: { 'alert-interval'?: number; 'deny-flow-max'?: number } = {};
   smtpServers: readonly SmtpServer[] = [];
   ftpPassive = true;
+  tftpServer?: DefaultTftpServer;
+  sshStrictHostKeyCheck = true;
   readonly names = new Map<string, string>();
   readonly addressMethods = new Map<string, 'manual' | 'CONFIG' | 'DHCP'>();
   readonly forcedSpeeds = new Map<string, number>();

@@ -25,7 +25,7 @@ import { AsaThreatCommands } from './commands/AsaThreatCommands';
 import { AsaBfdCommands } from './commands/AsaBfdCommands';
 import { AsaOspf6Commands } from './commands/AsaOspf6Commands';
 import { AsaIpv6Commands } from './commands/AsaIpv6Commands';
-import { AsaFileCommands } from './commands/AsaFileCommands';
+import { AsaFileCommands, FILE_VERBS } from './commands/AsaFileCommands';
 import { AsaEventCommands } from './commands/AsaEventCommands';
 import { AsaBgpListCommands } from './commands/AsaBgpListCommands';
 import { AsaKeyChainCommands } from './commands/AsaKeyChainCommands';
@@ -480,6 +480,8 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     const [typed, argument, ...extra] = line.split(/\s+/);
     if (this.mode !== 'exec' && typed === 'test') return this.aaa.testPlan(line);
     if (this.mode.startsWith('config') && typed === 'crypto') return this.pki.dialogue(line);
+    const verb = this.mode === 'exec' ? undefined : FILE_VERBS.find((each) => each === this.socle().keywordsOf(line, this.mode)?.[0]);
+    if (verb !== undefined) return this.files.dialogue(verb, line.slice(typed.length).trim());
     if (extra.length > 0) return null;
     const match = resolveAbbreviation(typed, this.navigationVocabulary());
     if (match.kind !== 'unique') return null;
@@ -787,6 +789,10 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     if (keyword === 'scopy') {
       if (value !== 'enable') return ASA_INVALID_INPUT;
       this.state.sshScopy = !negated;
+      return '';
+    }
+    if (keyword === 'stricthostkeycheck' && value === undefined) {
+      this.state.sshStrictHostKeyCheck = !negated;
       return '';
     }
     return null;
