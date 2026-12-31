@@ -1,7 +1,7 @@
-import { IPv6Address, type NDPRouterAdvertisement } from '@/network/core/types';
+import { IPv6Address, type MACAddress, type NDPRouterAdvertisement } from '@/network/core/types';
 import type { AsaFirewall } from '../AsaFirewall';
 
-export interface AsaIpv6Address { readonly address: string; readonly length: number; readonly eui64: boolean }
+export interface AsaIpv6Address { readonly address: string; readonly length: number; readonly eui64: boolean; readonly standby?: string }
 
 export interface AsaAdvertisedPrefix {
   readonly prefix: string;
@@ -24,6 +24,7 @@ export const IPV6_ND_DEFAULTS: Readonly<Record<'dadAttempts' | 'nsIntervalMs' | 
 export class AsaIpv6Interface {
   enabled = false;
   linkLocal?: string;
+  linkLocalStandby?: string;
   autoconfig?: 'addresses' | 'default trust dhcp' | 'default trust ignore';
   readonly learned = new Map<string, LearnedPrefix>();
   defaultRouter?: { readonly gateway: string; readonly untilMs: number };
@@ -77,6 +78,23 @@ export class AsaIpv6 {
     const own = IPv6Address.fromMAC(this.fw.getPort(port)!.getMAC()).getHextets().slice(4);
     const network = typed.getNetworkPrefix(Math.min(length, 64)).getHextets().slice(0, 4);
     return new IPv6Address([...network, ...own]);
+  }
+
+  private heldOn(port: string, typed: AsaIpv6Address): IPv6Address | undefined {
+    if (typed.eui64 || this.fw.failover().isActive()) return this.addressOn(port, typed);
+    return typed.standby === undefined ? undefined : new IPv6Address(typed.standby);
+  }
+
+  linkLocalOf(port: string): string | undefined {
+    return this.interfaces.get(port)?.active() === true ? this.fw.getPort(port)?.getLinkLocalIPv6()?.withScopeId(null).toString() : undefined;
+  }
+
+  linkLocalPair(port: string, macOf: (active: boolean) => MACAddress | undefined): { readonly active: string; readonly standby: string } | undefined {
+    const settings = this.interfaces.get(port);
+    const derived = (role: boolean): string | undefined => { const mac = macOf(role); return mac === undefined ? undefined : IPv6Address.fromMAC(mac).toString(); };
+    const active = settings?.linkLocal ?? derived(true);
+    const standby = settings?.linkLocalStandby ?? derived(false);
+    return settings?.active() !== true || active === undefined || standby === undefined ? undefined : { active, standby };
   }
 
   setAutoconfig(name: string, mode: AsaIpv6Interface['autoconfig']): void {
@@ -148,13 +166,19 @@ export class AsaIpv6 {
       return;
     }
     port.enableIPv6();
-    if (settings.linkLocal !== undefined) port.configureIPv6(new IPv6Address(settings.linkLocal), 64);
-    for (const typed of this.addressesOf(name)) this.fw.configureIpv6Interface(name, this.addressOn(name, typed).toString(), typed.length);
+    const carrying = this.fw.failover().isActive();
+    const linkLocal = carrying ? settings.linkLocal : settings.linkLocalStandby;
+    if (linkLocal !== undefined) port.configureIPv6(new IPv6Address(linkLocal), 64);
+    for (const typed of this.addressesOf(name)) {
+      const held = this.heldOn(name, typed);
+      if (held !== undefined) this.fw.configureIpv6Interface(name, held.toString(), typed.length);
+    }
     this.fw.setIpv6AllowAccess(name, ['ping']);
+    const advertises = carrying && !settings.suppressesRa;
     const advertised = settings.addresses.map((typed) => ({ prefix: this.addressOn(name, typed).getNetworkPrefix(typed.length), prefixLength: typed.length }))
       .filter(({ prefix, prefixLength }) => !settings.prefixes.some((held) => held.length === prefixLength && sameNetwork6(held.prefix, prefix.toString(), prefixLength)));
     engine.configureRA(name, {
-      enabled: !settings.suppressesRa, suppressAll: settings.suppressesRa, interval: settings.raIntervalMs, routerLifetime: settings.raLifetimeSec, managedFlag: settings.managed, otherConfigFlag: settings.other,
+      enabled: advertises, suppressAll: !advertises, interval: settings.raIntervalMs, routerLifetime: settings.raLifetimeSec, managedFlag: settings.managed, otherConfigFlag: settings.other,
       declaredPrefixesOnly: true,
       prefixes: [
         ...advertised.map((each) => ({ ...each, onLink: true, autonomous: true, validLifetime: IPV6_ND_DEFAULTS.validSec, preferredLifetime: IPV6_ND_DEFAULTS.preferredSec })),
@@ -163,7 +187,7 @@ export class AsaIpv6 {
         })),
       ],
     });
-    if (!settings.suppressesRa) engine.advertiseOnInterface(name);
+    if (advertises) engine.advertiseOnInterface(name);
     this.fw.getRouting().getOspf6().refreshInterfaces();
   }
 

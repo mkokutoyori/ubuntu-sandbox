@@ -124,6 +124,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...fw.getLoggingConfig().asRunningConfigLines(),
       ...this.flowExport().lines(),
       ...this.namedInterfaceLines(),
+      ...fw.bfdTemplates.lines(),
       ...fw.failover().settings.lines(),
       ...fw.failover().settings.monitoringLines(),
       ...(state.icmp.rules.length === 0 && state.icmp.unreachable === DEFAULT_UNREACHABLE_RATE ? [] : state.icmp.lines()),
@@ -313,6 +314,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.fw.dynamicRouting().ospf6 = undefined;
     this.fw.dynamicRouting().applyOspf6();
     this.fw.ipv6Settings().clear();
+    this.fw.bfdTemplates.clear();
     this.flowExport().clear();
     this.fw.policyRoutes().bindings.clear();
     this.fw.policyRoutes().costs.clear();

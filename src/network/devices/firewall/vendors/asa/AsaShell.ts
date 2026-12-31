@@ -86,7 +86,7 @@ export type AsaMode = 'exec' | 'privileged' | 'config' | 'config-if' | 'config-s
   | 'config-cmap' | 'config-pmap' | 'config-pmap-c' | 'config-pmap-p'
   | 'config-cmap-regex' | 'config-cmap-http' | 'config-cmap-ftp' | 'config-pmap-http' | 'config-pmap-http-c' | 'config-pmap-http-p' | 'config-pmap-ftp' | 'config-pmap-ftp-c' | 'config-pmap-ftp-p' | 'config-pmap-esmtp' | 'config-pmap-esmtp-c' | 'config-pmap-esmtp-p'
   | 'config-ldap-attribute-map' | 'config-ca-trustpoint' | 'config-ca-crl' | 'config-ca-cert-map' | 'config-cert-chain' | 'config-ikev1-policy' | 'config-ikev2-policy' | 'config-ipsec-proposal' | 'config-ipsec-profile' | 'config-tunnel-general' | 'config-tunnel-ipsec' | 'config-group-policy'
-  | 'config-aaa-server-group' | 'config-aaa-server-host' | 'config-username' | 'config-sla-monitor' | 'config-sla-monitor-echo' | 'config-route-map' | 'config-applet' | 'config-router-ospf6' | 'config-keychain' | 'config-keychain-key';
+  | 'config-aaa-server-group' | 'config-aaa-server-host' | 'config-username' | 'config-sla-monitor' | 'config-sla-monitor-echo' | 'config-route-map' | 'config-applet' | 'config-bfd' | 'config-router-ospf6' | 'config-keychain' | 'config-keychain-key';
 
 const TYPED_SECRETS = [
   /\b(password|passwd|pre-shared-key|(?:failover|authentication) key|authentication-key(?: \d+ (?:md5|sha1|sha256|sha512|cmac))?|md5)(?: [078])? \S+/,
@@ -194,7 +194,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     this.threat = new AsaThreatCommands(fw);
     this.pki = new AsaPkiCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, later: (run) => { this.pendingAsync = run; return ''; } });
     this.multicast = new AsaMulticastCommands(fw, () => this.interfaces.selectedRoutedPort());
-    this.bfd = new AsaBfdCommands(fw, () => this.interfaces.selectedRoutedPort());
+    this.bfd = new AsaBfdCommands(fw, () => this.interfaces.selectedRoutedPort(), { enter: (mode) => { this.mode = mode; } });
     this.ospf6 = new AsaOspf6Commands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, selectedPort: () => this.interfaces.selectedRoutedPort() });
     this.ipv6 = new AsaIpv6Commands(fw, () => this.interfaces.selectedRoutedPort());
     this.files = new AsaFileCommands(fw, {
@@ -360,6 +360,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     const announces = !this.silent && failover.replicatesCommands();
     const context = this.contextOf(this.mode);
     const configures = !this.silent && failover.settings.enabled && this.configures(line);
+    if (failover.isLocked() && !this.fw.isReplaying() && this.configures(line)) return ASA_INVALID_INPUT;
     this.currentLine = line;
     const user = this.session.username;
     this.configuresHere = !this.silent && this.mode.startsWith('config') && this.configures(line);

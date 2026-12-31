@@ -1,14 +1,20 @@
-import { createIPv4Packet, ETHERTYPE_IPV4, IPAddress, MACAddress, type EthernetFrame, type IPv4Packet } from '../../../../../core/types';
+import {
+  createIPv4Packet, createIPv6Packet, ETHERTYPE_IPV4, ETHERTYPE_IPV6, IPAddress, IPv6Address, MACAddress, type EthernetFrame, type IPv4Packet, type IPv6Packet,
+} from '../../../../../core/types';
 import { exportKernelRoutes, HaRouteSync, importKernelRoutes } from '../../../ha/HaRouteSync';
 import { exportSessions, importSessions, withdrawSessions } from '../../../ha/HaSessionSync';
 import type { HaSyncedSession } from '../../../ha/HaTypes';
 import type { AsaFirewall } from '../AsaFirewall';
 import { AsaFailoverSettings, type FailoverAddress } from './AsaFailoverSettings';
+import { FailoverBfd, type WatchedLink } from './FailoverBfd';
 import { FailoverInterfaces } from './FailoverInterfaces';
 import {
   failoverMessageIn, IP_PROTO_SCPS, proofOf,
-  type FailoverBody, type FailoverMessage, type FailoverState, type FailureCause, type UnitReport,
+  type FailoverBody, type FailoverMessage, type FailoverState, type FailureCause, type InterfaceBody, type ReplicatedNeighbour, type UnitReport,
 } from './FailoverMessages';
+import { replicaSignature } from '../../../../../ipsec/TunnelReplica';
+import type { IpsecTunnelReplica } from '../../../../../ipsec/IPSecEngine';
+import { ReplicatedTable, ReplicationPace } from './ReplicatedTable';
 
 const HTTP_PORT = 80;
 const REFRESH_SHARE_MS = 500;
@@ -25,7 +31,16 @@ export interface FailoverTransition { readonly at: number; readonly from: Failov
 
 export interface StatefulCount { sent: number; received: number }
 
-export type StatefulObject = 'sys cmd' | 'TCP conn' | 'UDP conn' | 'Xlate_Timeout' | 'Route Session';
+export type StatefulObject =
+  | 'sys cmd' | 'TCP conn' | 'UDP conn' | 'Xlate_Timeout' | 'Route Session' | 'ARP tbl' | 'IPv6 ND tbl' | 'VPN IKEv1 SA' | 'VPN IKEv1 P2' | 'VPN IKEv2 SA' | 'VPN IKEv2 P2';
+
+type StateBody = Extract<FailoverBody, { kind: 'connections' | 'translations' | 'routes' | 'neighbours' | 'tunnels' }>;
+
+const STATE_KINDS: readonly FailoverBody['kind'][] = ['connections', 'translations', 'routes', 'neighbours', 'tunnels'];
+const isState = (body: FailoverBody): body is StateBody => STATE_KINDS.includes(body.kind);
+
+const neighbourTable = (): ReplicatedTable<ReplicatedNeighbour & { readonly learnedAt: number }> => (
+  new ReplicatedTable(({ port, address }) => `${port}|${address}`, ({ mac, learnedAt }) => `${mac}|${learnedAt}`));
 
 export interface FailureRecord { readonly cause: FailureCause; readonly at?: number }
 
@@ -60,14 +75,22 @@ export class AsaFailover {
   private readonly announcedSlots = new Set<string>();
   readonly counts: Readonly<Record<StatefulObject, StatefulCount>> = {
     'sys cmd': { sent: 0, received: 0 }, 'TCP conn': { sent: 0, received: 0 }, 'UDP conn': { sent: 0, received: 0 },
-    Xlate_Timeout: { sent: 0, received: 0 }, 'Route Session': { sent: 0, received: 0 },
+    Xlate_Timeout: { sent: 0, received: 0 }, 'Route Session': { sent: 0, received: 0 }, 'ARP tbl': { sent: 0, received: 0 }, 'IPv6 ND tbl': { sent: 0, received: 0 },
+    'VPN IKEv1 SA': { sent: 0, received: 0 }, 'VPN IKEv1 P2': { sent: 0, received: 0 }, 'VPN IKEv2 SA': { sent: 0, received: 0 }, 'VPN IKEv2 P2': { sent: 0, received: 0 },
   };
   readonly control = { sent: 0, received: 0 };
   private readonly routes: HaRouteSync;
+  private readonly neighbours = { 4: neighbourTable(), 6: neighbourTable() };
+  private readonly tunnels = new ReplicatedTable<IpsecTunnelReplica>((replica) => `${tunnelFacts(replica).version}|${replica.peer}`, replicaSignature);
+  private readonly pace = new ReplicationPace();
+  private readonly bfd: FailoverBfd;
+  private mateAnswered = false;
 
   constructor(private readonly fw: AsaFirewall) {
     this.interfaces = new FailoverInterfaces(fw, this.settings);
     this.carryingSince = fw.now();
+    this.bfd = new FailoverBfd(fw, (port) => this.peerLinkMacs.get(port) ?? MACAddress.broadcast(), () => { this.mateIsSilent(); });
+    fw.bfdTemplates.onChange(() => { this.refreshHealthCheck(); });
     const tables = () => fw.vdomNames().map((vdom) => ({ vdom, table: fw.getVdom(vdom).routes }));
     this.routes = new HaRouteSync({
       now: () => fw.now(),
@@ -92,6 +115,8 @@ export class AsaFailover {
   history(): readonly FailoverTransition[] { return this.transitions; }
 
   failures(): Readonly<{ own: FailureRecord; peer: FailureRecord }> { return this.failureRecords; }
+
+  isLocked(): boolean { return this.settings.enabled && this.settings.standbyLocked && !this.carrying && !this.receivingConfiguration; }
 
   isReceiving(): boolean { return this.receivingConfiguration; }
 
@@ -129,6 +154,7 @@ export class AsaFailover {
     this.settings.enabled = on;
     if (this.holds > 0) return true;
     this.stopTimers();
+    this.refreshHealthCheck();
     if (!on) {
       this.peerReport = undefined;
       this.synchronised = false;
@@ -166,7 +192,14 @@ export class AsaFailover {
     this.timers = [];
   }
 
+  refreshHealthCheck(): void {
+    const { enabled, healthTemplate, lan } = this.settings;
+    const watches = enabled && this.holds === 0 && healthTemplate !== undefined;
+    this.bfd.follow(watches && lan !== undefined ? this.linkEnds(lan.name, lan.port) : undefined, watches ? this.fw.bfdTemplates.timersOf(healthTemplate) : undefined);
+  }
+
   private begin(): void {
+    this.refreshHealthCheck();
     this.negotiatingSince = this.fw.now();
     this.peerReport = undefined;
     this.peerHeardAt = undefined;
@@ -189,6 +222,7 @@ export class AsaFailover {
 
   powerLost(): void {
     this.stopTimers();
+    this.bfd.stop();
     this.peerReport = undefined;
     this.peerHeardAt = undefined;
     this.synchronised = false;
@@ -224,16 +258,18 @@ export class AsaFailover {
     this.lastSwitch = this.fw.now();
     this.carry(true);
     if (switched) this.routes.promoted();
-    this.announced.clear();
-    this.announcedSlots.clear();
+    this.forgetAnnounced();
     this.identify();
     this.fw.logFailover('104001', `Switching to ACTIVE - ${reason}.`);
     this.greet();
-    if (switched) this.fw.announceAddresses();
+    if (!switched) return;
+    this.fw.announceAddresses();
+    this.fw.getIpv6().dataPlane().announceNeighborAddresses();
   }
 
   private becomeStandby(reason: string, ready: boolean): void {
     const wasCarrying = this.carrying;
+    if (wasCarrying && ready && this.peerReport?.state === 'Standby Ready') this.replicateState();
     this.lastSwitch = this.fw.now();
     this.carry(false);
     this.routes.demoted();
@@ -265,15 +301,20 @@ export class AsaFailover {
   }
 
   private identify(): void {
+    const switches = this.announcedRole !== this.carrying;
+    const moved: string[] = [];
     for (const port of this.fw.getPorts()) {
       const name = port.getName();
       if (this.settings.reserves(name)) continue;
       const own = this.ownMac(name);
       const wanted = this.macFor(name, this.carrying) ?? own;
-      if (!port.getMAC().equals(wanted)) port.setMAC(wanted);
+      if (port.getMAC().equals(wanted)) continue;
+      port.setMAC(wanted);
+      moved.push(name);
     }
     for (const name of [...this.addresses.keys()]) this.settle(name);
-    if (this.announcedRole === this.carrying) return;
+    for (const name of this.fw.ipv6Settings().interfaces.keys()) if (switches || moved.includes(name)) this.fw.ipv6Settings().apply(name);
+    if (!switches) return;
     this.announcedRole = this.carrying;
     this.fw.roleChanged(this.carrying);
   }
@@ -304,14 +345,18 @@ export class AsaFailover {
   }
 
   private mateIsSilent(): void {
-    const { unitTimers, interfaceTimers } = this.settings;
-    const lastHello = this.interfaces.lastHello();
-    const stillThere = lastHello > this.peerHeardAt! + unitTimers.pollMs && this.fw.now() - lastHello < interfaceTimers.holdMs;
-    if (stillThere && !this.carrying) return;
-    this.peerReport = { ...this.peerReport!, state: 'Failed', active: false };
+    if (this.peerReport === undefined || (!this.carrying && this.mateResponds())) return;
+    this.peerReport = { ...this.peerReport, state: 'Failed', active: false };
     this.failureRecords.peer = this.failureRecords.peer.cause === 'Comm Failure' ? this.failureRecords.peer : { cause: 'Comm Failure', at: this.fw.now() };
     this.synchronised = false;
     if (!this.carrying && this.current !== 'Failed') this.becomeActive('HELLO not heard from mate');
+  }
+
+  private mateResponds(): boolean {
+    this.mateAnswered = false;
+    this.send({ kind: 'interface-test' });
+    if (!this.mateAnswered) this.greetInterfaces('interface-test');
+    return this.mateAnswered;
   }
 
   private judgeInterfaces(): void {
@@ -386,14 +431,16 @@ export class AsaFailover {
 
   private greet(): void { this.send({ kind: 'hello', report: this.report() }); }
 
-  private greetInterfaces(): void {
+  private greetInterfaces(kind: InterfaceBody = 'interface-hello'): void {
     if (this.peerReport === undefined && this.current !== 'Active') return;
-    for (const { port } of this.interfaces.named()) {
-      const { active, standby } = this.addresses.get(port) ?? {};
-      if (active === undefined || standby === undefined) continue;
-      const [from, to] = this.carrying ? [active, standby] : [standby, active];
-      this.emit(port, from, to, { kind: 'interface-hello' }, this.macFor(port, !this.carrying));
-    }
+    for (const { port } of this.interfaces.named()) this.speakOn(port, kind);
+  }
+
+  private speakOn(port: string, kind: InterfaceBody): void {
+    const { active, standby } = this.addresses.get(port) ?? this.fw.ipv6Settings().linkLocalPair(port, (role) => this.macFor(port, role)) ?? {};
+    if (active === undefined || standby === undefined) return;
+    const [from, to] = this.carrying ? [active, standby] : [standby, active];
+    this.emit(port, from, to, { kind }, this.macFor(port, !this.carrying));
   }
 
   private send(body: FailoverBody): boolean {
@@ -410,40 +457,57 @@ export class AsaFailover {
   }
 
   private sendOver(name: string, port: string, body: FailoverBody): boolean {
-    const { active, standby } = this.settings.linkAddresses.get(name) ?? this.settings.linkAddresses.get(this.settings.lan?.name ?? '') ?? {};
-    if (active === undefined || standby === undefined || !this.linkIsUp(port)) return false;
-    const [from, to] = this.settings.isPrimary() ? [active, standby] : [standby, active];
-    return this.emit(port, from, to, body, this.peerLinkMacs.get(port));
+    const ends = this.linkEnds(name, port);
+    return ends !== undefined && this.emit(port, ends.own, ends.mate, body, this.peerLinkMacs.get(port));
+  }
+
+  private linkEnds(name: string, port: string): WatchedLink | undefined {
+    const addresses = this.settings.linkAddresses.get(name) ?? this.settings.linkAddresses.get(this.settings.lan?.name ?? '');
+    if (addresses === undefined) return undefined;
+    return this.settings.isPrimary() ? { port, own: addresses.active, mate: addresses.standby } : { port, own: addresses.standby, mate: addresses.active };
   }
 
   private emit(port: string, from: string, to: string, body: FailoverBody, mate: MACAddress | undefined): boolean {
     if (!this.linkIsUp(port)) return false;
     const message: FailoverMessage = { type: 'asa-failover', unit: this.settings.unit, proof: proofOf(this.settings.secret()), body };
+    const source = IPv6Address.tryParse(from);
     return this.fw.sendFrame(port, {
-      srcMAC: this.fw.getPort(port)!.getMAC(), dstMAC: mate ?? MACAddress.broadcast(), etherType: ETHERTYPE_IPV4,
-      payload: createIPv4Packet(new IPAddress(from), new IPAddress(to), IP_PROTO_SCPS, 255, message, MESSAGE_BYTES),
+      srcMAC: this.fw.getPort(port)!.getMAC(), dstMAC: mate ?? MACAddress.broadcast(), etherType: source === null ? ETHERTYPE_IPV4 : ETHERTYPE_IPV6,
+      payload: source === null ? createIPv4Packet(new IPAddress(from), new IPAddress(to), IP_PROTO_SCPS, 255, message, MESSAGE_BYTES)
+        : createIPv6Packet(source, new IPv6Address(to), IP_PROTO_SCPS, 255, message, MESSAGE_BYTES),
     });
   }
 
+  private addressedHere(port: string, packet: IPv4Packet | IPv6Packet): boolean {
+    return packet.type === 'ipv6' ? this.fw.getPort(port)?.hasIPv6Address(packet.destinationIP) === true
+      : packet.destinationIP.toString() === this.fw.getInterfaceTable().get(port)?.ip;
+  }
+
   takes(port: string, frame: EthernetFrame): boolean {
-    const packet = frame.etherType === ETHERTYPE_IPV4 ? frame.payload as IPv4Packet : undefined;
-    const message = packet?.protocol === IP_PROTO_SCPS ? failoverMessageIn(packet.payload) : undefined;
+    const packet = frame.etherType === ETHERTYPE_IPV4 || frame.etherType === ETHERTYPE_IPV6 ? frame.payload as IPv4Packet | IPv6Packet : undefined;
+    const protocol = packet?.type === 'ipv6' ? packet.nextHeader : packet?.protocol;
+    if (packet !== undefined && this.settings.enabled && this.bfd.takes(port, packet)) return true;
+    const message = protocol === IP_PROTO_SCPS ? failoverMessageIn(packet!.payload) : undefined;
     if (message === undefined || frame.dot1q !== undefined) {
       if (this.settings.enabled) this.interfaces.heardFrame(port);
       return false;
     }
     if (!this.settings.enabled || message.unit === this.settings.unit || message.proof !== proofOf(this.settings.secret())) return true;
     this.peerLinkMacs.set(port, frame.srcMAC);
-    if (message.body.kind === 'interface-hello') {
-      if (packet!.destinationIP.toString() === this.fw.getInterfaceTable().get(port)?.ip) this.interfaces.heardHello(port);
-      return true;
-    }
-    if (this.settings.reserves(port)) this.receive(message.body);
+    const { body } = message;
+    if (this.settings.reserves(port)) this.receive(body);
+    else if (this.addressedHere(port, packet!)) this.hearOn(port, body.kind);
     return true;
   }
 
+  private hearOn(port: string, kind: FailoverBody['kind']): void {
+    if (kind === 'interface-hello') this.interfaces.heardHello(port);
+    else if (kind === 'interface-test') this.speakOn(port, 'interface-answer');
+    else if (kind === 'interface-answer') this.mateAnswered = true;
+  }
+
   private receive(body: FailoverBody): void {
-    if (body.kind === 'connections' || body.kind === 'translations' || body.kind === 'routes') { this.receiveState(body); return; }
+    if (isState(body)) { this.receiveState(body); return; }
     this.control.received++;
     if (body.kind === 'hello') this.meet(body.report);
     else if (body.kind === 'switch') this.obey(body.want);
@@ -455,6 +519,8 @@ export class AsaFailover {
     else if (body.kind === 'command') this.repeat(body.context, body.line);
     else if (body.kind === 'execute') this.answer(body.exchange, body.line);
     else if (body.kind === 'executed') this.answers.set(body.exchange, body);
+    else if (body.kind === 'interface-test') this.send({ kind: 'interface-answer' });
+    else if (body.kind === 'interface-answer') this.mateAnswered = true;
   }
 
   private answer(exchange: number, line: string): void {
@@ -542,22 +608,55 @@ export class AsaFailover {
 
   private sessionTables() { return this.fw.vdomNames().map((vdom) => ({ vdom, table: this.fw.getVdom(vdom).sessions })); }
 
-  private replicateEverything(): void {
+  private forgetAnnounced(): void {
     this.announced.clear();
     this.announcedSlots.clear();
+    this.neighbours[4].forget();
+    this.neighbours[6].forget();
+    this.tunnels.forget();
+  }
+
+  private replicateEverything(): void {
+    this.forgetAnnounced();
     this.routes.resendAtOnce();
     this.replicateState();
   }
 
+  private replicateNeighbours(): void {
+    for (const family of [4, 6] as const) {
+      const { changed, gone } = this.neighbours[family].changes(this.fw.learnedNeighbours(family));
+      const learned = changed.map(({ learnedAt, ...neighbour }) => ({ ...neighbour, ageMs: this.fw.now() - learnedAt }));
+      this.sendState({ kind: 'neighbours', family, learned, gone }, family === 4 ? 'ARP tbl' : 'IPv6 ND tbl', learned.length + gone.length);
+    }
+  }
+
+  private replicateTunnels(): void {
+    const { changed, gone } = this.tunnels.changes(this.fw.getIpsecEngine().tunnelReplicas());
+    for (const replica of changed) {
+      const { version, children } = tunnelFacts(replica);
+      this.sendState({ kind: 'tunnels', opened: [replica], closed: [] }, `VPN IKEv${version} SA`, 1);
+      this.countState(`VPN IKEv${version} P2`, 'sent', children);
+    }
+    for (const version of [1, 2] as const) {
+      const closed = gone.filter((key) => key.startsWith(`${version}|`));
+      this.sendState({ kind: 'tunnels', opened: [], closed }, `VPN IKEv${version} SA`, closed.length);
+    }
+  }
+
+  private countState(object: StatefulObject, way: keyof StatefulCount, count: number): void { this.counts[object][way] += count; }
+
   private replicateState(): void {
     if (this.settings.link === undefined) return;
+    this.replicateNeighbours();
+    this.replicateTunnels();
     const slots = this.fw.translationSlots().filter(({ key }) => !this.announcedSlots.has(key));
     for (const { key } of slots) this.announcedSlots.add(key);
     this.sendState({ kind: 'translations', slots: slots.map((slot) => ({ ...slot, holders: 0 })) }, 'Xlate_Timeout', slots.length);
     const sessions = this.syncedSessions();
     const present = new Set(sessions.map(({ key }) => key));
     const now = this.fw.now();
-    const opened = sessions.filter(({ key, timeoutSec }) => now - (this.announced.get(key) ?? Number.NEGATIVE_INFINITY) >= timeoutSec * REFRESH_SHARE_MS);
+    const due = sessions.filter(({ key, timeoutSec }) => now - (this.announced.get(key) ?? Number.NEGATIVE_INFINITY) >= timeoutSec * REFRESH_SHARE_MS);
+    const opened = due.slice(0, this.pace.grant(due.length, this.settings.replicationRate, now));
     const closed = [...this.announced.keys()].filter((key) => !present.has(key));
     for (const protocol of ['6', '17'] as const) {
       const mine = (key: string): boolean => key.startsWith(`${protocol}|`);
@@ -569,11 +668,16 @@ export class AsaFailover {
     this.routes.primaryTick(ROUTE_TIMERS);
   }
 
-  private receiveState(body: Extract<FailoverBody, { kind: 'connections' | 'translations' | 'routes' }>): void {
+  private receiveState(body: StateBody): void {
     if (this.carrying) return;
     if (body.kind === 'routes') {
       this.counts['Route Session'].received++;
       this.routes.received(body.routes);
+    } else if (body.kind === 'neighbours') {
+      this.countState(body.family === 4 ? 'ARP tbl' : 'IPv6 ND tbl', 'received', body.learned.length + body.gone.length);
+      this.fw.adoptNeighbours(body.family, body.learned, body.gone);
+    } else if (body.kind === 'tunnels') {
+      this.receiveTunnels(body.opened, body.closed);
     } else if (body.kind === 'translations') {
       this.counts.Xlate_Timeout.received += body.slots.length;
       this.fw.adoptSlots(body.slots);
@@ -587,4 +691,22 @@ export class AsaFailover {
       withdrawSessions(this.sessionTables(), body.closed);
     }
   }
+
+  private receiveTunnels(opened: readonly IpsecTunnelReplica[], closed: readonly string[]): void {
+    for (const key of closed) {
+      const [version, peer] = key.split('|');
+      this.countState(`VPN IKEv${version as '1' | '2'} SA`, 'received', 1);
+      this.fw.loseTunnel(peer);
+    }
+    for (const replica of opened) {
+      const { version, children } = tunnelFacts(replica);
+      this.countState(`VPN IKEv${version} SA`, 'received', 1);
+      this.countState(`VPN IKEv${version} P2`, 'received', children);
+      this.fw.adoptTunnel(replica);
+    }
+  }
+}
+
+function tunnelFacts({ context, children }: IpsecTunnelReplica): { readonly version: 1 | 2; readonly children: number } {
+  return { version: context?.version ?? 1, children: children.length };
 }

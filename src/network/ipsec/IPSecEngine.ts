@@ -74,6 +74,7 @@ import { type IEventBus } from '@/events/EventBus';
 import { BusHolder } from '@/events/BusHolder';
 import { getDefaultScheduler, type IScheduler } from '@/events/Scheduler';
 import { TimerSet } from '@/events/TimerSet';
+import { REPLICA_SEQUENCE_LEAP, type CryptoEntryReference, type TunnelReplica } from './TunnelReplica';
 import { type Signal } from '@/events/Signal';
 import {
   FilterChain,
@@ -864,6 +865,8 @@ interface IkeContext {
   nextMessageId: number;
 }
 
+export type IpsecTunnelReplica = TunnelReplica<Omit<IkeContext, 'entry'>, IkePeerFacts>;
+
 /** Create default traffic selectors (any/any). */
 function defaultTrafficSelectors(): SATrafficSelector {
   return {
@@ -1241,7 +1244,7 @@ export class IPSecEngine implements IProtocolEngine {
     };
     return entries.map((entry) => {
       const patch = entry.tailoredTo?.(facts) ?? null;
-      return patch === null ? entry : { ...entry, ...patch, derivedFrom: entry };
+      return patch === null ? entry : { ...entry, ...patch, derivedFrom: entry, tailoredFor: facts };
     });
   }
 
@@ -1460,7 +1463,7 @@ export class IPSecEngine implements IProtocolEngine {
   private startMaintenanceTimer(): void {
     if (this.maintenanceTimer !== null) return;
     this.maintenanceTimer = this.timers.setInterval(() => {
-      if (!this.running) return;
+      if (!this.running || this.standingBy) return;
       this.recheckIKESALifetimes();
       this.rekeyExpiredChildren();
       this.runDPDCheck();
@@ -1856,6 +1859,7 @@ export class IPSecEngine implements IProtocolEngine {
       this.timers.clear(existing);
       this.natKeepaliveTimers.delete(peerIP);
     }
+    if (this.standingBy) return;
     if (this.idleNatKeepaliveSeconds > 0) {
       this.watchIdleNatMapping(peerIP);
       return;
@@ -2611,6 +2615,7 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   private announceDelete(peerIP: string, childSpi?: number): void {
+    if (this.standingBy) return;
     this.sendIke(peerIP, {
       type: 'isakmp-delete', childSpi, ...this.informationalEnvelope(peerIP),
     } satisfies IsakmpDeleteMessage);
@@ -3448,6 +3453,7 @@ export class IPSecEngine implements IProtocolEngine {
    * May return multiple packets when post-encapsulation fragmentation is needed.
    */
   processOutbound(pkt: IPv4Packet, egressIface: string, entry: CryptoMapEntry): IPv4Packet[] | null {
+    if (this.standingBy) return null;
     if (this.router._ipsecInterfaceDown(egressIface)) {
       // Port is down — trigger DPD-like SA clearing for any peer on this interface
       const peerIP = this.determinePeer(entry, egressIface, pkt);
@@ -6311,6 +6317,82 @@ export class IPSecEngine implements IProtocolEngine {
     if (context === undefined || !this.hasIkeSA(peerIP)) return false;
     const localIP = this.establishedAddress(context.localIP, egressIface);
     return this.initiateIkeWire(peerIP, entry, localIP, localIP, egressIface, context.version, 'child', undefined, { additionalChild: true });
+  }
+
+  private standingBy = false;
+
+  standBy(): void {
+    this.standingBy = true;
+    for (const peer of new Set([...this.ikeSADB.keys(), ...this.ikev2SADB.keys(), ...this.ipsecSADB.keys()])) this.withdrawReplica(peer);
+  }
+
+  takeOver(): void {
+    this.standingBy = false;
+    for (const sas of this.ipsecSADB.values()) for (const sa of sas) sa.outboundSeqNum += REPLICA_SEQUENCE_LEAP;
+    for (const [peer, { natT, version }] of this.ikeContexts) if (natT) this.rearmNatTKeepalive(peer, version);
+  }
+
+  tunnelReplicas(): readonly IpsecTunnelReplica[] {
+    return [...new Set([...this.ikeContexts.keys(), ...this.ipsecSADB.keys()])].flatMap((peer) => {
+      const context = this.ikeContexts.get(peer);
+      const children = this.ipsecSADB.get(peer) ?? [];
+      const ike = context?.version === 2 ? this.ikev2SADB.get(peer) : this.ikeSADB.get(peer);
+      const negotiated = this.negotiatedEntries.get(peer);
+      if (context === undefined && children.every(({ lifetime }) => !Number.isFinite(lifetime))) return [];
+      return [{
+        peer, ...structuredClone({ ike, children, context: context === undefined ? undefined : { ...context, entry: undefined } }),
+        serving: negotiated === undefined ? undefined : this.referenceOf(negotiated), servingFacts: negotiated?.tailoredFor,
+        startedMs: this.sessionStarts.get(peer), spokenAddress: this.spokenAddresses.get(peer), translatedPort: this.translatedPorts.get(peer),
+      }];
+    });
+  }
+
+  adoptReplica(replica: IpsecTunnelReplica): void {
+    const { peer, startedMs, spokenAddress, translatedPort } = replica;
+    this.withdrawReplica(peer);
+    const { ike, context, children } = structuredClone({ ike: replica.ike, context: replica.context, children: [...replica.children] });
+    const serving = replica.serving === undefined ? undefined : this.entryReferredTo(replica.serving, replica.servingFacts);
+    if (context !== undefined) {
+      this.peerBySpi.set(context.initiatorSpi, peer);
+      this.ikeContexts.set(peer, { ...context, entry: serving });
+      if (context.version === 1) this.ikeSADB.set(peer, ike as IKE_SA);
+      else this.ikev2SADB.set(peer, ike as IKEv2_SA);
+    }
+    if (serving !== undefined) this.negotiatedEntries.set(peer, serving);
+    if (startedMs !== undefined) this.sessionStarts.set(peer, startedMs);
+    if (spokenAddress !== undefined) this.spokenAddresses.set(peer, spokenAddress);
+    if (translatedPort !== undefined) this.translatedPorts.set(peer, translatedPort);
+    if (children.length > 0) this.ipsecSADB.set(peer, children);
+    for (const sa of children) this.spiToSA.set(sa.spiIn, sa);
+    this.refreshReverseRoutes();
+  }
+
+  withdrawReplica(peer: string): void {
+    this.cancelNatTKeepalive(peer);
+    this.peerBySpi.delete(this.ikeContexts.get(peer)?.initiatorSpi ?? '');
+    for (const sa of this.ipsecSADB.get(peer) ?? []) this.spiToSA.delete(sa.spiIn);
+    for (const store of [this.ikeContexts, this.ikeSADB, this.ikev2SADB, this.ipsecSADB, this.sessionStarts, this.negotiatedEntries, this.spokenAddresses, this.translatedPorts]) store.delete(peer);
+    this.refreshReverseRoutes();
+  }
+
+  private referenceOf(serving: CryptoMapEntry): CryptoEntryReference | undefined {
+    const entry = serving.derivedFrom ?? serving;
+    for (const map of this.cryptoMaps.keys()) {
+      const sequence = this.sequenceApplying(map, serving);
+      if (sequence === undefined) continue;
+      const name = this.cryptoMaps.get(map)?.dynamicEntries.get(sequence);
+      if (entry.seq !== DYNAMIC_ENTRY_SEQUENCE || name === undefined) return { map, sequence };
+      const declared = [...this.dynamicCryptoMaps.get(name)?.entries ?? []].find(([, each]) => this.dynamicTemplates.get(each) === entry);
+      return declared === undefined ? undefined : { map, sequence, dynamicMap: { name, sequence: declared[0] } };
+    }
+    return undefined;
+  }
+
+  private entryReferredTo({ map, sequence, dynamicMap }: CryptoEntryReference, facts: IkePeerFacts | undefined): CryptoMapEntry | undefined {
+    const declared = dynamicMap === undefined ? undefined : this.dynamicCryptoMaps.get(dynamicMap.name)?.entries.get(dynamicMap.sequence);
+    const entry = declared === undefined ? this.cryptoMaps.get(map)?.staticEntries.get(sequence) : this.servingDynamicEntry(declared);
+    const patch = facts === undefined ? null : entry?.tailoredTo?.(facts) ?? null;
+    return entry === undefined || patch === null ? entry : { ...entry, ...patch, derivedFrom: entry, tailoredFor: facts };
   }
 
   closeChildSA(peerIP: string, spiIn: number): void {

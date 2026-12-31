@@ -26,6 +26,7 @@ const text = (alternatives: readonly EnumValue[], optional = false): ArgumentSpe
   { name: 'text', type: 'REST', description: 'Failover setting', alternatives, optional, leadingOnly: true, formsAreExhaustive: true });
 
 const SETTINGS: readonly EnumValue[] = [
+  { keyword: 'health-check', description: 'Configure BFD unit health monitoring' },
   { keyword: 'interface', description: 'Configure the IP address of a failover interface' },
   { keyword: 'interface-policy', description: 'Set the policy for failover due to interface failures' },
   { keyword: 'ipsec', description: 'Protect the failover links with a pre-shared key' },
@@ -34,7 +35,8 @@ const SETTINGS: readonly EnumValue[] = [
   { keyword: 'link', description: 'Configure the interface used for Stateful Failover' },
   { keyword: 'mac', description: 'Specify the virtual MAC addresses of a physical interface' },
   { keyword: 'polltime', description: 'Configure the failover poll and hold times' },
-  { keyword: 'replication', description: 'Enable HTTP connection replication' },
+  { keyword: 'replication', description: 'Enable HTTP connection replication, or set the bulk-sync replication rate' },
+  { keyword: 'standby', description: 'Lock the configuration of the standby unit' },
   { keyword: 'timeout', description: 'Specify the failover reconnect timeout for asymmetrically routed sessions' },
   { keyword: 'wait-disable', description: 'Do not wait for the peer before passing traffic' },
 ];

@@ -1,10 +1,11 @@
 import type { AsaFailoverHost } from '@/cli/vendors/asa/asaFailoverFamily';
-import { inSameSubnet, isValidIPv4, isValidSubnetMask } from '@/network/core/ip';
+import { cidrPrefixLength, inSameSubnet, isValidIPv4, isValidIPv6, isValidSubnetMask } from '@/network/core/ip';
 import { MACAddress } from '../../../../../core/types';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_FAILOVER_DISABLED, ASA_INVALID_INPUT } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';
-import { DEFAULT_INTERFACE_TIMERS, DEFAULT_LINK_STATE_MS, DEFAULT_UNIT_TIMERS, type FailoverUnit, type PollTimers } from '../failover/AsaFailoverSettings';
+import { DEFAULT_INTERFACE_TIMERS, DEFAULT_LINK_STATE_MS, DEFAULT_UNIT_TIMERS, REPLICATION_RATES, type FailoverUnit, type PollTimers } from '../failover/AsaFailoverSettings';
+import { sameNetwork6 } from '../ipv6/AsaIpv6';
 import { FailoverViews } from '../failover/FailoverViews';
 
 const HOLD_POLLS_UNIT = 3;
@@ -64,7 +65,13 @@ export class AsaFailoverCommands implements AsaFailoverHost {
     }],
     ['mac', (words, present) => { this.virtualMac(words, present); }],
     ['polltime', (words, present) => { this.polltime(words, present); }],
-    ['replication', (words, present) => { words.expect('http'); this.settings.replicatesHttp = present; }],
+    ['replication', (words, present) => {
+      if (words.accept('rate')) { this.settings.replicationRate = present ? words.require(between(...REPLICATION_RATES)) : dropped(words, REPLICATION_RATES[1]); return; }
+      words.expect('http');
+      this.settings.replicatesHttp = present;
+    }],
+    ['health-check', (words, present) => { this.healthCheck(words, present); }],
+    ['standby', (words, present) => { words.expect('config-lock'); this.settings.standbyLocked = present; }],
     ['timeout', (words, present) => { this.settings.reconnectSeconds = present ? words.require(reconnectTime) : dropped(words, 0); }],
     ['wait-disable', (_words, present) => { this.settings.waitDisabled = present; }],
   ]);
@@ -106,11 +113,31 @@ export class AsaFailoverCommands implements AsaFailoverHost {
     const name = words.take();
     if (!present) { words.rest(); this.settings.linkAddresses.delete(name); return; }
     if (this.settings.lan?.name !== name && this.settings.link?.name !== name) words.refuse();
+    if (words.peek()?.includes(':')) { this.ipv6LinkAddress(words, name); return; }
     const active = words.require(ipv4);
     const mask = words.require((word) => (isValidSubnetMask(word) ? word : undefined));
     words.expect('standby');
     const standby = words.require((word) => (isValidIPv4(word) && word !== active && inSameSubnet(word, active, mask) ? word : undefined));
-    this.settings.linkAddresses.set(name, { active, mask, standby });
+    this.settings.linkAddresses.set(name, { active, standby, configured: `${active} ${mask}` });
+    this.unit.refreshHealthCheck();
+  }
+
+  private ipv6LinkAddress(words: WordCursor, name: string): void {
+    const configured = words.require((word) => (cidrPrefixLength(word, true) === null ? undefined : word.toLowerCase()));
+    const length = cidrPrefixLength(configured, true)!;
+    const active = configured.slice(0, configured.lastIndexOf('/'));
+    words.expect('standby');
+    const standby = words.require((word) => (isValidIPv6(word) && word.toLowerCase() !== active && sameNetwork6(word, active, length) ? word.toLowerCase() : undefined));
+    this.settings.linkAddresses.set(name, { active, standby, configured });
+    this.unit.refreshHealthCheck();
+  }
+
+  private healthCheck(words: WordCursor, present: boolean): void {
+    words.expect('bfd');
+    const template = words.require((word) => (this.fw.bfdTemplates.has(word) || !present ? word : undefined));
+    if (!present && this.settings.healthTemplate !== template) words.refuse();
+    this.settings.healthTemplate = present ? template : undefined;
+    this.unit.refreshHealthCheck();
   }
 
   private interfacePolicy(words: WordCursor, present: boolean): void {

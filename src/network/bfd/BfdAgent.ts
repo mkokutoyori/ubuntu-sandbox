@@ -22,6 +22,7 @@ export interface BfdHost {
   getHostname(): string;
   getPort(name: string): import('../hardware/Port').Port | undefined;
   getPorts(): import('../hardware/Port').Port[];
+  sourceAddress?(iface: string): IPAddress | IPv6Address;
   sendFrame(portName: string, frame: EthernetFrame): void;
   sendIpv4FrameArpAware(outPortName: string, ipPkt: IPv4Packet, nextHopIP: IPAddress): void;
   sendIpv6FrameNdpAware?(outPortName: string, packet: IPv6Packet, nextHop: IPv6Address): void;
@@ -187,6 +188,7 @@ export class BfdAgent {
 
   private sourceFor(s: BfdSessionRuntime): IPAddress | IPv6Address | null {
     const port = this.host.getPort(s.iface);
+    if (this.host.sourceAddress !== undefined) return this.host.sourceAddress(s.iface);
     if (IPv6Address.tryParse(s.neighborIp) === null) return port?.getIPAddress() ?? null;
     return this.host.sendIpv6FrameNdpAware ? port?.getLinkLocalIPv6()?.withScopeId(null) ?? null : null;
   }

@@ -8,7 +8,7 @@ import { logFactsOf } from '../../logging/logFacts';
 import type { PacketContext } from '../../pipeline/PacketContext';
 import { AsaDropCounters } from './asp/AsaDropCounters';
 import { AsaCaptures } from './capture/AsaCaptures';
-import { IPAddress, IP_PROTO_ICMP, IP_PROTO_UDP, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet, type IPv6Address, type NDPRouterAdvertisement } from '../../../../core/types';
+import { IPAddress, IPv6Address, IP_PROTO_ICMP, IP_PROTO_UDP, MACAddress, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet, type NDPRouterAdvertisement } from '../../../../core/types';
 import { certificateMapPermits } from '@/network/devices/router/pki/CertificateMap';
 import type { SshHostKey, SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
 import { Firewall, type FirewallOptions, type ReplayRejection } from '../../Firewall';
@@ -67,7 +67,10 @@ import type { FirewallSnmpIdentity } from '../../mgmt/FirewallSnmp';
 import { AsaSnmp } from './snmp/AsaSnmp';
 import { asaSnmpIdentity } from './snmp/AsaSnmpObjects';
 import { AsaDhcp } from './dhcp/AsaDhcp';
+import type { IpsecTunnelReplica } from '../../../../ipsec/IPSecEngine';
+import { AsaBfdTemplates } from './bfd/AsaBfdTemplates';
 import { AsaFailover } from './failover/AsaFailover';
+import type { ReplicatedNeighbour } from './failover/FailoverMessages';
 import { serialNumberOf } from '../../ha/FirewallHa';
 import { AsaRouting } from './routing/AsaRouting';
 import { AsaRunningState, ASA_KEY_EXCHANGE_GROUPS, ASA_DEFAULT_DNS_GROUP } from './AsaRunningState';
@@ -129,6 +132,8 @@ export class AsaFirewall extends Firewall {
     const seen = (end: AsaConnectionEnd): InspectedEnd => ({ address: end.address, socket: connectionSocket(end) });
     return { client: seen(initiator), server: seen(responder), outer: outer.address, inner: inner.address };
   }
+
+  readonly bfdTemplates = new AsaBfdTemplates();
 
   private readonly vpn = new AsaVpn({
     engine: () => this.getIpsecEngine(),
@@ -338,12 +343,51 @@ export class AsaFirewall extends Firewall {
   }
 
   roleChanged(active: boolean): void {
-    if (active) this.resumeRouting();
-    else {
+    if (active) {
+      this.getIpsecEngine().takeOver();
+      this.resumeRouting();
+    } else {
       this.suspendRouting();
-      this.getIpsecEngine().clearAllSAs();
+      this.getIpsecEngine().standBy();
+      this.tunnelSessions.forget();
+      this.tunnelsReported.clear();
     }
+    this.vpn.followSecurityAssociations();
     this.dhcpConfiguration.apply();
+  }
+
+  learnedNeighbours(family: 4 | 6): readonly (ReplicatedNeighbour & { readonly learnedAt: number })[] {
+    if (family === 4) {
+      return this.getArpService().entries().filter(({ entry }) => entry.type === 'dynamic')
+        .map(({ address, entry }) => ({ port: entry.iface, address, mac: entry.mac.toString(), learnedAt: entry.timestamp, ageMs: 0, isRouter: false }));
+    }
+    return [...this.getIpv6().dataPlane().getNeighborCache()].filter(([, { state }]) => state !== 'permanent' && state !== 'incomplete')
+      .map(([address, entry]) => ({ port: entry.iface, address, mac: entry.mac.toString(), learnedAt: 0, ageMs: 0, isRouter: entry.isRouter }));
+  }
+
+  adoptNeighbours(family: 4 | 6, learned: readonly ReplicatedNeighbour[], gone: readonly string[]): void {
+    const engine = this.getIpv6().dataPlane();
+    for (const key of gone) {
+      const [port, address] = key.split('|');
+      if (family === 4) this.getArpService().forget(address, port);
+      else engine.forgetNeighbor(address);
+    }
+    for (const { port, address, mac, ageMs, isRouter } of learned) {
+      if (family === 4) this.getArpService().adopt(address, new MACAddress(mac), port, ageMs);
+      else if (this.getPort(port)?.hasIPv6Address(new IPv6Address(address)) !== true) engine.adoptNeighbor(address, new MACAddress(mac), port, isRouter);
+    }
+  }
+
+  adoptTunnel(replica: IpsecTunnelReplica): void {
+    this.getIpsecEngine().adoptReplica(replica);
+    this.tunnelSessions.opened(replica.peer, replica.context?.version ?? 1);
+    this.vpn.followSecurityAssociations();
+  }
+
+  loseTunnel(peer: string): void {
+    this.getIpsecEngine().withdrawReplica(peer);
+    this.tunnelSessions.closed(peer, 'lost');
+    this.vpn.followSecurityAssociations();
   }
 
   logFailover(id: string, text: string): void {

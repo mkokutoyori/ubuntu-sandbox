@@ -3,11 +3,48 @@ import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import type { BfdSessionRuntime } from '@/network/bfd/types';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INVALID_INPUT } from '../AsaMessages';
+import { WordCursor } from '../acl/WordCursor';
 
 const MICROSECONDS = 1000;
+const RATE_MS: readonly [number, number] = [50, 999];
+const MULTIPLIER: readonly [number, number] = [3, 50];
+const DEFAULT_MULTIPLIER = 3;
+
+const within = ([least, most]: readonly [number, number], scale = 1) => (word: string): number | undefined => (
+  /^\d{1,6}$/.test(word) && Number(word) >= least * scale && Number(word) <= most * scale ? Number(word) / scale : undefined);
 
 export class AsaBfdCommands implements AsaBfdHost {
-  constructor(private readonly fw: AsaFirewall, private readonly selectedPort: () => string) {}
+  private selected = '';
+
+  constructor(private readonly fw: AsaFirewall, private readonly selectedPort: () => string, private readonly modes: { enter(mode: 'config-bfd'): void }) {}
+
+  template(name: string): string {
+    this.fw.bfdTemplates.declare(name);
+    this.selected = name;
+    this.modes.enter('config-bfd');
+    return '';
+  }
+
+  dropTemplate(name: string): string {
+    if (this.fw.failover().settings.healthTemplate === name) return ASA_INVALID_INPUT;
+    return this.fw.bfdTemplates.remove(name) ? '' : ASA_INVALID_INPUT;
+  }
+
+  templateInterval(text: string | undefined): string {
+    if (text === undefined) { this.fw.bfdTemplates.setTimers(this.selected, undefined); return ''; }
+    const words = WordCursor.of(text);
+    const rate = within(RATE_MS, words.accept('microseconds') ? MICROSECONDS : 1);
+    const both = words.accept('both');
+    if (!both) words.expect('min-tx');
+    const txMs = words.require(rate);
+    if (!both) words.expect('min-rx');
+    const rxMs = both ? txMs : words.require(rate);
+    if (!both || !words.done()) words.expect('multiplier');
+    const multiplier = both && words.done() ? DEFAULT_MULTIPLIER : words.require(within(MULTIPLIER));
+    words.finish();
+    this.fw.bfdTemplates.setTimers(this.selected, { txMs, rxMs, multiplier });
+    return '';
+  }
 
   private get timers() { return this.fw.dynamicRouting().bfdTimers; }
 

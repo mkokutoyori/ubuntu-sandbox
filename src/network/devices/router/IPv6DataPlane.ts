@@ -1177,6 +1177,32 @@ export class IPv6DataPlane {
     });
   }
 
+  solicitNeighbors(iface: string, most: number): void {
+    for (const [ip, entry] of [...this.neighborCache].filter(([, each]) => each.iface === iface).slice(-most)) this.sendUnicastNeighborSolicit(ip, entry);
+  }
+
+  adoptNeighbor(ip: string, mac: MACAddress, iface: string, isRouter: boolean): void { this.neighborCache.learnFromSource(ip, mac, iface, isRouter); }
+
+  forgetNeighbor(ip: string): void {
+    if (this.neighborCache.get(ip)?.state !== 'permanent') this.neighborCache.remove(ip);
+  }
+
+  announceNeighborAddresses(): void {
+    for (const [iface, port] of this.ctx.getPorts()) {
+      if (!port.isIPv6Enabled() || !port.isOperationallyUp()) continue;
+      for (const { address } of port.getIPv6Addresses()) {
+        const target = address.withScopeId(null);
+        const advertisement = createNeighborAdvertisement(target, port.getMAC(), { router: true, solicited: false, override: true });
+        this.v6Counters.ndOutAdverts++;
+        this.v6Counters.outRequests++;
+        this.ctx.sendFrame(iface, {
+          srcMAC: port.getMAC(), dstMAC: IPV6_ALL_NODES_MULTICAST.toMulticastMAC(), etherType: ETHERTYPE_IPV6,
+          payload: createIPv6Packet(target, IPV6_ALL_NODES_MULTICAST, IP_PROTO_ICMPV6, 255, advertisement, 32),
+        });
+      }
+    }
+  }
+
   private sendICMPv6Error(
     inPort: string,
     offendingPkt: IPv6Packet,

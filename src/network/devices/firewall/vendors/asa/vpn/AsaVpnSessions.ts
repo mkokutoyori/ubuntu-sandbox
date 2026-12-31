@@ -48,6 +48,8 @@ export class AsaVpnSessions {
 
   closed(peer: string, reason: string): void { if (reason !== 'replaced') this.indexes.delete(peer); }
 
+  forget(): void { this.indexes.clear(); }
+
   private notePeaks(): void {
     const sessions = this.all();
     this.overallPeak = Math.max(this.overallPeak, sessions.length);
