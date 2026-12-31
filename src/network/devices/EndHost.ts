@@ -3757,7 +3757,7 @@ export abstract class EndHost extends Equipment {
     port: number, listener: UdpListener, processName?: string,
     owner: {
       pid?: number; uid?: number; service?: string; families?: readonly IpFamily[]; reusePort?: boolean;
-      acceptsDestination?: (destination: IPAddress | IPv6Address) => boolean;
+      boundDevice?: string; acceptsDestination?: (destination: IPAddress | IPv6Address, inPort: string) => boolean;
     } = {},
   ): number | false {
     let bound = port;
@@ -3766,7 +3766,7 @@ export abstract class EndHost extends Equipment {
       bound = port === PORT_ANY ? this.socketTable.allocateEphemeralPort() : port;
       for (const family of owner.families ?? IPV4_ONLY) {
         this.socketTable.bind('udp', wildcardAddressOf(family), bound, owner.pid, processName, undefined,
-          { ownerUid: owner.uid, serviceName: owner.service, reusePort: owner.reusePort });
+          { ownerUid: owner.uid, serviceName: owner.service, reusePort: owner.reusePort, boundDevice: owner.boundDevice });
         taken.push(family);
       }
     } catch (error) {
@@ -3784,7 +3784,7 @@ export abstract class EndHost extends Equipment {
     return bound;
   }
 
-  private readonly udpDestinationFilters = new Map<number, (destination: IPAddress | IPv6Address) => boolean>();
+  private readonly udpDestinationFilters = new Map<number, (destination: IPAddress | IPv6Address, inPort: string) => boolean>();
 
   private readonly udpReusePortGroups = new Map<number, Array<{ pid: number | undefined; listener: UdpListener }>>();
 
@@ -4527,7 +4527,7 @@ export abstract class EndHost extends Equipment {
       : this.udpListeners.get(udp.destinationPort);
     if (!listener) return false;
     const accepts = this.udpDestinationFilters.get(udp.destinationPort);
-    if (accepts !== undefined && !accepts(destinationIP)) return false;
+    if (accepts !== undefined && !accepts(destinationIP, portName)) return false;
     listener({ inPort: portName, sourceIP, destinationIP, udp, sourceMAC, ipOptions });
     return true;
   }

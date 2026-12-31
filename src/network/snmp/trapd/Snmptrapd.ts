@@ -1,4 +1,10 @@
 import { IPAddress } from '../../core/types';
+import type { DialAddress } from '../../tcp/dial';
+import { ipFamilyOf, type IpFamily } from '../../tcp/TcpStack';
+import { readPeerHost, scopedAddress } from '../Endpoint';
+import { parsePeer } from '../netsnmp/NetSnmpClient';
+import { admitsSender } from '../SnmpSource';
+import type { SnmpClientSocket } from '../SnmpClientSession';
 import { oidStartsWith, UDP_PORT_SNMP_TRAP, v, vb, type SnmpMessage, type SnmpPacket } from '../types';
 import { OID_SNMP_TRAP_OID } from '../SnmpNotification';
 import { oidInMibView } from '../mibView';
@@ -28,13 +34,13 @@ const OID_SNMP_TRAP_ADDRESS_ROOT = '1.3.6.1.6.3.18.1.3';
 export interface TrapdHost {
   nowMs(): number;
   localFields(epochMs: number): CalendarFields;
-  reverseName(address: IPAddress): string | null;
+  reverseName(address: DialAddress): string | null;
   logSyslog(priority: number, facility: string, text: string): void;
   terminal(stream: 'stdout' | 'stderr', text: string): void;
   appendFile(path: string, text: string): boolean;
   runCommand(command: string, input: string): void;
-  resolveHost(name: string): IPAddress | null;
-  forward(destination: IPAddress, port: number, message: SnmpMessage): boolean;
+  resolveHost(name: string, family: IpFamily): DialAddress | null;
+  forward(destination: DialAddress, port: number, message: SnmpMessage, socket: SnmpClientSocket): boolean;
 }
 
 export interface TrapdBehaviour {
@@ -107,7 +113,7 @@ export class SnmptrapdEngine {
       if (notification.principal !== undefined) break;
       if (rule.version !== 'any' && rule.version !== notification.version) continue;
       if (rule.community !== notification.community) continue;
-      if (((notification.source.toUint32() & rule.source.mask) >>> 0) !== rule.source.network) continue;
+      if (!admitsSender(rule.sources, notification.source)) continue;
       if (!this.viewContains(rule.view, trapOid)) continue;
       for (const type of rule.types) granted.add(type);
     }
@@ -178,21 +184,28 @@ export class SnmptrapdEngine {
   }
 
   private forward(handle: TrapHandle, notification: ReceivedNotification): void {
-    const peer = handle.command.includes(':') ? handle.command : `${handle.command}:${UDP_PORT_SNMP_TRAP}`;
-    const colon = peer.lastIndexOf(':');
-    const destination = IPAddress.tryParse(peer.slice(0, colon)) ?? this.host.resolveHost(peer.slice(0, colon));
-    if (destination === null) return;
+    const peer = parsePeer(handle.command.includes(':') ? handle.command : `${handle.command}:${UDP_PORT_SNMP_TRAP}`);
+    if (peer.kind !== 'udp') return;
+    const [destination] = peer.families.map((family) => this.peerAddress(peer.host, family)).filter((address) => address !== null);
+    if (destination === undefined) return;
     let message = notification.original;
     if (this.config.addForwarderInfo) {
       const extended = this.withForwarderInfo(notification);
       if (extended === null) return;
       message = extended;
     }
-    this.host.forward(destination, Number(peer.slice(colon + 1)), message);
+    this.host.forward(destination, peer.port.value, message, { family: ipFamilyOf(destination.toString()), iface: peer.iface });
+  }
+
+  private peerAddress(text: string, family: IpFamily): DialAddress | null {
+    const read = readPeerHost(text, family);
+    if (read.kind !== 'name') return read.kind === 'address' ? read.address : null;
+    return scopedAddress(this.host.resolveHost(read.name, family), read.scope);
   }
 
   private withForwarderInfo(notification: ReceivedNotification): SnmpMessage | null {
     const message = notification.original;
+    if (!(notification.source instanceof IPAddress)) return message;
     let last = -1;
     for (const binding of message.varBindings) {
       if (!oidStartsWith(binding.oid, OID_SNMP_TRAP_ADDRESS_ROOT) || binding.oid === OID_SNMP_TRAP_ADDRESS_ROOT) continue;
