@@ -58,6 +58,9 @@ import { AsaDeviceClock } from './time/AsaDeviceClock';
 import type { FirewallSnmpIdentity } from '../../mgmt/FirewallSnmp';
 import { AsaSnmp } from './snmp/AsaSnmp';
 import { asaSnmpIdentity } from './snmp/AsaSnmpObjects';
+import { AsaBfd } from './bfd/AsaBfd';
+import type { BfdAgent } from '@/network/bfd/BfdAgent';
+import type { BgpConfiguration } from '../../routing/DynamicRoutingTypes';
 import { AsaDhcp } from './dhcp/AsaDhcp';
 import { AsaFailover } from './failover/AsaFailover';
 import { serialNumberOf } from '../../ha/FirewallHa';
@@ -239,6 +242,20 @@ export class AsaFirewall extends Firewall {
   private failoverUnit?: AsaFailover;
 
   dhcpService(): AsaDhcp { return this.dhcpConfiguration; }
+
+  private bfdState?: AsaBfd;
+  bfdSettings(): AsaBfd { return (this.bfdState ??= new AsaBfd(this)); }
+
+  protected override countsUnexpectedBfd(): boolean { return true; }
+
+  override applyBgpWithBfd(config: BgpConfiguration): string | undefined {
+    const settings = this.bfdSettings();
+    const failure = super.applyBgpWithBfd(settings.withMultihopPeers(config));
+    if (settings.runs()) settings.prune();
+    return failure;
+  }
+
+  protected override watchBgpPeer(agent: BfdAgent, ip: string): void { this.bfdSettings().watch(agent, ip); }
 
   failover(): AsaFailover { return (this.failoverUnit ??= new AsaFailover(this)); }
 

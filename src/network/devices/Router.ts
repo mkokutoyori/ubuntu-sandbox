@@ -3617,7 +3617,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     if (verdict.accepted === false) return true;
     const udp = verdict.datagram;
     if (udp.destinationPort === UDP_PORT_BFD_CONTROL) {
-      this.getBfdAgent()?.handleUdp(inPort, ipv6.sourceIP.withScopeId(null), udp);
+      this.getBfdAgent()?.handleUdp(inPort, ipv6.sourceIP.withScopeId(null), udp, ipv6.hopLimit);
       return true;
     }
     if (this.handleLocalUdp6(ipv6, udp)) return true;

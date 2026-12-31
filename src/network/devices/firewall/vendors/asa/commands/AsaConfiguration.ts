@@ -16,7 +16,6 @@ import type { AsaFlowExportCommands } from './AsaFlowExportCommands';
 import type { AsaMulticastCommands } from './AsaMulticastCommands';
 import type { AsaPkiCommands } from './AsaPkiCommands';
 import type { AsaThreatCommands } from './AsaThreatCommands';
-import type { AsaBfdCommands } from './AsaBfdCommands';
 import type { AsaOspf6Commands } from './AsaOspf6Commands';
 import type { AsaIpv6Commands } from './AsaIpv6Commands';
 import type { AsaEventCommands } from './AsaEventCommands';
@@ -53,7 +52,6 @@ export class AsaConfiguration implements AsaConfigurationHost {
     private readonly flowExport: () => AsaFlowExportCommands,
     private readonly ipv6: () => AsaIpv6Commands,
     private readonly ospf6: () => AsaOspf6Commands,
-    private readonly bfd: () => AsaBfdCommands,
     private readonly threat: () => AsaThreatCommands,
     private readonly multicast: () => AsaMulticastCommands,
     private readonly pki: () => AsaPkiCommands,
@@ -130,6 +128,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...this.routeMaps().routeMapLines(),
       ...this.multicast().pimLines(),
       ...fw.dynamicRouting().keyChains.lines(),
+      ...fw.bfdSettings().lines(),
       ...fw.dynamicRouting().routerLines(),
       ...state.routeLines.map((route) => `route ${route.nameif} ${route.network} ${route.mask} ${route.gateway} ${route.metric}${route.track === undefined ? '' : ` track ${route.track}`}`),
       ...this.multicast().routeLines(),
@@ -190,7 +189,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
         ...this.routeMaps().interfaceLines(name),
         ...this.ipv6().interfaceLines(name),
         ...this.ospf6().interfaceLines(name),
-        ...this.bfd().interfaceLines(name),
+        ...this.fw.bfdSettings().interfaceLines(name),
         ...this.multicast().interfaceLines(name),
         ...this.fw.siteToSite().configuration.tunnelLines(name),
         '!',
@@ -295,6 +294,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.fw.dynamicRouting().clear();
     this.fw.dynamicRouting().keyChains.clear();
     this.fw.dynamicRouting().bgpLists.clear();
+    this.fw.bfdSettings().clear();
     this.events().clear();
     this.threat().clear();
     this.multicast().clear();
@@ -351,6 +351,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
 
   private clearInterfaces(keepsLinks = false): void {
     this.fw.dynamicRouting().forgetInterfaces();
+    this.fw.bfdSettings().clearInterfaces();
     this.replay(this.fw.interfaceNames().filter((name) => !this.fw.failover().settings.reserves(name)).flatMap((name) => (this.fw.getVlanInterface(name) !== undefined || this.fw.getPort(name) === undefined ? [`no interface ${name}`] : [
       `interface ${name}`, 'no nameif', 'no ip address', 'no description', 'no speed', 'no duplex', 'no management-only',
       ...(keepsLinks ? [] : [interfacesBootShutdown() ? 'shutdown' : 'no shutdown']),

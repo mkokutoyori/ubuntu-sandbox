@@ -18,7 +18,7 @@ import { NetFlowAgent } from '@/network/netflow/NetFlowAgent';
 import { IP_PROTO_GRE } from '@/network/gre/types';
 import { IP_PROTO_IGMP } from '@/network/igmp/types';
 import { ipv4HeaderOptionsOf, type Ipv4SendRequest } from '@/network/layers/internet/Ipv4Egress';
-import { UDP_PORT_BFD_CONTROL } from '@/network/bfd/types';
+import { UDP_PORT_BFD_CONTROL, UDP_PORT_BFD_ECHO, UDP_PORT_BFD_MULTIHOP } from '@/network/bfd/types';
 import { LldpAgent } from '@/network/lldp/LldpAgent';
 import { ETHERTYPE_LLDP } from '@/network/lldp/types';
 import { resolveLldp } from './l2/LldpIntent';
@@ -459,7 +459,7 @@ export class Firewall extends Equipment {
     sessions: (iface) => this.vdoms.contextOfInterface(iface).sessions,
     dhcpv6Server: () => this.dhcp6.getServer(),
     dhcpv6PoolFor: (iface) => this.dhcp6.poolOfInterface(iface),
-    deliverUdp: (iface, packet, udp) => this.bfdClaims(iface, packet.sourceIP.withScopeId(null).toString(), udp) || this.dnsServer.handleUdp(iface, packet, udp),
+    deliverUdp: (iface, packet, udp) => this.bfdClaims(iface, packet.sourceIP.withScopeId(null).toString(), udp, packet.hopLimit) || this.dnsServer.handleUdp(iface, packet, udp),
     deliverOspfv3: (iface, packet) => { if (this.runsRoutingDaemons()) this.l3.routingForInterface(iface).getOspf6().receive(iface, packet); },
     nat64Forward: (ingress, packet) => this.nat64.forward6(ingress, packet) || this.nat46.forward6(ingress, packet),
     nat66Ingress: (packet) => this.nat66.ingress(packet),
@@ -3399,6 +3399,7 @@ export class Firewall extends Equipment {
           sendFrame: (iface, frame) => { this.sendFrame(iface, frame); },
           sendIpv4FrameArpAware: (iface, packet, nextHop) => this.sendIpv4FrameArpAware(iface, packet, nextHop),
           sendIpv6FrameNdpAware: (iface, packet, nextHop) => { this.ipv6.dataPlane().sendFrameNdpAware(iface, packet, nextHop); },
+          sendUdpDatagram: (request) => this.sendUdpDatagram(request),
         },
         () => this.getBus(),
         () => this.getScheduler(),
@@ -3427,9 +3428,13 @@ export class Firewall extends Equipment {
     }
     for (const ip of bfdPeers) {
       const egress = this.routedEgress(ip, this.activeVdom);
-      if (egress !== undefined && this.getPort(egress.iface) !== undefined) agent?.ensureSession(egress.iface, ip);
+      if (agent !== null) this.watchBgpPeer(agent, ip, egress?.iface);
     }
     return undefined;
+  }
+
+  protected watchBgpPeer(agent: BfdAgent, ip: string, egress: string | undefined): void {
+    if (egress !== undefined && this.getPort(egress) !== undefined) agent.ensureSession(egress, ip);
   }
 
   applyBfdNeighbors(neighbours: ReadonlyArray<{ ip: string; interface: string }>): string | undefined {
@@ -3597,15 +3602,23 @@ export class Firewall extends Equipment {
   }
 
   private answeredByBfd(iface: string, packet: IPv4Packet): boolean {
-    if (packet.protocol !== IP_PROTO_UDP || this.bfdAgentInstance === null) return false;
+    if (packet.protocol !== IP_PROTO_UDP) return false;
     const udp = packet.payload as UDPPacket | undefined;
-    return udp?.type === 'udp' && this.bfdClaims(iface, packet.sourceIP.toString(), udp);
+    return udp?.type === 'udp' && this.bfdClaims(iface, packet.sourceIP.toString(), udp, packet.ttl);
   }
 
-  private bfdClaims(iface: string, source: string, udp: UDPPacket): boolean {
-    if (this.bfdAgentInstance === null || udp.destinationPort !== UDP_PORT_BFD_CONTROL) return false;
-    this.bfdAgentInstance.handleUdp(iface, source, udp);
+  protected countsUnexpectedBfd(): boolean { return false; }
+
+  private bfdClaims(iface: string, source: string, udp: UDPPacket, hopLimit: number): boolean {
+    if (udp.destinationPort !== UDP_PORT_BFD_CONTROL && udp.destinationPort !== UDP_PORT_BFD_MULTIHOP) return false;
+    if (this.bfdAgentInstance === null && !this.countsUnexpectedBfd()) return false;
+    this.getBfdAgent().handleUdp(iface, source, udp, hopLimit);
     return true;
+  }
+
+  private bfdEchoes(iface: string, packet: IPv4Packet): boolean {
+    if (this.bfdAgentInstance === null || packet.protocol !== IP_PROTO_UDP) return false;
+    return (packet.payload as UDPPacket | undefined)?.destinationPort === UDP_PORT_BFD_ECHO && this.bfdAgentInstance.handleEcho(iface, packet);
   }
 
   private netflowAgentInstance: NetFlowAgent | null = null;
@@ -4459,6 +4472,7 @@ export class Firewall extends Equipment {
   ): void {
     if (!packet || packet.type !== 'ipv4') return;
     if (ipv4HeaderProblem(packet)) return;
+    if (this.bfdEchoes(portName, packet)) return;
 
     if (isIPv4Fragment(packet)) {
       const options = this.ingressOptions(portName);
