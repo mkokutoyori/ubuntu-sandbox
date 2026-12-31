@@ -17,7 +17,7 @@ import {
   OSPF_ROUTER_ID_ABSENT, areasEqual, type LSA, type OSPFAreaType, type OSPFNeighbor, type OSPFNetworkType, type OSPFRouteEntry, type OSPFv3Interface,
 } from '../../../ospf/types';
 import type {
-  Ospf6Area, Ospf6Configuration, Ospf6InterfaceFacts, Ospf6InterfaceSettings, Ospf6NeighborFacts, Ospf6RouteFacts,
+  Ospf6Area, Ospf6Configuration, Ospf6Redistribution, Ospf6InterfaceFacts, Ospf6InterfaceSettings, Ospf6NeighborFacts, Ospf6RouteFacts,
   Ospf6StatusFacts, Ospf6TopologyRow,
 } from './DynamicRoutingTypes';
 
@@ -49,6 +49,14 @@ export interface FirewallOspf6Deps {
   readonly fallbackRouterId: () => string;
   readonly permitsRoute: (routeMap: string, network: string, prefixLength: number) => boolean;
   readonly ensureBfdSession: (iface: string, neighbor: string) => void;
+  readonly processId: number;
+  readonly routesOfProcess: (processId: number) => readonly Ospf6LearnedRoute[];
+  readonly routesChanged: () => void;
+}
+
+export interface Ospf6LearnedRoute extends Pick<IPv6RouteEntry, 'prefix' | 'prefixLength'> {
+  readonly attached: boolean;
+  readonly routeType: string;
 }
 
 function areaTypeOf(area: Ospf6Area): OSPFAreaType {
@@ -65,7 +73,7 @@ function compareIpv6Prefixes(left: string, right: string): number {
   return first.prefixLength - second.prefixLength;
 }
 
-const isDefault = (route: IPv6RouteEntry): boolean => route.prefixLength === 0;
+const isDefault = (route: Pick<IPv6RouteEntry, 'prefixLength'>): boolean => route.prefixLength === 0;
 
 export class FirewallOspf6 {
   private engine: OSPFv3Engine | null = null;
@@ -86,7 +94,7 @@ export class FirewallOspf6 {
     this.stop();
     this.config = config;
     if (config.areas.length === 0 && config.interfaces.length === 0) return;
-    const engine = new OSPFv3Engine(1);
+    const engine = new OSPFv3Engine(this.deps.processId);
     engine.setDeviceId(this.deps.deviceId);
     engine.setEventBus(this.deps.bus());
     const routerId = config.routerId === OSPF_ROUTER_ID_ABSENT ? this.deps.fallbackRouterId() : config.routerId;
@@ -105,7 +113,10 @@ export class FirewallOspf6 {
         association: virtualSource === undefined ? this.interfaceProtection(iface) : this.virtualProtections(iface, engine.virtualPeerAt(destination))[0],
       });
     });
-    engine.routingTableSync?.onRoutes((routes) => { this.installRoutes(routes); });
+    engine.routingTableSync?.onRoutes((routes) => {
+      this.installRoutes(routes);
+      this.deps.routesChanged();
+    });
     for (const area of config.areas) this.declareArea(engine, area);
     this.engine = engine;
     this.startedAt = this.now();
@@ -118,6 +129,19 @@ export class FirewallOspf6 {
     this.engine = null;
     this.routeAges.clear();
     this.installRoutes([]);
+    this.deps.routesChanged();
+  }
+
+  reinstallRoutes(): void { if (this.engine !== null) this.installRoutes(this.engine.getRoutes()); }
+
+  learnedRoutes(): readonly Ospf6LearnedRoute[] {
+    return (this.engine?.getRoutes() ?? []).map((route) => ({
+      prefix: new IPv6Address(route.network), prefixLength: Number(route.mask), attached: route.nextHop === '', routeType: route.routeType,
+    }));
+  }
+
+  redistributesFromProcess(processId: number): boolean {
+    return this.config?.redistribute.some((entry) => entry.source === 'ospf' && entry.processId === processId) === true;
   }
 
   boot(): void { if (this.config !== null) this.apply(this.config); }
@@ -213,7 +237,7 @@ export class FirewallOspf6 {
       transmitDelay: settings.transmitDelaySec,
       mtu: settings.mtu || port.getIPv6MTU(),
       mtuIgnore: settings.mtuIgnore,
-      unicastNeighbors: settings.networkType.endsWith('non-broadcast') ? settings.neighbors : undefined,
+      unicastNeighbors: settings.networkType.endsWith('non-broadcast') || settings.neighbors.length > 0 ? settings.neighbors : undefined,
     });
   }
 
@@ -248,14 +272,19 @@ export class FirewallOspf6 {
     const names = new Set(this.deps.ports().map((port) => port.getName()));
     const held = this.deps.dataPlane().getRoutingTableInternal()
       .filter((route) => route.type !== 'ospf' && names.has(route.iface) && !route.prefix.isLinkLocal());
-    const permitted = (routeMap: string | undefined, route: IPv6RouteEntry): boolean =>
+    const permitted = (routeMap: string | undefined, route: Pick<IPv6RouteEntry, 'prefix' | 'prefixLength'>): boolean =>
       routeMap === undefined || this.deps.permitsRoute(routeMap, route.prefix.toString(), route.prefixLength);
 
-    const chosen: RedistributedRoute[] = config.redistribute.flatMap((entry) => held
-      .filter((route) => route.type === entry.source && !isDefault(route) && permitted(entry.routeMap, route))
+    const offered = (entry: Ospf6Redistribution): readonly Pick<IPv6RouteEntry, 'prefix' | 'prefixLength'>[] =>
+      (entry.source !== 'ospf' || entry.processId === undefined ? held.filter((route) => route.type === entry.source)
+        : this.deps.routesOfProcess(entry.processId)
+          .filter((route) => (route.attached ? entry.includesConnected === true : entry.match?.includes(route.routeType) !== false)));
+
+    const chosen: RedistributedRoute[] = config.redistribute.flatMap((entry) => offered(entry)
+      .filter((route) => !isDefault(route) && permitted(entry.routeMap, route))
       .map((route) => ({
         network: route.prefix.toString(), mask: String(route.prefixLength),
-        metric: entry.metric || config.defaultMetric, metricType: entry.metricType,
+        metric: entry.metric || config.defaultMetric, metricType: entry.metricType, tag: entry.tag,
       })));
     const { mode, metric, metricType, routeMap } = config.defaultInformation;
     const heldDefault = held.find((route) => isDefault(route) && permitted(routeMap, route));
@@ -280,7 +309,10 @@ export class FirewallOspf6 {
 
   private installRoutes(routes: ReadonlyArray<OSPFRouteEntry>): void {
     const names = new Set(this.deps.ports().map((port) => port.getName()));
-    installOspfv3Routes(this.deps.dataPlane(), routes, { permits: () => true, owns: (iface) => names.has(iface) });
+    installOspfv3Routes(this.deps.dataPlane(), routes, {
+      permits: () => true, owns: (iface) => names.has(iface),
+      replaces: (iface) => names.has(iface) && (this.config === null || this.config.interfaces.some((entry) => entry.iface === iface)),
+    });
     const now = this.now();
     const seen = new Set(routes.map((route) => this.ageKey(route)));
     for (const key of [...this.routeAges.keys()]) if (!seen.has(key)) this.routeAges.delete(key);

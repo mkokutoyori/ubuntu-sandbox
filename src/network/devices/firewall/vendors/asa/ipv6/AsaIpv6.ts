@@ -99,7 +99,7 @@ export class AsaIpv6 {
       ],
     });
     if (!settings.suppressesRa) engine.advertiseOnInterface(name);
-    this.fw.getRouting().getOspf6().refreshInterfaces();
+    this.fw.getRouting().refreshOspf6Interfaces();
   }
 
   addRoute(route: AsaIpv6Route): boolean {

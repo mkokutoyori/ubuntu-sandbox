@@ -20,10 +20,10 @@ export class AsaRouting {
   readonly state = new AsaRoutingState();
 
   readonly prefixDescriptions = new Map<string, string>();
-  ospf6?: AsaOspf6Process;
+  readonly ospf6 = new Map<number, AsaOspf6Process>();
   readonly bfdTimers = new Map<string, { readonly txMs: number; readonly rxMs: number; readonly multiplier: number }>();
   readonly ospf6Interfaces = new Map<string, AsaOspf6Interface>();
-  private appliedOspf6 = '';
+  private readonly appliedOspf6 = new Map<number, string>();
   private compiledFilters = '';
   readonly routeMaps: AsaRouteMaps;
   readonly keyChains: AsaKeyChains;
@@ -108,13 +108,17 @@ export class AsaRouting {
 
   applyOspf6(): void {
     const ports = this.ports().map((named) => ({ ...named, mtu: this.fw.getPort(named.port)?.getIPv6MTU() ?? 1500 }));
-    const wanted = this.ospf6 === undefined ? undefined : ospf6ConfigurationOf(this.ospf6, this.ospf6Interfaces, ports);
-    const text = JSON.stringify(wanted ?? null);
-    if (text === this.appliedOspf6) return;
-    this.appliedOspf6 = text;
-    const service = this.fw.getRouting().getOspf6();
-    if (wanted === undefined) service.stop();
-    else this.fw.getRouting().applyOspf6(wanted);
+    for (const pid of [...this.appliedOspf6.keys()].filter((held) => !this.ospf6.has(held))) {
+      this.appliedOspf6.delete(pid);
+      this.fw.getRouting().removeOspf6(pid);
+    }
+    for (const [pid, process] of this.ospf6) {
+      const wanted = ospf6ConfigurationOf(process, this.ospf6Interfaces, ports);
+      const text = JSON.stringify(wanted);
+      if (text === this.appliedOspf6.get(pid)) continue;
+      this.appliedOspf6.set(pid, text);
+      this.fw.getRouting().applyOspf6(wanted, pid);
+    }
   }
 
   applyRip(): void {
@@ -149,7 +153,7 @@ export class AsaRouting {
 
   refresh(): void {
     for (const process of this.state.ospf.values()) this.applyOspf(process);
-    if (this.ospf6 !== undefined) this.applyOspf6();
+    this.applyOspf6();
     if (this.state.eigrp !== undefined) this.applyEigrp();
     if (this.state.rip !== undefined) this.applyRip();
     if (this.state.bgp !== undefined) this.applyBgp();

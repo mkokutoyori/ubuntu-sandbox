@@ -117,7 +117,9 @@ describe('the configuration', () => {
     expect(fw.getPrompt()).toBe('HQ(config-rtr)#');
     for (const line of ['router-id 300.1.1.1', 'area 0 stub', 'area 1 other', 'passive-interface nowhere', 'summary-prefix 10.0.0.0/8', 'no redistribute static']) expect(await type(fw, line), line).toMatch(REFUSED);
     await type(fw, 'exit');
-    expect(await type(fw, 'ipv6 router ospf 2')).toMatch(REFUSED);
+    await type(fw, 'ipv6 router ospf 2', 'exit');
+    expect(await type(fw, 'ipv6 router ospf 3')).toMatch(REFUSED);
+    await type(fw, 'no ipv6 router ospf 2');
     await type(fw, 'no ipv6 router ospf 1');
     expect(await type(fw, 'show ipv6 ospf neighbor')).toBe('');
     expect(await type(fw, 'show ipv6 route')).not.toMatch(/\nO /);

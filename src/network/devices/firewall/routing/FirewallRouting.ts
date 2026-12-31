@@ -5,6 +5,7 @@ import {
   IPAddress, MACAddress, RIP_METRIC_INFINITY, SubnetMask,
   type EthernetFrame, type IPv4Packet, type RIPPacket,
 } from '../../../core/types';
+import type { IPv6Packet } from '../../../core/types';
 import { inSameSubnet, ipToUint32, isMulticastIpv4, networkAddress } from '../../../core/ip';
 import type { OSPFEngine } from '../../../ospf/OSPFEngine';
 import type { OSPFInterface, OSPFPacket } from '../../../ospf/types';
@@ -104,7 +105,7 @@ interface RipRibRoute {
 
 export class FirewallRouting {
   private readonly bgpService: FirewallBgp;
-  private readonly ospf6Service: FirewallOspf6;
+  private readonly ospf6Processes = new Map<number, FirewallOspf6>();
   private readonly eigrpService: FirewallEigrp;
   private rip: RIPEngine | null = null;
   private readonly accessLists = new AccessListStore();
@@ -155,20 +156,44 @@ export class FirewallRouting {
       judgeRoute: (name, route) => this.judgeRoute(name, route),
       routesChanged: () => { this.redistributeAfterChangeOf('eigrp'); },
     });
-    this.ospf6Service = new FirewallOspf6({
-      deviceId: deps.deviceId,
-      bus: deps.bus,
-      ...deps.ipv6,
-      sendFrame: deps.sendFrame,
-      fallbackRouterId: () => this.derivedRouterId(),
-      permitsRoute: (routeMap, network, prefixLength) => this.routePolicyPermits(routeMap, network, prefixLength),
-      ensureBfdSession: deps.ensureBfdSession,
-    });
   }
 
-  applyOspf6(config: Ospf6Configuration): void { this.ospf6Service.apply(config); }
+  applyOspf6(config: Ospf6Configuration, processId = SINGLE_OSPF_PROCESS): void { this.getOspf6(processId).apply(config); }
 
-  getOspf6(): FirewallOspf6 { return this.ospf6Service; }
+  removeOspf6(processId: number): void {
+    const removed = this.ospf6Processes.get(processId);
+    this.ospf6Processes.delete(processId);
+    removed?.stop();
+  }
+
+  getOspf6(processId = SINGLE_OSPF_PROCESS): FirewallOspf6 {
+    const known = this.ospf6Processes.get(processId);
+    if (known !== undefined) return known;
+    const { deviceId, bus, ipv6, sendFrame, ensureBfdSession } = this.deps;
+    const created = new FirewallOspf6({
+      processId, deviceId, bus, ...ipv6, sendFrame, ensureBfdSession,
+      fallbackRouterId: () => this.derivedRouterId(),
+      permitsRoute: (routeMap, network, prefixLength) => this.routePolicyPermits(routeMap, network, prefixLength),
+      routesOfProcess: (other) => this.ospf6Processes.get(other)?.learnedRoutes() ?? [],
+      routesChanged: () => { this.ospf6RoutesChanged(processId); },
+    });
+    this.ospf6Processes.set(processId, created);
+    return created;
+  }
+
+  private ospf6RoutesChanged(processId: number): void {
+    for (const [other, process] of this.ospf6Processes) {
+      if (other === processId) continue;
+      process.reinstallRoutes();
+      if (process.redistributesFromProcess(processId)) process.refreshRedistribution();
+    }
+  }
+
+  receiveOspf6(iface: string, packet: IPv6Packet): void { for (const process of this.ospf6Processes.values()) process.receive(iface, packet); }
+
+  refreshOspf6Interfaces(): void { for (const process of this.ospf6Processes.values()) process.refreshInterfaces(); }
+
+  refreshOspf6Redistribution(): void { for (const process of this.ospf6Processes.values()) process.refreshRedistribution(); }
 
   applyBgp(config: BgpConfiguration): string | undefined {
     return this.bgpService.apply(config);
@@ -382,11 +407,11 @@ export class FirewallRouting {
     const stored = this.prefixLists.upsert(list.name, 'ipv6');
     stored.clear();
     for (const rule of list.rules) stored.upsert(rule);
-    this.ospf6Service.refreshRedistribution();
+    this.refreshOspf6Redistribution();
   }
 
   removePrefixList6(name: string): void {
-    if (this.prefixLists.remove(name, 'ipv6')) this.ospf6Service.refreshRedistribution();
+    if (this.prefixLists.remove(name, 'ipv6')) this.refreshOspf6Redistribution();
   }
 
   applyPrefixList(list: PrefixList): void {
@@ -408,25 +433,25 @@ export class FirewallRouting {
 
   restartRoutingSoftware(): void {
     for (const process of this.ospfProcesses.values()) process.restartSoftware();
-    this.ospf6Service.restartRoutingSoftware();
+    for (const process of this.ospf6Processes.values()) process.restartRoutingSoftware();
   }
 
   resumeOspfAfterTakeover(): void {
     for (const process of this.ospfProcesses.values()) process.resumeAfterTakeover();
-    this.ospf6Service.resumeAfterTakeover();
+    for (const process of this.ospf6Processes.values()) process.resumeAfterTakeover();
   }
 
   getOspf(): OSPFEngine | null { return this.ospfProcesses.get(SINGLE_OSPF_PROCESS)?.getEngine() ?? null; }
 
   clearOspfProcesses(): void {
     for (const process of this.ospfProcesses.values()) process.clear();
-    this.ospf6Service.clearProcess();
+    for (const process of this.ospf6Processes.values()) process.clearProcess();
   }
 
   powerLost(): void {
     this.stopRip();
     for (const process of this.ospfProcesses.values()) process.stop();
-    this.ospf6Service.stop();
+    for (const process of this.ospf6Processes.values()) process.stop();
     this.eigrpService.stop();
     this.bgpService.powerLost();
   }
@@ -434,7 +459,7 @@ export class FirewallRouting {
   boot(): void {
     this.applyRip(this.ripConfig);
     for (const process of this.ospfProcesses.values()) process.boot();
-    this.ospf6Service.boot();
+    for (const process of this.ospf6Processes.values()) process.boot();
     this.eigrpService.boot();
     this.bgpService.boot();
   }
@@ -472,7 +497,7 @@ export class FirewallRouting {
   ospfInterfaces(): readonly OspfInterfaceFacts[] { return this.ospfProcess().interfaces(); }
 
   linkChanged(iface: string, up: boolean): void {
-    this.ospf6Service.refreshInterfaces();
+    this.refreshOspf6Interfaces();
     for (const process of this.ospfProcesses.values()) process.linkChanged(iface, up);
     this.eigrpService.linkChanged(iface, up);
     if (!up) this.ripLinkLost(iface);
@@ -491,7 +516,7 @@ export class FirewallRouting {
   }
 
   onBfdSessionDown(iface: string, neighborIp: string): void {
-    this.ospf6Service.onBfdSessionDown(iface, neighborIp);
+    for (const process of this.ospf6Processes.values()) process.onBfdSessionDown(iface, neighborIp);
     for (const process of this.ospfProcesses.values()) process.onBfdSessionDown(iface, neighborIp);
   }
 

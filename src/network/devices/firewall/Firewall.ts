@@ -458,7 +458,7 @@ export class Firewall extends Equipment {
     dhcpv6Server: () => this.dhcp6.getServer(),
     dhcpv6PoolFor: (iface) => this.dhcp6.poolOfInterface(iface),
     deliverUdp: (iface, packet, udp) => this.bfdClaims(iface, packet.sourceIP.withScopeId(null).toString(), udp) || this.dnsServer.handleUdp(iface, packet, udp),
-    deliverOspfv3: (iface, packet) => { if (this.runsRoutingDaemons()) this.l3.routingForInterface(iface).getOspf6().receive(iface, packet); },
+    deliverOspfv3: (iface, packet) => { if (this.runsRoutingDaemons()) this.l3.routingForInterface(iface).receiveOspf6(iface, packet); },
     nat64Forward: (ingress, packet) => this.nat64.forward6(ingress, packet) || this.nat46.forward6(ingress, packet),
     nat66Ingress: (packet) => this.nat66.ingress(packet),
     nat66Egress: (probe, packet) => this.nat66.egress(probe, packet),
@@ -4262,7 +4262,7 @@ export class Firewall extends Equipment {
     if (address === UNSPECIFIED_IPV6) return false;
     const configured = this.ipv6.dataPlane()
       .configureInterface(iface, new IPv6Address(address), prefixLength);
-    if (configured) this.l3.routingForInterface(iface).getOspf6().refreshInterfaces();
+    if (configured) this.l3.routingForInterface(iface).refreshOspf6Interfaces();
     return configured;
   }
 
@@ -4301,7 +4301,7 @@ export class Firewall extends Equipment {
     entry.ad = route.distance;
     entry.priority = route.priority;
     this.ipv6Routes.set(route.id, entry);
-    this.l3.routingForInterface(route.iface).getOspf6().refreshRedistribution();
+    this.l3.routingForInterface(route.iface).refreshOspf6Redistribution();
   }
 
   removeIpv6StaticRoute(id: string): void {
@@ -4311,7 +4311,7 @@ export class Firewall extends Equipment {
     this.ipv6.dataPlane().setRoutingTable(
       this.ipv6.dataPlane().getRoutingTableInternal()
         .filter(route => route !== removed));
-    for (const routing of this.l3.routings()) routing.getOspf6().refreshRedistribution();
+    for (const routing of this.l3.routings()) routing.refreshOspf6Redistribution();
   }
 
   getRealServerPool(name: string): RealServerPool | undefined {

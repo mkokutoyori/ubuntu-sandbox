@@ -240,6 +240,8 @@ export interface Ospf6Area {
   readonly virtualLinks: readonly Ospf6VirtualLink[];
 }
 
+export type Ospf6Redistribution = OspfConfiguration['redistribute'][number] & { readonly includesConnected?: boolean };
+
 export interface Ospf6Configuration {
   readonly routerId: string;
   readonly abrType: string;
@@ -255,7 +257,7 @@ export interface Ospf6Configuration {
     readonly mode: 'enable' | 'always' | 'disable'; readonly metric: number; readonly metricType: 1 | 2; readonly routeMap?: string;
   };
   readonly defaultMetric: number;
-  readonly redistribute: OspfConfiguration['redistribute'];
+  readonly redistribute: readonly Ospf6Redistribution[];
   readonly restart?: OspfRestartSettings;
   readonly summaries: readonly (Ospf6Prefix & { readonly advertise: boolean; readonly tag: number })[];
 }
