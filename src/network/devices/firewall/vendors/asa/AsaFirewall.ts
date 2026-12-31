@@ -30,6 +30,8 @@ import { AsaFlash, DIRECTORY_BYTES } from './files/AsaFlash';
 import { authenticateOverLdap } from '../../identity/LdapAuthentication';
 import type { HttpMessage } from '@/network/http/semantics/types';
 import { TrafficAccess } from './aaa/TrafficAccess';
+import type { Nat66Rules } from '../../nat/FirewallNat66';
+import { AsaNat6 } from './nat/AsaNat6';
 import { AsaPki } from './pki/AsaPki';
 import { AsaMulticast, type AsaRegisterFilter } from './multicast/AsaMulticast';
 import { isDenyAction, type SecurityRule } from '../../model/SecurityRule';
@@ -527,6 +529,10 @@ export class AsaFirewall extends Firewall {
   trafficAccess(): TrafficAccess { return (this.traffic ??= new TrafficAccess(this)); }
 
   protected override sessionCarried(session: FirewallSession, direction: FlowDirection, bytes: number): void { this.threatDetection?.statistics.carried(session, direction, bytes); }
+
+  readonly nat6 = new AsaNat6(this);
+
+  protected override nat66Rules(): Nat66Rules { return this.nat6; }
 
   protected override policyMatched(rule: SecurityRule): void {
     const line = this.accessPolicy().compiler.lineOf(rule.id);

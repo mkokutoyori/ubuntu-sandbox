@@ -173,7 +173,7 @@ import {
 import { authenticateOverLdap, type LdapAuthenticationResult, type LdapServerProfile } from './identity/LdapAuthentication';
 import type { PasswordHistory } from './identity/PasswordHistory';
 import { FirewallIpv6, probeOf } from './l3/FirewallIpv6';
-import { FirewallNat66 } from './nat/FirewallNat66';
+import { FirewallNat66, type Nat66Rules } from './nat/FirewallNat66';
 import type { PolicyDecision } from './policy/PolicyEvaluator';
 import { FirewallDhcp6, type Dhcp6Scope } from './l3/FirewallDhcp6';
 import type { PolicyProbe } from './policy/PolicyProbe';
@@ -462,11 +462,13 @@ export class Firewall extends Equipment {
     deliverUdp: (iface, packet, udp) => this.bfdClaims(iface, packet.sourceIP.withScopeId(null).toString(), udp) || this.dnsServer.handleUdp(iface, packet, udp),
     deliverOspfv3: (iface, packet) => { if (this.runsRoutingDaemons()) this.l3.routingForInterface(iface).getOspf6().receive(iface, packet); },
     nat64Forward: (ingress, packet) => this.nat64.forward6(ingress, packet) || this.nat46.forward6(ingress, packet),
-    nat66Ingress: (packet) => this.nat66.ingress(packet),
+    nat66Ingress: (packet, ingress) => this.nat66.ingress(packet, ingress),
+    proxiesNeighbor: (iface, target) => this.nat66.answersFor(iface, target),
     nat66Egress: (probe, packet) => this.nat66.egress(probe, packet),
   });
 
   private readonly nat66 = new FirewallNat66({
+    rules: () => this.nat66Rules(),
     decide: (probe) => this.policyDecision(probe),
     centralNat: (probe) => this.vdoms.contextOfInterface(probe.ingressInterface || probe.egressInterface).settings.centralNat === true,
     matchesAddress: (names, address) => names.includes('all6') || names.includes('all') || this.getObjectStore().matchesAnyAddress(names, address),
@@ -4056,6 +4058,8 @@ export class Firewall extends Equipment {
   }
 
   protected sessionCarried(_session: FirewallSession, _direction: FlowDirection, _bytes: number): void { return; }
+
+  protected nat66Rules(): Nat66Rules | undefined { return undefined; }
 
   protected policyMatched(_rule: SecurityRule): void { return; }
 

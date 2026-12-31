@@ -1,6 +1,6 @@
 import { IPv6Address, type IPv6Packet } from '@/network/core/types';
 import { ipv6ToBigInt } from '@/network/core/Ipv6Arithmetic';
-import { Nat66Table, type Nat66SourceTranslation, type Nat66StaticMapping } from '@/network/nat/nat66/Nat66Table';
+import { Nat66Table, type Nat66Endpoint, type Nat66SourceTranslation, type Nat66StaticMapping } from '@/network/nat/nat66/Nat66Table';
 import { Nptv6Mapping, type Nptv6Prefix } from '@/network/nat/nat66/Nptv6';
 import type { PolicyDecision } from '../policy/PolicyEvaluator';
 import type { PolicyProbe } from '../policy/PolicyProbe';
@@ -26,7 +26,14 @@ export interface Nat66CentralRule {
   readonly destinationPort: number;
 }
 
+export interface Nat66Rules {
+  destinationOf(ingress: string, packet: IPv6Packet): Nat66Endpoint | undefined;
+  sourceOf(probe: PolicyProbe, packet: IPv6Packet): Nat66SourceTranslation | undefined;
+  answersFor(iface: string, target: IPv6Address): boolean;
+}
+
 export interface FirewallNat66Deps {
+  rules(): Nat66Rules | undefined;
   decide(probe: PolicyProbe): PolicyDecision;
   centralNat(probe: PolicyProbe): boolean;
   matchesAddress(names: readonly string[], address: string): boolean;
@@ -70,10 +77,15 @@ export class FirewallNat66 {
     if (at >= 0) this.centralRules.splice(at, 1);
   }
 
-  ingress(packet: IPv6Packet): IPv6Packet { return this.table.ingress(packet); }
+  ingress(packet: IPv6Packet, iface: string): IPv6Packet {
+    const rules = this.deps.rules();
+    return this.table.ingress(packet, rules === undefined ? undefined : () => rules.destinationOf(iface, packet));
+  }
+
+  answersFor(iface: string, target: IPv6Address): boolean { return this.deps.rules()?.answersFor(iface, target) === true; }
 
   egress(probe: PolicyProbe, packet: IPv6Packet): IPv6Packet {
-    return this.table.egress(packet, () => this.choose(probe));
+    return this.table.egress(packet, () => this.choose(probe, packet));
   }
 
   crossFamilyPoolsFor(family: 'nat64' | 'nat46', probe: PolicyProbe): readonly string[] {
@@ -81,7 +93,9 @@ export class FirewallNat66 {
     return central?.translate === true ? central.pools : [];
   }
 
-  private choose(probe: PolicyProbe): Nat66SourceTranslation | undefined {
+  private choose(probe: PolicyProbe, packet: IPv6Packet): Nat66SourceTranslation | undefined {
+    const rules = this.deps.rules();
+    if (rules !== undefined) return rules.sourceOf(probe, packet);
     const decision = this.deps.decide(probe);
     if (decision.action !== 'allow') return undefined;
     if (this.deps.centralNat(probe)) {

@@ -140,6 +140,7 @@ export interface IPv6RouterContext {
    */
   nat64Forward?(inPort: string, ipv6: IPv6Packet): boolean;
   translateIngress6?(inPort: string, ipv6: IPv6Packet): IPv6Packet;
+  proxiesNeighbor?(iface: string, target: IPv6Address): boolean;
   translateEgress6?(egress: string, inPort: string, ipv6: IPv6Packet): IPv6Packet;
 }
 
@@ -450,7 +451,7 @@ export class IPv6DataPlane {
     }
 
     if (isSolicitedNode) {
-      if (this.shouldAcceptSolicitedNode(destIP)) {
+      if (this.shouldAcceptSolicitedNode(destIP) || this.isProxiedSolicitation(inPort, ipv6)) {
         this.handleLocalDelivery(inPort, ipv6, srcMAC);
         return;
       }
@@ -462,6 +463,11 @@ export class IPv6DataPlane {
   }
 
   // ─── Local Delivery ───────────────────────────────────────────
+
+  private isProxiedSolicitation(inPort: string, ipv6: IPv6Packet): boolean {
+    const ndp = (ipv6.payload as ICMPv6Packet | undefined)?.ndp;
+    return ndp?.ndpType === 'neighbor-solicitation' && this.ctx.proxiesNeighbor?.(inPort, ndp.targetAddress) === true;
+  }
 
   private shouldAcceptSolicitedNode(destIP: IPv6Address): boolean {
     const destHextets = destIP.getHextets();
@@ -844,7 +850,7 @@ export class IPv6DataPlane {
     const port = this.ctx.getPorts().get(inPort);
     if (!port) return;
 
-    if (!port.hasIPv6Address(ns.targetAddress)) return;
+    if (!port.hasIPv6Address(ns.targetAddress) && this.ctx.proxiesNeighbor?.(inPort, ns.targetAddress) !== true) return;
 
     const srcLLOpt = ns.options.find(o => o.optionType === 'source-link-layer');
     if (srcLLOpt && srcLLOpt.optionType === 'source-link-layer' && !ipv6.sourceIP.isUnspecified()) {

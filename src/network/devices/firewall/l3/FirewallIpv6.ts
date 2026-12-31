@@ -55,7 +55,8 @@ export interface FirewallIpv6Deps {
   deliverUdp?(iface: string, packet: IPv6Packet, udp: UDPPacket): boolean;
   deliverOspfv3?(iface: string, packet: IPv6Packet): void;
   nat64Forward?(ingress: string, packet: IPv6Packet): boolean;
-  nat66Ingress?(packet: IPv6Packet): IPv6Packet;
+  nat66Ingress?(packet: IPv6Packet, ingress: string): IPv6Packet;
+  proxiesNeighbor?(iface: string, target: IPv6Address): boolean;
   nat66Egress?(probe: PolicyProbe, packet: IPv6Packet): IPv6Packet;
   observeForwarded?(packet: IPv6Packet): void;
 }
@@ -143,7 +144,8 @@ export class FirewallIpv6 {
       deliverUdp6: (iface, packet, udp) => this.deps.deliverUdp?.(iface, packet, udp) ?? false,
       deliverOspfv3: (iface, packet) => { this.deps.deliverOspfv3?.(iface, packet); },
       nat64Forward: (ingress, packet) => this.deps.nat64Forward?.(ingress, packet) ?? false,
-      translateIngress6: (_inPort, packet) => this.deps.nat66Ingress?.(packet) ?? packet,
+      translateIngress6: (inPort, packet) => this.deps.nat66Ingress?.(packet, inPort) ?? packet,
+      proxiesNeighbor: (iface, target) => this.deps.proxiesNeighbor?.(iface, target) === true,
       translateEgress6: (egress, inPort, packet) => (inPort === NAT64_RETURN_INGRESS
         ? packet : this.deps.nat66Egress?.(probeOf(egress, packet, inPort), packet) ?? packet),
     };
