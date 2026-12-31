@@ -1,7 +1,8 @@
 /*
- * NAT64 on the ASA: IPv6 hosts reach IPv4 servers through a static rule that maps the IPv4 network into a /96 prefix and a dynamic rule
+ * NAT64 and NAT46 on the ASA: IPv6 hosts reach IPv4 servers through a static rule that maps the IPv4 network into a /96 prefix and a dynamic rule
  * that gives them an IPv4 address. Authority: ASA command reference (nat (object), section NAT and IPv6: 192.168.1.4 behind
- * 201b::0/96 is 201b::0.192.168.1.4). Before the change a rule that mixes the two families was refused: every case falls.
+ * 201b::0/96 is 201b::0.192.168.1.4). Before the change a rule that mixes the two families was refused: every case falls
+ * but the last one (a publication without the rule for the clients leads nowhere).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AsaFirewall } from '@/network/devices/firewall/vendors/asa/AsaFirewall';
@@ -102,6 +103,40 @@ describe('NAT64', () => {
     const { fw } = await lab('object network SRV4', 'host 203.0.113.10');
     for (const line of ['nat (outside,inside) static 2001:db8:1::99', 'nat (outside,inside) static 2001:db8:64::/96 dns', 'nat (outside,inside) dynamic 2001:db8:1::99']) expect(await type(fw, line), line).toMatch(REFUSED);
     await type(fw, ...LAN);
-    expect(await type(fw, 'nat (inside,outside) static 203.0.113.99')).toMatch(REFUSED);
+    for (const line of ['nat (inside,outside) static 203.0.113.99', 'nat (inside,outside) static interface']) expect(await type(fw, line), line).toMatch(REFUSED);
+  });
+});
+
+const PUBLISHED = ['object network WEB6', 'host 2001:db8:1::10', 'nat (inside,outside) static 203.0.113.80'];
+const reaches4 = async (host: LinuxPC, target: string): Promise<boolean> => (await meanwhile(host.executeCommand(`ping -c 1 -W 1 ${target}`))).includes(' 0% packet loss');
+const opens4 = async (host: LinuxPC, target: string, port: number): Promise<boolean> => /succeeded|open/i.test(await meanwhile(host.executeCommand(`nc -z -v -w 2 ${target} ${port}`)));
+
+describe('NAT46', () => {
+  it('publishes an IPv6 server under an IPv4 address, when the list allows its real address', async () => {
+    const { fw, inner, outer } = await lab(...V4, ...PUBLISHED, 'exit');
+    expect(await reaches4(outer, '203.0.113.80')).toBe(false);
+    await type(fw, 'access-list OUT extended permit icmp any4 any4', 'access-list OUT extended permit tcp any4 host 2001:db8:1::10 eq ssh', 'access-group OUT in interface outside');
+    expect(await opens4(outer, '203.0.113.80', 22)).toBe(true);
+    expect(await opens4(outer, '203.0.113.80', 23)).toBe(false);
+    expect(await type(outer, 'ip neigh')).toContain('203.0.113.80 ');
+    expect(await type(inner, 'ip -6 neigh')).not.toContain('203.0.113');
+    expect(await type(fw, 'show access-list OUT')).toMatch(/2001:db8:1::10.*hitcnt=[1-9]/);
+  });
+
+  it('carries large packets opened by either family', async () => {
+    const { inner, outer } = await lab(...V4, ...PUBLISHED, 'exit', 'access-list OUT extended permit ip any any', 'access-group OUT in interface outside');
+    expect(await meanwhile(outer.executeCommand('ping -c 1 -W 1 -s 3000 203.0.113.80'))).toContain(' 0% packet loss');
+    expect(await meanwhile(inner.executeCommand(`ping -6 -c 1 -W 1 -s 3000 ${SERVER}`))).toContain(' 0% packet loss');
+  });
+
+  it('still lets that server open connections, under the same address', async () => {
+    const { inner, outer } = await lab(...V4, ...PUBLISHED, 'exit');
+    expect(await reaches(inner, SERVER)).toBe(true);
+    expect(await type(outer, 'ip neigh')).toContain('203.0.113.80 ');
+  });
+
+  it('needs the rule that gives the IPv4 clients an IPv6 address', async () => {
+    const { outer } = await lab(...PUBLISHED, 'exit', 'access-list OUT extended permit ip any any', 'access-group OUT in interface outside');
+    expect(await opens4(outer, '203.0.113.80', 22)).toBe(false);
   });
 });

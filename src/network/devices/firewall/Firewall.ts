@@ -469,7 +469,7 @@ export class Firewall extends Equipment {
     dhcpv6RelayBindings: () => this.dhcpv6RelayBindings(),
     deliverTcp: (iface, packet) => { if (answersProxiedConnection(this.tcp, packet) || (isBgpSegment(packet) && this.runsRoutingDaemons())) this.tcp.handleIp6(iface, packet.sourceIP, packet); },
     deliverOspfv3: (iface, packet) => { if (this.runsRoutingDaemons()) this.l3.routingForInterface(iface).receiveOspf6(iface, packet); },
-    nat64Forward: (ingress, packet) => this.nat64.forward6(ingress, packet) || this.nat46.forward6(ingress, packet),
+    nat64Forward: (ingress, packet) => this.forwardAcrossFamilies(ingress, packet),
     nat66Ingress: (packet, ingress) => this.nat66.ingress(packet, ingress),
     onRouterAdvertisement: (iface, router, advertisement) => this.routerAdvertised(iface, router, advertisement),
     proxiesNeighbor: (iface, target) => this.nat66.answersFor(iface, target),
@@ -500,6 +500,7 @@ export class Firewall extends Equipment {
     vdomOf: (iface) => this.vdoms.vdomOfInterface(iface),
     sessions: (vdom) => this.getVdom(vdom).sessions,
     reassemble: (ingress, packet) => this.fragments6.accept(ingress, packet),
+    sharesPoolAddresses: () => this.nat66Rules() !== undefined,
     routedToNaf4: (vdom, address) => isNafInterface(this.getVdom(vdom).routes.resolveNextHop(address)?.iface ?? ''),
     routedToNaf6: (address) => isNafInterface(this.ipv6.dataPlane().lookupRoute(address)?.iface ?? ''),
     egress6: (address) => this.ipv6.dataPlane().lookupRoute(address)?.iface,
@@ -877,7 +878,8 @@ export class Firewall extends Equipment {
         destinationOf: (...arrival) => this.nat46.destinationOf(...arrival),
         egressOf: (destination) => this.nat46.egressOf(destination),
         nafOf: (ingress) => this.nat46.nafOf(ingress),
-        poolsFor: (rule, probe) => (this.vdoms.contextOfInterface(probe.ingressInterface).settings.centralNat === true
+        matchesRealAddresses: () => this.nat66Rules() !== undefined,
+        poolsFor: (rule, probe) => this.nat66Rules()?.pools46(probe) ?? (this.vdoms.contextOfInterface(probe.ingressInterface).settings.centralNat === true
           ? this.nat66.crossFamilyPoolsFor('nat46', probe) : rule.natPool6 ?? []),
         reserve: (...request) => this.nat46.reserve(...request),
       },
@@ -4106,6 +4108,12 @@ export class Firewall extends Equipment {
   protected connectionIntercepted(_context: PacketContext, _arrived: IPv4Packet): void { return; }
 
   protected routerAdvertised(_iface: string, _router: IPv6Address, _advertisement: NDPRouterAdvertisement): void { return; }
+
+  private forwardAcrossFamilies(ingress: string, packet: IPv6Packet): boolean {
+    const whole = this.nat66Rules()?.crosses64(ingress, packet.destinationIP) === true ? this.fragments6.accept(ingress, packet) : packet;
+    if (whole === null) return true;
+    return this.nat46.forward6(ingress, whole, whole !== packet) || this.nat64.forward6(ingress, whole, whole !== packet);
+  }
 
   protected policyMatched(_rule: SecurityRule): void { return; }
 
