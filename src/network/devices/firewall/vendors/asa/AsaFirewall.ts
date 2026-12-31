@@ -6,7 +6,7 @@ import { logFactsOf } from '../../logging/logFacts';
 import type { PacketContext } from '../../pipeline/PacketContext';
 import { AsaDropCounters } from './asp/AsaDropCounters';
 import { AsaCaptures } from './capture/AsaCaptures';
-import { IPAddress, IP_PROTO_ICMP, IP_PROTO_UDP, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet } from '../../../../core/types';
+import { IPAddress, IP_PROTO_ICMP, IP_PROTO_UDP, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet, type IPv6Address, type NDPRouterAdvertisement } from '../../../../core/types';
 import { certificateMapPermits } from '@/network/devices/router/pki/CertificateMap';
 import type { SshHostKey, SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
 import { Firewall, type FirewallOptions, type ReplayRejection } from '../../Firewall';
@@ -544,6 +544,8 @@ export class AsaFirewall extends Firewall {
   protected override nat66Rules(): Nat66Rules { return this.nat6; }
 
   protected override connectionIntercepted(context: PacketContext, arrived: IPv4Packet): void { this.threatDetection?.intercepted(context, arrived); }
+
+  protected override routerAdvertised(iface: string, router: IPv6Address, advertisement: NDPRouterAdvertisement): void { this.ipv6Settings().advertised(iface, router, advertisement); }
 
   protected override policyMatched(rule: SecurityRule): void {
     const line = this.accessPolicy().compiler.lineOf(rule.id);

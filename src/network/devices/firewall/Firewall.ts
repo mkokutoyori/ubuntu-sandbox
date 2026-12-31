@@ -39,6 +39,7 @@ import {
   ETHERTYPE_IPV4,
   ETHERTYPE_IPV6,
   IPv6Address,
+  type NDPRouterAdvertisement,
   type IPv6Packet,
   IPAddress,
   IP_PROTO_ICMP,
@@ -465,6 +466,7 @@ export class Firewall extends Equipment {
     deliverOspfv3: (iface, packet) => { if (this.runsRoutingDaemons()) this.l3.routingForInterface(iface).getOspf6().receive(iface, packet); },
     nat64Forward: (ingress, packet) => this.nat64.forward6(ingress, packet) || this.nat46.forward6(ingress, packet),
     nat66Ingress: (packet, ingress) => this.nat66.ingress(packet, ingress),
+    onRouterAdvertisement: (iface, router, advertisement) => this.routerAdvertised(iface, router, advertisement),
     proxiesNeighbor: (iface, target) => this.nat66.answersFor(iface, target),
     nat66Egress: (probe, packet) => this.nat66.egress(probe, packet),
   });
@@ -4068,6 +4070,8 @@ export class Firewall extends Equipment {
   protected nat66Rules(): Nat66Rules | undefined { return undefined; }
 
   protected connectionIntercepted(_context: PacketContext, _arrived: IPv4Packet): void { return; }
+
+  protected routerAdvertised(_iface: string, _router: IPv6Address, _advertisement: NDPRouterAdvertisement): void { return; }
 
   protected policyMatched(_rule: SecurityRule): void { return; }
 
