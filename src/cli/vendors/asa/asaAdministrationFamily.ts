@@ -16,6 +16,7 @@ export interface AsaAdministrationHost {
   clearLocalUsers(what: 'lockout' | 'fail-attempts', text: string): string;
   showCurrentPrivilege(): string;
   nameAddress(text: string, present: boolean): string;
+  showNamed(on: boolean): string;
 }
 
 type Args = Readonly<Record<string, string | undefined>>;
@@ -94,7 +95,7 @@ export function asaAdministrationFamily(host: () => AsaAdministrationHost): Comm
     ...(['lockout', 'fail-attempts'] as const).map((what) => spec(`clear-aaa-local-user-${what}`, ['clear', 'aaa', 'local', 'user', what, rest('user', 'username NAME, or all')],
       what === 'lockout' ? 'Clear the lockout status of users' : 'Reset the number of failed attempts', ASA_ENABLED_MODES, (args) => host().clearLocalUsers(what, args.user ?? ''))),
     spec('show-curpriv', ['show', 'curpriv'], 'Display current privilege level', ASA_ALL_MODES, () => host().showCurrentPrivilege()),
-    spec('names', ['names'], 'Enable name to IP address mapping', ['config'], () => ''),
+    spec('names', ['names'], 'Enable name to IP address mapping', ['config'], () => host().showNamed(true), () => host().showNamed(false)),
     spec('name', ['name', rest('entry', 'IP address, then the name')], 'Associate a name with an IP address', ['config'],
       (args) => host().nameAddress(args.entry ?? '', true), (args) => host().nameAddress(args.entry ?? '', false)),
   ];

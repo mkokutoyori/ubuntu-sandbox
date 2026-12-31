@@ -118,9 +118,10 @@ export const DEFAULT_KEEPALIVE: Readonly<AsaKeepalive> = Object.freeze({ disable
 const SECRET = /^(key chain .*(?:\n .*)*)|^( key | ikev[12] (?:(?:local|remote)-authentication )?pre-shared-key (?:hex )?|failover (?:key|ipsec pre-shared-key) )\S.*$/gm;
 
 const SNMP_COMMUNITY = /^(snmp-server (?:host .* )?community )\S+/gm;
+const FTP_PASSWORD = /^(logging ftp-server \S+ \S+ \S+ )\S+$/gm;
 const NTP_KEY = /^(ntp authentication-key \d+ \S+ )\S+$/gm;
 
-export function maskAsaSecrets(text: string): string { return text.replace(SECRET, (_whole, keyChain: string | undefined, lead: string) => keyChain ?? `${lead}*****`).replace(NTP_KEY, '$1*****').replace(SNMP_COMMUNITY, '$1*****'); }
+export function maskAsaSecrets(text: string): string { return text.replace(SECRET, (_whole, keyChain: string | undefined, lead: string) => keyChain ?? `${lead}*****`).replace(NTP_KEY, '$1*****').replace(FTP_PASSWORD, '$1*****').replace(SNMP_COMMUNITY, '$1*****'); }
 
 const listed = (word: string, values: readonly (string | number)[]): string[] => (values.length === 0 ? [] : [` ${word} ${values.join(' ')}`]);
 

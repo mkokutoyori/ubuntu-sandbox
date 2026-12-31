@@ -1,6 +1,6 @@
 import { ciscoAsaPbkdf2, isCiscoAsaPbkdf2, verifyCiscoAsaPbkdf2 } from '@/crypto/passwords';
 import type { AsaAdministrationHost } from '@/cli/vendors/asa/asaAdministrationFamily';
-import { isValidIPv4 } from '@/network/core/ip';
+import { isValidIPv4, isValidSubnetMask } from '@/network/core/ip';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_ACCOUNT_SERVICE_TYPES, ASA_CONSOLES, type AsaAaaMethod, type AsaCommandForm, type AsaCommandPrivilege, type AsaConsole } from '../AsaRunningState';
@@ -16,6 +16,8 @@ const PASSWORD_MAX = 127;
 const LOCKOUT_SEC = 600;
 const UNTYPEABLE_SECRET = '\u0000';
 const PRIVILEGE_MODES = ['exec', 'configure'];
+
+const HOST_NAME = /^[A-Za-z_-][A-Za-z0-9_-]{0,62}$/;
 
 const levelIn = (word: string, highest = 15): number | undefined => (/^\d+$/.test(word) && Number(word) <= highest ? Number(word) : undefined);
 
@@ -216,13 +218,21 @@ export class AsaAdministration implements AsaAdministrationHost {
     const address = words.require((word) => (isValidIPv4(word) ? word : undefined));
     if (!present) {
       const named = words.done() ? [...this.state.names].find(([, held]) => held === address)?.[0] : words.take();
+      if (named !== undefined) this.state.nameDescriptions.delete(named);
       return named !== undefined && this.state.names.delete(named) ? '' : ASA_INVALID_INPUT;
     }
-    const name = words.take();
+    if (isValidSubnetMask(address)) return ASA_INVALID_INPUT;
+    const name = words.require((word) => (HOST_NAME.test(word) ? word : undefined));
+    const description = words.accept('description') ? words.rest() : '';
     words.finish();
+    for (const [held, at] of [...this.state.names]) if (at === address && held !== name) { this.state.names.delete(held); this.state.nameDescriptions.delete(held); }
     this.state.names.set(name, address);
+    if (description === '') this.state.nameDescriptions.delete(name);
+    else this.state.nameDescriptions.set(name, description);
     return '';
   }
+
+  showNamed(on: boolean): string { this.state.namesShown = on; return ''; }
 
   lines(): { readonly early: readonly string[]; readonly late: readonly string[] } {
     const { state } = this;

@@ -6,6 +6,7 @@ import { MODES_INTERFACE } from './CiscoConfigCommands';
 import type { BfdSessionRuntime } from '../../../bfd/types';
 import { isValidIPv4 } from '@/network/core/ip';
 import type { BfdAgent } from '../../../bfd/BfdAgent';
+import { bfdSessionDetail } from '@/network/devices/shells/cli/bfdDetail';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 interface IfCtx {
@@ -28,14 +29,8 @@ function agent(router: Router): import('../../../bfd/BfdAgent').BfdAgent | undef
  * ferait perdre a l'import la seule des deux lignes qui compte.
  */
 function bfdEchoSpecs(ctx: IfCtx): CommandSpec[] {
-  const poser = (desactive: boolean) => (): string => {
-    const extra = ctx.r()._getOSPFExtraConfig();
-    for (const iface of ctx.selectedPorts()) {
-      const pending = extra.pendingIfConfig.get(iface) ?? {};
-      if (desactive) pending.bfdEchoDisabled = true;
-      else delete pending.bfdEchoDisabled;
-      extra.pendingIfConfig.set(iface, pending);
-    }
+  const poser = (disabled: boolean) => (): string => {
+    for (const iface of ctx.selectedPorts()) agent(ctx.r())?.setInterfaceEcho(iface, !disabled);
     return '';
   };
   return [{
@@ -118,29 +113,13 @@ function bfdNeighborRow(s: BfdSessionRuntime): string {
     `${padToWidth(bfdStateLabel(s.state), 10)}${s.iface}`;
 }
 
-function bfdNeighborDetail(s: BfdSessionRuntime, echo: boolean): string[] {
-  return [
-    `Session state is ${s.state.toUpperCase()} and ` +
-      `${echo ? 'using' : 'not using'} echo function.`,
-    `Local Diag: ${s.localDiag}, Demand mode: 0, Poll bit: 0`,
-    `MinTxInt: ${s.desiredMinTxUs}, MinRxInt: ${s.requiredMinRxUs}, ` +
-      `Multiplier: ${s.detectMultiplier}`,
-    `Received MinTxInt: ${s.remoteMinTxUs}, Received MinRxInt: ${s.remoteMinRxUs}, ` +
-      `Received Diag: ${s.remoteDiag}`,
-  ];
-}
-
-function bfdEchoEnabled(router: Router, iface: string): boolean {
-  return !router._getOSPFExtraConfig().pendingIfConfig.get(iface)?.bfdEchoDisabled;
-}
-
 function bfdNeighborsView(ctx: ShowCtx, details: boolean): string {
   const a = agent(ctx.r());
   if (!a) return '';
   const lines = [BFD_NEIGHBORS_HEADER];
   for (const s of a.listSessions()) {
     lines.push(bfdNeighborRow(s));
-    if (details) lines.push(...bfdNeighborDetail(s, bfdEchoEnabled(ctx.r(), s.iface)));
+    if (details) lines.push(...bfdSessionDetail(s, []));
   }
   return lines.join('\n');
 }
