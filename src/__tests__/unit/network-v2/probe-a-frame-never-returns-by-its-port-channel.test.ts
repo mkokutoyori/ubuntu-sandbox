@@ -19,7 +19,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { CiscoSwitch } from '@/network/devices/CiscoSwitch';
 import { HuaweiSwitch } from '@/network/devices/HuaweiSwitch';
-import type { Switch } from '@/network/devices/Switch';
 import { Cable } from '@/network/hardware/Cable';
 import type { Port } from '@/network/hardware/Port';
 import { ETHERTYPE_IPV4, MACAddress, type EthernetFrame } from '@/network/core/types';
@@ -34,7 +33,7 @@ interface Vendor {
   readonly name: string;
   readonly members: readonly [string, string];
   readonly hosts: readonly [string, string];
-  readonly make: (name: string) => Switch;
+  readonly make: (name: string) => CiscoSwitch | HuaweiSwitch;
   readonly bundle: readonly string[];
 }
 
@@ -52,7 +51,7 @@ const VENDORS: readonly Vendor[] = [
 ];
 
 describe.each(VENDORS)('$name: a bundle is one bridge port', ({ members, hosts, make, bundle }) => {
-  let near: Switch;
+  let near: CiscoSwitch | HuaweiSwitch;
   let sent: string[];
 
   const receive = (port: string, received: EthernetFrame): void => near.getPort(port)!.receiveFrame(received);
