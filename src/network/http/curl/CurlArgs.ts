@@ -68,6 +68,7 @@ export interface CurlOptions {
   outputs: string[];
   ftpPort: string | null;
   listOnly: boolean;
+  useAscii: boolean;
   disableEprt: boolean;
   compressed: boolean;
   disableEpsv: boolean;
@@ -102,7 +103,7 @@ const NO_SOURCES: CurlArgsSources = { readFile: () => null, manualBuiltIn: false
  */
 export const LITTERAL = '\u0000';
 
-const SHORT_NO_ARG = 'IksSvfLOiVl46GNg';
+const SHORT_NO_ARG = 'IksSvfLOiVl46GNgB';
 
 const SHORT_WITH_ARG = 'owXdHuAbceDTFmEPxr';
 
@@ -124,6 +125,7 @@ const LONG_NO_ARG: Record<string, string> = {
   version: 'V',
   'retry-all-errors': 'retry-all-errors',
   'list-only': 'l',
+  'use-ascii': 'B',
   'disable-eprt': 'disable-eprt',
   eprt: 'eprt',
   'disable-epsv': 'disable-epsv',
@@ -285,6 +287,7 @@ function defaults(): CurlOptions {
     localPorts: null,
     ftpPort: null,
     listOnly: false,
+    useAscii: false,
     disableEprt: false,
     compressed: false,
     disableEpsv: false,
@@ -500,6 +503,7 @@ function applyFlag(opts: CurlOptions, letter: string): void {
   switch (letter) {
     case 'I': opts.head = true; break;
     case 'l': opts.listOnly = true; break;
+    case 'B': opts.useAscii = true; break;
     case '4': opts.ipFamily = 4; break;
     case '6': opts.ipFamily = 6; break;
     case 'compressed': opts.compressed = true; break;

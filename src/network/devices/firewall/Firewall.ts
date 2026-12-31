@@ -18,7 +18,7 @@ import { NetFlowAgent } from '@/network/netflow/NetFlowAgent';
 import { IP_PROTO_GRE } from '@/network/gre/types';
 import { IP_PROTO_IGMP } from '@/network/igmp/types';
 import { ipv4HeaderOptionsOf, type Ipv4SendRequest } from '@/network/layers/internet/Ipv4Egress';
-import { UDP_PORT_BFD_CONTROL } from '@/network/bfd/types';
+import { UDP_PORT_BFD_CONTROL, UDP_PORT_BFD_ECHO, UDP_PORT_BFD_MULTIHOP } from '@/network/bfd/types';
 import { LldpAgent } from '@/network/lldp/LldpAgent';
 import { ETHERTYPE_LLDP } from '@/network/lldp/types';
 import { resolveLldp } from './l2/LldpIntent';
@@ -162,10 +162,9 @@ import { deliverLocally } from './l3/LocalDelivery';
 import { ControlPlaneUdpEndpoint } from '../udp/ControlPlaneUdpEndpoint';
 import { dhcpServerId, type FirewallDhcp } from './l3/FirewallDhcp';
 import { DeviceInventory, observationOf, type DetectedDevice } from './identity/DeviceInventory';
-import type { TcpSocket, TcpStack } from '../../tcp/TcpStack';
+import type { TcpConnectOptions, TcpSocket, TcpStack } from '../../tcp/TcpStack';
 import type { TcpInfo } from '../../tcp/TcpInfo';
 import { buildFirewallAgents } from './FirewallAgents';
-import { ipv6TcpHost } from '../router/ipv6TcpHost';
 import { isBgpSegment } from './routing/FirewallBgp';
 import { AccessMatrix, SUPER_ADMIN } from './authz/AccessMatrix';
 import { AuthPortal, type RemoteAuthOutcome } from './auth/AuthPortal';
@@ -178,6 +177,7 @@ import type { PasswordHistory } from './identity/PasswordHistory';
 import { FirewallIpv6, probeOf } from './l3/FirewallIpv6';
 import { FirewallNat66, type Nat66Rules } from './nat/FirewallNat66';
 import type { PolicyDecision } from './policy/PolicyEvaluator';
+import type { Dhcpv6RelayBindings, Dhcpv6RelayDestination } from '@/network/dhcpv6/Dhcpv6RelayBindings';
 import { FirewallDhcp6, type Dhcp6Scope } from './l3/FirewallDhcp6';
 import type { PolicyProbe } from './policy/PolicyProbe';
 import { FirewallPing6 } from './diag/FirewallPing6';
@@ -230,7 +230,7 @@ import { SslOffload, type SslOffloadMode } from './inspection/SslOffload';
 import { ModeCfgPool } from './vpn/ModeCfgPool';
 import type { CryptoMapEntry, IkeConfigReply, IkeConfigRequest } from '../../ipsec/IPSecTypes';
 import type { NtpAgent } from '../../ntp/NtpAgent';
-import { FirewallPing, hostAddressOf, isPingRefusal, type FirewallPingEgress } from './diag/FirewallPing';
+import { FirewallPing, hostAddressOf, isPingRefusal, type EchoSettings, type FirewallPingEgress } from './diag/FirewallPing';
 import type { TracedRoute } from './diag/FirewallTraceroute';
 import { inSameSubnet, ipv4MulticastToMac, isMulticastIpv4, isValidIPv4, isValidIPv6, uint32ToIp } from '../../core/ip';
 import { Logger } from '../../core/Logger';
@@ -302,7 +302,7 @@ import { DOS_DETECTION_WINDOW_MS, type AnomalyAction, type DosFinding } from './
 import { dosFinding, dosTrafficOfIpv4, type DosTraffic } from './dos/DosGate';
 import { LoggingConfig, type Severity } from '../inspection/config/LoggingConfig';
 import { localOriginatedSessions } from './session/LocalOriginatedSessions';
-import { SyslogAgent } from '../../syslog/SyslogAgent';
+import { SyslogAgent, type SyslogStream, type SyslogStreamOptions } from '../../syslog/SyslogAgent';
 import { DeferredLogRelay } from './logging/DeferredLogRelay';
 import { SyslogCollectorTable } from './logging/SyslogCollectors';
 import { projectLoggingOntoSyslogAgent } from '../../syslog/loggingProjection';
@@ -464,8 +464,10 @@ export class Firewall extends Equipment {
     sessions: (iface) => this.vdoms.contextOfInterface(iface).sessions,
     dhcpv6Server: () => this.dhcp6.getServer(),
     dhcpv6PoolFor: (iface) => this.dhcp6.poolOfInterface(iface),
-    deliverUdp: (iface, packet, udp) => this.bfdClaims(iface, packet.sourceIP.withScopeId(null).toString(), udp) || this.dnsServer.handleUdp(iface, packet, udp),
-    deliverTcp: (iface, packet) => { if (isBgpSegment(packet) && this.runsRoutingDaemons()) this.tcp.handleIp6(iface, packet.sourceIP, packet); },
+    deliverUdp: (iface, packet, udp) => this.bfdClaims(iface, packet.sourceIP.withScopeId(null).toString(), udp, packet.hopLimit) || this.claimsDhcpv6(iface, packet, udp) || this.dnsServer.handleUdp(iface, packet, udp),
+    dhcpv6RelayTo: (iface) => this.dhcpv6RelayTo(iface),
+    dhcpv6RelayBindings: () => this.dhcpv6RelayBindings(),
+    deliverTcp: (iface, packet) => { if (answersProxiedConnection(this.tcp, packet) || (isBgpSegment(packet) && this.runsRoutingDaemons())) this.tcp.handleIp6(iface, packet.sourceIP, packet); },
     deliverOspfv3: (iface, packet) => { if (this.runsRoutingDaemons()) this.l3.routingForInterface(iface).receiveOspf6(iface, packet); },
     nat64Forward: (ingress, packet) => this.nat64.forward6(ingress, packet) || this.nat46.forward6(ingress, packet),
     nat66Ingress: (packet, ingress) => this.nat66.ingress(packet, ingress),
@@ -902,6 +904,7 @@ export class Firewall extends Equipment {
       sendArpAware: (p, packet, nextHop) =>
         this.sendIpv4FrameArpAware(p, packet, nextHop),
       sendUdpDatagram: (request) => this.sendUdpDatagram(request),
+      tcpRoutes6: this.ipv6.dataPlane().tcpRoutes(),
       sourceAddressFor: (destination) => this.sourceAddressFor(destination),
       resolveRoute: (target, source) => {
         const egress = this.localEgress(target, { source });
@@ -913,7 +916,6 @@ export class Firewall extends Equipment {
         return entry === undefined || ip === undefined ? undefined : { ip, mtu: entry.mtu, up: entry.up };
       },
       isLocalAddress: (ip) => this.interfaces.owningInterface(ip.toString()) !== undefined,
-      ipv6Tcp: ipv6TcpHost(() => this.ipv6.dataPlane(), (iface) => this.getPort(iface)),
       sendUdp: (destIp, port, payload, destinationPort) => this.sendUdpToPeer(destIp, port, payload, destinationPort),
       cryptoMaps: cryptoMapHostPorts(() => this.cryptoMapPolicy, (routes) => {
         this.getVdom().routes.replaceSourceRoutes(REVERSE_ROUTE_SOURCE, reverseRouteRecords(routes, (peer) => this.localEgress(peer, {})?.iface));
@@ -1296,8 +1298,8 @@ export class Firewall extends Equipment {
 
   resolvedAddressOf(target: string): string | null { return hostAddressOf(target, { resolveName: (name) => this.resolveHostName(name) }); }
 
-  probeTcp(address: string, port: number): boolean {
-    const socket = this.tcp.connect(address, port);
+  probeTcp(address: string, port: number, opts: Pick<TcpConnectOptions, 'localIp' | 'localPort'> = {}): boolean {
+    const socket = this.tcp.connect(address, port, opts);
     const established = socket !== null && socket.state === 'established';
     socket?.close();
     return established;
@@ -1305,7 +1307,10 @@ export class Firewall extends Equipment {
 
   localAddressToward(address: string): string | undefined { return this.resolveEgress(address)?.source; }
 
-  egressInterfaceOf(address: string): string | undefined { return this.routedEgress(address, this.activeVdom)?.iface; }
+  egressInterfaceOf(address: string): string | undefined {
+    if (isValidIPv6(address)) return this.ipv6.dataPlane().resolveEgress(new IPv6Address(address))?.iface;
+    return this.routedEgress(address, this.activeVdom)?.iface;
+  }
 
   runTelnet(target: string, rawPort: string | undefined): string {
     const port = rawPort === undefined ? 23 : Number(rawPort);
@@ -1330,7 +1335,7 @@ export class Firewall extends Equipment {
     return lines.join('\n');
   }
 
-  beginPing(target: string) { return this.ping.begin(target); }
+  beginPing(target: string, asked?: EchoSettings) { return this.ping.begin(target, asked); }
 
   private answersEcho(address: string): boolean {
     const run = this.ping.begin(address);
@@ -1424,6 +1429,10 @@ export class Firewall extends Equipment {
     return answered === null && this.dnsClient.awaitingReply(name, family);
   }
 
+  async awaitHostReply(name: string): Promise<string | null> {
+    return (await this.dnsClient.awaitReply(name)).find(isValidIPv4) ?? null;
+  }
+
   async awaitHostName(name: string, family: 'ipv4' | 'ipv6' = 'ipv4'): Promise<void> {
     await this.dnsClient.resolveAwaiting(name, family);
   }
@@ -1509,10 +1518,8 @@ export class Firewall extends Equipment {
       packet.sourceIP, udp.destinationPort, udp.sourcePort, udp.payload);
   }
 
-  openTcpStream(
-    ip: string, port: number, opts: { onOpen?: () => void; onClose?: () => void },
-  ): TcpSocket | null {
-    return this.tcp.connect(ip, port, opts);
+  openTcpStream(ip: string, port: number, { onOpen, onClose }: SyslogStreamOptions): SyslogStream | null {
+    return this.tcp.connect(ip, port, { onOpen, onClose });
   }
 
   async tcpConnect(destination: string, port: number): Promise<TcpSocket | null> {
@@ -1537,11 +1544,15 @@ export class Firewall extends Equipment {
   });
 
   private replyDnsOverIpv6(to: string, port: number, payload: Uint8Array): void {
-    const destination = new IPv6Address(to);
+    this.sendUdpDatagram6(new IPv6Address(to), port, DNS_PORT, payload);
+  }
+
+  sendUdpDatagram6(destination: IPv6Address, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes?: number): boolean {
     const plane = this.ipv6.dataPlane();
     const egress = plane.resolveEgress(destination);
-    if (egress === null) return;
-    plane.sendUdpDatagram(egress, destination, { sourcePort: DNS_PORT, destinationPort: port, payload });
+    if (egress === null) return false;
+    plane.sendUdpDatagram(egress, destination, { sourcePort, destinationPort, payload, payloadBytes });
+    return true;
   }
 
   setDns64(settings: FirewallDns64Settings | undefined, vdom?: string): void {
@@ -3413,6 +3424,7 @@ export class Firewall extends Equipment {
           sendFrame: (iface, frame) => { this.sendFrame(iface, frame); },
           sendIpv4FrameArpAware: (iface, packet, nextHop) => this.sendIpv4FrameArpAware(iface, packet, nextHop),
           sendIpv6FrameNdpAware: (iface, packet, nextHop) => { this.ipv6.dataPlane().sendFrameNdpAware(iface, packet, nextHop); },
+          sendUdpDatagram: (request) => this.sendUdpDatagram(request),
         },
         () => this.getBus(),
         () => this.getScheduler(),
@@ -3441,9 +3453,13 @@ export class Firewall extends Equipment {
     }
     for (const ip of bfdPeers) {
       const egress = this.routedEgress(ip, this.activeVdom);
-      if (egress !== undefined && this.getPort(egress.iface) !== undefined) agent?.ensureSession(egress.iface, ip);
+      if (agent !== null) this.watchBgpPeer(agent, ip, egress?.iface);
     }
     return undefined;
+  }
+
+  protected watchBgpPeer(agent: BfdAgent, ip: string, egress: string | undefined): void {
+    if (egress !== undefined && this.getPort(egress) !== undefined) agent.ensureSession(egress, ip);
   }
 
   applyBfdNeighbors(neighbours: ReadonlyArray<{ ip: string; interface: string }>): string | undefined {
@@ -3611,15 +3627,29 @@ export class Firewall extends Equipment {
   }
 
   private answeredByBfd(iface: string, packet: IPv4Packet): boolean {
-    if (packet.protocol !== IP_PROTO_UDP || this.bfdAgentInstance === null) return false;
+    if (packet.protocol !== IP_PROTO_UDP) return false;
     const udp = packet.payload as UDPPacket | undefined;
-    return udp?.type === 'udp' && this.bfdClaims(iface, packet.sourceIP.toString(), udp);
+    return udp?.type === 'udp' && this.bfdClaims(iface, packet.sourceIP.toString(), udp, packet.ttl);
   }
 
-  private bfdClaims(iface: string, source: string, udp: UDPPacket): boolean {
-    if (this.bfdAgentInstance === null || udp.destinationPort !== UDP_PORT_BFD_CONTROL) return false;
-    this.bfdAgentInstance.handleUdp(iface, source, udp);
+  protected claimsDhcpv6(_iface: string, _packet: IPv6Packet, _udp: UDPPacket): boolean { return false; }
+
+  protected dhcpv6RelayTo(_iface: string): readonly Dhcpv6RelayDestination[] { return []; }
+
+  protected dhcpv6RelayBindings(): Dhcpv6RelayBindings | undefined { return undefined; }
+
+  protected countsUnexpectedBfd(): boolean { return false; }
+
+  private bfdClaims(iface: string, source: string, udp: UDPPacket, hopLimit: number): boolean {
+    if (udp.destinationPort !== UDP_PORT_BFD_CONTROL && udp.destinationPort !== UDP_PORT_BFD_MULTIHOP) return false;
+    if (this.bfdAgentInstance === null && !this.countsUnexpectedBfd()) return false;
+    this.getBfdAgent().handleUdp(iface, source, udp, hopLimit);
     return true;
+  }
+
+  private bfdEchoes(iface: string, packet: IPv4Packet): boolean {
+    if (this.bfdAgentInstance === null || packet.protocol !== IP_PROTO_UDP) return false;
+    return (packet.payload as UDPPacket | undefined)?.destinationPort === UDP_PORT_BFD_ECHO && this.bfdAgentInstance.handleEcho(iface, packet);
   }
 
   private netflowAgentInstance: NetFlowAgent | null = null;
@@ -4487,6 +4517,7 @@ export class Firewall extends Equipment {
   ): void {
     if (!packet || packet.type !== 'ipv4') return;
     if (ipv4HeaderProblem(packet)) return;
+    if (this.bfdEchoes(portName, packet)) return;
 
     if (isIPv4Fragment(packet)) {
       const options = this.ingressOptions(portName);

@@ -1,5 +1,7 @@
+import type { DefaultTftpServer } from './files/AsaFileUrl';
 import { AsaIcmpRules } from './AsaIcmpRules';
 import { AsaBanners } from './AsaBanners';
+import type { SmtpServer } from './logging/AsaLoggingSettings';
 import type { AsaNatRule } from './nat/AsaNatRules';
 
 export type AsaManagementService = 'ssh' | 'telnet';
@@ -32,7 +34,12 @@ export interface AsaRouteLine {
 export interface AsaDnsServerGroup {
   readonly servers: string[];
   domain: string;
+  retries: number;
+  timeout: number;
 }
+
+export const DNS_DEFAULT_RETRIES = 2;
+export const DNS_DEFAULT_TIMEOUT = 2;
 
 export const ASA_ACCOUNT_SERVICE_TYPES = ['admin', 'nas-prompt', 'remote-access'] as const;
 export type AsaAccountServiceType = typeof ASA_ACCOUNT_SERVICE_TYPES[number];
@@ -98,11 +105,21 @@ export class AsaRunningState {
   loginPassword: string | null = null;
   startupConfiguration: string | null = null;
   readonly denyFlow: { 'alert-interval'?: number; 'deny-flow-max'?: number } = {};
+  smtpServers: readonly SmtpServer[] = [];
+  ftpPassive = true;
+  tftpServer?: DefaultTftpServer;
+  sshStrictHostKeyCheck = true;
   readonly names = new Map<string, string>();
+  readonly nameDescriptions = new Map<string, string>();
+  namesShown = true;
   readonly addressMethods = new Map<string, 'manual' | 'CONFIG' | 'DHCP'>();
   readonly forcedSpeeds = new Map<string, number>();
   readonly forcedDuplexes = new Map<string, 'full' | 'half'>();
   readonly staticArps = new Map<string, string>();
+
+  nameLines(): readonly string[] {
+    return [...this.names].map(([name, address]) => ['name', address, name, ...(this.nameDescriptions.has(name) ? ['description', this.nameDescriptions.get(name)] : [])].join(' '));
+  }
 
   addressNamed(word: string): string { return this.names.get(word) ?? word; }
 }

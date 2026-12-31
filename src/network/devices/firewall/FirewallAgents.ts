@@ -4,8 +4,7 @@ import { ikePortFor } from '../../ipsec/exchange/IkeWire';
 import type { Port } from '../../hardware/Port';
 import type { IEventBus } from '../../../events/EventBus';
 import type { IScheduler } from '../../../events/Scheduler';
-import type { ipv6TcpHost } from '../router/ipv6TcpHost';
-import { TcpStack } from '../../tcp/TcpStack';
+import { TcpStack, type TcpHost } from '../../tcp/TcpStack';
 import { IPSecEngine } from '../../ipsec/IPSecEngine';
 import type { CryptoMapHostPorts } from './vpn/CryptoMapDataPlane';
 import { RadiusClientAgent } from '../../radius/RadiusClientAgent';
@@ -35,7 +34,7 @@ export interface FirewallAgentDeps {
   readonly resolveRoute?: (targetIp: string, localIp?: string) => { iface: string; nextHopIp: string } | null;
   readonly virtualInterface?: (name: string) => { ip: string; mtu: number; up: boolean } | undefined;
   readonly isLocalAddress?: (ip: IPAddress) => boolean;
-  readonly ipv6Tcp?: ReturnType<typeof ipv6TcpHost>;
+  readonly tcpRoutes6: Partial<TcpHost>;
   readonly cryptoMaps?: CryptoMapHostPorts;
 }
 
@@ -77,7 +76,7 @@ export function buildFirewallAgents(deps: FirewallAgentDeps): FirewallAgents {
     resolveRoute: deps.resolveRoute,
     virtualInterface: deps.virtualInterface,
     isLocalAddress: deps.isLocalAddress,
-    ...deps.ipv6Tcp,
+    ...deps.tcpRoutes6,
     ...deps.cryptoMaps,
   };
 

@@ -1396,6 +1396,13 @@ export class TcpStack {
     return null;
   }
 
+  localPortTaken(port: PortNumber, remoteIp: string, remotePort: number): boolean { return this.bindConflicts(port, remoteIp, remotePort, false); }
+
+  through(iface: string): TcpStack {
+    const connect: TcpStack['connect'] = (address, port, opts) => this.connect(address, port, { ...opts, iface });
+    return new Proxy<TcpStack>(this, { get: (stack, key, bound) => (key === 'connect' ? connect : Reflect.get(stack, key, bound)) });
+  }
+
   connect(rawRemoteIp: string, remotePort: number, opts: TcpConnectOptions = {}): TcpSocket | null {
     if (!this.enabled) return null;
     const wantedIp = canonicalIpText(rawRemoteIp);
@@ -3775,18 +3782,21 @@ export class TcpStack {
     void this.startedAtMs;
   }
 
+  private nextHopThrough(iface: string, targetIp: string, localIp?: string): string {
+    const routed = this.host.resolveRoute?.(targetIp, localIp);
+    return routed?.iface === iface ? routed.nextHopIp : targetIp;
+  }
+
   private resolveEgress(
     targetIp: string, iface?: string, localIp?: string,
   ): { name: string; port?: import('../hardware/Port').Port; srcIp: string; nextHopIp: string } | null {
     if (iface !== undefined) {
       const forced = this.host.getPort(iface);
       const src = forced?.getIPAddress();
+      const virtual = forced === undefined ? this.host.virtualInterface?.(iface) : undefined;
+      if (virtual?.up === true) return { name: iface, srcIp: virtual.ip, nextHopIp: this.nextHopThrough(iface, targetIp, localIp) };
       if (!forced || !src) return null;
-      const routed = this.host.resolveRoute?.(targetIp, localIp);
-      return {
-        name: forced.getName(), port: forced, srcIp: src.toString(),
-        nextHopIp: routed?.iface === iface ? routed.nextHopIp : targetIp,
-      };
+      return { name: forced.getName(), port: forced, srcIp: src.toString(), nextHopIp: this.nextHopThrough(iface, targetIp, localIp) };
     }
     if (ipFamilyOf(targetIp) === 'ipv6') return this.resolveEgress6(targetIp);
     // Ce qui arrive ici est censé être une adresse : la résolution de nom

@@ -19,11 +19,11 @@ export function echoDataBytesForDatagram(datagramBytes: number): number {
 export function buildEchoRequest(
   source: string, destination: string,
   identifier: number, sequence: number, dataSize = ECHO_DATA_BYTES,
-  ttl = 64,
+  ttl = 64, data?: readonly number[],
 ): IPv4Packet {
   const icmp: ICMPPacket = {
     type: 'icmp', icmpType: 'echo-request', code: 0,
-    id: identifier, sequence, dataSize,
+    id: identifier, sequence, dataSize, ...(data === undefined ? {} : { data }),
   };
   const packet: IPv4Packet = {
     type: 'ipv4', version: 4, ihl: 5, tos: 0,

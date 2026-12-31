@@ -1,3 +1,4 @@
+import { PathClock } from '../../../core/time/PathClock';
 import { IP_PROTO_UDP, type IPv4Packet, type UDPPacket } from '../../../core/types';
 import { udpDatagram } from './FirewallEgress';
 import {
@@ -25,6 +26,9 @@ const QUERY_TYPE: Record<DnsAddressFamily, { readonly code: number; readonly nam
 export interface FirewallDnsSettings {
   readonly primary: string;
   readonly secondary: string;
+  readonly further?: readonly string[];
+  readonly retries?: number;
+  readonly timeoutMs?: number;
   readonly domain: string;
   readonly cacheNotFound?: boolean;
   readonly cacheTtlSeconds?: number;
@@ -92,7 +96,7 @@ export class FirewallDnsClient {
   getSettings(): FirewallDnsSettings { return this.settings; }
 
   servers(): readonly string[] {
-    const declared = [this.settings.primary, this.settings.secondary];
+    const declared = [this.settings.primary, this.settings.secondary, ...(this.settings.further ?? [])];
     const learned = this.deps.learnedServers?.() ?? [];
     return [...new Set([...declared, ...learned])]
       .filter(server => server.length > 0 && server !== '0.0.0.0');
@@ -137,7 +141,10 @@ export class FirewallDnsClient {
 
   async resolveAwaiting(fqdn: string, family: DnsAddressFamily = 'ipv4'): Promise<readonly string[]> {
     const known = this.resolve(fqdn, family);
-    if (known.length > 0) return known;
+    return known.length > 0 ? known : this.awaitReply(fqdn, family);
+  }
+
+  async awaitReply(fqdn: string, family: DnsAddressFamily = 'ipv4'): Promise<readonly string[]> {
     const code = QUERY_TYPE[family].code;
     for (let poll = 0; poll < LATE_REPLY_POLLS; poll++) {
       const outstanding = [...this.inflight.values()].some(query => query.fqdn === fqdn && query.qtype === code);
@@ -167,14 +174,20 @@ export class FirewallDnsClient {
     const type = QUERY_TYPE[family];
     let refusal: ResolutionResult = UNANSWERED;
     this.asked.set(fqdn.toLowerCase(), fqdn);
-    for (const server of this.servers()) {
+    const silent = new Set(this.servers());
+    const attempts = Array.from({ length: (this.settings.retries ?? 0) + 1 }, (_, round) => [...silent].map((server) => ({ server, round }))).flat();
+    for (const { server, round } of attempts) {
+      if (!silent.has(server)) continue;
       const id = nextDnsTransactionId();
       const message = buildLegacyQueryMessage(id, fqdn, type.name);
       if (!message) return UNANSWERED;
 
       const collected: PendingQuery = { id, qtype: type.code, fqdn, records: [], late: false };
       this.inflight.set(id, collected);
+      const startedAt = PathClock.now();
       this.deps.send(server, this.nextSourcePort(), encodeDnsMessage(message));
+      if (PathClock.now() - startedAt > (this.settings.timeoutMs ?? Infinity) * 2 ** round) { this.inflight.delete(id); continue; }
+      if (collected.rcode !== undefined) silent.delete(server);
 
       if (collected.records.length > 0) {
         this.inflight.delete(id);

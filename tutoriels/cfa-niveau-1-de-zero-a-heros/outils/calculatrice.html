@@ -1,0 +1,2500 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculatrice financière d'entraînement</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f4f3ef; --panel: #ffffff; --text: #1d2126; --muted: #5a626c; --line: #d9d8d2;
+  --accent: #1f5f99; --accent-text: #ffffff; --good: #1b6e3c; --bad: #a83226; --chip: #eceae4; --next: #ffd84d;
+  --simple: #257de0; --compound: #f47230; --continuous: #00b894;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #15181c; --panel: #1f2329; --text: #e8eaed; --muted: #a5adb8; --line: #363c45;
+    --accent: #8cc1f2; --accent-text: #10202f; --good: #7ed39c; --bad: #ff9d90; --chip: #2d333b;
+  --simple: #338ced; --compound: #e76624; --continuous: #00a888;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #15181c; --panel: #1f2329; --text: #e8eaed; --muted: #a5adb8; --line: #363c45;
+  --accent: #8cc1f2; --accent-text: #10202f; --good: #7ed39c; --bad: #ff9d90; --chip: #2d333b;
+  --simple: #338ced; --compound: #e76624; --continuous: #00a888;
+}
+:root[data-theme="light"] { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+header { max-width: 1014px; margin: 0 auto; padding: 18px 20px 6px; display: flex; gap: 16px; align-items: baseline; justify-content: space-between; }
+h1 { font-size: 1.3rem; margin: 0; }
+h2 { font-size: 1.05rem; margin: 0 0 8px; }
+h3 { font-size: .95rem; margin: 18px 0 6px; }
+p { margin: 0 0 10px; }
+main { max-width: 1014px; margin: 0 auto; padding: 10px 20px 24px; display: grid; gap: 24px; justify-content: center; align-items: start; grid-template-columns: minmax(0, 390px) minmax(0, 560px); }
+.quiet { background: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; white-space: nowrap; }
+.calculator { background: #24272c; color: #f3f3f0; border-radius: 26px 26px 34px 34px; padding: 16px; box-shadow: 0 10px 28px rgb(0 0 0 / .28); }
+.model { display: flex; justify-content: space-between; font-size: .78rem; letter-spacing: .04em; margin: 0 4px 8px; color: #d4d6da; }
+.screen { background: #c9d2bd; color: #161a12; border-radius: 10px; padding: 7px 12px 9px; min-height: 92px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: inset 0 2px 6px rgb(0 0 0 / .35); }
+.screen.off { background: #aab29f; }
+.indicators { display: flex; flex-wrap: wrap; gap: 0 9px; min-height: 17px; font-size: .7rem; font-weight: 600; }
+.reading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+.reading .label { font-size: 1.05rem; white-space: nowrap; }
+.reading .value { font-size: 1.85rem; line-height: 1.25; white-space: nowrap; }
+.reading .value.long { font-size: 1.35rem; line-height: 1.7; }
+.hint { min-height: 3em; margin: 9px 4px 4px; font-size: .84rem; line-height: 1.5; color: #d4d6da; }
+.keys { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px 8px; }
+.slot { display: flex; flex-direction: column; }
+.slot.tall { grid-column: 5; grid-row: 8 / span 2; }
+.second { height: 17px; font-size: .72rem; font-weight: 600; text-align: center; color: #ffd84d; white-space: nowrap; }
+.key { flex: 1; min-height: 40px; width: 100%; padding: 0; border: 0; border-radius: 8px; font-size: 1rem; font-weight: 600; background: #454a52; color: #fff; box-shadow: 0 2px 0 #0f1113; touch-action: manipulation; user-select: none; }
+.key.long { font-size: .84rem; }
+.key sup, .second sup { font-size: .7em; line-height: 0; }
+.key.digit { background: #f0efe9; color: #1b1d20; font-size: 1.15rem; }
+.key.finance { background: #cfd3d8; color: #15171a; }
+.key.shift { background: #ffd84d; color: #1b1d20; }
+.key:active, .key.pressed { transform: translateY(2px); box-shadow: none; filter: brightness(1.15); }
+.key.next { outline: 3px solid var(--next); outline-offset: 0; }
+.key:focus-visible { outline: 3px solid #8cc1f2; }
+.disclaimer { margin: 12px 4px 0; font-size: .74rem; line-height: 1.4; color: #b9bdc4; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.menu { display: flex; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.menu button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 12px 16px 9px; white-space: nowrap; color: var(--muted); }
+.menu button:focus-visible { outline-offset: -3px; }
+.menu button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.tool { padding: 16px 18px 20px; }
+.note { font-size: .9rem; color: var(--muted); }
+.exercise-list { list-style: none; margin: 0; padding: 0; }
+.exercise-list button { width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 8px 4px; display: flex; justify-content: space-between; gap: 12px; }
+.exercise-list button:hover { background: var(--chip); }
+.exercise-list button:focus-visible { outline-offset: -3px; }
+.exercise-list .done { color: var(--good); font-size: .85rem; white-space: nowrap; }
+details { margin-top: 18px; }
+summary { cursor: pointer; font-weight: 600; }
+.steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; padding: 0; list-style: none; }
+.steps li { background: var(--chip); border: 1px solid transparent; border-radius: 6px; padding: 2px 8px; font-size: .9rem; }
+.steps li.passed { opacity: .5; }
+.steps li.current { background: var(--next); color: #1b1d20; font-weight: 600; }
+.steps li.typed-second { border-color: #b98f00; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.actions button { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 8px 14px; }
+.actions button.main { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+.actions button:disabled { opacity: .45; cursor: default; }
+.verdict { min-height: 1.5em; font-weight: 600; }
+.verdict.good { color: var(--good); }
+.verdict.bad { color: var(--bad); }
+.journal { list-style: none; margin: 0; padding: 0; max-height: 560px; overflow-y: auto; }
+.journal li { display: flex; justify-content: space-between; gap: 14px; padding: 7px 2px; border-bottom: 1px solid var(--line); }
+.journal .typed { color: var(--muted); overflow-wrap: anywhere; }
+.journal .shown { font-family: ui-monospace, Menlo, Consolas, monospace; white-space: nowrap; }
+.shortcuts { width: 100%; border-collapse: collapse; }
+.shortcuts td, .shortcuts th { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; font-weight: 400; }
+kbd { background: var(--chip); border: 1px solid var(--line); border-radius: 5px; padding: 1px 7px; font: inherit; font-size: .9rem; }
+.fields { display: grid; gap: 10px; margin: 12px 0; }
+.fields label { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) 5em; gap: 10px; align-items: center; }
+.fields input, .fields select { font: inherit; color: inherit; accent-color: var(--accent); width: 100%; min-width: 0; margin: 0; }
+.fields input[type="number"], .fields select { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+.fields output { text-align: right; white-space: nowrap; }
+.chart { display: block; width: 100%; height: 260px; touch-action: pan-y; cursor: crosshair; }
+.chart text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .cursor { stroke: var(--muted); stroke-width: 1; }
+.chart .curve { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .dot { stroke: var(--panel); stroke-width: 2; }
+.figures { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; margin: 8px 0 12px; }
+.figures caption { text-align: left; font-weight: 600; padding: 4px 0; }
+.figures th, .figures td { padding: 5px 0 5px 10px; border-bottom: 1px solid var(--line); text-align: right; font-weight: 400; }
+.figures th:first-child { text-align: left; padding-left: 0; }
+.figures thead th { color: var(--muted); font-size: .85rem; }
+.figures .amount { font-weight: 600; }
+.figures td { white-space: nowrap; }
+.line-key { display: inline-block; width: 16px; height: 3px; border-radius: 2px; margin-right: 8px; vertical-align: middle; }
+.chart .zero { stroke: var(--muted); stroke-width: 1; }
+.chart .crossing { fill: var(--panel); stroke: var(--text); stroke-width: 2; }
+.chart .crossing-name { fill: var(--text); font-weight: 600; stroke: var(--panel); stroke-width: 4; paint-order: stroke; }
+.figures tr.read { background: var(--chip); }
+.figures input { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; width: 6.5em; text-align: right; }
+.figures [aria-invalid="true"], .fields [aria-invalid="true"] { border-color: var(--bad); }
+.figures tfoot th, .figures tfoot td { font-weight: 600; }
+.scroll { max-height: 320px; overflow: auto; }
+@media (max-width: 350px) {
+  .second { font-size: .62rem; }
+  .key.long { font-size: .74rem; }
+}
+@media (max-width: 480px) {
+  .fields label { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
+  .fields label > :first-child { grid-column: 1 / -1; }
+  .figures th, .figures td { padding-left: 6px; }
+  .line-key { width: 10px; margin-right: 5px; }
+  .figures .wide { display: none; }
+  .figures input { width: 5em; }
+}
+@media (max-width: 760px) {
+  header { padding: 12px 14px 4px; align-items: center; }
+  h1 { font-size: 1.08rem; }
+  main { grid-template-columns: minmax(0, 430px); padding: 8px 10px 24px; gap: 18px; }
+  .calculator { padding: 12px; border-radius: 20px; scroll-margin-top: 8px; }
+  .hint { min-height: 4.5em; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Calculatrice d'entraînement</h1>
+  <button type="button" class="quiet" id="theme">Thème sombre</button>
+</header>
+<main>
+  <section class="calculator" aria-label="Calculatrice">
+    <p class="model"><span>BA II Plus</span><span>simulateur</span></p>
+    <div class="screen" id="screen">
+      <div class="indicators" id="indicators" aria-label="Indicateurs"></div>
+      <div class="reading" role="status"><span class="label" id="label"></span><span class="value" id="value"></span></div>
+    </div>
+    <p class="hint" id="hint"></p>
+    <div class="keys" id="keys"></div>
+    <p class="disclaimer">Simulateur d'entraînement indépendant, non affilié à Texas Instruments. À l'examen, seul l'appareil réel est accepté.</p>
+  </section>
+  <section class="panel" aria-label="Outils">
+    <div class="menu" id="menu" role="tablist" aria-label="Outils"></div>
+    <div class="tool" id="tool" role="tabpanel" tabindex="0"></div>
+    <template id="drawing"><svg class="chart"></svg></template>
+  </section>
+</main>
+<script id="engine">
+const CalculatorEngine = (() => {
+  'use strict';
+
+  const KEY_ROWS = [
+    [['CPT', 'QUIT'], ['ENTER', 'SET'], ['↑', 'DEL'], ['↓', 'INS'], ['ON/OFF']],
+    [['2nd'], ['CF'], ['NPV'], ['IRR'], ['→']],
+    [['N', 'xP/Y'], ['I/Y', 'P/Y'], ['PV', 'AMORT'], ['PMT', 'BGN'], ['FV', 'CLR TVM']],
+    [['%', 'K'], ['√x'], ['x²'], ['1/x'], ['÷', 'RAND']],
+    [['INV', 'HYP'], ['(', 'SIN'], [')', 'COS'], ['y^x', 'TAN'], ['×', 'x!']],
+    [['LN', 'e^x'], ['7', 'DATA'], ['8', 'STAT'], ['9', 'BOND'], ['−', 'nPr']],
+    [['STO', 'ROUND'], ['4', 'DEPR'], ['5', 'Δ%'], ['6', 'BRKEVN'], ['+', 'nCr']],
+    [['RCL'], ['1', 'DATE'], ['2', 'ICONV'], ['3', 'PROFIT'], ['=', 'ANS']],
+    [['CE/C', 'CLR WORK'], ['0', 'MEM'], ['.', 'FORMAT'], ['+/−', 'RESET']],
+  ];
+  const SECOND_OF = Object.fromEntries(KEY_ROWS.flat().map(([key, second]) => [key, second ?? null]));
+  const KEY_OF_SECOND = Object.fromEntries(KEY_ROWS.flat().filter(([, second]) => second).map(([key, second]) => [second, key]));
+
+  const TVM_KEYS = ['N', 'I/Y', 'PV', 'PMT', 'FV'];
+  const PRIORITY = { '+': 1, '−': 1, '×': 2, '÷': 2, 'y^x': 3, nCr: 4, nPr: 4 };
+  const MAX_PENDING_OPERATIONS = 8;
+  const MAX_PARENTHESES = 15;
+  const MAX_FLOW_GROUPS = 24;
+  const MAX_DATA_POINTS = 50;
+  const MAX_COUNT = 9999;
+  const FLOATING = 9;
+  const DISPLAY_DIGITS = 10;
+  const DAY = 86400000;
+  const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+
+  class CalculatorError extends Error {
+    constructor(code) {
+      super(`Error ${code}`);
+      this.code = code;
+    }
+  }
+  const OVERFLOW = 1;
+  const INVALID_ARGUMENT = 2;
+  const TOO_MANY_PENDING = 3;
+  const OUT_OF_RANGE = 4;
+  const NO_SOLUTION = 5;
+  const INVALID_DATE = 6;
+  const ITERATION_LIMIT = 7;
+  const fail = (code) => { throw new CalculatorError(code); };
+  const demand = (condition, code) => { if (!condition) fail(code); };
+
+  function internal(value) {
+    if (Number.isNaN(value)) fail(INVALID_ARGUMENT);
+    if (!Number.isFinite(value) || Math.abs(value) >= 1e100) fail(OVERFLOW);
+    return Math.abs(value) < 1e-99 ? 0 : Number(value.toPrecision(13));
+  }
+
+  function roundTo(value, decimals) {
+    const factor = 10 ** decimals;
+    const scaled = Math.round(Number((Math.abs(value) * factor).toPrecision(13)));
+    return (Math.sign(value) * scaled) / factor || 0;
+  }
+
+  function group(text, european) {
+    const [whole, fraction] = text.split('.');
+    const grouped = whole.replace(/\B(?=(\d{3})+$)/g, european ? '.' : ',');
+    return fraction === undefined ? grouped : grouped + (european ? ',' : '.') + fraction;
+  }
+
+  function scientific(value, european) {
+    const [mantissa, exponent] = value.toExponential(6).split('e');
+    const short = mantissa.replace(/\.?0+$/, '');
+    return `${european ? short.replace('.', ',') : short}E${Number(exponent)}`;
+  }
+
+  function formatNumber(value, { decimals, europeanSeparators }) {
+    const size = Math.abs(value);
+    if (size >= 1e10 || (decimals === FLOATING && size > 0 && size < 1e-9)) return scientific(value, europeanSeparators);
+    const wholeDigits = Math.trunc(size).toString().length;
+    const shown = Math.min(decimals, DISPLAY_DIGITS - wholeDigits);
+    const rounded = roundTo(size, shown);
+    if (rounded >= 1e10) return scientific(value, europeanSeparators);
+    let text = rounded.toFixed(shown);
+    if (decimals === FLOATING && text.includes('.')) text = text.replace(/\.?0+$/, '');
+    return (value < 0 && rounded > 0 ? '-' : '') + group(text, europeanSeparators);
+  }
+
+  function formatEntry(entry, { europeanSeparators }) {
+    const negative = entry.startsWith('-');
+    return (negative ? '-' : '') + group(negative ? entry.slice(1) : entry, europeanSeparators);
+  }
+
+  const makeDate = (year, month, day) => ({ year, month, day });
+  const serial = ({ year, month, day }) => Date.UTC(year, month - 1, day) / DAY;
+  function dateOfSerial(days) {
+    const date = new Date(days * DAY);
+    return makeDate(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
+  }
+  const daysInMonth = (year, month) => new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const pad = (value) => String(value).padStart(2, '0');
+
+  function checkedDate(date) {
+    demand(date.year >= 1950 && date.year <= 2049, INVALID_DATE);
+    return date;
+  }
+
+  function parseDate(value, european) {
+    demand(value > 0 && value < 100, INVALID_DATE);
+    const [whole, rest] = value.toFixed(4).split('.');
+    const first = Number(whole);
+    const second = Number(rest.slice(0, 2));
+    const shortYear = Number(rest.slice(2));
+    const [day, month] = european ? [first, second] : [second, first];
+    const year = shortYear + (shortYear < 50 ? 2000 : 1900);
+    demand(month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month), INVALID_DATE);
+    return makeDate(year, month, day);
+  }
+
+  function formatDate({ year, month, day }, european) {
+    return european ? `${pad(day)}-${pad(month)}-${year}` : `${pad(month)}-${pad(day)}-${year}`;
+  }
+
+  function days360(from, to) {
+    const start = Math.min(from.day, 30);
+    const end = to.day === 31 && start === 30 ? 30 : to.day;
+    return (to.year - from.year) * 360 + (to.month - from.month) * 30 + end - start;
+  }
+  const daysBetween = (from, to, actual) => (actual ? serial(to) - serial(from) : days360(from, to));
+
+  function monthsEarlier(date, months) {
+    const index = date.year * 12 + date.month - 1 - months;
+    const year = Math.floor(index / 12);
+    const month = (index % 12) + 1;
+    const last = daysInMonth(year, month);
+    const endOfMonth = date.day === daysInMonth(date.year, date.month);
+    return makeDate(year, month, endOfMonth ? last : Math.min(date.day, last));
+  }
+
+  function rootNearestZero(f) {
+    const atZero = f(0);
+    if (Math.abs(atZero) < 1e-13) return 0;
+    const bisect = (inside, outside) => {
+      let low = inside;
+      let high = outside;
+      const sign = Math.sign(f(low));
+      for (let step = 0; step < 200; step++) {
+        const middle = (low + high) / 2;
+        if (middle === low || middle === high) break;
+        if (Math.sign(f(middle)) === sign) low = middle; else high = middle;
+      }
+      return Math.abs(f(low)) <= Math.abs(f(high)) ? low : high;
+    };
+    let above = 0;
+    let below = 0;
+    let signAbove = Math.sign(atZero);
+    let signBelow = signAbove;
+    for (let width = 1e-4; width < 1e7; width *= 1.15) {
+      const nextAbove = Math.sign(f(width));
+      if (nextAbove && nextAbove !== signAbove) return bisect(above, width);
+      if (nextAbove) { above = width; signAbove = nextAbove; }
+      if (width < 0.99999) {
+        const nextBelow = Math.sign(f(-width));
+        if (nextBelow && nextBelow !== signBelow) return bisect(below, -width);
+        if (nextBelow) { below = -width; signBelow = nextBelow; }
+      }
+    }
+    return fail(ITERATION_LIMIT);
+  }
+
+  const discount = (rate, periods) => Math.exp(-periods * Math.log1p(rate));
+  const annuity = (rate, periods) => (rate === 0 ? periods : -Math.expm1(-periods * Math.log1p(rate)) / rate);
+
+  function periodicRate(tvm) {
+    const perCompounding = tvm['I/Y'] / 100 / tvm.compoundings;
+    demand(perCompounding > -1, NO_SOLUTION);
+    return Math.expm1((tvm.compoundings / tvm.payments) * Math.log1p(perCompounding));
+  }
+
+  function solveTvm(tvm, unknown) {
+    const { N, PV, PMT, FV } = tvm;
+    const timing = (rate) => (tvm.begin ? 1 + rate : 1);
+    const balance = (rate) => PV + PMT * timing(rate) * annuity(rate, N) + FV * discount(rate, N);
+    if (unknown === 'I/Y') {
+      const amounts = [PV, N * PMT, FV];
+      demand(amounts.some((amount) => amount > 0) && amounts.some((amount) => amount < 0), NO_SOLUTION);
+      const scale = Math.max(...amounts.map(Math.abs));
+      const rate = rootNearestZero((candidate) => balance(candidate) / scale);
+      return Math.expm1((tvm.payments / tvm.compoundings) * Math.log1p(rate)) * tvm.compoundings * 100;
+    }
+    const rate = periodicRate(tvm);
+    const due = PMT * timing(rate);
+    if (unknown === 'PV') return -(due * annuity(rate, N) + FV * discount(rate, N));
+    if (unknown === 'FV') return -(PV + due * annuity(rate, N)) / discount(rate, N);
+    if (unknown === 'PMT') {
+      const factor = timing(rate) * annuity(rate, N);
+      demand(factor !== 0, NO_SOLUTION);
+      return -(PV + FV * discount(rate, N)) / factor;
+    }
+    if (rate === 0) {
+      demand(PMT !== 0, NO_SOLUTION);
+      return -(PV + FV) / PMT;
+    }
+    const ratio = (due - FV * rate) / (due + PV * rate);
+    demand(ratio > 0 && Number.isFinite(ratio), NO_SOLUTION);
+    return Math.log(ratio) / Math.log1p(rate);
+  }
+
+  function presentValue(flows, rate) {
+    let elapsed = 0;
+    let total = flows.initial;
+    for (const { amount, count } of flows.groups) {
+      total += amount * annuity(rate, count) * discount(rate, elapsed);
+      elapsed += count;
+    }
+    return total;
+  }
+
+  function internalRate(flows) {
+    const amounts = [flows.initial, ...flows.groups.filter(({ count }) => count > 0).map(({ amount }) => amount)];
+    demand(amounts.some((amount) => amount > 0) && amounts.some((amount) => amount < 0), NO_SOLUTION);
+    const scale = Math.max(...amounts.map(Math.abs));
+    return rootNearestZero((rate) => presentValue(flows, rate) / scale) * 100;
+  }
+
+  function amortize(tvm, { first, last }, decimals) {
+    demand(last >= first, OUT_OF_RANGE);
+    const round = (value) => (decimals === FLOATING ? internal(value) : roundTo(value, decimals));
+    const rate = periodicRate(tvm);
+    const payment = round(tvm.PMT);
+    let balance = round(tvm.PV);
+    let before = balance;
+    for (let period = 1; period <= last; period++) {
+      if (period === first) before = balance;
+      const interest = tvm.begin && period === 1 ? 0 : round(roundTo(-rate * balance, 12));
+      balance = internal(balance - interest + payment);
+    }
+    const principal = internal(balance - before);
+    return { balance, principal, interest: internal((last - first + 1) * payment - principal) };
+  }
+
+  function bondSchedule(bond) {
+    demand(serial(bond.settlement) < serial(bond.redemption), INVALID_DATE);
+    const months = 12 / bond.frequency;
+    let coupons = 0;
+    while (serial(monthsEarlier(bond.redemption, coupons * months)) > serial(bond.settlement)) coupons++;
+    const previous = monthsEarlier(bond.redemption, coupons * months);
+    const next = monthsEarlier(bond.redemption, (coupons - 1) * months);
+    const period = bond.actual ? daysBetween(previous, next, true) : 360 / bond.frequency;
+    const accruedDays = daysBetween(previous, bond.settlement, bond.actual);
+    return { coupons, accrued: accruedDays / period, remaining: (period - accruedDays) / period };
+  }
+
+  const accruedInterest = (bond) => (bond.coupon / bond.frequency) * bondSchedule(bond).accrued;
+
+  function bondPrice(bond, yieldPercent) {
+    const { coupons, accrued, remaining } = bondSchedule(bond);
+    const coupon = bond.coupon / bond.frequency;
+    const rate = yieldPercent / 100 / bond.frequency;
+    if (coupons === 1) return (bond.redemptionValue + coupon) / (1 + remaining * rate) - accrued * coupon;
+    const full = (bond.redemptionValue * discount(rate, coupons - 1)
+      + coupon * (1 + annuity(rate, coupons - 1))) * discount(rate, remaining);
+    return full - accrued * coupon;
+  }
+
+  function bondYield(bond) {
+    return rootNearestZero((rate) => (bondPrice(bond, rate * 100 * bond.frequency) - bond.price) / 100) * 100 * bond.frequency;
+  }
+
+  function depreciate(asset) {
+    const { method, life, firstMonth, cost, salvage, year } = asset;
+    demand(life > 0, OUT_OF_RANGE);
+    const base = cost - salvage;
+    const firstShare = (13 - firstMonth) / 12;
+    const yearsSum = (life * (life + 1)) / 2;
+    let taken = 0;
+    let charge = 0;
+    for (let current = 1; current <= year; current++) {
+      const left = base - taken;
+      const share = current === 1 ? firstShare : 1;
+      const declining = ((cost - taken) * asset.decliningRate[method] || 0) / (life * 100) * share;
+      if (method === 'SL') charge = (base / life) * share;
+      else if (method === 'SYD') charge = ((current === 1 ? life * firstShare : life + 2 - current - firstShare) * base) / yearsSum;
+      else if (method === 'DB') charge = declining;
+      else {
+        const lifeLeft = current === 1 ? life : life - (firstShare + current - 2);
+        charge = Math.max(declining, lifeLeft > 0 ? (left / Math.max(lifeLeft, share)) * share : left);
+      }
+      charge = Math.max(0, Math.min(charge, left));
+      taken += charge;
+    }
+    return { charge, bookValue: cost - taken, remaining: base - taken };
+  }
+
+  function summarize(points, mode) {
+    const oneVariable = mode === '1-V';
+    const weight = (point) => (oneVariable ? point.y : 1);
+    const sum = (f) => points.reduce((total, point) => total + weight(point) * f(point), 0);
+    const count = sum(() => 1);
+    demand(count > 0, OVERFLOW);
+    const spread = (f) => {
+      const mean = sum(f) / count;
+      const squares = sum((point) => (f(point) - mean) ** 2);
+      return { mean, sample: count > 1 ? Math.sqrt(squares / (count - 1)) : null, population: Math.sqrt(squares / count) };
+    };
+    return {
+      count,
+      x: spread((point) => point.x),
+      y: spread((point) => point.y),
+      sumX: sum(({ x }) => x),
+      sumX2: sum(({ x }) => x * x),
+      sumY: sum(({ y }) => y),
+      sumY2: sum(({ y }) => y * y),
+      sumXY: sum(({ x, y }) => x * y),
+    };
+  }
+
+  const positiveLog = (value) => {
+    demand(value > 0, INVALID_ARGUMENT);
+    return Math.log(value);
+  };
+
+  function regression(points, mode) {
+    const logX = mode === 'Ln' || mode === 'PWR';
+    const logY = mode === 'EXP' || mode === 'PWR';
+    const pairs = points.map(({ x, y }) => [logX ? positiveLog(x) : x, logY ? positiveLog(y) : y]);
+    demand(pairs.length > 1, OVERFLOW);
+    const mean = (column) => pairs.reduce((total, pair) => total + pair[column], 0) / pairs.length;
+    const [meanX, meanY] = [mean(0), mean(1)];
+    const products = (i, j, a, b) => pairs.reduce((total, pair) => total + (pair[i] - a) * (pair[j] - b), 0);
+    const xx = products(0, 0, meanX, meanX);
+    const yy = products(1, 1, meanY, meanY);
+    const xy = products(0, 1, meanX, meanY);
+    demand(xx > 0, OVERFLOW);
+    const slope = xy / xx;
+    const origin = meanY - slope * meanX;
+    return {
+      a: logY ? Math.exp(origin) : origin,
+      b: mode === 'EXP' ? Math.exp(slope) : slope,
+      r: yy > 0 ? xy / Math.sqrt(xx * yy) : 0,
+      y: (x) => {
+        const line = origin + slope * (logX ? positiveLog(x) : x);
+        return logY ? Math.exp(line) : line;
+      },
+      x: (y) => {
+        demand(slope !== 0, OVERFLOW);
+        const line = ((logY ? positiveLog(y) : y) - origin) / slope;
+        return logX ? Math.exp(line) : line;
+      },
+    };
+  }
+
+  function combinations(n, r, ordered) {
+    demand(Number.isInteger(n) && Number.isInteger(r) && r >= 0 && n >= r, INVALID_ARGUMENT);
+    const picks = ordered ? r : Math.min(r, n - r);
+    let result = 1;
+    for (let i = 0; i < picks; i++) {
+      result *= n - i;
+      if (!ordered) result /= i + 1;
+      demand(result < 1e100, OVERFLOW);
+    }
+    return Math.round(result) === result || result > 1e13 ? result : Math.round(result);
+  }
+
+  function factorial(n) {
+    demand(Number.isInteger(n) && n >= 0, INVALID_ARGUMENT);
+    demand(n <= 69, OVERFLOW);
+    let result = 1;
+    for (let i = 2; i <= n; i++) result *= i;
+    return result;
+  }
+
+  function power(base, exponent) {
+    demand(!(base === 0 && exponent < 0), OVERFLOW);
+    demand(base >= 0 || Number.isInteger(exponent), INVALID_ARGUMENT);
+    return base ** exponent;
+  }
+
+  function applyOperator(operator, left, right) {
+    switch (operator) {
+      case '+': return left + right;
+      case '−': return left - right;
+      case '×': return left * right;
+      case '÷': demand(right !== 0, OVERFLOW); return left / right;
+      case 'y^x': return power(left, right);
+      default: return combinations(left, right, operator === 'nPr');
+    }
+  }
+
+  function trigonometry(name, value, { inverse, hyperbolic, radians }) {
+    if (hyperbolic) {
+      const functions = inverse
+        ? { SIN: Math.asinh, COS: Math.acosh, TAN: Math.atanh }
+        : { SIN: Math.sinh, COS: Math.cosh, TAN: Math.tanh };
+      return functions[name](value);
+    }
+    const unit = radians ? 1 : Math.PI / 180;
+    if (inverse) return { SIN: Math.asin, COS: Math.acos, TAN: Math.atan }[name](value) / unit;
+    const clean = (result) => (Math.abs(result) < 1e-13 ? 0 : result);
+    const sine = clean(Math.sin(value * unit));
+    const cosine = clean(Math.cos(value * unit));
+    if (name === 'SIN') return sine;
+    if (name === 'COS') return cosine;
+    demand(cosine !== 0, OVERFLOW);
+    return sine / cosine;
+  }
+
+  const UNARY = {
+    '√x': (x) => Math.sqrt(x),
+    'x²': (x) => x * x,
+    '1/x': (x) => { demand(x !== 0, OVERFLOW); return 1 / x; },
+    LN: positiveLog,
+    'e^x': Math.exp,
+    'x!': factorial,
+  };
+
+  const factoryFormat = () => ({ decimals: 2, radians: false, europeanDates: false, europeanSeparators: false, algebraic: false });
+  const factoryDate = () => makeDate(1990, 12, 31);
+  const factoryBond = () => ({
+    settlement: factoryDate(), coupon: 0, redemption: factoryDate(), redemptionValue: 100, actual: true, frequency: 2, yield: 0, price: 0,
+  });
+  const factoryAsset = () => ({
+    method: 'SL', decliningRate: { DB: 200, DBX: 200 }, life: 1, firstMonth: 1, cost: 0, salvage: 0, year: 1,
+  });
+
+  const factoryState = () => ({
+    off: false, error: 0, shift: false, inverse: false, hyperbolic: false, compute: false, memoryRequest: null,
+    entry: null, x: 0, changed: true, dirty: false, label: '', percent: null,
+    frames: [[]], constantRequested: false, constant: null, answer: 0,
+    memories: Array(10).fill(0),
+    format: factoryFormat(),
+    tvm: { N: 0, 'I/Y': 0, PV: 0, PMT: 0, FV: 0, payments: 1, compoundings: 1, begin: false },
+    sheet: null,
+    flows: { initial: 0, groups: [] },
+    npv: { rate: 0, value: 0 }, irr: 0,
+    amortization: { first: 1, last: 1 },
+    bond: factoryBond(),
+    conversion: { nominal: 0, effective: 0, compoundings: 1 },
+    dates: { from: factoryDate(), to: factoryDate(), days: 0, actual: true, computed: '' },
+    asset: factoryAsset(),
+    change: { old: 0, new: 0, percent: 0, periods: 1 },
+    breakeven: { FC: 0, VC: 0, P: 0, PFT: 0, Q: 0 },
+    profit: { CST: 0, SEL: 0, MAR: 0 },
+    data: [],
+    statistics: { mode: 'LIN', x: 0, y: 0 },
+  });
+
+  const cycle = (values, current) => values[(values.indexOf(current) + 1) % values.length];
+  const isCount = (value) => Number.isInteger(value) && value >= 1 && value <= MAX_COUNT;
+  const positive = (value) => value > 0;
+
+  function field(label, target, name, { valid, code = OUT_OF_RANGE, compute, after } = {}) {
+    return {
+      label,
+      get: () => target[name],
+      put: (value) => {
+        demand(!valid || valid(value), code);
+        target[name] = value;
+        after?.(value);
+      },
+      ...(compute && { compute: () => { target[name] = internal(compute()); } }),
+    };
+  }
+  const choice = (text, change) => ({ label: '', text, cycle: change });
+  const result = (label, get) => ({ label, get });
+  const computed = (label, target, name, compute) => ({
+    label, get: () => target[name], compute: () => { target[name] = internal(compute()); },
+  });
+
+  function dateField(label, target, name, state, extra = {}) {
+    const european = state.format.europeanDates;
+    return {
+      label,
+      get: () => 0,
+      text: () => (target.computed === name ? `${WEEKDAYS[new Date(serial(target[name]) * DAY).getUTCDay()]} ` : '')
+        + formatDate(target[name], european),
+      put: (value) => {
+        target[name] = parseDate(value, european);
+        if ('computed' in target) target.computed = '';
+      },
+      ...extra,
+    };
+  }
+
+  function listItems(list, limit, make, labels, fields, defaults) {
+    const items = [];
+    const reachable = Math.min(list.length + 1, limit);
+    for (let index = 0; index < reachable; index++) {
+      const existing = list[index];
+      const edit = {
+        ins: () => { if (list.length < limit && existing) list.splice(index, 0, make()); },
+        ...(existing && { del: () => { list.splice(index, 1); } }),
+      };
+      items.push({
+        label: `${labels[0]}${pad(index + 1)}`,
+        get: () => existing?.[fields[0]] ?? 0,
+        put: (value) => { if (existing) existing[fields[0]] = value; else list.push({ ...defaults, [fields[0]]: value }); },
+        ...edit,
+      });
+      if (existing) {
+        items.push({
+          label: `${labels[1]}${pad(index + 1)}`,
+          get: () => existing[fields[1]],
+          put: (value) => {
+            demand(fields[1] !== 'count' || (Number.isInteger(value) && value >= 0 && value <= MAX_COUNT), OUT_OF_RANGE);
+            existing[fields[1]] = value;
+          },
+          ...edit,
+        });
+      }
+    }
+    return items;
+  }
+
+  const SHEETS = {
+    FORMAT: {
+      items: ({ format }) => [
+        field('DEC', format, 'decimals', { valid: (value) => Number.isInteger(value) && value >= 0 && value <= 9 }),
+        choice(() => (format.radians ? 'RAD' : 'DEG'), () => { format.radians = !format.radians; }),
+        choice(() => (format.europeanDates ? 'EUR 31-12-1990' : 'US 12-31-1990'), () => { format.europeanDates = !format.europeanDates; }),
+        choice(() => (format.europeanSeparators ? 'EUR 1.000,00' : 'US 1,000.00'), () => { format.europeanSeparators = !format.europeanSeparators; }),
+        choice(() => (format.algebraic ? 'AOS' : 'Chn'), () => { format.algebraic = !format.algebraic; }),
+      ],
+      clear: (state) => { state.format = factoryFormat(); },
+    },
+    'P/Y': {
+      items: ({ tvm }) => [
+        field('P/Y', tvm, 'payments', { valid: positive, after: (value) => { tvm.compoundings = value; } }),
+        field('C/Y', tvm, 'compoundings', { valid: positive }),
+      ],
+      clear: ({ tvm }) => { tvm.payments = 1; tvm.compoundings = 1; },
+    },
+    BGN: {
+      items: ({ tvm }) => [choice(() => (tvm.begin ? 'BGN' : 'END'), () => { tvm.begin = !tvm.begin; })],
+      clear: ({ tvm }) => { tvm.begin = false; },
+    },
+    CF: {
+      items: ({ flows }) => [
+        field('CFo', flows, 'initial'),
+        ...listItems(flows.groups, MAX_FLOW_GROUPS, () => ({ amount: 0, count: 1 }), ['C', 'F'], ['amount', 'count'], { count: 1 }),
+      ],
+      clear: (state) => { state.flows = { initial: 0, groups: [] }; },
+    },
+    NPV: {
+      items: ({ npv, flows }) => [
+        field('I', npv, 'rate', { valid: (value) => value > -100 }),
+        computed('NPV', npv, 'value', () => presentValue(flows, npv.rate / 100)),
+      ],
+      clear: (state) => { state.npv = { rate: 0, value: 0 }; },
+    },
+    IRR: {
+      items: (state) => [computed('IRR', state, 'irr', () => internalRate(state.flows))],
+      clear: (state) => { state.irr = 0; },
+    },
+    AMORT: {
+      items: ({ tvm, amortization, format }) => {
+        const shift = () => {
+          const length = amortization.last - amortization.first + 1;
+          amortization.first = amortization.last + 1;
+          amortization.last += length;
+        };
+        const outcome = (name) => () => amortize(tvm, amortization, format.decimals)[name];
+        return [
+          { ...field('P1', amortization, 'first', { valid: isCount }), compute: shift },
+          { ...field('P2', amortization, 'last', { valid: isCount }), compute: shift },
+          result('BAL', outcome('balance')), result('PRN', outcome('principal')), result('INT', outcome('interest')),
+        ];
+      },
+      clear: (state) => { state.amortization = { first: 1, last: 1 }; },
+    },
+    BOND: {
+      items: (state) => {
+        const { bond } = state;
+        return [
+          dateField('SDT', bond, 'settlement', state),
+          field('CPN', bond, 'coupon', { valid: (value) => value >= 0 }),
+          dateField('RDT', bond, 'redemption', state),
+          field('RV', bond, 'redemptionValue', { valid: positive }),
+          choice(() => (bond.actual ? 'ACT' : '360'), () => { bond.actual = !bond.actual; }),
+          choice(() => `${bond.frequency}/Y`, () => { bond.frequency = 3 - bond.frequency; }),
+          field('YLD', bond, 'yield', { compute: () => bondYield(bond) }),
+          field('PRI', bond, 'price', { valid: positive, compute: () => bondPrice(bond, bond.yield) }),
+          result('AI', () => accruedInterest(bond)),
+        ];
+      },
+      clear: (state) => { state.bond = factoryBond(); },
+    },
+    ICONV: {
+      items: ({ conversion }) => [
+        field('NOM', conversion, 'nominal', {
+          compute: () => {
+            demand(conversion.effective > -100, OUT_OF_RANGE);
+            return Math.expm1(Math.log1p(conversion.effective / 100) / conversion.compoundings) * conversion.compoundings * 100;
+          },
+        }),
+        field('EFF', conversion, 'effective', {
+          compute: () => {
+            const perPeriod = conversion.nominal / 100 / conversion.compoundings;
+            demand(perPeriod > -1, OUT_OF_RANGE);
+            return Math.expm1(conversion.compoundings * Math.log1p(perPeriod)) * 100;
+          },
+        }),
+        field('C/Y', conversion, 'compoundings', { valid: positive }),
+      ],
+      clear: (state) => { state.conversion = { nominal: 0, effective: 0, compoundings: 1 }; },
+    },
+    DATE: {
+      items: (state) => {
+        const { dates } = state;
+        const locate = (name, origin, direction) => ({
+          compute: () => {
+            demand(Number.isInteger(dates.days), OUT_OF_RANGE);
+            dates[name] = checkedDate(dateOfSerial(serial(dates[origin]) + direction * dates.days));
+            dates.computed = name;
+          },
+        });
+        return [
+          dateField('DT1', dates, 'from', state, locate('from', 'to', -1)),
+          dateField('DT2', dates, 'to', state, locate('to', 'from', 1)),
+          field('DBD', dates, 'days', { compute: () => daysBetween(dates.from, dates.to, dates.actual) }),
+          choice(() => (dates.actual ? 'ACT' : '360'), () => { dates.actual = !dates.actual; }),
+        ];
+      },
+      clear: (state) => { state.dates = { from: factoryDate(), to: factoryDate(), days: 0, actual: true, computed: '' }; },
+    },
+    DEPR: {
+      items: ({ asset }) => {
+        const declining = asset.method in asset.decliningRate;
+        const next = () => { asset.method = cycle(['SL', 'SYD', 'DB', 'DBX'], asset.method); };
+        const outcome = (name) => () => depreciate(asset)[name];
+        return [
+          declining
+            ? { ...field(asset.method, asset.decliningRate, asset.method, { valid: positive }), cycle: next }
+            : choice(() => asset.method, next),
+          field('LIF', asset, 'life', { valid: positive }),
+          field('M01', asset, 'firstMonth', { valid: (value) => value >= 1 && value < 13 }),
+          field('CST', asset, 'cost', { valid: (value) => value >= 0 }),
+          field('SAL', asset, 'salvage', { valid: (value) => value >= 0 }),
+          field('YR', asset, 'year', { valid: isCount, compute: () => asset.year + 1 }),
+          result('DEP', outcome('charge')), result('RBV', outcome('bookValue')), result('RDV', outcome('remaining')),
+        ];
+      },
+      clear: (state) => { state.asset = factoryAsset(); },
+    },
+    'Δ%': {
+      items: ({ change }) => {
+        const growth = () => {
+          demand(change.percent > -100, OUT_OF_RANGE);
+          return (1 + change.percent / 100) ** change.periods;
+        };
+        const ratio = () => {
+          demand(change.old !== 0 && change.new / change.old > 0, OUT_OF_RANGE);
+          return change.new / change.old;
+        };
+        return [
+          field('OLD', change, 'old', { compute: () => change.new / growth() }),
+          field('NEW', change, 'new', { compute: () => change.old * growth() }),
+          field('%CH', change, 'percent', {
+            compute: () => {
+              if (change.periods !== 1) return (ratio() ** (1 / change.periods) - 1) * 100;
+              demand(change.old !== 0, OVERFLOW);
+              return ((change.new - change.old) / change.old) * 100;
+            },
+          }),
+          field('#PD', change, 'periods', { compute: () => Math.log(ratio()) / Math.log(1 + change.percent / 100) }),
+        ];
+      },
+      clear: (state) => { state.change = { old: 0, new: 0, percent: 0, periods: 1 }; },
+    },
+    BRKEVN: {
+      items: ({ breakeven: b }) => {
+        const divided = (top, bottom) => { demand(bottom !== 0, OVERFLOW); return top / bottom; };
+        const formulas = {
+          FC: () => (b.P - b.VC) * b.Q - b.PFT,
+          VC: () => b.P - divided(b.FC + b.PFT, b.Q),
+          P: () => b.VC + divided(b.FC + b.PFT, b.Q),
+          PFT: () => (b.P - b.VC) * b.Q - b.FC,
+          Q: () => divided(b.FC + b.PFT, b.P - b.VC),
+        };
+        return Object.entries(formulas).map(([name, compute]) => field(name, b, name, { compute }));
+      },
+      clear: (state) => { state.breakeven = { FC: 0, VC: 0, P: 0, PFT: 0, Q: 0 }; },
+    },
+    PROFIT: {
+      items: ({ profit }) => [
+        field('CST', profit, 'CST', { compute: () => profit.SEL * (1 - profit.MAR / 100) }),
+        field('SEL', profit, 'SEL', {
+          compute: () => { demand(profit.MAR !== 100, OVERFLOW); return profit.CST / (1 - profit.MAR / 100); },
+        }),
+        field('MAR', profit, 'MAR', {
+          compute: () => { demand(profit.SEL !== 0, OVERFLOW); return ((profit.SEL - profit.CST) / profit.SEL) * 100; },
+        }),
+      ],
+      clear: (state) => { state.profit = { CST: 0, SEL: 0, MAR: 0 }; },
+    },
+    DATA: {
+      items: ({ data }) => listItems(data, MAX_DATA_POINTS, () => ({ x: 0, y: 1 }), ['X', 'Y'], ['x', 'y'], { y: 1 }),
+      clear: (state) => { state.data = []; },
+    },
+    STAT: {
+      items: ({ data, statistics }) => {
+        const { mode } = statistics;
+        const summary = (read) => () => read(summarize(data, mode));
+        const sample = (axis) => summary((all) => { demand(all[axis].sample !== null, OVERFLOW); return all[axis].sample; });
+        const fit = (read) => () => read(regression(data, mode));
+        const head = [
+          choice(() => mode, () => { statistics.mode = cycle(['LIN', 'Ln', 'EXP', 'PWR', '1-V'], mode); }),
+          result('n', summary((all) => all.count)),
+          result('x̄', summary((all) => all.x.mean)), result('Sx', sample('x')), result('σx', summary((all) => all.x.population)),
+        ];
+        const sumsOfX = [result('Σx', summary((all) => all.sumX)), result('Σx²', summary((all) => all.sumX2))];
+        if (mode === '1-V') return [...head, ...sumsOfX];
+        return [
+          ...head,
+          result('ȳ', summary((all) => all.y.mean)), result('Sy', sample('y')), result('σy', summary((all) => all.y.population)),
+          result('a', fit(({ a }) => a)), result('b', fit(({ b }) => b)), result('r', fit(({ r }) => r)),
+          field("X'", statistics, 'x', { compute: () => regression(data, mode).x(statistics.y) }),
+          field("Y'", statistics, 'y', { compute: () => regression(data, mode).y(statistics.x) }),
+          ...sumsOfX,
+          result('Σy', summary((all) => all.sumY)), result('Σy²', summary((all) => all.sumY2)), result('Σxy', summary((all) => all.sumXY)),
+        ];
+      },
+      clear: (state) => { state.statistics = { mode: 'LIN', x: 0, y: 0 }; },
+    },
+    MEM: {
+      items: ({ memories }) => memories.map((_, index) => field(`M${index}`, memories, index)),
+      clear: ({ memories }) => { memories.fill(0); },
+    },
+    RESET: {
+      items: () => [{ label: '', text: () => 'RST ?', reset: true }],
+      clear: () => {},
+    },
+  };
+
+  class CalculatorEngine {
+    constructor({ seed = 1 } = {}) {
+      this.seed = (Math.abs(Math.trunc(seed)) % 2147483646) + 1;
+      this.state = factoryState();
+    }
+
+    snapshot() {
+      return JSON.parse(JSON.stringify(this.state));
+    }
+
+    restore(snapshot) {
+      this.state = JSON.parse(JSON.stringify(snapshot));
+    }
+
+    reset() {
+      this.state = factoryState();
+    }
+
+    item() {
+      const { sheet } = this.state;
+      if (!sheet) return null;
+      const items = SHEETS[sheet.id].items(this.state);
+      sheet.index = Math.min(sheet.index, items.length - 1);
+      return items[sheet.index];
+    }
+
+    press(key) {
+      const { state } = this;
+      if (!(key in SECOND_OF)) throw new RangeError(`unknown key ${key}`);
+      if (key === 'ON/OFF') {
+        const turnedOff = !state.off;
+        this.quit();
+        Object.assign(state, { off: turnedOff, error: 0, shift: false, compute: false, memoryRequest: null });
+        return this.display();
+      }
+      if (state.off) return this.display();
+      if (state.error) {
+        if (key === 'CE/C') {
+          state.error = 0;
+          if (state.sheet) this.loadSafely(); else this.quit();
+        }
+        return this.display();
+      }
+      try {
+        this.dispatch(key);
+      } catch (error) {
+        if (!(error instanceof CalculatorError)) throw error;
+        state.error = error.code;
+        this.clearModifiers();
+      }
+      return this.display();
+    }
+
+    loadSafely() {
+      try {
+        this.load();
+      } catch (error) {
+        if (!(error instanceof CalculatorError)) throw error;
+        this.state.sheet.index = 0;
+        this.load();
+      }
+    }
+
+    clearModifiers() {
+      Object.assign(this.state, { shift: false, inverse: false, hyperbolic: false, compute: false, memoryRequest: null });
+    }
+
+    dispatch(key) {
+      const { state } = this;
+      if (key === '2nd') {
+        state.shift = !state.shift;
+        return;
+      }
+      const name = state.shift ? SECOND_OF[key] : key;
+      state.shift = false;
+      if (name === null) return;
+      if (name === 'INV') { state.inverse = !state.inverse; return; }
+      if (name === 'HYP') { state.hyperbolic = !state.hyperbolic; return; }
+      if (state.memoryRequest && this.memory(name)) return;
+      const wantsResult = state.compute;
+      state.compute = false;
+      if (TVM_KEYS.includes(name)) {
+        if (wantsResult) this.computeTvm(name); else this.storeTvm(name);
+      } else {
+        this.run(name);
+      }
+      state.inverse = false;
+      state.hyperbolic = false;
+    }
+
+    memory(name) {
+      const { state } = this;
+      const request = state.memoryRequest;
+      if (request.kind === 'STO' && !request.operator && ['+', '−', '×', '÷', 'y^x'].includes(name)) {
+        request.operator = name;
+        return true;
+      }
+      state.memoryRequest = null;
+      if (/^\d$/.test(name)) {
+        const slot = Number(name);
+        if (request.kind === 'RCL') this.show(state.memories[slot]);
+        else {
+          state.memories[slot] = request.operator ? internal(applyOperator(request.operator, state.memories[slot], state.x)) : state.x;
+          state.entry = null;
+        }
+        return true;
+      }
+      if (request.kind === 'RCL' && TVM_KEYS.includes(name)) {
+        this.leaveSheet();
+        this.show(state.tvm[name]);
+        state.label = name;
+        return true;
+      }
+      if (request.kind === 'STO' && name === 'RAND') {
+        this.seed = (Math.abs(Math.trunc(state.x)) % 2147483646) + 1;
+        return true;
+      }
+      return false;
+    }
+
+    run(name) {
+      const { state } = this;
+      if (/^[\d.]$/.test(name)) return this.type(name);
+      if (name in PRIORITY) return this.operate(name);
+      if (name in UNARY) return this.show(UNARY[name](state.x));
+      if (name in SHEETS) return this.open(name);
+      switch (name) {
+        case '=': return this.equals();
+        case '(': return this.openParenthesis();
+        case ')': return this.closeParenthesis();
+        case '+/−': return this.negate();
+        case '→': return this.erase();
+        case '%': return this.takePercent();
+        case 'K': state.constantRequested = true; return undefined;
+        case 'ANS': return this.show(state.answer);
+        case 'ROUND': return this.show(state.format.decimals === FLOATING ? Number(state.x.toPrecision(10)) : roundTo(state.x, state.format.decimals));
+        case 'RAND': return this.random();
+        case 'SIN': case 'COS': case 'TAN':
+          return this.show(trigonometry(name, state.x, {
+            inverse: state.inverse, hyperbolic: state.hyperbolic, radians: state.format.radians,
+          }));
+        case 'STO': case 'RCL': state.memoryRequest = { kind: name, operator: null }; return undefined;
+        case 'CPT': return this.computeItem();
+        case 'ENTER': return this.enterItem();
+        case 'SET': return this.changeItem('cycle');
+        case 'INS': return this.changeItem('ins');
+        case 'DEL': return this.changeItem('del');
+        case '↑': return this.move(-1);
+        case '↓': return this.move(1);
+        case 'xP/Y': return this.show(state.x * state.tvm.payments);
+        case 'CLR TVM':
+          for (const key of TVM_KEYS) state.tvm[key] = 0;
+          return this.quit();
+        case 'CLR WORK': return this.clearSheet();
+        case 'CE/C': return this.clearEntry();
+        case 'QUIT': return this.quit();
+        default: return undefined;
+      }
+    }
+
+    show(value) {
+      Object.assign(this.state, {
+        x: internal(value), entry: null, changed: true, dirty: this.state.sheet !== null, label: '', percent: null,
+      });
+    }
+
+    type(character) {
+      const { state } = this;
+      if (state.entry === null) {
+        const item = this.item();
+        if (item && !item.put) this.leaveSheet();
+        state.entry = '';
+      }
+      const digits = state.entry.replace(/\D/g, '').length;
+      if (character === '.') {
+        if (!state.entry.includes('.')) state.entry = `${state.entry || '0'}.`;
+      } else if (digits < DISPLAY_DIGITS || state.entry === '0') {
+        state.entry = state.entry === '0' || state.entry === '-0' ? state.entry.replace('0', character) : state.entry + character;
+      }
+      this.syncEntry();
+    }
+
+    syncEntry() {
+      const { state } = this;
+      Object.assign(state, { x: Number(state.entry) || 0, changed: true, dirty: state.sheet !== null, label: '', percent: null });
+    }
+
+    negate() {
+      const { state } = this;
+      if (state.entry === null) return this.show(-state.x);
+      state.entry = state.entry.startsWith('-') ? state.entry.slice(1) : `-${state.entry}`;
+      return this.syncEntry();
+    }
+
+    erase() {
+      const { state } = this;
+      if (state.entry === null) return;
+      state.entry = state.entry.slice(0, -1);
+      if (state.entry === '' || state.entry === '-') state.entry = '0';
+      this.syncEntry();
+    }
+
+    random() {
+      this.seed = (this.seed * 16807) % 2147483647;
+      this.show(this.seed / 2147483647);
+    }
+
+    frame() {
+      return this.state.frames[this.state.frames.length - 1];
+    }
+
+    reduce(priority) {
+      const { state } = this;
+      const pending = this.frame();
+      while (pending.length && (!state.format.algebraic || PRIORITY[pending[pending.length - 1].operator] >= priority)) {
+        const { value, operator } = pending.pop();
+        state.x = internal(applyOperator(operator, value, state.x));
+      }
+    }
+
+    operate(operator) {
+      const { state } = this;
+      const pending = this.frame();
+      if (!state.changed && pending.length) state.x = pending.pop().value;
+      this.reduce(PRIORITY[operator]);
+      pending.push({ value: state.x, operator });
+      demand(state.frames.reduce((total, one) => total + one.length, 0) <= MAX_PENDING_OPERATIONS, TOO_MANY_PENDING);
+      Object.assign(state, { entry: null, changed: false, constant: null, constantRequested: false, percent: null });
+      if (state.sheet) state.dirty = true; else state.label = '';
+    }
+
+    openParenthesis() {
+      const { state } = this;
+      demand(state.frames.length <= MAX_PARENTHESES, TOO_MANY_PENDING);
+      state.frames.push([]);
+      state.entry = null;
+      state.changed = true;
+    }
+
+    closeParenthesis() {
+      const { state } = this;
+      if (state.frames.length === 1) return;
+      this.reduce(0);
+      state.frames.pop();
+      this.show(state.x);
+    }
+
+    takePercent() {
+      const { state } = this;
+      const pending = this.frame();
+      const last = pending[pending.length - 1];
+      const typed = state.x;
+      const relative = last && PRIORITY[last.operator] === 1;
+      this.show(relative ? (last.value * typed) / 100 : typed / 100);
+      if (relative) state.percent = typed;
+    }
+
+    settle() {
+      const { state } = this;
+      while (state.frames.length > 1) this.closeParenthesis();
+      this.reduce(0);
+      this.show(state.x);
+    }
+
+    equals() {
+      const { state } = this;
+      const pending = this.frame();
+      const last = pending[pending.length - 1];
+      if (!last && state.constant) {
+        const { operator, value, percent } = state.constant;
+        this.show(applyOperator(operator, state.x, percent === null ? value : (state.x * percent) / 100));
+      } else {
+        const candidate = last && { operator: last.operator, value: state.x, percent: state.percent };
+        this.settle();
+        if (state.constantRequested && candidate) state.constant = candidate;
+      }
+      state.constantRequested = false;
+      state.answer = state.x;
+    }
+
+    storeTvm(name) {
+      const { state } = this;
+      const value = state.x;
+      this.leaveSheet();
+      state.tvm[name] = value;
+      this.show(value);
+      state.label = name;
+    }
+
+    computeTvm(name) {
+      const { state } = this;
+      this.leaveSheet();
+      const value = internal(solveTvm(state.tvm, name));
+      state.tvm[name] = value;
+      this.show(value);
+      state.label = name;
+      state.answer = value;
+    }
+
+    open(id) {
+      this.state.sheet = { id, index: 0 };
+      this.load();
+    }
+
+    load() {
+      const { state } = this;
+      const item = this.item();
+      const value = item.get ? internal(item.get()) : 0;
+      Object.assign(state, { x: value, entry: null, changed: true, dirty: false, label: '', percent: null, frames: [[]] });
+    }
+
+    move(step) {
+      const { state } = this;
+      if (!state.sheet) return;
+      const { length } = SHEETS[state.sheet.id].items(state);
+      state.sheet.index = (state.sheet.index + step + length) % length;
+      this.load();
+    }
+
+    computeItem() {
+      const { state } = this;
+      const item = this.item();
+      if (!item?.compute) {
+        state.compute = true;
+        return;
+      }
+      item.compute();
+      this.load();
+      state.answer = state.x;
+    }
+
+    enterItem() {
+      const { state } = this;
+      const item = this.item();
+      if (item?.reset) {
+        this.reset();
+        this.state.label = 'RST';
+        return;
+      }
+      if (!item?.put || !state.dirty) return;
+      this.settle();
+      item.put(state.x);
+      this.load();
+    }
+
+    changeItem(action) {
+      const item = this.item();
+      if (!item?.[action]) return;
+      item[action]();
+      this.load();
+    }
+
+    clearSheet() {
+      const { state } = this;
+      if (!state.sheet) return this.quit();
+      SHEETS[state.sheet.id].clear(state);
+      state.sheet.index = 0;
+      return this.load();
+    }
+
+    clearEntry() {
+      const { state } = this;
+      if (state.entry !== null) {
+        const pendingWork = state.frames.length > 1 || state.frames[0].length > 0;
+        if (state.sheet && !pendingWork) return this.load();
+        Object.assign(state, { entry: null, x: 0, changed: true, label: '' });
+        return undefined;
+      }
+      if (state.sheet) return this.load();
+      return this.quit();
+    }
+
+    leaveSheet() {
+      Object.assign(this.state, { sheet: null, frames: [[]], dirty: false });
+    }
+
+    quit() {
+      this.leaveSheet();
+      Object.assign(this.state, {
+        x: 0, entry: null, changed: true, label: '', percent: null, constant: null, constantRequested: false,
+      });
+    }
+
+    display() {
+      const { state } = this;
+      if (state.off) return { off: true, error: 0, sheet: null, label: '', text: '', value: 0, indicators: [] };
+      const item = state.error ? null : this.item();
+      const indicators = [];
+      const light = (name, condition) => { if (condition) indicators.push(name); };
+      const assigned = Boolean(state.label) || Boolean(item && item.label && !state.dirty);
+      light('2nd', state.shift);
+      light('INV', state.inverse);
+      light('HYP', state.hyperbolic);
+      light('COMPUTE', state.compute || item?.compute);
+      light('ENTER', item?.put || item?.reset);
+      light('SET', item?.cycle);
+      light('↑↓', item && SHEETS[state.sheet.id].items(state).length > 1);
+      light('DEL', item?.del);
+      light('INS', item?.ins);
+      light('BGN', state.tvm.begin);
+      light('RAD', state.format.radians);
+      light('=', !state.error && assigned);
+      let text;
+      if (state.error) text = `Error ${state.error}`;
+      else if (item?.text && !state.dirty) text = item.text();
+      else if (state.entry !== null) text = formatEntry(state.entry, state.format);
+      else text = formatNumber(state.x, state.format);
+      return {
+        off: false, error: state.error, sheet: state.sheet?.id ?? null, label: state.error ? '' : item?.label || state.label,
+        text, value: state.x, indicators,
+      };
+    }
+  }
+
+  function keysOf(sequence) {
+    return sequence.trim().split(/\s+/).flatMap((token) => {
+      const name = token.replace(/_/g, ' ');
+      if (name in SECOND_OF) return [name];
+      if (name in KEY_OF_SECOND) return [KEY_OF_SECOND[name]];
+      if (/^\d*,?\d+$/.test(name)) return [...name.replace(',', '.')];
+      throw new RangeError(`unknown key ${name}`);
+    });
+  }
+
+  return Object.assign(CalculatorEngine, { KEY_ROWS, SECOND_OF, keysOf, presentValue });
+})();
+</script>
+<script id="exercises">
+const BOOK_SETTINGS = '2nd FORMAT 9 ENTER ↓ ↓ ↓ ↓ 2nd SET 2nd QUIT 2nd P/Y 1 ENTER 2nd QUIT';
+const MERISIER_FLOWS = 'CF 2nd CLR_WORK 10 +/− ENTER ↓ 2 ENTER ↓ ↓ 3 ENTER ↓ ↓ 3,5 ENTER ↓ ↓ 3,5 ENTER ↓ ↓ 3 ENTER';
+const PROJECT_FLOWS = 'CF 2nd CLR_WORK 100 +/− ENTER ↓ 30 ENTER ↓ ↓ 50 ENTER ↓ ↓ 60 ENTER';
+const FUND_B = '2nd DATA 2nd CLR_WORK 22 ENTER ↓ ↓ 15 +/− ENTER ↓ ↓ 18 ENTER ↓ ↓ 9 ENTER ↓ ↓ 20 +/− ENTER ↓ ↓ 31 ENTER ↓ ↓ 12 ENTER ↓ ↓ 8 +/− ENTER ↓ ↓ 16 ENTER ↓ ↓ 5 +/− ENTER 2nd STAT 2nd SET 2nd SET 2nd SET 2nd SET';
+const EXERCISES = [
+  { id: 'c03-affichage', chapter: 3, kind: 'book', title: 'Le piège des deux décimales', factory: true,
+    statement: 'À la sortie d\'usine, un taux de 0,0475 s\'affiche 0,05.',
+    keys: '0,0475 =', expectedText: '0.05' },
+  { id: 'c03-decimales', chapter: 3, kind: 'book', title: 'Montrer toutes les décimales', factory: true,
+    statement: 'Réglez l\'affichage sur 9, puis tapez de nouveau 0,0475.',
+    keys: '2nd FORMAT 9 ENTER 2nd QUIT 0,0475 =', expectedText: '0.0475' },
+  { id: 'c03-chn', chapter: 3, kind: 'book', title: '1 + 2 × 3 sur une machine neuve', factory: true,
+    statement: 'En mode Chn, la machine calcule dans l\'ordre où vous tapez.',
+    keys: '1 + 2 × 3 =', expected: 9, decimals: 0 },
+  { id: 'c03-aos', chapter: 3, kind: 'book', title: 'Passer en mode AOS', factory: true,
+    statement: 'Remplacez Chn par AOS, puis refaites 1 + 2 × 3.',
+    keys: '2nd FORMAT ↓ ↓ ↓ ↓ 2nd SET 1 + 2 × 3 =', expected: 7, decimals: 0 },
+  { id: 'c03-paiements', chapter: 3, kind: 'book', title: 'Un seul paiement par an', factory: true,
+    statement: 'Réglez P/Y sur 1.',
+    keys: '2nd P/Y 1 ENTER', expected: 1, decimals: 0 },
+  { id: 'c03-memoire', chapter: 3, kind: 'book', title: 'Ranger un résultat en mémoire 1',
+    statement: 'Rangez 1,05⁴⁰ dans la mémoire 1, rappelez-le, puis multipliez par 100 euros.',
+    keys: '1,05 y^x 40 = STO 1 CE/C RCL 1 × 100 =', expected: 704, decimals: 0 },
+  { id: 'c03-puissance', chapter: 3, kind: 'book', title: '100 euros à 5 % pendant 40 ans',
+    statement: 'Les intérêts produisent des intérêts : 100 × 1,05⁴⁰.',
+    keys: '1,05 y^x 40 = × 100 =', expected: 704, decimals: 0 },
+  { id: 'c03-racine', chapter: 3, kind: 'book', title: 'Retrouver le taux : de 100 à 160 en huit ans',
+    statement: 'Élevez 1,6 à la puissance 1/8, puis retirez 1.',
+    keys: '1,6 y^x ( 1 ÷ 8 ) − 1 =', expected: 0.0605, decimals: 4 },
+  { id: 'c03-exponentielle', chapter: 3, kind: 'book', title: '12 % en composition continue',
+    statement: '100 × e puissance 0,12.',
+    keys: '0,12 2nd e^x × 100 =', expected: 112.7497, decimals: 4 },
+  { id: 'c03-logarithme', chapter: 3, kind: 'book', title: 'Le taux continu qui équivaut à 12 %',
+    statement: 'ln(1,12), en pour cent.',
+    keys: '1,12 LN × 100 =', expected: 11.33, decimals: 2 },
+  { id: 'c03-placement', chapter: 3, kind: 'book', title: '5 000 euros, plus 100 euros par an',
+    statement: '4 % par an pendant 10 ans : combien Camille aura-t-elle ?',
+    keys: '2nd CLR_TVM 10 N 4 I/Y 5000 +/− PV 100 +/− PMT CPT FV', expected: 8601.83, decimals: 2 },
+  { id: 'c03-emprunt', chapter: 3, kind: 'book', title: 'La mensualité d\'un emprunt',
+    statement: '200 000 euros, 240 mensualités, 0,3 % par mois.',
+    keys: '2nd CLR_TVM 240 N 0,3 I/Y 200000 PV 0 FV CPT PMT', expected: -1170.22, decimals: 2 },
+  { id: 'c03-erreur', chapter: 3, kind: 'book', title: 'Provoquer Error 5',
+    statement: 'PV et FV de même signe : aucune solution. CE/C efface l\'erreur.',
+    keys: '2nd CLR_TVM 10 N 100 PV 200 FV CPT I/Y', expectedText: 'Error 5' },
+  { id: 'c05-obligation', chapter: 5, kind: 'book', title: 'Le prix d\'une obligation à coupon',
+    statement: 'Quatre ans, coupon de 50, remboursement de 1 000, taux exigé de 6 %. Le livre donne 965,35 ; le signe moins dit que vous payez.',
+    keys: '2nd CLR_TVM 4 N 6 I/Y 50 PMT 1000 FV CPT PV', expected: -965.35, decimals: 2 },
+  { id: 'c05-zero-coupon', chapter: 5, kind: 'book', title: 'Le rendement d\'un zéro-coupon',
+    statement: 'Payé 820 euros, remboursé 1 000 euros dans quatre ans.',
+    keys: '2nd CLR_TVM 4 N 820 +/− PV 1000 FV CPT I/Y', expected: 5.09, decimals: 2 },
+  { id: 'c05-npv', chapter: 5, kind: 'book', title: 'La valeur actuelle nette d\'un projet',
+    statement: 'Un projet coûte 100, puis rapporte 30, 50 et 60. On exige 10 %.',
+    keys: `${PROJECT_FLOWS} NPV 10 ENTER ↓ CPT`, expected: 13.67, decimals: 2 },
+  { id: 'c05-irr', chapter: 5, kind: 'book', title: 'Le taux de rendement interne du même projet',
+    statement: 'Le taux qui ramène le total à zéro.',
+    keys: `${PROJECT_FLOWS} IRR CPT`, expected: 16.79, decimals: 2 },
+  { id: 'c06-mwr', chapter: 6, kind: 'book', title: 'Le rendement vécu par Camille',
+    statement: 'Elle verse 1 000, puis 9 000 un an plus tard, et retrouve 9 414.',
+    keys: 'CF 2nd CLR_WORK 1000 +/− ENTER ↓ 9000 +/− ENTER ↓ ↓ 9414 ENTER IRR CPT', expected: -5.35, decimals: 2 },
+  { id: 'c08-echantillon', chapter: 8, kind: 'book', title: 'L\'écart type du fonds B (Sx)',
+    statement: 'Entrez les dix rendements dans DATA, choisissez 1-V dans STAT, puis descendez jusqu\'à Sx.',
+    keys: `${FUND_B} ↓ ↓ ↓`, expected: 17.01, decimals: 2 },
+  { id: 'c08-moyenne', chapter: 8, kind: 'book', title: 'La moyenne du fonds B',
+    statement: 'Les mêmes données, une flèche plus haut : x̄.',
+    keys: `${FUND_B} ↓ ↓`, expected: 6, decimals: 1 },
+  { id: 'c10-combinaisons', chapter: 10, kind: 'book', title: 'Compter les cas possibles',
+    statement: 'Une obligation en défaut parmi dix : combien de possibilités ?',
+    keys: '10 2nd nCr 1 =', expected: 10, decimals: 0 },
+  { id: 'c10-binomiale', chapter: 10, kind: 'table', title: 'Exactement un défaut sur dix',
+    statement: '10 × 0,05 × 0,95⁹, soit 31,5 %.',
+    keys: '10 2nd nCr 1 × 0,05 × 0,95 y^x 9 = × 100 =', expected: 31.5, decimals: 1 },
+  { id: 'c14-camille', chapter: 14, kind: 'book', title: 'Le capital de Camille à 6 % par an',
+    statement: '100 000 euros au départ, 5 000 euros par an, vingt ans.',
+    keys: '2nd CLR_TVM 20 N 6 I/Y 100000 +/− PV 5000 +/− PMT CPT FV', expected: 504642, decimals: 0 },
+  { id: 'c43-npv', chapter: 43, kind: 'book', title: 'La valeur de l\'usine à dix millions',
+    statement: '−10, puis 2 ; 3 ; 3,5 ; 3,5 et 3 millions. Taux exigé : 9 %.',
+    keys: `${MERISIER_FLOWS} NPV 9 ENTER ↓ CPT`, expected: 1.49, decimals: 2 },
+  { id: 'c43-irr', chapter: 43, kind: 'book', title: 'Le taux que rapporte l\'usine',
+    statement: 'Les mêmes sommes, avec IRR.',
+    keys: `${MERISIER_FLOWS} IRR CPT`, expected: 14.22, decimals: 2 },
+  { id: 'c59-paiement', chapter: 59, kind: 'book', title: 'Un prêt remboursé en cinq paiements',
+    statement: '1 000 euros à 5 % sur cinq ans. Le livre écrit 230,97 ; la machine ajoute un signe moins, car vous payez.',
+    keys: '2nd CLR_TVM 1000 PV 5 I/Y 5 N CPT PMT', expected: -230.97, decimals: 2 },
+  { id: 'c59-reste', chapter: 59, kind: 'table', title: 'Ce qui reste dû après deux ans',
+    statement: 'La ligne 2 du tableau du prêt, retrouvée avec la feuille AMORT.',
+    keys: '2nd CLR_TVM 1000 PV 5 I/Y 5 N CPT PMT 2nd AMORT 2 ENTER ↓ 2 ENTER ↓', expected: 629, decimals: 2 },
+  { id: 'c61-prix', chapter: 61, kind: 'book', title: 'Le prix quand le marché exige 7 %',
+    statement: 'Cinq ans, coupon de 6, nominal de 100.',
+    keys: '2nd CLR_TVM 5 N 7 I/Y 6 PMT 100 FV CPT PV', expected: -95.9, decimals: 3 },
+  { id: 'c61-rendement', chapter: 61, kind: 'book', title: 'Le rendement quand le prix est de 98',
+    statement: 'La même obligation, achetée 98.',
+    keys: '2nd CLR_TVM 98 +/− PV 6 PMT 100 FV 5 N CPT I/Y', expected: 6.48, decimals: 2 },
+  { id: 'c61-pied-de-coupon', chapter: 61, kind: 'table', title: 'Le prix affiché entre deux coupons',
+    statement: 'Vente le 1er mai, coupon annuel le 1er janvier, mois de 30 jours : la feuille BOND donne le prix pied de coupon.',
+    keys: '2nd BOND 2nd CLR_WORK 5,0125 ENTER ↓ 6 ENTER ↓ 1,0130 ENTER ↓ 100 ENTER ↓ 2nd SET ↓ 2nd SET ↓ 7 ENTER ↓ CPT', expected: 96.087, decimals: 3 },
+  { id: 'c62-semestre', chapter: 62, kind: 'book', title: 'Un rendement par semestre',
+    statement: 'Dix semestres, coupon de 3, prix de 97.',
+    keys: '2nd CLR_TVM 10 N 3 PMT 100 FV 97 +/− PV CPT I/Y', expected: 3.358, decimals: 3 },
+  { id: 'c62-annuel', chapter: 62, kind: 'book', title: 'Le même rendement, par an',
+    statement: 'On multiplie le taux semestriel par deux.',
+    keys: '2nd CLR_TVM 10 N 3 PMT 100 FV 97 +/− PV CPT I/Y × 2 =', expected: 6.72, decimals: 2 },
+  { id: 'c62-echeance', chapter: 62, kind: 'book', title: 'Obligation gardée jusqu\'à l\'échéance',
+    statement: 'Huit ans, coupon de 7, prix de 105.',
+    keys: '2nd CLR_TVM 8 N 7 PMT 100 FV 105 +/− PV CPT I/Y', expected: 6.19, decimals: 2 },
+  { id: 'c62-rachat', chapter: 62, kind: 'book', title: 'La même, rachetée dans trois ans à 102',
+    statement: 'Le rendement au rachat.',
+    keys: '2nd CLR_TVM 3 N 7 PMT 102 FV 105 +/− PV CPT I/Y', expected: 5.77, decimals: 2 },
+  { id: 'c90-objectif', chapter: 90, kind: 'book', title: 'Le rendement dont Camille a besoin',
+    statement: 'De 100 000 à 400 000 euros en vingt ans, en ajoutant 5 000 euros par an.',
+    keys: '2nd CLR_TVM 20 N 100000 +/− PV 5000 +/− PMT 400000 FV CPT I/Y', expected: 4.53, decimals: 2 },
+  { id: 'q03', chapter: 3, kind: 'answer', title: 'Question sur les versements réguliers',
+    statement: '15 versements de 2 000 euros à 5 %.',
+    keys: '2nd CLR_TVM 15 N 5 I/Y 0 PV 2000 +/− PMT CPT FV', expected: 43157, decimals: 0 },
+  { id: 'q61-prix', chapter: 61, kind: 'answer', title: 'Question sur le prix d\'une obligation',
+    statement: 'Huit ans, coupon de 4 %, rendement de 5 %.',
+    keys: '2nd CLR_TVM 8 N 5 I/Y 4 PMT 100 FV CPT PV', expected: -93.54, decimals: 2 },
+  { id: 'q61-rendement', chapter: 61, kind: 'answer', title: 'Question sur le rendement d\'une obligation',
+    statement: 'Dix ans, coupon de 8, prix de 110.',
+    keys: '2nd CLR_TVM 110 +/− PV 8 PMT 100 FV 10 N CPT I/Y', expected: 6.6, decimals: 2 },
+  { id: 'q17', chapter: 17, kind: 'answer', title: 'Question sur une annuité (TP)',
+    statement: '12 versements de 10 000 euros à 4 %.',
+    keys: '2nd CLR_TVM 12 N 4 I/Y 10000 PMT 0 FV CPT PV', expected: -93851, decimals: 0 },
+  { id: 'q46', chapter: 46, kind: 'answer', title: 'Question sur l\'IRR (TP)',
+    statement: 'Payer 1 000, recevoir 400 pendant trois ans.',
+    keys: '2nd CLR_TVM 3 N 1000 +/− PV 400 PMT 0 FV CPT I/Y', expected: 9.7, decimals: 1 },
+  { id: 'q71', chapter: 71, kind: 'answer', title: 'Question sur les coupons semestriels (TP)',
+    statement: 'Six ans, coupon de 5 %, rendement de 6 %, deux coupons par an.',
+    keys: '2nd CLR_TVM 12 N 3 I/Y 2,5 PMT 100 FV CPT PV', expected: -95.02, decimals: 2 },
+];
+
+function prepare(engine, exercise) {
+  engine.reset();
+  if (!exercise.factory) CalculatorEngine.keysOf(BOOK_SETTINGS).forEach((key) => engine.press(key));
+}
+
+function matchesBook(exercise, display) {
+  if (exercise.expectedText !== undefined) return display.text === exercise.expectedText;
+  return !display.error && Math.abs(display.value - exercise.expected) <= 0.5 * 10 ** -exercise.decimals * (1 + 1e-9);
+}
+</script>
+<script id="interest">
+const InterestCurves = (() => {
+  'use strict';
+  const LIMITS = { amount: [1, 1000000], rate: [0.5, 15], years: [1, 50] };
+  const PER_YEAR = [1, 2, 4, 12, 365];
+  const EXAMPLES = [
+    { title: '100 € à 5 % pendant 40 ans', amount: 100, rate: 5, years: 40, perYear: 1 },
+    { title: '12 % versés chaque mois, un an', amount: 100, rate: 12, years: 1, perYear: 12 },
+    { title: 'Doubler à 6 % (règle de 72)', amount: 100, rate: 6, years: 12, perYear: 1 },
+  ];
+
+  const simple = ({ amount, rate }, year) => amount * (1 + (rate / 100) * year);
+  const compound = ({ amount, rate, perYear }, year) => amount * (1 + rate / 100 / perYear) ** (perYear * year);
+  const continuous = ({ amount, rate }, year) => amount * Math.exp((rate / 100) * year);
+
+  function rowsOf(plan) {
+    return Array.from({ length: plan.years + 1 }, (_, year) => ({
+      year, simple: simple(plan, year), compound: compound(plan, year), continuous: continuous(plan, year),
+    }));
+  }
+
+  function doubling({ rate, perYear }) {
+    return { rule: 72 / rate, exact: Math.log(2) / (perYear * Math.log(1 + rate / 100 / perYear)) };
+  }
+
+  function keysFor({ amount, rate, years, perYear }) {
+    const periodRate = perYear === 1 ? `${rate}` : `${rate} ÷ ${perYear} =`;
+    return `2nd CLR_TVM ${years * perYear} N ${periodRate} I/Y ${amount} +/− PV 0 PMT CPT FV`.replace(/\./g, ',');
+  }
+
+  function ticks(highest, wanted, lowest = 0) {
+    const rough = (highest - lowest) / wanted;
+    const power = 10 ** Math.floor(Math.log10(rough));
+    const step = [1, 2, 5, 10].map((factor) => factor * power).find((size) => size >= rough * 0.999999);
+    const first = Math.ceil(lowest / step - 1e-9);
+    return Array.from({ length: Math.floor(highest / step + 1e-9) - first + 1 }, (_, index) => (first + index) * step);
+  }
+
+  return { LIMITS, PER_YEAR, EXAMPLES, rowsOf, doubling, keysFor, ticks };
+})();
+</script>
+<script id="flows">
+const FlowPlans = (() => {
+  'use strict';
+  const LIMITS = { rate: [0, 50], amount: 1000000, years: 10 };
+  const SEARCH = { from: -99, to: 1000, step: 0.1 };
+  const EXAMPLES = [
+    { title: 'Le projet du chapitre 5', rate: 10, amounts: [-100, 30, 50, 60] },
+    { title: 'L\'usine de Merisier', rate: 9, amounts: [-10, 2, 3, 3.5, 3.5, 3] },
+    { title: 'La mine aux deux IRR', rate: 9, amounts: [-10, 25, -15.4] },
+  ];
+
+  function netValue(amounts, rate) {
+    const [initial, ...later] = amounts;
+    return CalculatorEngine.presentValue({ initial, groups: later.map((amount) => ({ amount, count: 1 })) }, rate / 100);
+  }
+
+  function rowsOf({ amounts, rate }) {
+    return amounts.map((amount, year) => {
+      const divisor = (1 + rate / 100) ** year;
+      return { year, amount, divisor, today: amount / divisor };
+    });
+  }
+
+  function returnsOf(amounts) {
+    const sign = (rate) => Math.sign(netValue(amounts, rate));
+    const found = [];
+    const count = Math.round((SEARCH.to - SEARCH.from) / SEARCH.step);
+    let low = SEARCH.from + SEARCH.step / 2;
+    let before = sign(low);
+    for (let index = 1; index < count; index++) {
+      const high = SEARCH.from + SEARCH.step * (index + 0.5);
+      const after = sign(high);
+      if (before * after < 0) {
+        let [left, right] = [low, high];
+        for (let turn = 0; turn < 50; turn++) {
+          const middle = (left + right) / 2;
+          if (sign(middle) === before) left = middle;
+          else right = middle;
+        }
+        found.push((left + right) / 2);
+      }
+      [low, before] = [high, after];
+    }
+    return found;
+  }
+
+  function keysFor({ amounts, rate }) {
+    const typed = (amount) => `${Math.abs(amount)}${amount < 0 ? ' +/−' : ''} ENTER`;
+    return `CF 2nd CLR_WORK ${amounts.map(typed).join(' ↓ ↓ ').replace('↓ ↓', '↓')} NPV ${rate} ENTER ↓ CPT`.replace(/\./g, ',');
+  }
+
+  return { LIMITS, EXAMPLES, netValue, rowsOf, returnsOf, keysFor };
+})();
+</script>
+<script id="view">
+(() => {
+  'use strict';
+  const STORAGE_KEY = 'cfa-calculatrice';
+  const THEME_KEY = 'cfa-calculatrice-theme';
+  const { KEY_ROWS, SECOND_OF, keysOf } = CalculatorEngine;
+  const FINANCE_KEYS = ['N', 'I/Y', 'PV', 'PMT', 'FV'];
+  const engine = new CalculatorEngine({ seed: Date.now() });
+  const byId = (id) => document.getElementById(id);
+
+  function element(tag, properties = {}, children = []) {
+    const { attributes, ...rest } = properties;
+    const node = Object.assign(document.createElement(tag), rest);
+    Object.entries(attributes ?? {}).forEach(([name, value]) => node.setAttribute(name, value));
+    node.append(...children);
+    return node;
+  }
+
+  function stored(key) {
+    try { return window.localStorage.getItem(key); } catch { return null; }
+  }
+  function store(key, value) {
+    try { window.localStorage.setItem(key, value); } catch { return; }
+  }
+
+  const SPOKEN = {
+    '÷': 'diviser', '×': 'multiplier', '−': 'soustraire', '+': 'additionner', '=': 'égale', '.': 'virgule décimale',
+    '+/−': 'changer le signe', '→': 'effacer le dernier chiffre', '↑': 'flèche vers le haut', '↓': 'flèche vers le bas',
+    'y^x': 'puissance', '√x': 'racine carrée', 'x²': 'carré', '1/x': 'inverse', '(': 'ouvrir la parenthèse', ')': 'fermer la parenthèse',
+    'CE/C': 'effacer', '2nd': 'seconde fonction', CPT: 'calculer', 'ON/OFF': 'allumer ou éteindre', '%': 'pour cent',
+  };
+
+  const SHEET_HINTS = {
+    FORMAT: 'Réglages. Les flèches passent d\'une ligne à l\'autre, 2nd SET change le choix affiché.',
+    'P/Y': 'Paiements (P/Y) et compositions (C/Y) par an.',
+    BGN: 'END : paiement en fin de période. BGN : en début. 2nd SET change.',
+    CF: 'CFo est la somme d\'aujourd\'hui, C01 la suivante, F01 le nombre de fois où elle se répète.',
+    NPV: 'Entrez le taux I, ENTER, ↓, puis CPT.',
+    IRR: 'CPT lance la recherche du taux.',
+    AMORT: 'P1 et P2 : premier et dernier paiement. Puis ↓ pour le solde, le principal et les intérêts.',
+    BOND: 'Dates au format mm.jjaa. YLD ou PRI se calculent avec CPT.',
+    ICONV: 'NOM : taux annoncé. EFF : taux effectif. C/Y : compositions par an.',
+    DATE: 'Dates au format mm.jjaa. CPT calcule la valeur affichée.',
+    DEPR: '2nd SET change la méthode : SL, SYD, DB ou DBX.',
+    'Δ%': 'Ancienne valeur, nouvelle valeur, variation, nombre de périodes.',
+    BRKEVN: 'Coûts fixes, coût variable, prix, bénéfice, quantité. CPT calcule la valeur affichée.',
+    PROFIT: 'Coût, prix de vente, marge en pour cent du prix. CPT calcule la valeur affichée.',
+    DATA: 'X puis Y. En une variable, Y est le nombre de fois où X apparaît.',
+    STAT: '2nd SET change le modèle ; 1-V pour une seule variable. Puis ↓ pour les résultats.',
+    MEM: 'Les dix mémoires, de M0 à M9.',
+    RESET: 'ENTER remet les réglages d\'usine et efface tout. 2nd QUIT annule.',
+  };
+  const ERROR_HINTS = {
+    1: 'Nombre trop grand, ou division par zéro.',
+    2: 'Cette fonction n\'accepte pas ce nombre.',
+    3: 'Trop d\'opérations ou de parenthèses en attente.',
+    4: 'Valeur hors des limites permises.',
+    5: 'Aucune solution. Vérifiez les signes : ce que vous versez est négatif.',
+    6: 'Date invalide. Tapez mm.jjaa, par exemple 12.3126.',
+    7: 'Le calcul n\'aboutit pas après trop d\'essais.',
+  };
+
+  function hintFor(display) {
+    if (display.off) return 'Éteinte. ON/OFF la rallume ; les mémoires sont conservées.';
+    if (display.error) return `${ERROR_HINTS[display.error]} CE/C efface l'erreur.`;
+    if (display.indicators.includes('2nd')) return 'La prochaine touche donnera sa fonction jaune.';
+    if (engine.state.memoryRequest) return 'Tapez le numéro de la mémoire, de 0 à 9.';
+    if (engine.state.compute) return 'Appuyez sur la valeur cherchée : N, I/Y, PV, PMT ou FV.';
+    if (display.sheet) {
+      const enter = engine.state.dirty && display.indicators.includes('ENTER');
+      return enter ? 'ENTER enregistre la valeur tapée.' : `${SHEET_HINTS[display.sheet]} 2nd QUIT pour sortir.`;
+    }
+    return '';
+  }
+
+  const listeners = new Set();
+  const buttons = new Map();
+  const journal = [];
+  let typed = [];
+  let notice = null;
+
+  function render(display) {
+    byId('screen').classList.toggle('off', display.off);
+    const assigned = display.indicators.includes('=');
+    byId('indicators').replaceChildren(...display.indicators.filter((name) => name !== '=').map((name) => element('span', { textContent: name })));
+    byId('label').textContent = display.label + (assigned ? '=' : '');
+    byId('value').textContent = display.text;
+    byId('value').classList.toggle('long', display.text.length + display.label.length > 14);
+    byId('hint').textContent = notice ?? hintFor(display);
+  }
+
+  function describe(names) {
+    return names.reduce((text, name, index) => {
+      const number = /^[\d.]$/;
+      const glued = index > 0 && number.test(name) && number.test(names[index - 1]);
+      return text + (index === 0 || glued ? '' : ' ') + (name === '.' ? ',' : name);
+    }, '');
+  }
+
+  const CLOSING = new Set(['=', 'ENTER', 'SET', 'CLR TVM', 'CLR WORK', 'QUIT', 'CE/C', 'RESET', ...FINANCE_KEYS]);
+
+  function record(key, name, before, display) {
+    typed.push(name === key ? key : `2nd ${name}`);
+    const computedInSheet = name === 'CPT' && before.sheet && !engine.state.compute;
+    const readsResult = (name === '↑' || name === '↓') && display.sheet && !display.indicators.includes('ENTER');
+    if (!CLOSING.has(name) && !computedInSheet && !readsResult && !display.error) return;
+    journal.push({ typed: describe(typed), shown: `${display.label ? `${display.label} ` : ''}${display.text}` });
+    if (journal.length > 200) journal.shift();
+    typed = [];
+  }
+
+  function press(key) {
+    const before = engine.display();
+    const name = before.indicators.includes('2nd') && SECOND_OF[key] ? SECOND_OF[key] : key;
+    const display = engine.press(key);
+    if (key !== '2nd') record(key, name, before, display);
+    render(display);
+    persist();
+    const button = buttons.get(key);
+    button.classList.add('pressed');
+    setTimeout(() => button.classList.remove('pressed'), 110);
+    listeners.forEach((listener) => listener(key, display));
+  }
+
+  let running = null;
+
+  function persist() {
+    store(STORAGE_KEY, JSON.stringify(running?.saved ?? engine.snapshot()));
+  }
+
+  const calculator = {
+    engine,
+    press,
+    journal,
+    onPress(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    replaceState(change) {
+      change(engine);
+      typed = [];
+      render(engine.display());
+      persist();
+    },
+    announce(text) {
+      notice = text;
+      render(engine.display());
+    },
+    highlight(key) {
+      buttons.forEach((button, name) => button.classList.toggle('next', name === key));
+    },
+  };
+
+  const raised = (name) => name.replace(/\^x$/, '<sup>x</sup>');
+
+  function buildKeyboard() {
+    KEY_ROWS.flat().forEach(([key, second]) => {
+      const spoken = SPOKEN[key] ?? key;
+      const button = element('button', {
+        type: 'button',
+        className: `key${/^[\d.]$/.test(key) || key === '+/−' ? ' digit' : ''}${FINANCE_KEYS.includes(key) ? ' finance' : ''}${key === '2nd' ? ' shift' : ''}${key.length > 4 ? ' long' : ''}`,
+        innerHTML: raised(key),
+        attributes: { 'aria-label': second ? `${spoken}, seconde fonction ${second}` : spoken },
+      });
+      button.addEventListener('mousedown', (event) => event.preventDefault());
+      button.addEventListener('click', () => press(key));
+      buttons.set(key, button);
+      byId('keys').append(element('div', { className: `slot${key === '=' ? ' tall' : ''}` }, [
+        element('span', { className: 'second', innerHTML: raised(second ?? ''), attributes: { 'aria-hidden': 'true' } }), button,
+      ]));
+    });
+  }
+
+  const SHORTCUTS = {
+    ',': '.', '.': '.', '+': '+', '-': '−', '*': '×', '/': '÷', '^': 'y^x', '(': '(', ')': ')', '%': '%', '=': '=',
+    Backspace: '→', Escape: 'CE/C', ArrowUp: '↑', ArrowDown: '↓',
+    n: 'N', i: 'I/Y', v: 'PV', p: 'PMT', f: 'FV', c: 'CPT', s: 'STO', r: 'RCL', t: '2nd', l: 'LN', m: '+/−',
+  };
+
+  function keyForEnter() {
+    const { indicators } = engine.display();
+    const pending = engine.state.frames.some((frame) => frame.length > 0);
+    return indicators.includes('ENTER') && !pending ? 'ENTER' : '=';
+  }
+
+  function handleKeyboard(event) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.target.closest?.('input, select')) return;
+    const inTools = event.target.closest?.('.panel');
+    const onControl = event.target.closest?.('button, summary, input, select, textarea');
+    if (event.key === 'Enter' && onControl) return;
+    if (inTools && /^Arrow/.test(event.key)) return;
+    const letter = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    const key = /^\d$/.test(letter) ? letter : event.key === 'Enter' ? keyForEnter() : SHORTCUTS[letter];
+    if (!key) return;
+    event.preventDefault();
+    press(key);
+  }
+
+  const solved = new Set();
+
+  function stopExercise() {
+    if (!running) return;
+    clearInterval(running.timer);
+    running.unsubscribe();
+    calculator.highlight(null);
+    calculator.announce(null);
+    const { saved } = running;
+    running = null;
+    calculator.replaceState((target) => target.restore(saved));
+  }
+
+  function groupSteps(exercise) {
+    const steps = [];
+    exercise.keys.trim().split(/\s+/).forEach((token, index, tokens) => {
+      const isSecond = tokens[index - 1] === '2nd';
+      steps.push({ text: token.replace(/_/g, ' '), keys: keysOf(token), isSecond });
+    });
+    return steps;
+  }
+
+  function expectation(exercise) {
+    if (exercise.expectedText) return exercise.expectedText.replace(/^(\d+)\.(\d+)$/, '$1,$2');
+    return exercise.expected.toLocaleString('fr-FR', { minimumFractionDigits: exercise.decimals, maximumFractionDigits: exercise.decimals });
+  }
+
+  function mountExerciseList(root) {
+    const list = (exercises) => element('ul', { className: 'exercise-list' }, exercises.map((exercise) => {
+      const button = element('button', { type: 'button' }, [
+        element('span', { textContent: exercise.title }),
+        element('span', { className: 'done', textContent: solved.has(exercise.id) ? 'réussi' : '' }),
+      ]);
+      button.addEventListener('click', () => {
+        mountExercise(root, exercise);
+        byId('screen').scrollIntoView({ block: 'nearest' });
+      });
+      return element('li', {}, [button]);
+    }));
+    const lessons = EXERCISES.filter(({ kind }) => kind !== 'answer');
+    const chapters = [...new Set(lessons.map(({ chapter }) => chapter))];
+    root.replaceChildren(
+      element('h2', { textContent: 'Exercices du livre' }),
+      element('p', { className: 'note', textContent: 'Choisissez un calcul, tapez-le vous-même ou regardez-le se faire, et comparez avec le livre.' }),
+      ...chapters.flatMap((chapter) => [
+        element('h3', { textContent: `Chapitre ${chapter}` }), list(lessons.filter((exercise) => exercise.chapter === chapter)),
+      ]),
+      element('details', {}, [
+        element('summary', { textContent: 'Corrigés des questions' }),
+        element('p', { className: 'note', textContent: 'À ouvrir après avoir répondu : ces calculs donnent les réponses.' }),
+        list(EXERCISES.filter(({ kind }) => kind === 'answer')),
+      ]),
+    );
+  }
+
+  function mountExercise(root, exercise) {
+    stopExercise();
+    const steps = groupSteps(exercise);
+    const sequence = steps.flatMap(({ keys }) => keys);
+    let position = 0;
+    let strayed = false;
+    let playing = false;
+
+    const chips = steps.map(({ text, isSecond }) => element('li', { textContent: text, className: isSecond ? 'typed-second' : '' }));
+    const verdict = element('p', { className: 'verdict', attributes: { role: 'status' } });
+    const next = element('button', { type: 'button', className: 'main', textContent: 'Touche suivante' });
+    const play = element('button', { type: 'button', textContent: 'Tout jouer' });
+    const restart = element('button', { type: 'button', textContent: 'Recommencer' });
+    const close = element('button', { type: 'button', textContent: 'Retour à la liste' });
+
+    function refresh() {
+      let start = 0;
+      let currentKeyShown = false;
+      steps.forEach(({ keys }, index) => {
+        const end = start + keys.length;
+        chips[index].classList.toggle('passed', end <= position);
+        const current = !currentKeyShown && position >= start && position < end;
+        chips[index].classList.toggle('current', current);
+        currentKeyShown ||= current;
+        start = end;
+      });
+      const finished = position >= sequence.length;
+      next.disabled = finished || strayed;
+      play.disabled = finished || strayed;
+      play.textContent = playing ? 'Pause' : 'Tout jouer';
+      calculator.highlight(finished || strayed ? null : sequence[position]);
+      verdict.className = 'verdict';
+      verdict.textContent = '';
+      if (strayed) {
+        verdict.classList.add('bad');
+        verdict.textContent = 'Cette touche n\'est pas dans la séquence. Continuez librement, ou recommencez.';
+      } else if (finished) {
+        const display = engine.display();
+        const success = matchesBook(exercise, display);
+        verdict.classList.add(success ? 'good' : 'bad');
+        verdict.textContent = success
+          ? `La calculatrice affiche ${display.text} : c'est le résultat du livre.`
+          : `La calculatrice affiche ${display.text}, le livre donne ${expectation(exercise)}.`;
+        if (success) solved.add(exercise.id);
+      }
+      const waiting = chips.findIndex((chip) => chip.classList.contains('current'));
+      calculator.announce(verdict.textContent || `Exercice, étape ${waiting + 1} sur ${steps.length} : ${steps[waiting].text}`);
+    }
+
+    function pause() {
+      playing = false;
+      clearInterval(running?.timer);
+    }
+
+    function begin() {
+      pause();
+      position = 0;
+      strayed = false;
+      calculator.replaceState((target) => prepare(target, exercise));
+      refresh();
+    }
+
+    running = {
+      saved: engine.snapshot(),
+      timer: null,
+      unsubscribe: calculator.onPress((key) => {
+        if (strayed || position >= sequence.length) return;
+        if (key === sequence[position]) position += 1; else { strayed = true; pause(); }
+        if (position >= sequence.length) pause();
+        refresh();
+      }),
+    };
+
+    next.addEventListener('click', () => { pause(); press(sequence[position]); });
+    play.addEventListener('click', () => {
+      if (playing) {
+        pause();
+        refresh();
+        return;
+      }
+      playing = true;
+      running.timer = setInterval(() => press(sequence[position]), 420);
+      refresh();
+    });
+    restart.addEventListener('click', begin);
+    close.addEventListener('click', () => {
+      stopExercise();
+      mountExerciseList(root);
+    });
+
+    root.replaceChildren(
+      element('h2', { textContent: exercise.title }),
+      element('p', { className: 'note', textContent: `Chapitre ${exercise.chapter}${exercise.kind === 'table' ? ' · le livre donne le résultat, pas les touches' : ''}` }),
+      element('p', { textContent: exercise.statement }),
+      element('p', { textContent: `Résultat du livre : ${expectation(exercise)}` }),
+      element('p', {
+        className: 'note',
+        textContent: exercise.factory
+          ? 'La calculatrice part des réglages d\'usine.'
+          : 'La calculatrice part des réglages du chapitre 3 : toutes les décimales, mode AOS, un paiement par an.',
+      }),
+      element('ol', { className: 'steps' }, chips),
+      element('div', { className: 'actions' }, [next, play, restart, close]),
+      verdict,
+      element('p', { className: 'note', textContent: 'Vous pouvez aussi taper vous-même : la prochaine touche est entourée. Votre calcul en cours revient quand vous quittez l\'exercice.' }),
+    );
+    begin();
+  }
+
+  function mountJournal(root) {
+    const list = element('ol', { className: 'journal' });
+    const clear = element('button', { type: 'button', textContent: 'Effacer le journal' });
+    function draw() {
+      list.replaceChildren(...[...journal].reverse().map((entry) => element('li', {}, [
+        element('span', { className: 'typed', textContent: entry.typed }), element('span', { className: 'shown', textContent: entry.shown }),
+      ])));
+      if (!journal.length) list.replaceChildren(element('li', { textContent: 'Rien pour l\'instant. Tapez un calcul.' }));
+      clear.disabled = !journal.length;
+    }
+    clear.addEventListener('click', () => {
+      journal.length = 0;
+      draw();
+    });
+    root.replaceChildren(
+      element('h2', { textContent: 'Journal' }),
+      element('p', { className: 'note', textContent: 'Les touches pressées et ce qui s\'est affiché, le plus récent en haut.' }),
+      list, element('div', { className: 'actions' }, [clear]),
+    );
+    draw();
+    return calculator.onPress(draw);
+  }
+
+  function mountShortcuts(root) {
+    const rows = [
+      [['0–9', ',', '.'], 'chiffres et virgule'], [['+', '-', '*', '/', '^', '%', '(', ')'], 'opérations, puissance, pour cent, parenthèses'],
+      [['Entrée'], '= ; dans une feuille, ENTER quand une valeur peut être enregistrée'], [['='], '= dans tous les cas'],
+      [['Retour arrière'], '→ (efface le dernier chiffre)'], [['Échap'], 'CE/C'], [['↑', '↓'], 'flèches'],
+      [['T'], '2nd'], [['M'], '+/− (changer le signe)'], [['C'], 'CPT'],
+      [['N', 'I', 'V', 'P', 'F'], 'N, I/Y, PV, PMT, FV'], [['S', 'R'], 'STO, RCL'], [['L'], 'LN'],
+    ];
+    root.replaceChildren(
+      element('h2', { textContent: 'Raccourcis clavier' }),
+      element('table', { className: 'shortcuts' }, [element('tbody', {}, rows.map(([names, meaning]) => element('tr', {}, [
+        element('th', { attributes: { scope: 'row' } }, names.flatMap((name) => [element('kbd', { textContent: name }), ' '])),
+        element('td', { textContent: meaning }),
+      ])))]),
+      element('h3', { textContent: 'Bon à savoir' }),
+      element('p', { textContent: 'La calculatrice écrit les nombres à l\'américaine : 8,601.83 se lit 8\u00a0601,83. Pour changer : 2nd FORMAT, puis ↓ trois fois et 2nd SET.' }),
+      element('p', { textContent: 'Dans une feuille, une valeur tapée ne compte qu\'après ENTER.' }),
+    );
+  }
+
+  const CURVES = [
+    { id: 'simple', name: 'Simples' },
+    { id: 'compound', name: 'Composés' },
+    { id: 'continuous', name: 'Continus' },
+  ];
+  const PAYMENT_NAMES = { 1: 'une fois par an', 2: 'tous les six mois', 4: 'chaque trimestre', 12: 'chaque mois', 365: 'chaque jour' };
+  const french = (value, digits = 0) => value.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const euros = (value) => `${french(value, 2)}\u00a0€`;
+  const yearsText = (count) => `${count} an${count > 1 ? 's' : ''}`;
+  let interestPlan = { ...InterestCurves.EXAMPLES[0] };
+
+  const HEIGHT = 260;
+  const blankChart = byId('drawing').content.firstElementChild;
+  const setAll = (node, attributes) => Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, value));
+
+  function shape(tag, attributes, text) {
+    const node = document.createElementNS(blankChart.namespaceURI, tag);
+    setAll(node, attributes);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  const field = (name, control, shown) => element('label', {}, [element('span', { textContent: name }), control, shown]);
+  const heads = (names) => element('thead', {}, [element('tr', {}, names.map((name) => element('th', { attributes: { scope: 'col' } }, [name].flat())))]);
+  const lineKey = (id) => element('span', { className: 'line-key', attributes: { style: `background: var(--${id})`, 'aria-hidden': 'true' } });
+  const keySteps = (sequence) => sequence.split(' ').map((token) => element('li', { textContent: token.replace('_', ' ') }));
+
+  function scaleLines(values, labels, { left, right, y }) {
+    return values.flatMap((value, index) => [
+      shape('line', { class: 'grid', x1: left, x2: right, y1: y(value), y2: y(value) }),
+      shape('text', { x: left - 8, y: y(value) + 4, 'text-anchor': 'end' }, labels[index]),
+    ]);
+  }
+
+  const scaleLabels = (values) => {
+    const step = values.length > 1 ? values[1] - values[0] : 1;
+    return values.map((value) => french(value, Math.min(4, Math.max(0, -Math.floor(Math.log10(step) + 1e-9)))));
+  };
+  const labelRoom = (labels) => 14 + 7 * Math.max(...labels.map((label) => label.length));
+
+  function mountInterest(root) {
+    const { LIMITS, PER_YEAR, EXAMPLES, rowsOf, doubling, keysFor, ticks } = InterestCurves;
+    const chart = blankChart.cloneNode(true);
+    let readYear = null;
+    let place = null;
+
+    const bounded = (type, name, step) => element('input', { type, step, min: LIMITS[name][0], max: LIMITS[name][1] });
+    const amount = bounded('number', 'amount', 'any');
+    const rate = bounded('range', 'rate', '0.5');
+    const years = bounded('range', 'years', '1');
+    const perYear = element('select', {}, PER_YEAR.map((count) => element('option', { value: String(count), textContent: PAYMENT_NAMES[count] })));
+    const rateText = element('output');
+    const yearsShown = element('output');
+
+    const caption = element('caption');
+    const summaryBody = element('tbody');
+    const lesson = element('p');
+    const double = element('p');
+    const keys = element('ol', { className: 'steps' });
+    const yearBody = element('tbody');
+
+    function showYear() {
+      const rows = rowsOf(interestPlan);
+      const year = Math.min(readYear ?? interestPlan.years, interestPlan.years);
+      const row = rows[year];
+      caption.textContent = `Au bout de ${yearsText(year)}`;
+      summaryBody.replaceChildren(...CURVES.map(({ id, name }) => element('tr', {}, [
+        element('th', { attributes: { scope: 'row' } }, [lineKey(id), name]),
+        element('td', { className: 'amount', textContent: euros(row[id]) }),
+        element('td', { textContent: euros(row[id] - interestPlan.amount) }),
+      ])));
+      chart.setAttribute('aria-valuemax', interestPlan.years);
+      chart.setAttribute('aria-valuenow', year);
+      chart.setAttribute('aria-valuetext', `${yearsText(year)} : ${CURVES.map(({ id, name }) => `${name.toLowerCase()} ${euros(row[id])}`).join(', ')}`);
+      chart.querySelectorAll('.cursor, .dot').forEach((node) => node.remove());
+      if (!place) return;
+      chart.append(
+        shape('line', { class: 'cursor', x1: place.x(year), x2: place.x(year), y1: place.top, y2: place.bottom }),
+        ...[...CURVES].reverse().map(({ id }) => shape('circle', { class: 'dot', cx: place.x(year), cy: place.y(row[id]), r: 5, style: `fill: var(--${id})` })),
+      );
+    }
+
+    function drawChart() {
+      const width = Math.round(chart.getBoundingClientRect().width);
+      if (!width) return;
+      const rows = rowsOf(interestPlan);
+      const highest = Math.max(...rows.map((row) => row.continuous));
+      const amounts = ticks(highest, 5);
+      const labels = scaleLabels(amounts);
+      const left = labelRoom(labels);
+      const [right, top, bottom] = [width - 14, 22, HEIGHT - 40];
+      place = {
+        top, bottom, left, right,
+        x: (year) => left + ((right - left) * year) / interestPlan.years,
+        y: (value) => bottom - ((bottom - top) * value) / highest,
+      };
+      const steps = ticks(interestPlan.years, width < 420 ? 5 : 8).filter(Number.isInteger);
+      chart.setAttribute('viewBox', `0 0 ${width} ${HEIGHT}`);
+      chart.replaceChildren(
+        shape('text', { x: 0, y: 11 }, 'Euros'),
+        shape('text', { x: right, y: HEIGHT - 4, 'text-anchor': 'end' }, 'Années'),
+        ...scaleLines(amounts, labels, place),
+        ...steps.map((year) => shape('text', { x: place.x(year), y: bottom + 18, 'text-anchor': 'middle' }, String(year))),
+        ...[...CURVES].reverse().map(({ id }) => shape('polyline', {
+          class: 'curve', style: `stroke: var(--${id})`, points: rows.map((row) => `${place.x(row.year)},${place.y(row[id])}`).join(' '),
+        })),
+      );
+      showYear();
+    }
+
+    function explain() {
+      const { amount: start, rate: percent, years: count, perYear: payments } = interestPlan;
+      const last = rowsOf(interestPlan).at(-1);
+      lesson.textContent = `Avec des intérêts simples, la somme gagne ${euros((start * percent) / 100)} par an, toujours calculés sur les ${euros(start)} du départ. `
+        + `Avec des intérêts composés, versés ${PAYMENT_NAMES[payments]}, les intérêts en produisent d'autres\u00a0: ${euros(last.compound - last.simple)} de plus au bout de ${yearsText(count)}. `
+        + `La courbe continue est la limite\u00a0: versés à chaque instant, les intérêts ajouteraient ${euros(last.continuous - last.compound)}, et jamais davantage.`;
+      const { rule, exact } = doubling(interestPlan);
+      double.textContent = `Avec les intérêts composés, la somme double en ${french(exact, 1)}\u00a0ans. La règle de 72 donne 72 ÷ ${french(percent, percent % 1 ? 1 : 0)} = ${french(rule, 1)}\u00a0ans.`;
+      keys.replaceChildren(...keySteps(keysFor(interestPlan)));
+      yearBody.replaceChildren(...rowsOf(interestPlan).map((row) => element('tr', {}, [
+        element('th', { textContent: String(row.year), attributes: { scope: 'row' } }), ...CURVES.map(({ id }) => element('td', { textContent: euros(row[id]) })),
+      ])));
+    }
+
+    function refresh() {
+      rate.value = String(interestPlan.rate);
+      years.value = String(interestPlan.years);
+      perYear.value = String(interestPlan.perYear);
+      rateText.textContent = `${french(interestPlan.rate, 1)} %`;
+      yearsShown.textContent = yearsText(interestPlan.years);
+      explain();
+      drawChart();
+    }
+
+    function change(part) {
+      interestPlan = { ...interestPlan, ...part };
+      readYear = null;
+      refresh();
+    }
+
+    amount.addEventListener('input', () => {
+      const valid = amount.value !== '' && amount.checkValidity();
+      amount.setAttribute('aria-invalid', String(!valid));
+      if (valid) change({ amount: Number(amount.value) });
+    });
+    amount.addEventListener('change', () => {
+      amount.value = String(interestPlan.amount);
+      amount.removeAttribute('aria-invalid');
+    });
+    rate.addEventListener('input', () => change({ rate: Number(rate.value) }));
+    years.addEventListener('input', () => change({ years: Number(years.value) }));
+    perYear.addEventListener('change', () => change({ perYear: Number(perYear.value) }));
+
+    function follow(event) {
+      if (!place) return;
+      const share = (event.clientX - chart.getBoundingClientRect().left - place.left) / (place.right - place.left);
+      readYear = Math.round(Math.min(1, Math.max(0, share)) * interestPlan.years);
+      showYear();
+    }
+    chart.addEventListener('pointermove', follow);
+    chart.addEventListener('pointerdown', follow);
+    chart.addEventListener('pointerleave', (event) => {
+      if (event.pointerType !== 'mouse') return;
+      readYear = null;
+      showYear();
+    });
+    chart.addEventListener('keydown', (event) => {
+      const current = readYear ?? interestPlan.years;
+      const target = { ArrowLeft: current - 1, ArrowDown: current - 1, ArrowRight: current + 1, ArrowUp: current + 1, Home: 0, End: interestPlan.years }[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      readYear = Math.min(interestPlan.years, Math.max(0, target));
+      showYear();
+    });
+    setAll(chart, { role: 'slider', tabindex: '0', 'aria-label': 'Année lue sur la courbe', 'aria-valuemin': '0' });
+
+    amount.value = String(interestPlan.amount);
+    root.replaceChildren(
+      element('h2', { textContent: 'Trois façons de faire grandir une somme' }),
+      element('p', { className: 'note', textContent: 'Chapitre 3. Changez un réglage, puis passez sur la courbe pour lire une année.' }),
+      element('div', { className: 'actions' }, EXAMPLES.map((example) => {
+        const button = element('button', { type: 'button', textContent: example.title });
+        button.addEventListener('click', () => {
+          amount.value = String(example.amount);
+          amount.removeAttribute('aria-invalid');
+          change(example);
+        });
+        return button;
+      })),
+      element('div', { className: 'fields' }, [
+        field('Somme placée', amount, element('output', { textContent: 'euros' })),
+        field('Taux par an', rate, rateText), field('Durée', years, yearsShown),
+        field('Intérêts versés', perYear, element('span')),
+      ]),
+      chart,
+      element('table', { className: 'figures' }, [caption, heads(['Intérêts', 'Somme', 'Intérêts gagnés']), summaryBody]),
+      lesson, double,
+      element('h3', { textContent: 'Le résultat composé, sur la calculatrice' }),
+      keys,
+      element('p', { className: 'note', textContent: 'Avec les réglages du chapitre 3 (un paiement par an, mode AOS). La durée et le taux comptent en périodes\u00a0: pour des versements mensuels, des mois et un taux par mois.' }),
+      element('details', {}, [
+        element('summary', { textContent: 'Voir les chiffres année par année' }),
+        element('div', { className: 'scroll' }, [element('table', { className: 'figures' }, [heads(['Année', ...CURVES.map(({ name }) => name)]), yearBody])]),
+      ]),
+    );
+    refresh();
+    const watcher = new ResizeObserver(drawChart);
+    watcher.observe(root);
+    return () => watcher.disconnect();
+  }
+
+  let flowPlan = FlowPlans.EXAMPLES[0];
+  const signed = (value) => `${Math.abs(value) < 0.005 ? '' : value > 0 ? '+' : '−'}${french(Math.abs(value), 2)}`;
+  const percent = (value) => `${french(value, 2).replace('-', '−')}\u00a0%`;
+  const listed = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} et ${items.at(-1)}` : items.join(''));
+
+  function barPath(x, width, from, to) {
+    const height = Math.abs(to - from);
+    const round = Math.min(4, width / 2, height);
+    const inner = to + (to < from ? round : -round);
+    return `M${x},${from}V${inner}Q${x},${to} ${x + round},${to}H${x + width - round}Q${x + width},${to} ${x + width},${inner}V${from}Z`;
+  }
+
+  function mountFlows(root) {
+    const { LIMITS, EXAMPLES, netValue, rowsOf, returnsOf, keysFor } = FlowPlans;
+    const { ticks } = InterestCurves;
+    const timeline = blankChart.cloneNode(true);
+    const curve = blankChart.cloneNode(true);
+    const yearName = (year) => (year === 0 ? "Aujourd'hui" : `Année ${year}`);
+    let place = null;
+    let returns = [];
+
+    const rate = element('input', { type: 'range', min: LIMITS.rate[0], max: LIMITS.rate[1], step: '0.5' });
+    const rateText = element('output');
+    const body = element('tbody');
+    const total = element('td', { className: 'amount' });
+    const verdict = element('p', { attributes: { 'aria-live': 'polite' } });
+    const plain = element('p');
+    const crossings = element('p');
+    const keys = element('ol', { className: 'steps' });
+    const returnKeys = element('p', { className: 'note' });
+    const longer = element('button', { type: 'button', textContent: 'Ajouter une année' });
+    const shorter = element('button', { type: 'button', textContent: 'Retirer la dernière' });
+
+    function readRow(year) {
+      [...body.rows].forEach((row, index) => row.classList.toggle('read', index === year));
+    }
+
+    function drawTimeline() {
+      const width = Math.round(timeline.getBoundingClientRect().width);
+      if (!width) return;
+      const rows = rowsOf(flowPlan);
+      const highest = Math.max(0, ...flowPlan.amounts);
+      const lowest = Math.min(0, ...flowPlan.amounts);
+      const span = highest - lowest || 1;
+      const amounts = ticks(highest || (lowest ? 0 : 1), 5, lowest);
+      const labels = scaleLabels(amounts);
+      const [left, right, top, bottom] = [labelRoom(labels), width - 4, 12, HEIGHT - 40];
+      const y = (value) => bottom - ((bottom - top) * (value - lowest)) / span;
+      const band = (right - left) / rows.length;
+      const thick = Math.min(24, band * 0.36);
+      timeline.setAttribute('viewBox', `0 0 ${width} ${HEIGHT}`);
+      timeline.replaceChildren(
+        ...scaleLines(amounts, labels, { left, right, y }),
+        shape('line', { class: 'zero', x1: left, x2: right, y1: y(0), y2: y(0) }),
+        ...rows.flatMap(({ year, amount, today }) => {
+          const middle = left + band * (year + 0.5);
+          const hit = shape('rect', { x: middle - band / 2, y: 0, width: band, height: HEIGHT, fill: 'transparent' });
+          hit.addEventListener('pointerenter', () => readRow(year));
+          hit.addEventListener('pointerleave', () => readRow(null));
+          return [
+            ...(amount ? [
+              shape('path', { d: barPath(middle - thick - 1, thick, y(0), y(amount)), style: 'fill: var(--simple)' }),
+              shape('path', { d: barPath(middle + 1, thick, y(0), y(today)), style: 'fill: var(--compound)' }),
+            ] : []),
+            shape('text', { x: middle, y: bottom + 18, 'text-anchor': 'middle' }, String(year)),
+            hit,
+          ];
+        }),
+        shape('text', { x: right, y: HEIGHT - 4, 'text-anchor': 'end' }, 'Années'),
+      );
+    }
+
+    function crossingMark(value) {
+      const [x, y] = [place.x(value), place.y(0)];
+      const falling = netValue(flowPlan.amounts, value - 0.1) > 0;
+      const room = returns.length > 1 ? 65 : 95;
+      const after = falling ? x + room < place.right : x - room < place.left;
+      return [
+        shape('circle', { class: 'crossing', cx: x, cy: y, r: 5 }),
+        shape('text', {
+          class: 'crossing-name', x: x + (after ? 9 : -9), y: y + (after === falling ? -9 : 18), 'text-anchor': after ? 'start' : 'end',
+        }, returns.length > 1 ? percent(value) : `IRR ${percent(value)}`),
+      ];
+    }
+
+    function drawCurve() {
+      const width = Math.round(curve.getBoundingClientRect().width);
+      if (!width) return;
+      const [from, to] = LIMITS.rate;
+      const points = Array.from({ length: (to - from) * 2 + 1 }, (_, index) => {
+        const value = from + index / 2;
+        return [value, netValue(flowPlan.amounts, value)];
+      });
+      const values = points.map(([, value]) => value);
+      const reach = Math.max(...values.map(Math.abs)) || 1;
+      const highest = Math.max(reach * 0.12, ...values);
+      const lowest = Math.min(-reach * 0.12, ...values);
+      const amounts = ticks(highest, 5, lowest);
+      const labels = scaleLabels(amounts);
+      const [left, right, top, bottom] = [labelRoom(labels), width - 18, 22, HEIGHT - 40];
+      place = {
+        left, right,
+        x: (value) => left + ((right - left) * (value - from)) / (to - from),
+        y: (value) => bottom - ((bottom - top) * (value - lowest)) / (highest - lowest),
+      };
+      const net = netValue(flowPlan.amounts, flowPlan.rate);
+      const cursor = place.x(flowPlan.rate);
+      curve.setAttribute('viewBox', `0 0 ${width} ${HEIGHT}`);
+      curve.replaceChildren(
+        shape('text', { x: 0, y: 11 }, 'NPV'),
+        shape('text', { x: right, y: HEIGHT - 4, 'text-anchor': 'end' }, 'Taux exigé'),
+        ...scaleLines(amounts, labels, place),
+        shape('line', { class: 'zero', x1: left, x2: right, y1: place.y(0), y2: place.y(0) }),
+        ...ticks(to, 5).map((value) => shape('text', { x: place.x(value), y: bottom + 18, 'text-anchor': 'middle' }, `${value}\u00a0%`)),
+        shape('polyline', { class: 'curve', style: 'stroke: var(--compound)', points: points.map(([value, npv]) => `${place.x(value)},${place.y(npv)}`).join(' ') }),
+        shape('line', { class: 'cursor', x1: cursor, x2: cursor, y1: top, y2: bottom }),
+        ...returns.filter((value) => value >= from && value <= to).flatMap(crossingMark),
+        shape('circle', { class: 'dot', cx: cursor, cy: place.y(net), r: 5, style: 'fill: var(--compound)' }),
+      );
+      curve.setAttribute('aria-valuenow', flowPlan.rate);
+      curve.setAttribute('aria-valuetext', `${french(flowPlan.rate, 1)} % : NPV ${signed(net)}`);
+    }
+
+    function explain() {
+      const { amounts, rate: asked } = flowPlan;
+      const net = netValue(amounts, asked);
+      const sum = amounts.reduce((left, right) => left + right, 0);
+      const mixed = amounts.some((amount) => amount > 0) && amounts.some((amount) => amount < 0);
+      const at = `À ${french(asked, 1)}\u00a0%, la NPV vaut ${signed(net)}`;
+      if (Math.abs(net) < 0.005) verdict.textContent = `${at}\u00a0: le projet rapporte exactement le taux exigé.`;
+      else verdict.textContent = net > 0 ? `${at}. Elle est positive\u00a0: on accepte.` : `${at}. Elle est négative\u00a0: on refuse.`;
+      plain.textContent = `Additionner les sommes telles quelles donnerait ${signed(sum)}, mais elles n'ont pas la même date\u00a0: ce total ne veut rien dire.`;
+      if (!mixed) crossings.textContent = "Il faut au moins une dépense et une recette pour qu'il existe un taux de rendement interne (IRR).";
+      else if (returns.length === 0) crossings.textContent = "Aucun taux ne rend la NPV nulle\u00a0: ce projet n'a pas d'IRR.";
+      else if (returns.length === 1) crossings.textContent = `Le taux de rendement interne (IRR) est de ${percent(returns[0])}\u00a0: c'est le taux qui rend la NPV nulle.`;
+      else crossings.textContent = `La NPV est nulle à ${listed(returns.map(percent))}\u00a0: il y a plusieurs IRR, et aucun n'a de sens. On décide avec la NPV.`;
+      keys.replaceChildren(...keySteps(keysFor(flowPlan)));
+      returnKeys.textContent = returns.length === 1 ? 'Puis IRR et CPT pour le taux de rendement interne.' : '';
+    }
+
+    function refresh() {
+      const { amounts, rate: asked } = flowPlan;
+      rate.value = String(asked);
+      rateText.textContent = `${french(asked, 1)} %`;
+      rowsOf(flowPlan).forEach(({ divisor, today }, year) => {
+        const [, , divided, now] = body.rows[year].cells;
+        divided.textContent = french(divisor, 4);
+        now.textContent = signed(today);
+      });
+      total.textContent = signed(netValue(amounts, asked));
+      longer.disabled = amounts.length > LIMITS.years;
+      shorter.disabled = amounts.length <= 2;
+      timeline.setAttribute('aria-label', `Frise des sommes\u00a0: ${amounts.map((amount, year) => `${yearName(year).toLowerCase()} ${signed(amount)}`).join(', ')}`);
+      explain();
+      drawTimeline();
+      drawCurve();
+    }
+
+    function amountInput(amount, year) {
+      const input = element('input', {
+        type: 'number', step: '0.01', min: -LIMITS.amount, max: LIMITS.amount, value: String(amount), attributes: { 'aria-label': `Somme, ${yearName(year).toLowerCase()}` },
+      });
+      input.addEventListener('input', () => {
+        const valid = input.value !== '' && input.checkValidity();
+        input.setAttribute('aria-invalid', String(!valid));
+        if (valid) changeAmounts(flowPlan.amounts.with(year, Number(input.value)));
+      });
+      input.addEventListener('change', () => {
+        input.value = String(flowPlan.amounts[year]);
+        input.removeAttribute('aria-invalid');
+      });
+      return input;
+    }
+
+    function changeAmounts(amounts) {
+      flowPlan = { ...flowPlan, amounts };
+      returns = returnsOf(amounts);
+      refresh();
+    }
+
+    function rebuild(plan) {
+      flowPlan = plan;
+      body.replaceChildren(...plan.amounts.map((amount, year) => element('tr', {}, [
+        element('th', { textContent: yearName(year), attributes: { scope: 'row' } }),
+        element('td', {}, [amountInput(amount, year)]), element('td', { className: 'wide' }), element('td', { className: 'amount' }),
+      ])));
+      changeAmounts(plan.amounts);
+    }
+
+    function askRate(value) {
+      const [from, to] = LIMITS.rate;
+      flowPlan = { ...flowPlan, rate: Math.min(to, Math.max(from, Math.round(value * 2) / 2)) };
+      refresh();
+    }
+
+    rate.addEventListener('input', () => askRate(Number(rate.value)));
+    longer.addEventListener('click', () => rebuild({ ...flowPlan, amounts: [...flowPlan.amounts, 0] }));
+    shorter.addEventListener('click', () => rebuild({ ...flowPlan, amounts: flowPlan.amounts.slice(0, -1) }));
+
+    function follow(event) {
+      if (!place || (event.type === 'pointermove' && event.buttons === 0)) return;
+      const share = (event.clientX - curve.getBoundingClientRect().left - place.left) / (place.right - place.left);
+      askRate(LIMITS.rate[0] + share * (LIMITS.rate[1] - LIMITS.rate[0]));
+    }
+    curve.addEventListener('pointerdown', follow);
+    curve.addEventListener('pointermove', follow);
+    curve.addEventListener('keydown', (event) => {
+      const { rate: asked } = flowPlan;
+      const target = { ArrowLeft: asked - 0.5, ArrowDown: asked - 0.5, ArrowRight: asked + 0.5, ArrowUp: asked + 0.5, Home: LIMITS.rate[0], End: LIMITS.rate[1] }[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      askRate(target);
+    });
+    setAll(timeline, { role: 'img' });
+    setAll(curve, { role: 'slider', tabindex: '0', 'aria-label': 'Taux exigé, sur la courbe de la NPV', 'aria-valuemin': LIMITS.rate[0], 'aria-valuemax': LIMITS.rate[1] });
+
+    const wideHead = heads(['Date', [lineKey('simple'), 'Somme'], 'Divisée par', [lineKey('compound'), "Valeur aujourd'hui"]]);
+    wideHead.rows[0].cells[2].className = 'wide';
+    root.replaceChildren(
+      element('h2', { textContent: "Ramener des sommes à aujourd'hui" }),
+      element('p', { className: 'note', textContent: 'Chapitres 5 et 43. Une dépense est négative, une recette positive. Faites varier le taux\u00a0: plus une somme est lointaine, plus elle fond.' }),
+      element('div', { className: 'actions' }, EXAMPLES.map((example) => {
+        const button = element('button', { type: 'button', textContent: example.title });
+        button.addEventListener('click', () => rebuild(example));
+        return button;
+      })),
+      element('div', { className: 'fields' }, [field('Taux exigé', rate, rateText)]),
+      timeline,
+      element('table', { className: 'figures' }, [
+        wideHead, body,
+        element('tfoot', {}, [element('tr', {}, [
+          element('th', { textContent: 'NPV', attributes: { scope: 'row' } }), element('td'), element('td', { className: 'wide' }), total,
+        ])]),
+      ]),
+      element('div', { className: 'actions' }, [longer, shorter]),
+      verdict, plain,
+      element('h3', { textContent: 'La NPV selon le taux exigé' }),
+      element('p', { className: 'note', textContent: 'Touchez la courbe, ou faites glisser, pour changer le taux.' }),
+      curve,
+      crossings,
+      element('h3', { textContent: 'La NPV, sur la calculatrice' }),
+      keys, returnKeys,
+    );
+    rebuild(flowPlan);
+    const watcher = new ResizeObserver(() => {
+      drawTimeline();
+      drawCurve();
+    });
+    watcher.observe(root);
+    return () => watcher.disconnect();
+  }
+
+  const tools = [
+    { id: 'exercises', title: 'Exercices du livre', mount: (root) => { mountExerciseList(root); return stopExercise; } },
+    { id: 'interest', title: 'Intérêts', mount: mountInterest },
+    { id: 'flows', title: 'Flux et NPV', mount: mountFlows },
+    { id: 'journal', title: 'Journal', mount: mountJournal },
+    { id: 'shortcuts', title: 'Raccourcis clavier', mount: mountShortcuts },
+  ];
+  let unmount = null;
+
+  function openTool(tool) {
+    unmount?.();
+    tools.forEach(({ id }) => {
+      const tab = byId(`tab-${id}`);
+      tab.setAttribute('aria-selected', String(id === tool.id));
+      tab.tabIndex = id === tool.id ? 0 : -1;
+    });
+    byId('tool').setAttribute('aria-labelledby', `tab-${tool.id}`);
+    unmount = tool.mount(byId('tool'), calculator) ?? null;
+  }
+
+  function buildMenu() {
+    tools.forEach((tool, index) => {
+      const tab = element('button', { type: 'button', id: `tab-${tool.id}`, textContent: tool.title, attributes: { role: 'tab', 'aria-controls': 'tool' } });
+      tab.addEventListener('click', () => openTool(tool));
+      tab.addEventListener('keydown', (event) => {
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+        if (!step) return;
+        const target = tools[(index + step + tools.length) % tools.length];
+        openTool(target);
+        byId(`tab-${target.id}`).focus();
+      });
+      byId('menu').append(tab);
+    });
+    openTool(tools[0]);
+  }
+
+  function buildTheme() {
+    const root = document.documentElement;
+    const button = byId('theme');
+    const isDark = () => (root.dataset.theme ? root.dataset.theme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches);
+    const label = () => { button.textContent = isDark() ? 'Thème clair' : 'Thème sombre'; };
+    const saved = stored(THEME_KEY);
+    if (saved === 'dark' || saved === 'light') root.dataset.theme = saved;
+    button.addEventListener('click', () => {
+      root.dataset.theme = isDark() ? 'light' : 'dark';
+      store(THEME_KEY, root.dataset.theme);
+      label();
+    });
+    label();
+  }
+
+  function restoreSession() {
+    const saved = stored(STORAGE_KEY);
+    if (!saved) return;
+    try {
+      const snapshot = JSON.parse(saved);
+      const expected = Object.keys(engine.state);
+      if (Object.keys(snapshot).length !== expected.length || !expected.every((name) => name in snapshot)) return;
+      engine.restore(snapshot);
+      engine.display();
+    } catch {
+      engine.reset();
+    }
+  }
+
+  buildTheme();
+  buildKeyboard();
+  restoreSession();
+  buildMenu();
+  render(engine.display());
+  document.addEventListener('keydown', handleKeyboard);
+})();
+</script>
+</body>
+</html>

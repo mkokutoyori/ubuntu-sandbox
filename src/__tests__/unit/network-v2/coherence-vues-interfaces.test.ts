@@ -1277,6 +1277,7 @@ describe('Cisco — les vues IPv6 s\'accordent avec les vues IPv4 sur l\'état',
 describe('Linux — les adresses IPv6 sont les mêmes dans les vues qui les portent', () => {
   it('`ip -6 addr` et `ip addr` décrivent la même interface', async () => {
     const pc = linuxConfigure();
+    new Cable('lien').connect(pc.getPorts()[0], new LinuxPC('linux-pc', 'pc2', 0, 0).getPorts()[0]);
     const v6 = await vue(pc as unknown as Cli, 'ip -6 addr show eth0');
     const v4 = await vue(pc as unknown as Cli, 'ip addr show eth0');
     expect(v6).toContain('eth0');

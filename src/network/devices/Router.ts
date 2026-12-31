@@ -35,7 +35,6 @@
  *   - SNMP-ready performance counters
  */
 
-import { ipv6TcpHost } from './router/ipv6TcpHost';
 import type { ReverseRoute } from '../ipsec/ReverseRoute';
 import type { SecretVault } from '../core/secrets/SecretVault';
 import { ADMINISTRATIVE_DISTANCE } from '../core/constants';
@@ -685,7 +684,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       },
       getDhcpv6Server: () => this.dhcpv6Server,
       getDhcpv6ServerPool: (iface) => this.dhcpv6InterfacePools.get(iface),
-      getDhcpv6RelayDestinations: (iface) => this.dhcpv6RelayDestinations.get(iface) ?? [],
+      getDhcpv6RelayDestinations: (iface) => this.getDhcpv6RelayDestinations(iface).map((address) => ({ address })),
       deliverOspfv3: (inPort, packet) => this.ospfIntegration?.receivePacketV3(inPort, packet),
       deliverTcp6: (inPort, ipv6) => { this.tcpv2.handleIp6(inPort, ipv6.sourceIP, ipv6); },
       deliverUdp6: (inPort, ipv6, udp) => this.deliverUdp6(inPort, ipv6, udp),
@@ -816,7 +815,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       },
       resolveRoute: (targetIp: string) => this.resolveRouteForHost(targetIp),
       pathMtu: (remoteIp: string, linkMtu: number) => Math.min(linkMtu, this.ipsecEngine?.tunnelMtuTowards(remoteIp) ?? linkMtu),
-      ...ipv6TcpHost(() => this.ipv6Engine, (iface) => this.getPort(iface)),
+      ...this.ipv6Engine.tcpRoutes(),
       defaultTtl: (family: string) => family === 'ipv6' ? undefined : this.defaultTTL,
     };
     this.tcpv2 = new TcpStack(tcpHost, () => this.getBus(),
@@ -3607,7 +3606,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     if (verdict.accepted === false) return true;
     const udp = verdict.datagram;
     if (udp.destinationPort === UDP_PORT_BFD_CONTROL) {
-      this.getBfdAgent()?.handleUdp(inPort, ipv6.sourceIP.withScopeId(null), udp);
+      this.getBfdAgent()?.handleUdp(inPort, ipv6.sourceIP.withScopeId(null), udp, ipv6.hopLimit);
       return true;
     }
     if (this.handleLocalUdp6(ipv6, udp)) return true;
@@ -5199,6 +5198,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     if (pkt.op === 2) relayDhcpReply(this.dhcpRelayHost(), pkt);
   }
 
+  protected trustsRelayInformation(_iface: string): boolean { return true; }
+
   private dhcpRelayHost(): DhcpRelayHost {
     return {
       deviceId: this.id,
@@ -5226,6 +5227,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
         this.sendDhcpFrameOnPort(iface, reply, to.address, to.mac, DHCP_CLIENT_PORT);
       },
       relayInformationOption: () => this.dhcpServer.isRelayInformationOptionEnabled(),
+      trustsRelayInformation: (iface) => this.trustsRelayInformation(iface),
       countForward: () => this.dhcpServer.countRelayForward(),
       countReply: () => this.dhcpServer.countRelayReply(),
       countDrop: () => this.dhcpServer.countRelayDrop(),

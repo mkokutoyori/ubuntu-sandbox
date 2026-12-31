@@ -8,6 +8,8 @@ export interface AsaNetworkHost {
   removeRoute(words: readonly string[]): string;
   dnsDomainLookup(nameif: string, enabled: boolean): string;
   dnsServerGroup(name: string): string;
+  groupRetries(count: string | undefined): string;
+  groupTimeout(seconds: string | undefined): string;
   nameServer(addresses: readonly string[], present: boolean): string;
   groupDomainName(name: string, present: boolean): string;
 }
@@ -57,6 +59,22 @@ export function asaNetworkFamily(host: () => AsaNetworkHost): CommandSpec[] {
       modes: ['config-dns-server-group'], minPrivilege: 15,
       run: (_session, args) => host().nameServer([args.address, ...words(args.more)], true),
       undo: (_session, args) => host().nameServer([args.address, ...words(args.more)], false),
+    },
+    {
+      id: 'group-retries',
+      path: ['retries', { name: 'count', type: 'WORD', description: '<0-10>  Times the list of servers is tried again' }],
+      description: 'Specify the number of times to retry the list of DNS servers',
+      modes: ['config-dns-server-group'], minPrivilege: 15,
+      run: (_session, args) => host().groupRetries(args.count),
+      undo: () => host().groupRetries(undefined), undoOmitsArguments: true,
+    },
+    {
+      id: 'group-timeout',
+      path: ['timeout', { name: 'seconds', type: 'WORD', description: '<1-30>  Seconds to wait for a server' }],
+      description: 'Specify the time to wait before trying the next DNS server',
+      modes: ['config-dns-server-group'], minPrivilege: 15,
+      run: (_session, args) => host().groupTimeout(args.seconds),
+      undo: () => host().groupTimeout(undefined), undoOmitsArguments: true,
     },
     {
       id: 'group-domain-name',

@@ -7,6 +7,7 @@
  *   - Boot sequence: Cisco IOS bootstrap
  */
 
+import { getGlobalConfig } from './router/config/CiscoGlobalConfig';
 import type { SecretVault } from '../core/secrets/SecretVault';
 import type { IkeCertAuthConfig, IkePeerVerifier } from '../ipsec/IkeCertAuthConfig';
 import type { EapResponder, EapResponderRequest } from '../ipsec/Ikev2Eap';
@@ -49,7 +50,7 @@ import { UDP_PORT_NTP } from '../ntp/types';
 import { GlbpAgent } from '../glbp/GlbpAgent';
 import { UDP_PORT_GLBP } from '../glbp/types';
 import { BfdAgent } from '../bfd/BfdAgent';
-import { UDP_PORT_BFD_CONTROL } from '../bfd/types';
+import { UDP_PORT_BFD_CONTROL, UDP_PORT_BFD_ECHO } from '../bfd/types';
 import { IgmpAgent } from '../igmp/IgmpAgent';
 import { PimAgent } from '../pim/PimAgent';
 import { followMembership } from '../pim/membership';
@@ -127,6 +128,10 @@ interface IkeVerifierConfig {
 export class CiscoRouter extends Router {
   private readonly bgpBfdSessions = new Map<string, string>();
 
+  protected override trustsRelayInformation(iface: string): boolean {
+    return getGlobalConfig(this).dhcpRelayInfoTrustAll || this.getPort(iface)?.isDhcpRelayInfoTrusted() === true;
+  }
+
   override convergeDynamicRouting(): void {
     super.convergeDynamicRouting();
     this.watchBgpNeighbours();
@@ -157,6 +162,11 @@ export class CiscoRouter extends Router {
     if (!this.bgpBfdSessions.has(ip)) return;
     this.getBGPEngine().forwardingLost(ip, !up);
     this.convergeDynamicRouting();
+  }
+
+  protected override processIPv4(inPort: string, packet: IPv4Packet, reinjected = false, ttlAccounted = false): void {
+    if ((packet?.payload as UDPPacket | undefined)?.destinationPort === UDP_PORT_BFD_ECHO && this.bfdAgent.handleEcho(inPort, packet)) return;
+    super.processIPv4(inPort, packet, reinjected, ttlAccounted);
   }
 
   protected override unreachableRateLimitDefaultMs(): number | null {
@@ -368,7 +378,7 @@ export class CiscoRouter extends Router {
     this.bfdAgent = new BfdAgent({
       ...hostBase,
       sendIpv6FrameNdpAware: (iface, packet, nextHop) => { this.ipv6Engine.sendFrameNdpAware(iface, packet, nextHop); },
-    }, () => this.getBus(), () => this.getScheduler());
+    }, () => this.getBus(), () => this.getScheduler(), { echoByDefault: true });
     this.getBus().subscribe('bfd.session.changed', (e) => {
       if (e.payload.deviceId !== this.id) return;
       this.bgpNeighbourSeenByBfd(e.payload.neighborIp, e.payload.newState === 'up');
@@ -510,7 +520,7 @@ export class CiscoRouter extends Router {
       return true;
     }
     if (udp.destinationPort === UDP_PORT_BFD_CONTROL) {
-      this.bfdAgent.handleUdp(inPort, ipPkt.sourceIP, udp);
+      this.bfdAgent.handleUdp(inPort, ipPkt.sourceIP, udp, ipPkt.ttl);
       return true;
     }
     if (udp.destinationPort === UDP_PORT_RADIUS_AUTH) {
