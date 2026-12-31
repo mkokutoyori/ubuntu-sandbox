@@ -2,7 +2,9 @@ import { IPAddress, type IPv4Packet } from '@/network/core/types';
 import type { PacketContext } from '../../../pipeline/PacketContext';
 import type { FirewallSession, SessionCloseReason } from '../../../session/SessionTable';
 import type { AsaFirewall } from '../AsaFirewall';
+import { transportPorts } from '../../../policy/probeFields';
 import { EventRate, type RateLimit } from './EventRates';
+import { TrafficStatistics } from './TrafficStatistics';
 
 export const THREATS = ['acl-drop', 'bad-packet-drop', 'conn-limit-drop', 'dos-drop', 'fw-drop', 'icmp-drop', 'inspect-drop', 'interface-drop', 'scanning-threat', 'syn-attack'] as const;
 export type AsaThreat = typeof THREATS[number];
@@ -47,6 +49,7 @@ export class AsaThreatDetection {
   basic = true;
   scanning: { shuns: boolean; durationSec: number; readonly exemptions: AsaShunExemption[] } | undefined;
   readonly limits = new Map<AsaThreat, RateLimit[]>();
+  readonly statistics: TrafficStatistics;
   readonly shuns: AsaShun[] = [];
   readonly attackers = new Map<string, string>();
   readonly targets = new Map<string, string>();
@@ -55,7 +58,11 @@ export class AsaThreatDetection {
   private readonly destinations = new Map<string, HostRecord>();
   private stopWatching?: () => void;
 
-  constructor(private readonly fw: AsaFirewall) {}
+  constructor(private readonly fw: AsaFirewall) {
+    this.statistics = new TrafficStatistics(() => fw.now(), () => this.limitsOf('scanning-threat')[0], (host) => this.sessionsOf(host) > 0);
+  }
+
+  sessionsOf(host: string): number { return this.fw.getSessionTable().view().find(({ c2s, s2c }) => c2s.sourceIP === host || s2c.sourceIP === host).length; }
 
   limitsOf(threat: AsaThreat): readonly RateLimit[] { return this.limits.get(threat) ?? DEFAULT_LIMITS[threat]; }
 
@@ -82,20 +89,30 @@ export class AsaThreatDetection {
 
   refused(context: PacketContext, code: string | undefined): void {
     const threat = code === undefined ? undefined : BY_CODE[code];
+    if (threat !== undefined && context.packet.sourceIP instanceof IPAddress) {
+      if (COMBINED.has(threat)) this.statistics.refused(context.packet.sourceIP.toString(), 'firewall');
+      if (threat === 'inspect-drop') this.statistics.refused(context.packet.sourceIP.toString(), 'inspection');
+      if (threat === 'scanning-threat') this.droppedAsScan(context.packet as IPv4Packet);
+    }
     if (threat === undefined || (!this.basic && this.scanning === undefined)) return;
     this.event(threat);
     if (threat !== 'scanning-threat' || !(context.packet.sourceIP instanceof IPAddress)) return;
     this.scanned(context.packet.sourceIP.toString(), context.ingressPort, context.packet.destinationIP.toString(), context.egressPort);
   }
 
-  closed({ c2s, tcpState, counters, ingressInterface, egressInterface }: FirewallSession, reason: SessionCloseReason): void {
+  closed(session: FirewallSession, reason: SessionCloseReason): void {
+    const { c2s, tcpState, counters, ingressInterface, egressInterface } = session;
     if (c2s.sourceIP.includes(':')) return;
     const unfinished = tcpState !== undefined && HANDSHAKE.includes(tcpState);
     const silent = reason === 'timeout' && (unfinished || (c2s.protocol === UDP && counters.packetsS2C === 0));
-    if (silent) this.event('syn-attack');
+    if (silent) { this.event('syn-attack'); this.statistics.unanswered(session); }
     if (!silent && !(unfinished && reason === 'tcp-rst')) return;
     this.event('scanning-threat');
     this.scanned(c2s.sourceIP, ingressInterface, c2s.destIP, egressInterface);
+  }
+
+  private droppedAsScan(packet: IPv4Packet): void {
+    this.statistics.dropped({ source: packet.sourceIP.toString(), destination: packet.destinationIP.toString(), protocol: packet.protocol, destinationPort: transportPorts(packet).destPort ?? 0 });
   }
 
   private event(threat: AsaThreat): void {
@@ -162,12 +179,13 @@ export class AsaThreatDetection {
     this.stopWatching = undefined;
   }
 
-  refuses(iface: string, { sourceIP }: IPv4Packet): boolean {
+  refuses(iface: string, packet: IPv4Packet): boolean {
     if (this.shuns.length === 0) return false;
-    const source = sourceIP.toString();
+    const source = packet.sourceIP.toString();
     const shun = this.shuns.find((held) => held.source === source && held.iface === iface);
     if (shun === undefined) return false;
     shun.dropped++;
+    if (shun.automatic) this.droppedAsScan(packet);
     return true;
   }
 
@@ -175,6 +193,7 @@ export class AsaThreatDetection {
     this.basic = true;
     this.scanning = undefined;
     this.limits.clear();
+    this.statistics.reset();
     this.clearRates();
     this.clearScanning();
   }

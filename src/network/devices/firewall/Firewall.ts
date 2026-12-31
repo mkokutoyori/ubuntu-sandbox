@@ -287,6 +287,7 @@ import { PacketCapture } from './diag/PacketCapture';
 import { TraceRing, TRACE_HISTORY } from './diag/TraceRing';
 import type { UtmProfileStore } from './inspection/UtmProfiles';
 import type { FirewallSession, SessionCloseReason } from './session/SessionTable';
+import type { FlowDirection } from './session/TcpStateMachine';
 import { isDenyAction, type SecurityRule } from './model/SecurityRule';
 import {
   localInTrafficOfIpv4, localInVerdict,
@@ -767,6 +768,8 @@ export class Firewall extends Equipment {
       interfaceHasBoundPolicy: (iface) => this.boundPolicyInterfaces.has(iface),
       securityLevelOf: (vdom, zone) => this.vdoms.require(vdom).zones.getZone(zone)?.securityLevel,
       sameSecurityInterAllowed: () => this.sameSecurityInter,
+      onSessionTraffic: (session, direction, bytes) => this.sessionCarried(session, direction, bytes),
+      onPolicyHit: (rule) => this.policyMatched(rule),
       onSessionClosed: (vdom, session, reason) => {
         this.streams.forget(session.c2s);
         const translatedLeg = session.crossFamily?.leg === 2;
@@ -4051,6 +4054,10 @@ export class Firewall extends Equipment {
       this.handleIpv4Frame(iface, frame.payload as IPv4Packet, frame);
     }
   }
+
+  protected sessionCarried(_session: FirewallSession, _direction: FlowDirection, _bytes: number): void { return; }
+
+  protected policyMatched(_rule: SecurityRule): void { return; }
 
   protected capturedAnswer(_client: { ip: string; port: number }, _request: HttpMessage): Promise<HttpMessage> | null { return null; }
 

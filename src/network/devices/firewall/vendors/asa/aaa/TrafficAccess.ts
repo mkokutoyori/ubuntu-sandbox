@@ -17,7 +17,7 @@ const SERVICES: Readonly<Record<number, string>> = { 21: 'ftp', 23: 'telnet', 80
 export type TrafficService = 'authentication' | 'authorization' | 'accounting';
 export interface TrafficRule { readonly service: TrafficService; readonly acl: string; readonly nameif: string; readonly tag: string }
 
-type Decision = { readonly allowed: boolean } | { readonly waiting: IPv4Packet[] };
+type Decision = { readonly kind: 'answered'; readonly allowed: boolean } | { readonly kind: 'asked'; readonly waiting: IPv4Packet[] };
 
 const flowId = ({ sourceIP, destIP, sourcePort, destPort }: Pick<TreatedFlow, 'sourceIP' | 'destIP' | 'sourcePort' | 'destPort'>): string => `${sourceIP}:${sourcePort}>${destIP}:${destPort}`;
 
@@ -87,14 +87,14 @@ export class TrafficAccess {
     const service = flow.protocol === IP_PROTO_TCP && SERVICES[flow.destPort] !== undefined ? SERVICES[flow.destPort] : flow.protocol === IP_PROTO_ICMP ? `${flow.protocol}/${flow.icmpType ?? 0}` : `${flow.protocol}/${flow.destPort}`;
     const key = `${user}|${flow.sourceIP}|${service}|${flow.destIP}`;
     const known = this.decisions.get(key);
-    if (known !== undefined && 'allowed' in known) return known.allowed;
+    if (known?.kind === 'answered') return known.allowed;
     if (known !== undefined) { known.waiting.push(packet); return false; }
     const waiting = [packet];
-    this.decisions.set(key, { waiting });
+    this.decisions.set(key, { kind: 'asked', waiting });
     const group = this.fw.aaaServers().groups.get(rule.tag);
     void (group === undefined ? Promise.resolve(false) : this.fw.aaaServers().authorizeCommand(group, user, `${service} ${flow.destIP}`)).then((answer) => {
       if (answer === undefined) this.decisions.delete(key);
-      else this.decisions.set(key, { allowed: answer });
+      else this.decisions.set(key, { kind: 'answered', allowed: answer });
       if (answer === true) for (const held of waiting) this.fw.reinject(iface, held);
     });
     return false;

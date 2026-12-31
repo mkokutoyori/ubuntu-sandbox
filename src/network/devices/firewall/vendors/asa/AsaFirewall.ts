@@ -1,4 +1,5 @@
 import type { FirewallSession } from '../../session/SessionTable';
+import type { FlowDirection } from '../../session/TcpStateMachine';
 import type { TreatedFlow } from '../../session/FlowTreatment';
 import type { IScheduler } from '@/events/Scheduler';
 import { logFactsOf } from '../../logging/logFacts';
@@ -31,7 +32,7 @@ import type { HttpMessage } from '@/network/http/semantics/types';
 import { TrafficAccess } from './aaa/TrafficAccess';
 import { AsaPki } from './pki/AsaPki';
 import { AsaMulticast, type AsaRegisterFilter } from './multicast/AsaMulticast';
-import { isDenyAction } from '../../model/SecurityRule';
+import { isDenyAction, type SecurityRule } from '../../model/SecurityRule';
 import type { Ipv4SendRequest } from '@/network/layers/internet/Ipv4Egress';
 import { AsaThreatDetection } from './threat/AsaThreatDetection';
 import { ASA_SHUNNED } from './asp/AsaDropReasons';
@@ -524,6 +525,13 @@ export class AsaFirewall extends Firewall {
   private traffic?: TrafficAccess;
 
   trafficAccess(): TrafficAccess { return (this.traffic ??= new TrafficAccess(this)); }
+
+  protected override sessionCarried(session: FirewallSession, direction: FlowDirection, bytes: number): void { this.threatDetection?.statistics.carried(session, direction, bytes); }
+
+  protected override policyMatched(rule: SecurityRule): void {
+    const line = this.accessPolicy().compiler.lineOf(rule.id);
+    if (line !== undefined) this.threats().statistics.matched(line);
+  }
 
   protected override capturedAnswer(client: { ip: string; port: number }, request: HttpMessage): Promise<HttpMessage> | null { return this.traffic?.answers(client, request) ?? null; }
 

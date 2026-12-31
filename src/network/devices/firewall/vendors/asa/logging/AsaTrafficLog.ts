@@ -28,6 +28,7 @@ export class AsaTrafficLog implements TrafficLogger {
   onSessionOpened(session: FirewallSession): void {
     this.fw.netflow().created(session);
     this.fw.trafficAccess().opened(session);
+    this.fw.threats().statistics.opened(session);
     const connection = this.connections.of(session);
     const way = connection.inbound ? 'inbound' : 'outbound';
     const icmp = this.icmpWords(session, connection);

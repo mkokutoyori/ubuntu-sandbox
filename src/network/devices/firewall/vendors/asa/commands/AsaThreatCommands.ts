@@ -2,8 +2,11 @@ import type { AsaThreatHost } from '@/cli/vendors/asa/asaThreatFamily';
 import { isValidIPv4, isValidSubnetMask } from '@/network/core/ip';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INVALID_INPUT } from '../AsaMessages';
-import { asaProtocolNumber } from '../acl/AsaLiterals';
+import { IPAddress } from '@/network/core/types';
+import { asaPortName, asaProtocol, asaProtocolName, asaProtocolNumber } from '../acl/AsaLiterals';
 import { WordCursor } from '../acl/WordCursor';
+import type { EventRate } from '../threat/EventRates';
+import { COUNTED, DEFAULT_RATES, FIRST_POOLED_PORT, MEASURES, MOST_RATES, servicePort, type MeasuredKind, type TrafficRecord } from '../threat/TrafficStatistics';
 import { DEFAULT_SHUN_DURATION_SEC, type AsaShun, type AsaThreat } from '../threat/AsaThreatDetection';
 
 const TITLES: Readonly<Record<AsaThreat, string>> = {
@@ -13,6 +16,28 @@ const TITLES: Readonly<Record<AsaThreat, string>> = {
 const SHOWN_ORDER: readonly AsaThreat[] = ['acl-drop', 'syn-attack', 'scanning-threat', 'bad-packet-drop', 'fw-drop', 'dos-drop', 'conn-limit-drop', 'icmp-drop', 'inspect-drop', 'interface-drop'];
 const HOST_MASK = '255.255.255.255';
 const MOST_LIMITS = 3;
+
+const PORT_NAMES: Readonly<Record<number, string>> = { 68: 'btp-clnt/dhcp', 69: 'gopher', 70: 'gopher', 80: 'HTTP', 6969: 'BitTorrent/trc', [FIRST_POOLED_PORT]: `Port-${FIRST_POOLED_PORT}-65535` };
+const PROTOCOL_NAMES: Readonly<Record<number, string>> = { 4: 'IPinIP' };
+const PORTED = ['6', '17'];
+const MOST_TOP = 10;
+const PROTOCOL_NOTE = 'Note: Id preceded by * denotes the Id is an IP protocol type';
+
+const HEADER = ['Average(eps)', 'Current(eps)', 'Trigger', 'Total events'] as const;
+const tableRow = (name: string, [average, current, triggers, total]: readonly (string | number)[]): string =>
+  `${name.padEnd(22)}${String(average).padStart(16)}${String(current).padStart(16)}${String(triggers).padStart(8)}${String(total).padStart(21)}`;
+const spanTitle = (rate: EventRate): string => spanOf(rate.limit.intervalSec).padStart(8);
+
+const portName = (port: number): string => {
+  if (PORT_NAMES[port] !== undefined) return PORT_NAMES[port];
+  const known = asaPortName(port, 'tcp');
+  const name = known === String(port) ? asaPortName(port, 'udp') : known;
+  return name === String(port) ? `Port-${port}` : name.toUpperCase();
+};
+const protocolName = (protocol: number): string => {
+  const known = asaProtocolName(protocol);
+  return PROTOCOL_NAMES[protocol] ?? (known === String(protocol) ? `Protocol-${protocol}` : known.toUpperCase());
+};
 
 const ipv4 = (word: string): string | undefined => (isValidIPv4(word) ? word : undefined);
 const whole = (least: number, most: number) => (word: string): number | undefined => (/^\d{1,10}$/.test(word) && Number(word) >= least && Number(word) <= most ? Number(word) : undefined);
@@ -118,6 +143,7 @@ export class AsaThreatCommands implements AsaThreatHost {
     return [
       basic ? 'threat-detection basic-threat' : 'no threat-detection basic-threat',
       ...[...limits].flatMap(([threat, held]) => held.map(({ intervalSec, average, burst }) => `threat-detection rate ${threat} rate-interval ${intervalSec} average-rate ${average} burst-rate ${burst}`)),
+      ...this.statisticLines(),
       ...(scanning === undefined ? [] : [
         `threat-detection scanning-threat${scanning.shuns ? ' shun' : ''}`,
         ...scanning.exemptions.map((each) => `threat-detection scanning-threat shun except ${'group' in each ? `object-group ${each.group}` : `ip-address ${each.network} ${each.mask}`}`),
@@ -126,18 +152,132 @@ export class AsaThreatCommands implements AsaThreatHost {
     ];
   }
 
+  private statisticLines(): string[] {
+    const { enabled } = this.threats.statistics;
+    if (enabled.size === 0) return ['no threat-detection statistics access-list'];
+    const every = enabled.size === COUNTED.length;
+    return [
+      ...(every ? ['threat-detection statistics'] : enabled.has('access-list') ? [] : ['no threat-detection statistics access-list']),
+      ...COUNTED.filter((kind) => enabled.has(kind)).flatMap((kind) => {
+        const several = kind !== 'access-list' && enabled.get(kind) !== DEFAULT_RATES;
+        return every && !several ? [] : [`threat-detection statistics ${kind}${several ? ` number-of-rate ${enabled.get(kind)}` : ''}`];
+      }),
+    ];
+  }
+
+  statistics(text: string | undefined, present: boolean): string {
+    const { statistics } = this.threats;
+    const words = WordCursor.of(text);
+    if (words.done()) {
+      for (const kind of COUNTED) {
+        if (!present) statistics.disable(kind);
+        else if (!statistics.enabled.has(kind)) statistics.enable(kind, kind === 'access-list' ? MOST_RATES : DEFAULT_RATES);
+      }
+      return '';
+    }
+    if (!present && words.accept('tcp-intercept')) { words.finish(); return ''; }
+    const kind = words.require((word) => COUNTED.find((each) => each === word));
+    const count = kind !== 'access-list' && words.accept('number-of-rate') ? words.require(whole(1, MOST_RATES)) : undefined;
+    words.finish();
+    if (!present) statistics.disable(kind);
+    else if (count !== undefined || !statistics.enabled.has(kind)) statistics.enable(kind, count ?? (kind === 'access-list' ? MOST_RATES : DEFAULT_RATES));
+    return '';
+  }
+
+  showStatistics(text: string): string {
+    const words = WordCursor.of(text);
+    const least = words.accept('min-display-rate') ? words.require(whole(0, 2147483647)) : undefined;
+    const what = words.require((word) => (['host', 'port', 'protocol', 'top'] as const).find((each) => each === word));
+    if (what === 'top') return this.showTop(words, least);
+    const chosen = words.done() ? (): boolean => true : this.selection(what, words);
+    words.finish();
+    const records = [...this.threats.statistics.recordsOf(what)].filter(([key]) => chosen(key));
+    if (records.length === 0) return '';
+    return [tableRow('', HEADER), ...records.flatMap(([key, record]) => [this.recordTitle(what, key, record), ...MEASURES.flatMap((measure) => record.rates.get(measure)!.flatMap((rate) => this.measured(`${spanTitle(rate)} ${measure}:`, rate, least)))])].join('\n');
+  }
+
+  private selection(what: MeasuredKind, words: WordCursor): (key: string) => boolean {
+    if (what === 'host') {
+      const address = words.require(ipv4);
+      const bits = words.done() ? 0xffffffff : new IPAddress(words.require((word) => (isValidSubnetMask(word) ? word : undefined))).toUint32();
+      return (key) => ((new IPAddress(key).toUint32() ^ new IPAddress(address).toUint32()) & bits) === 0;
+    }
+    if (what === 'protocol') {
+      const protocol = words.require((word) => { const named = asaProtocol(word); return named === undefined ? undefined : asaProtocolNumber(named); });
+      return (key) => Number(key) === protocol;
+    }
+    const [first, last] = words.require((word) => {
+      const typed = /^(\d{1,5})(?:-(\d{1,5}))?$/.exec(word);
+      const range = typed === null ? undefined : [Number(typed[1]), Number(typed[2] ?? typed[1])] as const;
+      return range !== undefined && range[0] <= range[1] && range[1] <= 65535 ? range : undefined;
+    });
+    return (key) => (Number(key) === FIRST_POOLED_PORT ? last >= FIRST_POOLED_PORT : Number(key) >= first && Number(key) <= last);
+  }
+
+  private measured(title: string, rate: EventRate, least: number | undefined): string[] {
+    const { average, current, triggers, total } = rate.reading(this.fw.now());
+    return total === 0 || (least !== undefined && Math.max(average, current) <= least) ? [] : [tableRow(title, [average, current, triggers, total])];
+  }
+
+  private recordTitle(what: MeasuredKind, key: string, record: TrafficRecord): string {
+    if (what === 'host') return `Host:${key}: tot-ses:${record.sessions} act-ses:${this.threats.sessionsOf(key)} fw-drop:${record.firewallDrops} insp-drop:${record.inspectionDrops} null-ses:${record.nullSessions} bad-acc:${record.badAccesses}`;
+    if (what === 'protocol') return `${protocolName(Number(key))}: tot-ses:0 act-ses:0`;
+    const active = this.fw.getSessionTable().view().find((session) => session.c2s.protocol !== 1 && servicePort(session) === key).length;
+    return `${Number(key) === FIRST_POOLED_PORT ? '' : `${key}/`}${portName(Number(key))}: tot-ses:${record.sessions} act-ses:${active}`;
+  }
+
+  private showTop(words: WordCursor, least: number | undefined): string {
+    const what = words.done() ? undefined : words.require((word) => (['access-list', 'host', 'port-protocol'] as const).find((each) => each === word));
+    const only = words.done() ? undefined : words.require((word) => ({ 'rate-1': 0, 'rate-2': 1, 'rate-3': 2 } as Readonly<Record<string, number>>)[word]);
+    words.finish();
+    const spans = only === undefined ? [0, 1, 2] : [only];
+    const views = { 'access-list': () => this.topEntries(spans, least), 'port-protocol': () => this.topServices(spans, least), host: () => this.topHosts(spans, least) };
+    return (what === undefined ? Object.values(views) : [views[what]]).map((view) => view()).filter((view) => view !== '').join('\n');
+  }
+
+  private ranked<T>(rated: readonly (readonly [T, EventRate | undefined])[], title: string, line: (name: T, rank: number) => string, least: number | undefined): string[] {
+    const now = this.fw.now();
+    const counted = rated.flatMap(([name, rate]) => (rate === undefined ? [] : [{ name, rate, total: rate.reading(now).total }])).sort((left, right) => right.total - left.total).slice(0, MOST_TOP);
+    const rows = counted.flatMap(({ name, rate }, rank) => this.measured(line(name, rank), rate, least));
+    return rows.length === 0 ? [] : [`${spanTitle(counted[0].rate)} ${title}:`, ...rows];
+  }
+
+  private topEntries(spans: readonly number[], least: number | undefined): string {
+    const { enabled, entries } = this.threats.statistics;
+    if (!enabled.has('access-list')) return '';
+    return [tableRow('Top'.padStart(22), HEADER), ...spans.flatMap((span) => this.ranked([...entries].map(([name, rates]) => [name, rates[span]] as const), 'ACL hits', (name, rank) => `${name}[${rank}]`.padStart(22), least))].join('\n');
+  }
+
+  private topMeasures<T>(records: readonly (readonly [T, TrafficRecord])[], spans: readonly number[], line: (name: T, rank: number) => string, least: number | undefined): string[] {
+    return spans.flatMap((span) => MEASURES.flatMap((measure) => this.ranked(records.map(([name, record]) => [name, record.rates.get(measure)![span]] as const), measure, line, least)));
+  }
+
+  private topHosts(spans: readonly number[], least: number | undefined): string {
+    const { statistics } = this.threats;
+    if (!statistics.enabled.has('host')) return '';
+    return [tableRow('Top'.padStart(22), HEADER), ...this.topMeasures([...statistics.recordsOf('host')], spans, (name, rank) => `${name}[${rank}]`.padStart(22), least)].join('\n');
+  }
+
+  private topServices(spans: readonly number[], least: number | undefined): string {
+    const { statistics } = this.threats;
+    if (!statistics.enabled.has('port') && !statistics.enabled.has('protocol')) return '';
+    const services = [
+      ...[...statistics.recordsOf('port')].map(([key, record]) => [{ name: portName(Number(key)), id: Number(key) === FIRST_POOLED_PORT ? '' : key }, record] as const),
+      ...[...statistics.recordsOf('protocol')].filter(([key]) => !PORTED.includes(key)).map(([key, record]) => [{ name: protocolName(Number(key)), id: `* ${key}`.padEnd(4) }, record] as const),
+    ];
+    return [tableRow('Top          Name   Id', HEADER), ...this.topMeasures(services, spans, ({ name, id }, rank) => `${String(rank + 1).padStart(2)}${name.padStart(15)} ${id.padStart(4)}`, least), PROTOCOL_NOTE].join('\n');
+  }
+
   clear(): void { this.threats.reset(); }
 
   showRates(threat: string | undefined): string {
     if (!this.threats.basic) return '';
-    const row = (name: string, average: string | number, current: string | number, triggers: string | number, total: string | number): string =>
-      `${name.padEnd(22)}${String(average).padStart(16)}${String(current).padStart(16)}${String(triggers).padStart(8)}${String(total).padStart(21)}`;
     const now = this.fw.now();
     const chosen = SHOWN_ORDER.filter((each) => threat === undefined || each === threat);
     const rows = chosen.flatMap((each) => this.threats.ratesOf(each).map((rate) => ({ each, rate, reading: rate.reading(now) })))
       .filter(({ reading }) => reading.total > 0)
-      .map(({ each, rate, reading }) => row(`  ${spanOf(rate.limit.intervalSec)} ${TITLES[each]}:`, reading.average, reading.current, reading.triggers, reading.total));
-    return [row('', 'Average(eps)', 'Current(eps)', 'Trigger', 'Total events'), ...rows].join('\n');
+      .map(({ each, rate, reading }) => tableRow(`  ${spanOf(rate.limit.intervalSec)} ${TITLES[each]}:`, [reading.average, reading.current, reading.triggers, reading.total]));
+    return [tableRow('', HEADER), ...rows].join('\n');
   }
 
   showScanning(which: string | undefined): string {
