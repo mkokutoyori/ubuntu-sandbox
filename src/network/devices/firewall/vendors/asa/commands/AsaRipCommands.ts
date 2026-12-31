@@ -7,7 +7,7 @@ import { ripDatabaseText } from '../../../../shells/cisco/CiscoRipDatabaseView';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
 import { AsaRipProcess, type AsaRipInterface, type AsaRipRedistribution } from '../routing/AsaRipState';
-import { changeRedistribution, changeRoutedNetwork } from './AsaEigrpCommands';
+import { changeDistribution, changeRedistribution, changeRoutedNetwork } from './AsaEigrpCommands';
 import { matchesTyped, NUMBERED_SOURCES, setPassive, type AsaRoutingShell } from './AsaOspfCommands';
 
 const LONGEST_KEY = 16;
@@ -67,9 +67,16 @@ export class AsaRipCommands implements AsaRipHost {
     return setPassive(this.fw, this.process(), nameif, passive) ? this.settle() : ASA_INVALID_INPUT;
   }
 
-  ripDefaultInformation(present: boolean): string {
-    this.process().originatesDefault = present;
+  ripDefaultInformation(routeMap: string | undefined, present: boolean): string {
+    const process = this.process();
+    if (!present && routeMap !== undefined && process.defaultRouteMap !== routeMap) return ASA_INVALID_INPUT;
+    process.originatesDefault = present;
+    process.defaultRouteMap = present ? routeMap : undefined;
     return this.settle();
+  }
+
+  ripDistributeList(args: AsaArgs, direction: 'in' | 'out', present: boolean): string {
+    return changeDistribution(this.fw, this.process().distributions, args, direction, present) ? this.settle() : ASA_INVALID_INPUT;
   }
 
   ripRedistribute(source: string, args: AsaArgs, present: boolean): string {

@@ -1,8 +1,9 @@
 import { uint32ToIp } from '@/network/core/ip';
+import { ipv6TextOfBytes, ipv6TextToBytes } from '@/network/core/Ipv6Arithmetic';
 import { ipv4ToBytes, u16, u24, u32 } from '@/network/core/WireBytes';
 import { BGP_ORIGINS, type BgpOrigin } from './attributes';
 import {
-  AFI_IPV4, AFI_L2VPN, SAFI_MPLS_VPN, SAFI_VPLS, SAFI_EVPN, BGP_ERROR, BGP_HEADER_ERROR, BGP_UPDATE_ERROR,
+  AFI_IPV4, AFI_IPV6, AFI_L2VPN, SAFI_UNICAST, SAFI_MPLS_VPN, SAFI_VPLS, SAFI_EVPN, BGP_ERROR, BGP_HEADER_ERROR, BGP_UPDATE_ERROR,
   type BgpAddressFamily, type BgpAggregator, type BgpLayer2Info, type BgpMessage, type BgpNlri, type BgpOpenMessage, type BgpPathAttributes,
   type BgpEvpnRoute, type BgpUpdateMessage, type BgpVpnv4Nlri, type BgpVpnv4Withdrawal, type BgpVplsNlri,
 } from './messages';
@@ -62,6 +63,8 @@ const EVPN_INCLUSIVE_MULTICAST = 3;
 const EVPN_IP_PREFIX = 5;
 const ESI_BYTES = 10;
 const MAC_BYTES = 6;
+const IPV6_BYTES = 16;
+const IPV6_BITS = 128;
 const LAYER2_CONTROL_WORD = 0x02;
 const LAYER2_SEQUENCED = 0x01;
 
@@ -249,16 +252,25 @@ function mpUnreach(afi: number, safi: number, nlri: readonly number[]): [number,
   return attribute(FLAGS_OPTIONAL_NON_TRANSITIVE, ATTR_MP_UNREACH, [...u16(afi), safi, ...nlri]);
 }
 
-function updateAttributes(update: BgpUpdateMessage): Array<[number, number[]]> {
-  const entries: Array<[number, number[]]> = [];
-  const attrs = update.attributes;
-  if (attrs !== undefined) {
-    entries.push(...commonAttributes(attrs.origin, attrs.asPath, attrs.med, attrs.localPref, attrs.asSet), attribute(FLAGS_WELL_KNOWN, ATTR_NEXT_HOP, ipv4ToBytes(attrs.nextHop)));
+function pathAttributes(attrs: BgpPathAttributes): Array<[number, number[]]> {
+  const entries: Array<[number, number[]]> = [...commonAttributes(attrs.origin, attrs.asPath, attrs.med, attrs.localPref, attrs.asSet)];
     if (attrs.atomicAggregate === true) entries.push(attribute(FLAGS_WELL_KNOWN, ATTR_ATOMIC_AGGREGATE, []));
     if (attrs.aggregator !== undefined) entries.push(attribute(FLAGS_OPTIONAL_TRANSITIVE, ATTR_AGGREGATOR, [...u32(attrs.aggregator.asn), ...ipv4ToBytes(attrs.aggregator.routerId)]));
     const communities = (attrs.communities ?? []).map(communityValue).filter((value): value is number => value !== null);
     if (communities.length > 0) entries.push(attribute(FLAGS_OPTIONAL_TRANSITIVE, ATTR_COMMUNITIES, communities.flatMap(u32)));
+  return entries;
+}
+
+const ipv6Nlri = ({ network, prefixLength }: BgpNlri): number[] => [prefixLength, ...ipv6TextToBytes(network).slice(0, Math.ceil(prefixLength / 8))];
+
+function updateAttributes(update: BgpUpdateMessage): Array<[number, number[]]> {
+  const entries: Array<[number, number[]]> = [];
+  if (update.attributes !== undefined) entries.push(...pathAttributes(update.attributes), attribute(FLAGS_WELL_KNOWN, ATTR_NEXT_HOP, ipv4ToBytes(update.attributes.nextHop)));
+  if (update.ipv6Reach !== undefined) {
+    const { attributes, linkLocalNextHop, nlri } = update.ipv6Reach;
+    entries.push(...pathAttributes(attributes), mpReach(AFI_IPV6, SAFI_UNICAST, [attributes.nextHop, ...(linkLocalNextHop === undefined ? [] : [linkLocalNextHop])].flatMap(ipv6TextToBytes), nlri.flatMap(ipv6Nlri)));
   }
+  if (update.ipv6Unreach !== undefined) entries.push(mpUnreach(AFI_IPV6, SAFI_UNICAST, update.ipv6Unreach.nlri.flatMap(ipv6Nlri)));
   const reach = update.mpReach;
   if (reach !== undefined) {
     entries.push(...commonAttributes(reach.attributes.origin, reach.attributes.asPath, reach.attributes.med, reach.attributes.localPref));
@@ -498,6 +510,18 @@ function decodeEvpn(nlri: readonly number[]): BgpEvpnRoute[] {
   return routes;
 }
 
+function decodeIpv6Nlri(nlri: readonly number[]): BgpNlri[] {
+  const entries: BgpNlri[] = [];
+  for (let at = 0; at < nlri.length;) {
+    const prefixLength = nlri[at];
+    const size = Math.ceil(prefixLength / 8);
+    if (prefixLength > IPV6_BITS || at + 1 + size > nlri.length) throw malformed(BGP_UPDATE_ERROR.OPTIONAL_ATTRIBUTE_ERROR, 'IPv6 NLRI past the end of the attribute');
+    entries.push({ network: ipv6TextOfBytes(nlri.slice(at + 1, at + 1 + size)), prefixLength });
+    at += 1 + size;
+  }
+  return entries;
+}
+
 function decodeUpdate(body: readonly number[]): BgpUpdateMessage {
   const withdrawnLength = read16(body, 0);
   if (2 + withdrawnLength + 2 > body.length) throw malformed(BGP_UPDATE_ERROR.MALFORMED_ATTRIBUTE_LIST, 'withdrawn routes past the end of the UPDATE');
@@ -510,17 +534,22 @@ function decodeUpdate(body: readonly number[]): BgpUpdateMessage {
   const origin = attrs.origin ?? 'incomplete';
   const common = { origin, asPath: attrs.asPath, ...(attrs.localPref === undefined ? {} : { localPref: attrs.localPref }) };
   const update: { -readonly [K in keyof BgpUpdateMessage]: BgpUpdateMessage[K] } = { type: 'bgp', message: 'update', withdrawn, announced };
-  if (attrs.nextHop !== undefined) {
-    const path: BgpPathAttributes = {
-      origin, asPath: attrs.asPath, nextHop: attrs.nextHop,
+  const pathTowards = (nextHop: string): BgpPathAttributes => ({
+      origin, asPath: attrs.asPath, nextHop,
       ...(attrs.med === undefined ? {} : { med: attrs.med }), ...(attrs.localPref === undefined ? {} : { localPref: attrs.localPref }),
       ...(attrs.communities.length > 0 ? { communities: attrs.communities } : {}),
       ...(attrs.asSet.length > 0 ? { asSet: attrs.asSet } : {}),
       ...(attrs.atomicAggregate === undefined ? {} : { atomicAggregate: attrs.atomicAggregate }), ...(attrs.aggregator === undefined ? {} : { aggregator: attrs.aggregator }),
-    };
-    update.attributes = path;
-  }
+  });
+  if (attrs.nextHop !== undefined) update.attributes = pathTowards(attrs.nextHop);
   const reach = attrs.reach;
+  if (reach !== undefined && reach.afi === AFI_IPV6 && reach.safi === SAFI_UNICAST) {
+    if (reach.nextHop.length !== IPV6_BYTES && reach.nextHop.length !== IPV6_BYTES * 2) throw malformed(BGP_UPDATE_ERROR.OPTIONAL_ATTRIBUTE_ERROR, 'IPv6 next hop of a wrong length');
+    update.ipv6Reach = {
+      attributes: pathTowards(ipv6TextOfBytes(reach.nextHop.slice(0, IPV6_BYTES))), nlri: decodeIpv6Nlri(reach.nlri),
+      ...(reach.nextHop.length > IPV6_BYTES ? { linkLocalNextHop: ipv6TextOfBytes(reach.nextHop.slice(IPV6_BYTES)) } : {}),
+    };
+  }
   if (reach !== undefined && reach.afi === AFI_IPV4 && reach.safi === SAFI_MPLS_VPN) {
     update.mpReach = {
       afi: reach.afi, safi: reach.safi, nextHop: uint32ToIp(read32(reach.nextHop, reach.nextHop.length - 4)),
@@ -555,6 +584,7 @@ function decodeUpdate(body: readonly number[]): BgpUpdateMessage {
     };
   }
   const unreach = attrs.unreach;
+  if (unreach !== undefined && unreach.afi === AFI_IPV6 && unreach.safi === SAFI_UNICAST) update.ipv6Unreach = { nlri: decodeIpv6Nlri(unreach.nlri) };
   if (unreach !== undefined && unreach.afi === AFI_L2VPN && unreach.safi === SAFI_EVPN) update.evpnUnreach = { routes: decodeEvpn(unreach.nlri) };
   if (unreach !== undefined && unreach.afi === AFI_IPV4 && unreach.safi === SAFI_MPLS_VPN) {
     update.mpUnreach = { afi: unreach.afi, safi: unreach.safi, nlri: decodeVpnv4(unreach.nlri) as BgpVpnv4Withdrawal[] };

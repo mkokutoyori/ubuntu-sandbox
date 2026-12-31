@@ -22,7 +22,7 @@ const OSPF_CODES: Readonly<Record<string, string>> = {
   'intra-area': 'O', 'inter-area': 'OI', 'external-type1': 'OE1', 'external-type2': 'OE2', 'nssa-external-type1': 'ON1', 'nssa-external-type2': 'ON2',
 };
 const LEGEND = [
-  'Codes: C - Connected, L - Local, S - Static', '       O - OSPF intra, OI - OSPF inter, OE1 - OSPF ext 1, OE2 - OSPF ext 2', '       ON1 - OSPF NSSA ext 1, ON2 - OSPF NSSA ext 2',
+  'Codes: C - Connected, L - Local, S - Static, B - BGP', '       O - OSPF intra, OI - OSPF inter, OE1 - OSPF ext 1, OE2 - OSPF ext 2', '       ON1 - OSPF NSSA ext 1, ON2 - OSPF NSSA ext 2',
 ];
 const NEIGHBOR_STATES: Readonly<Record<string, string>> = { incomplete: 'INCMP', reachable: 'REACH', stale: 'STALE', delay: 'DELAY', probe: 'PROBE' };
 
@@ -295,7 +295,7 @@ export class AsaIpv6Commands implements AsaIpv6Host {
 
   showRoutes(text: string | undefined): string {
     const kind = text?.trim();
-    const wanted: Readonly<Record<string, readonly string[]>> = { connected: ['C'], local: ['L'], static: ['S'], ospf: Object.values(OSPF_CODES) };
+    const wanted: Readonly<Record<string, readonly string[]>> = { connected: ['C'], local: ['L'], static: ['S'], ospf: Object.values(OSPF_CODES), bgp: ['B'] };
     if (kind !== undefined && wanted[kind] === undefined) return ASA_INVALID_INPUT;
     const all = this.routeRows();
     const rows = kind === undefined ? all : all.filter(({ code }) => wanted[kind].includes(code));
@@ -319,7 +319,7 @@ export class AsaIpv6Commands implements AsaIpv6Host {
     const best = this.fw.getIpv6().dataPlane().getRoutingTable().filter(({ iface }) => active.includes(iface));
     const beaten = (route: IPv6RouteEntry): boolean => best.some((other) => other !== route && other.prefixLength === route.prefixLength && other.prefix.equals(route.prefix) && other.ad < route.ad);
     for (const route of best.filter((each) => !beaten(each))) {
-      const code = route.type === 'connected' ? 'C' : route.type === 'ospf' ? OSPF_CODES[String(route.routeType)] ?? 'O' : 'S';
+      const code = route.type === 'connected' ? 'C' : route.type === 'ospf' ? OSPF_CODES[String(route.routeType)] ?? 'O' : route.type === 'bgp' ? 'B' : 'S';
       add(code, bare(route.prefix), route.prefixLength, route.ad, route.metric, `${route.nextHop === null ? '::' : bare(route.nextHop)}, ${this.nameOf(route.iface)}`);
     }
     for (const port of active) add('L', 'ff00::', 8, 0, 0, `::, ${this.nameOf(port)}`);

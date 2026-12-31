@@ -171,6 +171,12 @@ export interface BgpMpUnreach {
   readonly nlri: readonly BgpVpnv4Withdrawal[];
 }
 
+export interface BgpIpv6Reach {
+  readonly linkLocalNextHop?: string;
+  readonly nlri: readonly BgpNlri[];
+  readonly attributes: BgpPathAttributes;
+}
+
 /** A single NLRI prefix, announced or withdrawn (RFC 4271 §4.3). */
 export interface BgpNlri {
   readonly network: string;
@@ -211,6 +217,8 @@ export interface BgpUpdateMessage {
   readonly vplsUnreach?: BgpVplsUnreach;
   readonly evpnReach?: BgpEvpnReach;
   readonly evpnUnreach?: BgpEvpnUnreach;
+  readonly ipv6Reach?: BgpIpv6Reach;
+  readonly ipv6Unreach?: { readonly nlri: readonly BgpNlri[] };
 }
 
 /** KEEPALIVE (RFC 4271 §4.4) — header only; resets the peer's Hold Timer. */

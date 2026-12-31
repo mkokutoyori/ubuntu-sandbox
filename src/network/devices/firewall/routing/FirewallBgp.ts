@@ -1,5 +1,5 @@
 import { TimeToLive } from '../../../core/IpHeaderFields';
-import { IPAddress, SubnetMask } from '../../../core/types';
+import { IPAddress, IPv6Address, SubnetMask, type IPv6Packet } from '../../../core/types';
 import { ipToUint32, tryIpToUint32, prefixLengthToMaskUint32 } from '../../../core/ip';
 import type { FirewallRoute } from '../l3/RouteTable';
 import type { RibRoute } from '../../../routing/types';
@@ -14,6 +14,7 @@ import type { AsPathListStore } from '../../router/policy/AsPathList';
 import type { RoutePolicyStore } from '../../router/policy/RoutePolicy';
 import { bgpTransport } from '../../../bgp/bgpTransport';
 import type { TcpSocket, TcpStack } from '../../../tcp/TcpStack';
+import type { TcpSegment } from '../../../tcp/types';
 import type { IEventBus } from '../../../../events/EventBus';
 import type { ProtocolNeighborView } from '../../../routing/types';
 import type { ConnectedNetwork } from '../../../routing/RoutingPeerLocator';
@@ -21,8 +22,17 @@ import {
   BGP_DEFAULTS, type BgpAggregation, type BgpNeighbour, type NamedRouteFilter, type BgpConfiguration, type BgpSummaryFacts, type BgpAdvertisedRoutes,
 } from './DynamicRoutingTypes';
 import type { RoutingPortFacts } from './FirewallRouting';
+import type { FirewallOspf6Deps, Ospf6LearnedRoute } from './FirewallOspf6';
+import type { Ipv6LearnedPath, Ipv6UnicastOrigin } from '../../../bgp/ipv6/Ipv6UnicastSpeaker';
+import type { IPv6RouteEntry } from '../../router/IPv6DataPlane';
+import { selectIpv6SourceAddress } from '../../../layers/internet/Ipv6Egress';
 import { maskPrefixLength } from './AccessList';
 import { redistributableRoutes, type RedistributionDeps, type RouteMapJudge } from './redistribution';
+
+export function isBgpSegment({ payload }: IPv6Packet): boolean {
+  const { sourcePort, destinationPort } = payload as TcpSegment;
+  return sourcePort === BGP_PORT || destinationPort === BGP_PORT;
+}
 
 export interface FirewallBgpDeps extends RedistributionDeps {
   readonly deviceId: string;
@@ -45,8 +55,14 @@ export interface FirewallBgpDeps extends RedistributionDeps {
   readonly routePolicies: () => RoutePolicyStore;
   readonly asPathLists: () => AsPathListStore;
   readonly communityLists: () => CommunityListStore;
+  readonly ipv6: Pick<FirewallOspf6Deps, 'dataPlane'>;
+  readonly ipv6RoutesOfProcess: (processId: number) => readonly Ospf6LearnedRoute[];
 }
 
+const isIpv6 = (address: string): boolean => address.includes(':');
+
+const EXTERNAL_DISTANCE = 20;
+const INTERNAL_DISTANCE = 200;
 const UNTRUSTED_DISTANCE = 255;
 const DIRECTLY_CONNECTED_TTL = 1;
 
@@ -69,6 +85,7 @@ export const AS_NUMBER_MAX = 4294967295;
 export interface BgpClearScope {
   readonly kind: 'all' | 'ip' | 'as' | 'external';
   readonly value?: string;
+  readonly family?: 'ipv4' | 'ipv6';
 }
 
 function sameRouterIdentity(
@@ -118,6 +135,7 @@ export class FirewallBgp {
       this.engine = null;
       if (previous.enabled) this.signSegments(previous, config);
       this.deps.removeRoutes();
+      this.installIpv6([]);
       return undefined;
     }
 
@@ -136,6 +154,7 @@ export class FirewallBgp {
     });
     engine.setWire({ connect: (ip) => this.dial(ip) });
     engine.setOnRibChange(() => { this.installRoutes(); });
+    engine.setIpv6Host({ originated: () => this.originatedIpv6(), routesChanged: (routes) => { this.installIpv6(routes); } });
 
     this.engine = engine;
     this.signSegments(previous, config);
@@ -157,6 +176,7 @@ export class FirewallBgp {
     this.engine = null;
     this.heldDown.clear();
     this.deps.removeRoutes();
+    this.installIpv6([]);
   }
 
   boot(): void { this.apply(this.config); }
@@ -193,7 +213,7 @@ export class FirewallBgp {
       longestAsPath: config.longestAsPath,
       nextHopReachable: config.honoursNextHop === true ? (nextHop: string) => this.reachesNextHop(nextHop) : undefined,
       neighbors: new Map(config.neighbours.map(peer => [peer.ip, {
-        ip: peer.ip, remoteAs: peer.remoteAs, activated: true, weight: peer.weight,
+        ip: peer.ip, remoteAs: peer.remoteAs, activated: true, weight: peer.weight, ipv6Only: peer.ipv6,
         shutdown: peer.shutdown === true || peer.activated === false || this.heldDown.has(peer.ip),
         holdTimeSec: peer.holdTimeSec, keepaliveSec: peer.keepaliveSec, minHoldTimeSec: peer.minHoldTimeSec, keepsReceived: peer.softReconfiguration,
         nextHopSelf: peer.nextHopSelf, sendsCommunities: peer.sendsCommunities, prefixLimit: peer.prefixLimit, hidesPrivateAs: peer.hidesPrivateAs,
@@ -247,8 +267,8 @@ export class FirewallBgp {
         return map ? this.judge(map, network, prefixLength, asPath, communities) : {};
       };
     };
-    const inboundPolicy = policy(peer.prefixListIn, peer.routeMapIn, peer.asPathListIn, [peer.distributeIn, config.distributeIn]);
-    const outboundPolicy = policy(peer.prefixListOut, peer.routeMapOut, peer.asPathListOut, [peer.distributeOut, config.distributeOut]);
+    const inboundPolicy = policy(peer.prefixListIn, peer.routeMapIn, peer.asPathListIn, [peer.distributeIn, ...(peer.ipv6 === true ? [] : [config.distributeIn])]);
+    const outboundPolicy = policy(peer.prefixListOut, peer.routeMapOut, peer.asPathListOut, [peer.distributeOut, ...(peer.ipv6 === true ? [] : [config.distributeOut])]);
     return { ...(inboundPolicy === undefined ? {} : { inboundPolicy }), ...(outboundPolicy === undefined ? {} : { outboundPolicy }) };
   }
 
@@ -259,6 +279,7 @@ export class FirewallBgp {
   }
 
   private covers(scope: BgpClearScope, ip: string, remoteAs: number | undefined): boolean {
+    if (scope.family !== undefined && isIpv6(ip) !== (scope.family === 'ipv6')) return false;
     if (scope.kind === 'all') return true;
     if (scope.kind === 'ip') return ip === scope.value;
     if (scope.kind === 'as') return remoteAs === Number(scope.value);
@@ -369,6 +390,68 @@ export class FirewallBgp {
     };
   }
 
+  ipv6Table(): readonly BgpPathRow[] { return this.engine?.ipv6UnicastSpeaker()?.pathTable() ?? []; }
+
+  ipv6TableVersion(): number { return this.engine?.ipv6UnicastSpeaker()?.tableVersion() ?? 0; }
+
+  ipv6AnnouncedTo(peerIp: string): readonly { readonly network: string; readonly prefixLength: number }[] { return this.engine?.ipv6UnicastSpeaker()?.announcedTo(peerIp) ?? []; }
+
+  private ipv6Held(): readonly IPv6RouteEntry[] {
+    return this.deps.ipv6.dataPlane().getRoutingTableInternal().filter((route) => route.type !== 'bgp' && !route.prefix.isLinkLocal());
+  }
+
+  private originatedIpv6(): readonly Ipv6UnicastOrigin[] {
+    const { networks, redistribute } = this.config.ipv6 ?? { networks: [], redistribute: [] };
+    const held = this.ipv6Held();
+    const stated = networks.filter(({ network, prefixLength }) => held.some((route) => route.prefixLength === prefixLength && route.prefix.withScopeId(null).toString() === network))
+      .map(({ network, prefixLength }): Ipv6UnicastOrigin => ({ network, prefixLength, origin: 'igp' }));
+    const injected = redistribute.flatMap(({ source, processId, match, metric }) => (processId === undefined ? held.filter((route) => route.type === source)
+      : this.deps.ipv6RoutesOfProcess(processId).filter((route) => !route.attached && match?.includes(route.routeType) !== false))
+      .filter((route) => route.prefixLength > 0)
+      .map((route): Ipv6UnicastOrigin => ({ network: route.prefix.withScopeId(null).toString(), prefixLength: route.prefixLength, origin: 'incomplete', decision: { med: metric } })));
+    const named = new Set(stated.map(({ network, prefixLength }) => `${network}/${prefixLength}`));
+    return [...stated, ...injected.filter(({ network, prefixLength }) => !named.has(`${network}/${prefixLength}`))];
+  }
+
+  private installIpv6(routes: readonly Ipv6LearnedPath[]): void {
+    const dataPlane = this.deps.ipv6.dataPlane();
+    const table = dataPlane.getRoutingTableInternal();
+    const others = table.filter((route) => route.type !== 'bgp');
+    if (routes.length === 0 && others.length === table.length) return;
+    const learned = routes.flatMap((path): IPv6RouteEntry[] => {
+      const towards = this.ipv6PathTo(path);
+      const ad = this.config.distance?.[path.source === 'ibgp' ? 'internal' : 'external'] ?? (path.source === 'ibgp' ? INTERNAL_DISTANCE : EXTERNAL_DISTANCE);
+      if (towards === undefined || ad >= UNTRUSTED_DISTANCE) return [];
+      return [{ prefix: new IPv6Address(path.network), prefixLength: path.prefixLength, ...towards, type: 'bgp', ad, metric: path.med, installedAtMs: dataPlane.routeClockMs() }];
+    });
+    dataPlane.setRoutingTable([...others, ...learned]);
+  }
+
+  private ipv6PathTo({ nextHop, linkLocalNextHop, iface }: Ipv6LearnedPath): { readonly nextHop: IPv6Address; readonly iface: string } | undefined {
+    if (nextHop === null) return undefined;
+    const target = new IPv6Address(nextHop);
+    const route = this.deps.ipv6.dataPlane().lookupRoute(target);
+    if (route === null || route.type === 'bgp') return undefined;
+    if (route.nextHop !== null) return { nextHop: route.nextHop, iface: route.iface };
+    return { nextHop: linkLocalNextHop !== undefined && route.iface === iface ? new IPv6Address(linkLocalNextHop) : target, iface: route.iface };
+  }
+
+  private ipv6Link(neighborIp: string): { readonly localIp: string; readonly localIface: string; readonly linkLocalIp?: string; readonly attached: boolean } | null {
+    const target = new IPv6Address(neighborIp);
+    const path = this.deps.ipv6.dataPlane().resolvePath(target);
+    const source = path === null ? null : selectIpv6SourceAddress(path.port, target);
+    if (path === null || source === null) return null;
+    return {
+      localIp: source.withScopeId(null).toString(), localIface: path.iface, linkLocalIp: path.port.getLinkLocalIPv6()?.withScopeId(null).toString(), attached: path.nextHopIP.equals(target),
+    };
+  }
+
+  private linkTo(neighborIp: string): Pick<BgpPeerLink, 'localIp' | 'localIface' | 'linkLocalIp'> | null {
+    if (!isIpv6(neighborIp)) return this.egressToward(neighborIp);
+    const link = this.ipv6Link(neighborIp);
+    return link === null ? null : { localIp: link.localIp, localIface: link.localIface, ...(link.attached ? { linkLocalIp: link.linkLocalIp } : {}) };
+  }
+
   private listen(): void {
     if (this.listening) return;
     this.listening = true;
@@ -376,13 +459,14 @@ export class FirewallBgp {
   }
 
   private accept(socket: TcpSocket): void {
-    const egress = this.egressToward(socket.remoteIp);
+    const egress = this.linkTo(socket.remoteIp);
     if (!this.mayReach(socket.remoteIp)) { socket.close(); return; }
     socket.ttl = this.hopLimitTo(socket.remoteIp) ?? socket.ttl;
     this.engine?.acceptInbound({
       neighborIp: socket.remoteIp,
       localIp: egress?.localIp ?? socket.localIp,
       localIface: egress?.localIface ?? '',
+      linkLocalIp: egress?.linkLocalIp,
       transport: bgpTransport(socket),
     });
     this.installRoutes();
@@ -395,6 +479,7 @@ export class FirewallBgp {
 
   private mayReach(neighborIp: string): boolean {
     const peer = this.external(neighborIp);
+    if (isIpv6(neighborIp)) return peer?.connectedOnly !== true || this.ipv6Link(neighborIp)?.attached === true;
     if (peer?.connectedOnly === undefined || this.connectedPortToward(neighborIp) !== undefined) return true;
     return !peer.connectedOnly && this.deps.nextHopTowards(neighborIp)?.route?.mask !== '0.0.0.0';
   }
@@ -405,7 +490,7 @@ export class FirewallBgp {
   }
 
   private dial(neighborIp: string): BgpPeerLink | null {
-    const egress = this.egressToward(neighborIp);
+    const egress = this.linkTo(neighborIp);
     if (!egress || !this.mayReach(neighborIp)) return null;
 
     const socket = this.deps.tcp().connect(neighborIp, BGP_PORT, { ttl: this.hopLimitTo(neighborIp) });
@@ -413,8 +498,7 @@ export class FirewallBgp {
 
     return {
       neighborIp,
-      localIp: egress.localIp,
-      localIface: egress.localIface,
+      ...egress,
       transport: bgpTransport(socket),
     };
   }

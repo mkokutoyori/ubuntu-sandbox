@@ -65,24 +65,25 @@ export function ospfv3AddressesOf(port: Port): OSPFv3InterfaceAddress[] {
 export interface Ospfv3RouteInstallation {
   readonly permits: (network: string, prefixLength: number) => boolean;
   readonly owns?: (iface: string) => boolean;
+  readonly replaces?: (iface: string) => boolean;
   readonly maximumPaths?: number;
 }
 
 export function installOspfv3Routes(
   dataPlane: IPv6DataPlane, routes: ReadonlyArray<OSPFRouteEntry>, installation: Ospfv3RouteInstallation,
 ): void {
-  const { permits, owns = () => true, maximumPaths = Infinity } = installation;
+  const { permits, owns = () => true, replaces = owns, maximumPaths = Infinity } = installation;
   const held = dataPlane.getRoutingTableInternal();
-  const replaced = (route: IPv6RouteEntry) => route.type === 'ospf' && owns(route.iface);
+  const replaced = (route: IPv6RouteEntry) => route.type === 'ospf' && replaces(route.iface);
   const others = held.filter((route) => !replaced(route));
-  const connected = new Set(others.filter((route) => route.type === 'connected' && owns(route.iface))
+  const taken = new Set(others.filter((route) => (route.type === 'connected' || route.type === 'ospf') && owns(route.iface))
     .map((route) => `${route.prefix}/${route.prefixLength}`));
   const kept = new Map(held.filter(replaced)
     .map((route) => [`${route.prefix}/${route.prefixLength}|${route.nextHop}|${route.iface}`, route.installedAtMs]));
   const installed: IPv6RouteEntry[] = [];
   for (const route of routes) {
     const prefixLength = Number(route.mask);
-    if (connected.has(`${route.network}/${prefixLength}`) || !permits(route.network, prefixLength)) continue;
+    if (taken.has(`${route.network}/${prefixLength}`) || !permits(route.network, prefixLength)) continue;
     const nextHops = route.nextHops?.length ? route.nextHops : [route.nextHop];
     nextHops.slice(0, maximumPaths).forEach((nextHop, index) => {
       const iface = route.ifaces?.[index] ?? route.iface;
