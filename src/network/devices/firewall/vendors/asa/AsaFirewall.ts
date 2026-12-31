@@ -539,6 +539,8 @@ export class AsaFirewall extends Firewall {
 
   protected override nat66Rules(): Nat66Rules { return this.nat6; }
 
+  protected override connectionIntercepted(context: PacketContext, arrived: IPv4Packet): void { this.threatDetection?.intercepted(context, arrived); }
+
   protected override policyMatched(rule: SecurityRule): void {
     const line = this.accessPolicy().compiler.lineOf(rule.id);
     if (line !== undefined) this.threats().statistics.matched(line);

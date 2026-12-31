@@ -4,6 +4,7 @@ import type { FirewallSession, SessionCloseReason } from '../../../session/Sessi
 import type { AsaFirewall } from '../AsaFirewall';
 import { transportPorts } from '../../../policy/probeFields';
 import { EventRate, type RateLimit } from './EventRates';
+import type { TcpInterceptStatistics } from './TcpInterceptStatistics';
 import { TrafficStatistics } from './TrafficStatistics';
 
 export const THREATS = ['acl-drop', 'bad-packet-drop', 'conn-limit-drop', 'dos-drop', 'fw-drop', 'icmp-drop', 'inspect-drop', 'interface-drop', 'scanning-threat', 'syn-attack'] as const;
@@ -50,6 +51,7 @@ export class AsaThreatDetection {
   scanning: { shuns: boolean; durationSec: number; readonly exemptions: AsaShunExemption[] } | undefined;
   readonly limits = new Map<AsaThreat, RateLimit[]>();
   readonly statistics: TrafficStatistics;
+  interceptions: TcpInterceptStatistics | undefined;
   readonly shuns: AsaShun[] = [];
   readonly attackers = new Map<string, string>();
   readonly targets = new Map<string, string>();
@@ -113,6 +115,14 @@ export class AsaThreatDetection {
 
   private droppedAsScan(packet: IPv4Packet): void {
     this.statistics.dropped({ source: packet.sourceIP.toString(), destination: packet.destinationIP.toString(), protocol: packet.protocol, destinationPort: transportPorts(packet).destPort ?? 0 });
+  }
+
+  intercepted({ packet, egressPort }: PacketContext, arrived: IPv4Packet): void {
+    const port = transportPorts(arrived).destPort ?? 0;
+    const translated = packet as IPv4Packet;
+    this.interceptions?.intercepted({
+      mapped: `${arrived.destinationIP}:${port}`, real: `${translated.destinationIP}:${transportPorts(translated).destPort ?? port}`, iface: egressPort ?? '',
+    }, arrived.sourceIP.toString(), this.fw.now());
   }
 
   private event(threat: AsaThreat): void {
@@ -194,6 +204,7 @@ export class AsaThreatDetection {
     this.scanning = undefined;
     this.limits.clear();
     this.statistics.reset();
+    this.interceptions = undefined;
     this.clearRates();
     this.clearScanning();
   }

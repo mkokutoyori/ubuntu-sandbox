@@ -49,6 +49,11 @@ export class EventRate {
     return { average: Math.floor(total / this.limit.intervalSec), current: Math.floor((this.completed.at(-1) ?? 0) / this.burstSec), triggers: this.triggers, total };
   }
 
+  samples(nowMs: number): readonly number[] {
+    this.follow(nowMs);
+    return [...Array<number>(PERIODS - this.completed.slice(-PERIODS).length).fill(0), ...this.completed.slice(-PERIODS)];
+  }
+
   isIdle(nowMs: number): boolean {
     this.follow(nowMs);
     return this.total() === 0 && this.running === 0;

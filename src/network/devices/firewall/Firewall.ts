@@ -4062,6 +4062,8 @@ export class Firewall extends Equipment {
 
   protected nat66Rules(): Nat66Rules | undefined { return undefined; }
 
+  protected connectionIntercepted(_context: PacketContext, _arrived: IPv4Packet): void { return; }
+
   protected policyMatched(_rule: SecurityRule): void { return; }
 
   protected capturedAnswer(_client: { ip: string; port: number }, _request: HttpMessage): Promise<HttpMessage> | null { return null; }
@@ -4560,6 +4562,7 @@ export class Firewall extends Equipment {
     const leg = upstreamLegOf(forwarded.packet as IPv4Packet);
     const { installOnHandshake } = context;
     if (installOnHandshake !== undefined) {
+      this.connectionIntercepted(context, packet);
       this.handshakeProxy.capture(portName, packet, {
         ports: [getPacketDstPort(packet)], upstream: leg, maxSegmentSize: context.interceptMss,
         onCompleted: () => { installOnHandshake(); return this.trackProxied(packet, context); },

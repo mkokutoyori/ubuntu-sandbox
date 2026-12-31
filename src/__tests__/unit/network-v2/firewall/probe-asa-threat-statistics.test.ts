@@ -129,6 +129,21 @@ describe('threat-detection statistics', () => {
     expect(await type(fw, `show ${ALL} top host rate-1`)).toMatch(/ 1-hour Sent byte:\n {10}10\.1\.0\.10\[0\] /);
   });
 
+  it('ranks the servers attacked by connections that TCP Intercept answers', async () => {
+    const { fw, pc, server } = await lab('class-map WEB', 'match port tcp eq www', 'policy-map global_policy', 'class WEB', 'set connection embryonic-conn-max 1', 'exit', 'exit', `${ALL} tcp-intercept rate-interval 5`);
+    await type(server, 'sudo iptables -P INPUT DROP');
+    for (let at = 0; at < 4; at++) void connects(pc, 80);
+    clock.advance(12_000);
+    const top = (await type(fw, `show ${ALL} top tcp-intercept`)).split('\n');
+    expect(top.slice(0, 2)).toEqual(['Top 10 protected servers under attack (sorted by average rate)', 'Monitoring window size: 5 mins    Sampling interval: 10 secs']);
+    expect(top[4]).toMatch(/^1 {4}10\.2\.0\.10:80 outside 0 0 [1-9]\d* 10\.1\.0\.10 \(\d+ secs ago\)$/);
+    expect(await type(fw, `show ${ALL} top tcp-intercept long`)).toContain('10.2.0.10:80 (10.2.0.10:80) outside');
+    expect((await type(fw, `show ${ALL} top tcp-intercept detail`)).split('\n')).toHaveLength(11);
+    expect(await type(fw, 'show running-config threat-detection')).toContain('threat-detection statistics tcp-intercept rate-interval 5 burst-rate 400 average-rate 200');
+    await type(fw, 'clear threat-detection statistics');
+    expect((await type(fw, `show ${ALL} top tcp-intercept`)).split('\n')).toHaveLength(4);
+  });
+
   it('renders, refuses and clears its settings', async () => {
     const { fw } = await lab();
     const shown = async (): Promise<string[]> => (await type(fw, 'show running-config threat-detection')).split('\n').slice(1);
@@ -138,7 +153,7 @@ describe('threat-detection statistics', () => {
     expect(await shown()).toEqual([ALL, `${ALL} host number-of-rate 2`]);
     await type(fw, `no ${ALL}`);
     expect(await shown()).toEqual([`no ${ALL} access-list`]);
-    for (const line of [`${ALL} host number-of-rate 4`, `${ALL} access-list number-of-rate 2`, `${ALL} tcp-intercept`, `${ALL} other`]) expect(await type(fw, line), line).toMatch(REFUSED);
+    for (const line of [`${ALL} host number-of-rate 4`, `${ALL} access-list number-of-rate 2`, `${ALL} tcp-intercept burst-rate 5`, `${ALL} other`]) expect(await type(fw, line), line).toMatch(REFUSED);
     await type(fw, 'clear configure threat-detection');
     expect(await shown()).toEqual([`${ALL} access-list`]);
   });

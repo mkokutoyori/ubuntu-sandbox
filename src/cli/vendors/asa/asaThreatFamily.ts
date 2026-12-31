@@ -15,6 +15,7 @@ export interface AsaThreatHost {
   showScanning(which: string | undefined): string;
   showThreatShuns(): string;
   clearRates(): string;
+  clearInterceptions(): string;
   clearScanning(): string;
   releaseThreatShuns(address: string | undefined): string;
 }
@@ -45,6 +46,7 @@ export function asaThreatFamily(host: () => AsaThreatHost): CommandSpec[] {
     show('statistics', ['statistics', rest('text', 'min-display-rate, then host, port, protocol or top')], 'Display the traffic statistics', ({ text }) => host().showStatistics(text ?? '')),
     show('scanning', ['scanning-threat', { ...choice([['attacker', 'Attacking hosts'], ['target', 'Targeted hosts']], 'which'), optional: true }], 'Display the attackers and the targets', ({ which }) => host().showScanning(which)),
     show('shun', ['shun'], 'Display the hosts shunned by the detection', () => host().showThreatShuns()),
+    clear('statistics', ['statistics', { ...choice([['tcp-intercept', 'Statistics of TCP Intercept']], 'which'), optional: true }], 'Clear the statistics of TCP Intercept', () => host().clearInterceptions()),
     clear('rate', ['rate'], 'Clear the threat rates', () => host().clearRates()),
     clear('scanning', ['scanning-threat'], 'Clear the attackers and the targets', () => host().clearScanning()),
     clear('shun', ['shun', word('address', 'Address to release', true)], 'Release the shunned hosts', ({ address }) => host().releaseThreatShuns(address)),

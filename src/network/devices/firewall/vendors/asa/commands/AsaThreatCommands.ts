@@ -5,6 +5,7 @@ import { ASA_INVALID_INPUT } from '../AsaMessages';
 import { IPAddress } from '@/network/core/types';
 import { asaPortName, asaProtocol, asaProtocolName, asaProtocolNumber } from '../acl/AsaLiterals';
 import { WordCursor } from '../acl/WordCursor';
+import { DEFAULT_INTERCEPT, TcpInterceptStatistics, type InterceptSettings } from '../threat/TcpInterceptStatistics';
 import type { EventRate } from '../threat/EventRates';
 import { COUNTED, DEFAULT_RATES, FIRST_POOLED_PORT, MEASURES, MOST_RATES, servicePort, type MeasuredKind, type TrafficRecord } from '../threat/TrafficStatistics';
 import { DEFAULT_SHUN_DURATION_SEC, type AsaShun, type AsaThreat } from '../threat/AsaThreatDetection';
@@ -22,6 +23,10 @@ const PROTOCOL_NAMES: Readonly<Record<number, string>> = { 4: 'IPinIP' };
 const PORTED = ['6', '17'];
 const MOST_TOP = 10;
 const PROTOCOL_NOTE = 'Note: Id preceded by * denotes the Id is an IP protocol type';
+
+const INTERCEPT_LINE = 'threat-detection statistics tcp-intercept';
+const interceptLine = ({ minutes, burst, average }: InterceptSettings): string => (minutes === DEFAULT_INTERCEPT.minutes && burst === DEFAULT_INTERCEPT.burst && average === DEFAULT_INTERCEPT.average
+  ? INTERCEPT_LINE : `${INTERCEPT_LINE} rate-interval ${minutes} burst-rate ${burst} average-rate ${average}`);
 
 const HEADER = ['Average(eps)', 'Current(eps)', 'Trigger', 'Total events'] as const;
 const tableRow = (name: string, [average, current, triggers, total]: readonly (string | number)[]): string =>
@@ -154,14 +159,17 @@ export class AsaThreatCommands implements AsaThreatHost {
 
   private statisticLines(): string[] {
     const { enabled } = this.threats.statistics;
-    if (enabled.size === 0) return ['no threat-detection statistics access-list'];
-    const every = enabled.size === COUNTED.length;
+    const { interceptions } = this.threats;
+    const intercepting = interceptions === undefined ? [] : [interceptLine(interceptions.settings)];
+    if (enabled.size === 0) return ['no threat-detection statistics access-list', ...intercepting];
+    const every = enabled.size === COUNTED.length && interceptions !== undefined;
     return [
       ...(every ? ['threat-detection statistics'] : enabled.has('access-list') ? [] : ['no threat-detection statistics access-list']),
       ...COUNTED.filter((kind) => enabled.has(kind)).flatMap((kind) => {
         const several = kind !== 'access-list' && enabled.get(kind) !== DEFAULT_RATES;
         return every && !several ? [] : [`threat-detection statistics ${kind}${several ? ` number-of-rate ${enabled.get(kind)}` : ''}`];
       }),
+      ...(every && intercepting[0] === INTERCEPT_LINE ? [] : intercepting),
     ];
   }
 
@@ -173,9 +181,10 @@ export class AsaThreatCommands implements AsaThreatHost {
         if (!present) statistics.disable(kind);
         else if (!statistics.enabled.has(kind)) statistics.enable(kind, kind === 'access-list' ? MOST_RATES : DEFAULT_RATES);
       }
+      this.threats.interceptions = present ? this.threats.interceptions ?? new TcpInterceptStatistics(DEFAULT_INTERCEPT) : undefined;
       return '';
     }
-    if (!present && words.accept('tcp-intercept')) { words.finish(); return ''; }
+    if (words.accept('tcp-intercept')) return this.interception(words, present);
     const kind = words.require((word) => COUNTED.find((each) => each === word));
     const count = kind !== 'access-list' && words.accept('number-of-rate') ? words.require(whole(1, MOST_RATES)) : undefined;
     words.finish();
@@ -183,6 +192,41 @@ export class AsaThreatCommands implements AsaThreatHost {
     else if (count !== undefined || !statistics.enabled.has(kind)) statistics.enable(kind, count ?? (kind === 'access-list' ? MOST_RATES : DEFAULT_RATES));
     return '';
   }
+
+  private interception(words: WordCursor, present: boolean): string {
+    const minutes = words.accept('rate-interval') ? words.require(whole(1, 1440)) : DEFAULT_INTERCEPT.minutes;
+    const burst = words.accept('burst-rate') ? words.require(whole(25, 2147483647)) : DEFAULT_INTERCEPT.burst;
+    const average = words.accept('average-rate') ? words.require(whole(25, 2147483647)) : DEFAULT_INTERCEPT.average;
+    words.finish();
+    this.threats.interceptions = present ? new TcpInterceptStatistics({ minutes, burst, average }) : undefined;
+    return '';
+  }
+
+  private showInterceptions(words: WordCursor): string {
+    const [all, detail, long] = ['all', 'detail', 'long'].map((word) => words.accept(word));
+    words.finish();
+    const { interceptions } = this.threats;
+    if (interceptions === undefined) return '';
+    const { minutes } = interceptions.settings;
+    const now = this.fw.now();
+    const attacks = interceptions.ranked(now);
+    return [
+      'Top 10 protected servers under attack (sorted by average rate)',
+      `Monitoring window size: ${minutes} mins    Sampling interval: ${minutes * 2} secs`,
+      `<Rank> <Server IP:Port${long ? ' (Real IP:Real Port)' : ''}> <Interface> <Ave Rate> <Cur Rate> <Total> <Source IP (Last Attack Time)>`, '-'.repeat(82),
+      ...(all ? attacks : attacks.slice(0, MOST_TOP)).flatMap((attack, rank) => {
+        const seconds = Math.floor((now - attack.lastMs) / 1000);
+        const source = attack.sources.size > 1 ? `<various> Last: ${attack.lastSource}` : attack.lastSource;
+        const rows = Array.from({ length: 5 }, (_, row) => `             ${attack.samples.slice(row * 6, row * 6 + 6).map((count) => String(count).padStart(11)).join('')}`);
+        return [
+          `${String(rank + 1).padEnd(5)}${attack.mapped}${long ? ` (${attack.real})` : ''} ${this.nameOf(attack.iface)} ${attack.average} ${attack.current} ${attack.total} ${source} (${seconds < 60 ? `${seconds} secs` : `${Math.floor(seconds / 60)} mins`} ago)`,
+          ...(detail ? ['     Sampling History (30 Samplings):', ...rows] : []),
+        ];
+      }),
+    ].join('\n');
+  }
+
+  clearInterceptions(): string { this.threats.interceptions?.clear(); return ''; }
 
   showStatistics(text: string): string {
     const words = WordCursor.of(text);
@@ -227,6 +271,7 @@ export class AsaThreatCommands implements AsaThreatHost {
   }
 
   private showTop(words: WordCursor, least: number | undefined): string {
+    if (words.accept('tcp-intercept')) return this.showInterceptions(words);
     const what = words.done() ? undefined : words.require((word) => (['access-list', 'host', 'port-protocol'] as const).find((each) => each === word));
     const only = words.done() ? undefined : words.require((word) => ({ 'rate-1': 0, 'rate-2': 1, 'rate-3': 2 } as Readonly<Record<string, number>>)[word]);
     words.finish();
