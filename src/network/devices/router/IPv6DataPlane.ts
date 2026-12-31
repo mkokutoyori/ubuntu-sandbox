@@ -26,7 +26,7 @@ import {
   ETHERTYPE_IPV6, IP_PROTO_ICMPV6, IP_PROTO_UDP, IP_PROTO_TCP,
   createIPv6Packet, createNeighborSolicitation, createNeighborAdvertisement, createRouterAdvertisement,
   createICMPv6EchoReply, createICMPv6EchoRequest,
-  IPV6_ALL_NODES_MULTICAST,
+  IPV6_ALL_NODES_MULTICAST, IPV6_ALL_ROUTERS_MULTICAST, createRouterSolicitation, NDPRouterAdvertisement,
 } from '../../core/types';
 import { Logger } from '../../core/Logger';
 import { isOspfv3Traffic } from '../../ospf/Ospfv3Authentication';
@@ -142,6 +142,8 @@ export interface IPv6RouterContext {
    */
   nat64Forward?(inPort: string, ipv6: IPv6Packet): boolean;
   translateIngress6?(inPort: string, ipv6: IPv6Packet): IPv6Packet;
+  onRouterAdvertisement?(iface: string, router: IPv6Address, advertisement: NDPRouterAdvertisement): void;
+  proxiesNeighbor?(iface: string, target: IPv6Address): boolean;
   translateEgress6?(egress: string, inPort: string, ipv6: IPv6Packet): IPv6Packet;
 }
 
@@ -452,7 +454,7 @@ export class IPv6DataPlane {
     }
 
     if (isSolicitedNode) {
-      if (this.shouldAcceptSolicitedNode(destIP)) {
+      if (this.shouldAcceptSolicitedNode(destIP) || this.isProxiedSolicitation(inPort, ipv6)) {
         this.handleLocalDelivery(inPort, ipv6, srcMAC);
         return;
       }
@@ -464,6 +466,11 @@ export class IPv6DataPlane {
   }
 
   // ─── Local Delivery ───────────────────────────────────────────
+
+  private isProxiedSolicitation(inPort: string, ipv6: IPv6Packet): boolean {
+    const ndp = (ipv6.payload as ICMPv6Packet | undefined)?.ndp;
+    return ndp?.ndpType === 'neighbor-solicitation' && this.ctx.proxiesNeighbor?.(inPort, ndp.targetAddress) === true;
+  }
 
   private shouldAcceptSolicitedNode(destIP: IPv6Address): boolean {
     const destHextets = destIP.getHextets();
@@ -762,6 +769,9 @@ export class IPv6DataPlane {
         this.v6Counters.ndInAdverts++;
         this.handleNeighborAdvertisement(inPort, ipv6, icmpv6);
         break;
+      case 'router-advertisement':
+        if (icmpv6.ndp?.ndpType === 'router-advertisement') this.ctx.onRouterAdvertisement?.(inPort, new IPv6Address(ipv6.sourceIP.getHextets(), inPort), icmpv6.ndp);
+        break;
       case 'router-solicitation':
         this.v6Counters.ndInRouterSolicits++;
         this.handleRouterSolicitation(inPort, ipv6, icmpv6);
@@ -776,6 +786,16 @@ export class IPv6DataPlane {
         this.handleIcmpv6Error(ipv6, icmpv6);
         break;
     }
+  }
+
+  solicitRouters(iface: string): void {
+    const port = this.ctx.getPorts().get(iface);
+    const source = port?.getLinkLocalIPv6();
+    if (port === undefined || !source) return;
+    this.ctx.sendFrame(iface, {
+      srcMAC: port.getMAC(), dstMAC: IPV6_ALL_ROUTERS_MULTICAST.toMulticastMAC(), etherType: ETHERTYPE_IPV6,
+      payload: createIPv6Packet(source, IPV6_ALL_ROUTERS_MULTICAST, IP_PROTO_ICMPV6, 255, createRouterSolicitation(port.getMAC()), 16),
+    });
   }
 
   private handleEchoReply(ipv6: IPv6Packet, icmpv6: ICMPv6Packet): void {
@@ -847,7 +867,7 @@ export class IPv6DataPlane {
     const port = this.ctx.getPorts().get(inPort);
     if (!port) return;
 
-    if (!port.hasIPv6Address(ns.targetAddress)) return;
+    if (!port.hasIPv6Address(ns.targetAddress) && this.ctx.proxiesNeighbor?.(inPort, ns.targetAddress) !== true) return;
 
     const srcLLOpt = ns.options.find(o => o.optionType === 'source-link-layer');
     if (srcLLOpt && srcLLOpt.optionType === 'source-link-layer' && !ipv6.sourceIP.isUnspecified()) {

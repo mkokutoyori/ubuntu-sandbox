@@ -883,6 +883,7 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
       clampMss(context, carried);
       rewriteDiffserv(context, carried, found.direction, found.session.originalTos);
       if (found.direction === 'c2s') markSteered(context, found.session.steeredMark);
+      if (!context.simulated && found.session.treatment?.admits?.(found.direction, packet.totalLength) === false) return deny(context, 'session-lookup', 'rate-exceeded', found.session.policyId);
       const shaped = shapeTraffic(services, context, withShapingPolicy(services, context, carried, sessionProbe(found.session)), found.direction);
       if (shaped) return shaped;
       const perIp = shapePerIp(services, context, carried, found.direction, found.session.c2s.sourceIP, false);
@@ -1569,6 +1570,7 @@ function sessionInstallStage(services: FirewallServices): PipelineStage {
         context.limitExceeded = admission;
         return deny(context, 'session-install', 'connection-limit');
       }
+      if (!context.simulated && treatment?.admits?.('c2s', packet.totalLength) === false) return deny(context, 'session-install', 'rate-exceeded');
       const session = installSession(services, context, packet, treatment);
       context.inspectionFault = faultFoundByInspection(session, 'c2s', packet);
       if (context.inspectionFault !== undefined) {

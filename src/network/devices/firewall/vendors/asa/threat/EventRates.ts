@@ -33,9 +33,9 @@ export class EventRate {
     return this.running > oldest ? held - oldest + this.running : held;
   }
 
-  count(nowMs: number): boolean {
+  count(nowMs: number, amount = 1): boolean {
     this.follow(nowMs);
-    this.running++;
+    this.running += amount;
     const rates = { burst: Math.floor(this.running / this.burstSec), average: Math.floor(this.total() / this.limit.intervalSec) };
     const exceeded = (['burst', 'average'] as const).filter((kind) => rates[kind] > this.limit[kind] && this.saidIn.get(kind) !== this.period);
     for (const kind of exceeded) this.saidIn.set(kind, this.period);
@@ -47,6 +47,11 @@ export class EventRate {
     this.follow(nowMs);
     const total = this.total();
     return { average: Math.floor(total / this.limit.intervalSec), current: Math.floor((this.completed.at(-1) ?? 0) / this.burstSec), triggers: this.triggers, total };
+  }
+
+  samples(nowMs: number): readonly number[] {
+    this.follow(nowMs);
+    return [...Array<number>(PERIODS - this.completed.slice(-PERIODS).length).fill(0), ...this.completed.slice(-PERIODS)];
   }
 
   isIdle(nowMs: number): boolean {
