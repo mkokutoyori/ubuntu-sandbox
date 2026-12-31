@@ -134,7 +134,7 @@ export class AsaFailoverCommands implements AsaFailoverHost {
 
   private healthCheck(words: WordCursor, present: boolean): void {
     words.expect('bfd');
-    const template = words.require((word) => (this.fw.bfdTemplates.has(word) || !present ? word : undefined));
+    const template = words.require((word) => (this.fw.bfdSettings().templates.get(word)?.hop === 'single-hop' || !present ? word : undefined));
     if (!present && this.settings.healthTemplate !== template) words.refuse();
     this.settings.healthTemplate = present ? template : undefined;
     this.unit.refreshHealthCheck();

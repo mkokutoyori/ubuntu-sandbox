@@ -684,7 +684,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       },
       getDhcpv6Server: () => this.dhcpv6Server,
       getDhcpv6ServerPool: (iface) => this.dhcpv6InterfacePools.get(iface),
-      getDhcpv6RelayDestinations: (iface) => this.dhcpv6RelayDestinations.get(iface) ?? [],
+      getDhcpv6RelayDestinations: (iface) => this.getDhcpv6RelayDestinations(iface).map((address) => ({ address })),
       deliverOspfv3: (inPort, packet) => this.ospfIntegration?.receivePacketV3(inPort, packet),
       deliverTcp6: (inPort, ipv6) => { this.tcpv2.handleIp6(inPort, ipv6.sourceIP, ipv6); },
       deliverUdp6: (inPort, ipv6, udp) => this.deliverUdp6(inPort, ipv6, udp),
@@ -3617,7 +3617,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     if (verdict.accepted === false) return true;
     const udp = verdict.datagram;
     if (udp.destinationPort === UDP_PORT_BFD_CONTROL) {
-      this.getBfdAgent()?.handleUdp(inPort, ipv6.sourceIP.withScopeId(null), udp);
+      this.getBfdAgent()?.handleUdp(inPort, ipv6.sourceIP.withScopeId(null), udp, ipv6.hopLimit);
       return true;
     }
     if (this.handleLocalUdp6(ipv6, udp)) return true;

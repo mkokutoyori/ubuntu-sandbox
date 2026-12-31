@@ -66,6 +66,16 @@ export const DHCPV6_IRT_DEFAULT = 86400;
 export const DHCPV6_IRT_MINIMUM = 600;
 export const DHCPV6_IRT_INFINITY = 0xffffffff;
 
+export const DHCPV6_LIFETIME_INFINITY = 0xffffffff;
+
+export const DHCPV6_SERVICE_CODES = {
+  'nis address': 27, 'nis domain-name': 29, 'nisp address': 28, 'nisp domain-name': 30, 'sip address': 22, 'sip domain-name': 21, 'sntp address': 31,
+} as const;
+
+export type Dhcpv6ServiceKey = keyof typeof DHCPV6_SERVICE_CODES;
+
+export type Dhcpv6ServiceInformation = Readonly<Partial<Record<Dhcpv6ServiceKey, readonly string[]>>>;
+
 export const DHCPV6_OPTION = {
   DNS_SERVERS: 23,
   DOMAIN_LIST: 24,
@@ -94,6 +104,7 @@ export class DHCPv6Packet {
   preference: number | null = null;
   dnsServers: string[] = [];
   domainList: string[] = [];
+  services: Dhcpv6ServiceInformation = {};
   elapsedTime = 0;
   /** Status code option (0 = Success), when the server needs to signal failure. */
   statusCode: number | null = null;

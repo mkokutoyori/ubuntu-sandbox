@@ -90,7 +90,6 @@ export class AsaFailover {
     this.interfaces = new FailoverInterfaces(fw, this.settings);
     this.carryingSince = fw.now();
     this.bfd = new FailoverBfd(fw, (port) => this.peerLinkMacs.get(port) ?? MACAddress.broadcast(), () => { this.mateIsSilent(); });
-    fw.bfdTemplates.onChange(() => { this.refreshHealthCheck(); });
     const tables = () => fw.vdomNames().map((vdom) => ({ vdom, table: fw.getVdom(vdom).routes }));
     this.routes = new HaRouteSync({
       now: () => fw.now(),
@@ -195,7 +194,7 @@ export class AsaFailover {
   refreshHealthCheck(): void {
     const { enabled, healthTemplate, lan } = this.settings;
     const watches = enabled && this.holds === 0 && healthTemplate !== undefined;
-    this.bfd.follow(watches && lan !== undefined ? this.linkEnds(lan.name, lan.port) : undefined, watches ? this.fw.bfdTemplates.timersOf(healthTemplate) : undefined);
+    this.bfd.follow(watches && lan !== undefined ? this.linkEnds(lan.name, lan.port) : undefined, watches ? this.fw.bfdSettings().singleHopSession(healthTemplate) : undefined);
   }
 
   private begin(): void {

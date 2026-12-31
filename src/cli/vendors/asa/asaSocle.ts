@@ -28,6 +28,7 @@ import { asaBgpListFamily, type AsaBgpListHost } from './asaBgpListFamily';
 import { asaKeyChainFamily, type AsaKeyChainHost } from './asaKeyChainFamily';
 import { asaBfdFamily, type AsaBfdHost } from './asaBfdFamily';
 import { asaOspf6Family, type AsaOspf6Host } from './asaOspf6Family';
+import { asaDhcp6Family, type AsaDhcp6Host } from './asaDhcp6Family';
 import { asaIpv6Family, type AsaIpv6Host } from './asaIpv6Family';
 import { asaFileFamily, type AsaFileHost } from './asaFileFamily';
 import { asaEventFamily, type AsaEventHost } from './asaEventFamily';
@@ -79,6 +80,7 @@ export interface AsaSocleHosts {
   readonly routeMaps: () => AsaRouteMapHost;
   readonly files: () => AsaFileHost;
   readonly ipv6: () => AsaIpv6Host;
+  readonly dhcp6: () => AsaDhcp6Host;
   readonly ospf6: () => AsaOspf6Host;
   readonly bfd: () => AsaBfdHost;
   readonly keyChains: () => AsaKeyChainHost;
@@ -143,6 +145,7 @@ export class AsaSocle {
     for (const spec of asaBgpListFamily(hosts.bgpLists)) this.table.declare(spec);
     for (const spec of asaOspf6Family(hosts.ospf6)) this.table.declare(spec);
     for (const spec of asaIpv6Family(hosts.ipv6)) this.table.declare(spec);
+    for (const spec of asaDhcp6Family(hosts.dhcp6)) this.table.declare(spec);
     for (const spec of asaFileFamily(hosts.files)) this.table.declare(spec);
     for (const spec of asaEventFamily(hosts.events)) this.table.declare(spec);
     for (const spec of asaRouteMapFamily(hosts.routeMaps)) this.table.declare(spec);

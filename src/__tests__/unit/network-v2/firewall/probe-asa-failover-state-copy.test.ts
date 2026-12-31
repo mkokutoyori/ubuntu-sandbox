@@ -3,10 +3,10 @@
  * the copy of the ARP and IPv6 neighbour tables and of the IPsec tunnels, `failover replication rate`, `failover standby config-lock`,
  * `bfd-template single-hop` and `failover health-check bfd`.
  * Authority: official_docs/cisco/asa (failover ..., ipv6 address, bfd-template), the 9.16 failover chapter (unit and interface health
- * monitoring, IPv6 only interfaces, what stateful failover copies) and the 9.1 one for the 8341-50000 range of the replication rate;
+ * monitoring, echo and authentication of the template, IPv6 only interfaces, what stateful failover copies) and the 9.1 one for the 8341-50000 range of the replication rate;
  * show failover and show monitor-interface print `v4/link-local`. Everything is read on the wire or on the units after the active one
  * loses its power.
- * Measured on the parent tree: 16 of the 20 cases fall. The four others pass either way: the two witnesses (the pair forms, and the hold
+ * Measured on the parent tree: 17 of the 21 cases fall. The four others pass either way: the two witnesses (the pair forms, and the hold
  * time without BFD), and the two refusals (a standby address outside the prefix, a rate outside the range), which the parent tree
  * refuses too because it knows neither keyword.
  */
@@ -17,6 +17,7 @@ import { GenericSwitch } from '@/network/devices/GenericSwitch';
 import { Cable } from '@/network/hardware/Cable';
 import { ETHERTYPE_ARP, ETHERTYPE_IPV4, ETHERTYPE_IPV6, IP_PROTO_ESP, IP_PROTO_UDP, type ARPPacket, type EthernetFrame, type IPv4Packet, type IPv6Packet, type UDPPacket } from '@/network/core/types';
 import { makeFlowKey } from '@/network/devices/firewall/session/FlowKey';
+import type { BfdPacket } from '@/network/bfd/types';
 import type { Equipment } from '@/network/equipment/Equipment';
 import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
 import { framesReceivedOn, framesSentOn } from '../../../support/wireWatch';
@@ -272,7 +273,7 @@ describe('failover replication rate', () => {
     const install = (count: number, network: number): void => {
       for (let at = 0; at < count; at++) {
         one.getVdom().sessions.install(makeFlowKey(`10.1.${network}.${1 + (at % 250)}`, 20_000 + Math.floor(at / 250), '203.0.113.9', 9000, 17), {
-          ingressZone: 'inside', egressZone: 'outside', ingressInterface: INSIDE, egressInterface: OUTSIDE, timeoutSec: 3600, policyId: 0,
+          ingressZone: 'inside', egressZone: 'outside', ingressInterface: INSIDE, egressInterface: OUTSIDE, timeoutSec: 3600, policyId: '0',
         });
       }
     };
@@ -309,6 +310,19 @@ describe('failover health-check bfd', () => {
     expect(await type(two, 'show running-config')).toContain('bfd-template single-hop failover-temp\n interval min-tx 50 min-rx 50 multiplier 3\n');
   });
 
+  it('signs its packets and sends its echoes when the template says so', async () => {
+    const { one, two } = await pair({ before: [...TEMPLATE.slice(0, 2), 'echo', 'authentication sha-1 0 cisco key-id 10', 'exit'], extra: WATCH });
+    const wire = framesSentOn(two as unknown as Equipment, LINK);
+    clock.advance(1_000);
+    const control = toPort(wire, 3784);
+    expect(control.length).toBeGreaterThan(0);
+    expect(control.every(({ payload }) => ((payload as UDPPacket).payload as BfdPacket).authPresent)).toBe(true);
+    expect(toPort(wire, 3785).length).toBeGreaterThan(5);
+    one.powerOff();
+    clock.advance(1_000);
+    expect(await state(two)).toBe('Secondary - Active');
+  });
+
   it('witness: without BFD the same loss waits for the hold time', async () => {
     const { one, two } = await pair();
     one.powerOff();
@@ -329,13 +343,14 @@ describe('failover health-check bfd', () => {
   it('wants an existing single-hop template, keeps it while it is used, and refuses what it cannot honour', async () => {
     const { one, two } = await pair();
     expect(await type(one, 'failover health-check bfd nothing')).toContain('% Invalid input');
-    expect(await type(one, 'bfd-template multi-hop far')).toContain('% Invalid input');
-    await type(one, 'bfd-template single-hop T');
-    for (const line of ['interval min-tx 49 min-rx 50 multiplier 3', 'interval min-tx 50 min-rx 50 multiplier 2', 'interval microseconds both 49999', 'echo', 'authentication sha-1 0 cisco key-id 10']) {
+    await type(one, 'bfd-template multi-hop far', 'interval min-tx 50 min-rx 50 multiplier 3', 'exit');
+    expect(await type(one, 'failover health-check bfd far')).toContain('% Invalid input');
+    await type(one, 'no bfd-template multi-hop far', 'bfd-template single-hop T');
+    for (const line of ['interval min-tx 49 min-rx 50 multiplier 3', 'interval min-tx 50 min-rx 50 multiplier 2', 'interval microseconds both 49999']) {
       expect(await type(one, line)).toContain('% Invalid input');
     }
     await type(one, 'interval microseconds both 50500', 'exit', 'failover health-check bfd T');
-    expect(await type(two, 'show running-config')).toContain('bfd-template single-hop T\n interval microseconds min-tx 50500 min-rx 50500 multiplier 3');
+    expect(await type(two, 'show running-config')).toContain('bfd-template single-hop T\n interval microseconds both 50500');
     expect(await type(one, 'no bfd-template single-hop T')).toContain('% Invalid input');
     await type(one, 'no failover health-check bfd T', 'no bfd-template single-hop T');
     expect(await type(two, 'show running-config')).not.toContain('bfd');

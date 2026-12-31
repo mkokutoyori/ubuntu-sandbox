@@ -12,7 +12,7 @@ const NAME_POSITION: Readonly<Record<string, (words: readonly string[]) => numbe
   ntp: (words) => (words[1] === 'server' ? words.indexOf('source') + 1 || -1 : -1),
   'aaa-server': (words) => (words[3] === 'host' ? 2 : -1),
   'flow-export': (words) => (words[1] === 'destination' ? 2 : -1),
-  ipv6: (words) => (words[1] === 'route' ? 2 : words[1] === 'neighbor' ? 3 : words[1] === 'icmp' ? words.length - 1 : -1),
+  ipv6: (words) => (words[1] === 'route' ? 2 : words[1] === 'neighbor' ? 3 : words[1] === 'icmp' ? words.length - 1 : words[1] === 'dhcprelay' && words[2] !== 'timeout' ? (words[2] === 'enable' ? 3 : 4) : -1),
   arp: () => 1,
   mroute: () => 3,
   pim: (words) => (words[1] === 'bsr-candidate' ? 2 : -1),

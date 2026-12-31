@@ -1,19 +1,20 @@
 import { BfdAgent } from '@/network/bfd/BfdAgent';
-import { UDP_PORT_BFD_CONTROL, type BfdTimers } from '@/network/bfd/types';
+import { UDP_PORT_BFD_CONTROL, UDP_PORT_BFD_ECHO } from '@/network/bfd/types';
 import { ETHERTYPE_IPV4, ETHERTYPE_IPV6, IP_PROTO_UDP, IPAddress, IPv6Address, type IPv4Packet, type IPv6Packet, type MACAddress, type UDPPacket } from '../../../../../core/types';
 import type { AsaFirewall } from '../AsaFirewall';
+import type { BfdSessionTemplate } from '../bfd/AsaBfd';
 
 export interface WatchedLink { readonly port: string; readonly own: string; readonly mate: string }
 
 export class FailoverBfd {
   private agent?: BfdAgent;
-  private watched?: WatchedLink & { readonly timers: BfdTimers };
+  private watched?: WatchedLink & BfdSessionTemplate;
   private unsubscribe?: () => void;
 
   constructor(private readonly fw: AsaFirewall, private readonly mateMac: (port: string) => MACAddress, private readonly lost: () => void) {}
 
-  follow(link: WatchedLink | undefined, timers: BfdTimers | undefined): void {
-    const wanted = link === undefined || timers === undefined ? undefined : { ...link, timers };
+  follow(link: WatchedLink | undefined, template: BfdSessionTemplate | undefined): void {
+    const wanted = link === undefined || template === undefined ? undefined : { ...link, ...template };
     if (JSON.stringify(wanted) === JSON.stringify(this.watched)) return;
     this.stop();
     if (wanted === undefined) return;
@@ -29,7 +30,10 @@ export class FailoverBfd {
       if (payload.deviceId === this.fw.id && payload.iface === wanted.port && payload.neighborIp === wanted.mate && payload.oldState === 'up') this.lost();
     });
     this.agent.start();
-    this.agent.setTimers(wanted.port, wanted.mate, timers!.txMs, timers!.rxMs, timers!.multiplier);
+    this.agent.setInterfaceAuthentication(wanted.port, wanted.authentication);
+    this.agent.setInterfaceEcho(wanted.port, wanted.echo);
+    this.agent.setInterfaceTimers(wanted.port, wanted.timers.txMs, wanted.timers.rxMs, wanted.timers.multiplier);
+    this.agent.ensureSession(wanted.port, wanted.mate);
   }
 
   stop(): void {
@@ -42,7 +46,9 @@ export class FailoverBfd {
   takes(port: string, packet: IPv4Packet | IPv6Packet): boolean {
     const datagram = packet.payload as UDPPacket | undefined;
     const protocol = packet.type === 'ipv6' ? packet.nextHeader : packet.protocol;
-    if (this.agent === undefined || port !== this.watched?.port || protocol !== IP_PROTO_UDP || datagram?.destinationPort !== UDP_PORT_BFD_CONTROL) return false;
+    if (this.agent === undefined || port !== this.watched?.port || protocol !== IP_PROTO_UDP) return false;
+    if (packet.type !== 'ipv6' && datagram?.destinationPort === UDP_PORT_BFD_ECHO) return this.agent.handleEcho(port, packet);
+    if (datagram?.destinationPort !== UDP_PORT_BFD_CONTROL) return false;
     this.agent.handleUdp(port, packet.sourceIP, datagram);
     return true;
   }
