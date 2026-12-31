@@ -1153,7 +1153,7 @@ export class AsaFirewall extends Firewall {
 
   protected override managementRunningConfig(): string {
     const shell = new AsaShell(this);
-    shell.openAtPrivilegedExec();
+    shell.openUnrecordedAtPrivilegedExec();
     return shell.execute('more system:running-config');
   }
 

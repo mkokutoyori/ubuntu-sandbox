@@ -17,6 +17,12 @@ export interface AsaLoggingHost {
 
 export interface HostTraffic { sent: number; errors: number; dropped: number }
 
+interface SavedAsaLog extends SavedLogBuffer {
+  readonly counted?: ReadonlyArray<readonly [LogDestination, number]>;
+  readonly traffic?: ReadonlyArray<readonly [string, HostTraffic]>;
+  readonly asdm?: readonly string[];
+}
+
 const NUMBERED = /^[1-9]\d{5}$/;
 const HIGHEST_FACILITY_CODE = 23;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -46,7 +52,7 @@ export class AsaLogging extends LoggingConfig {
   override get hosts(): string[] { return this.settings.hosts.map(({ address }) => address); }
 
   override append(severity: Severity, _tag: string, text: string, _republish: boolean, id: string): void {
-    if (!this.enabled || this.machine === undefined || !NUMBERED.test(id)) return;
+    if (this.savedLinesToCome || !this.enabled || this.machine === undefined || !NUMBERED.test(id)) return;
     const override = this.settings.messages.get(id);
     if (override?.enabled === false || !this.generatedByThisUnit(id, override?.onStandby !== false)) return;
     const level = override?.level ?? levelOf(severity);
@@ -177,15 +183,27 @@ export class AsaLogging extends LoggingConfig {
 
   clearAsdm(): void { this.asdmLines.length = 0; }
 
-  override savedBuffer(): SavedLogBuffer | undefined {
-    return this.lines.length === 0 ? undefined : { lines: this.lines.map((line) => ({ ...line })), sequence: this.sequence };
+  override savedBuffer(): SavedAsaLog | undefined {
+    if (this.lines.length === 0 && this.counters.size === 0) return undefined;
+    return {
+      lines: this.lines.map((line) => ({ ...line })), sequence: this.sequence,
+      counted: [...this.counters], traffic: [...this.traffic].map(([address, sent]) => [address, { ...sent }] as const), asdm: [...this.asdmLines],
+    };
   }
 
-  override restoreBuffer(saved: SavedLogBuffer): void {
+  override restoreBuffer(saved: SavedAsaLog): void {
     this.lines.unshift(...saved.lines);
     this.sequence += saved.sequence;
     this.counters.set('buffered', this.messagesLogged('buffered') + saved.lines.length);
+    if (this.savedLinesToCome) this.goOnFrom(saved);
     this.fitBuffer();
+  }
+
+  private goOnFrom({ counted = [], traffic = [], asdm = [] }: SavedAsaLog): void {
+    for (const [destination, count] of counted) this.counters.set(destination, count);
+    for (const [address, sent] of traffic) this.traffic.set(address, { ...sent });
+    this.asdmLines.unshift(...asdm);
+    this.fitAsdm();
   }
 
   override asRunningConfigLines(): string[] { return this.settings.lines(this.enabled, (level) => LOGGING_SEVERITIES[level]); }

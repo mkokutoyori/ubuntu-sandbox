@@ -253,6 +253,11 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     return this.mode;
   }
 
+  openUnrecordedAtPrivilegedExec(): void {
+    this.silent = true;
+    this.openAtPrivilegedExec();
+  }
+
   openAtPrivilegedExec(): void {
     this.attended = false;
     this.session.enable();

@@ -585,7 +585,7 @@ export class LoggingConfig {
   private enRedemarrage = false;
   private messagesDuRedemarrage = 0;
   private heldUntilBoot: Array<Parameters<LoggingConfig['append']>> | null = null;
-  private savedLinesToCome = false;
+  protected savedLinesToCome = false;
 
   awaitSavedLines(): void {
     this.savedLinesToCome = true;
