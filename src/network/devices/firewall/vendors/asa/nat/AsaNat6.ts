@@ -153,7 +153,12 @@ export class AsaNat6 implements Nat66Rules {
     return mapped === undefined || mapped === source ? undefined : { kind: 'address', address: ipv6FromBigInt(mapped) };
   }
 
+  crosses64(ingress: string, target: IPv6Address): boolean { return this.fw.nat64Rules.serves(ingress, target); }
+
+  pools64(ingress: string, packet: IPv6Packet): readonly string[] { return this.fw.nat64Rules.poolsFor(ingress, packet); }
+
   answersFor(iface: string, target: IPv6Address): boolean {
+    if (this.fw.nat64Rules.serves(iface, target)) return true;
     const address = ipv6ToBigInt(target);
     const held = (set: AddressSet6): boolean => !set.everything && set.has(address);
     return this.rules().some((rule) => !rule.noProxyArp && ((this.at(rule.to, iface) && held(this.mappedOf(rule)) && rule.mapped !== rule.real)

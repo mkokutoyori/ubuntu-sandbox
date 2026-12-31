@@ -509,8 +509,9 @@ export class Firewall extends Equipment {
     sessions: (vdom) => this.getVdom(vdom).sessions,
     reassemble: (ingress, packet) => this.fragments6.accept(ingress, packet),
     admit: (ingress, packet, leg) => this.ipv6.admitTranslated(ingress, packet, leg),
-    servedByNaf: (destination) => isNafInterface(this.ipv6.dataPlane().lookupRoute(destination)?.iface ?? ''),
-    poolsFor: (vdom, ingress, packet, rule) => (this.getVdom(vdom).settings.centralNat === true
+    sharesPoolAddresses: () => this.nat66Rules() !== undefined,
+    servedByNaf: (destination, ingress) => this.nat66Rules()?.crosses64(ingress, destination) ?? isNafInterface(this.ipv6.dataPlane().lookupRoute(destination)?.iface ?? ''),
+    poolsFor: (vdom, ingress, packet, rule) => this.nat66Rules()?.pools64(ingress, packet) ?? (this.getVdom(vdom).settings.centralNat === true
       ? this.nat66.crossFamilyPoolsFor('nat64', probeOf('', packet, ingress)) : rule.natPools ?? []),
     routeOf: (vdom, target) => this.routedEgress(target, vdom),
     forward: (iface, packet, nextHop) => { this.forward(iface, packet, nextHop); },

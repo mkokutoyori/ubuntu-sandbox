@@ -1,5 +1,6 @@
 import type { AsaNatHost } from '@/cli/vendors/asa/asaNatFamily';
 import { IP_PROTO_ICMP } from '@/network/core/types';
+import { parseIpv6Prefix } from '@/network/core/Ipv6Arithmetic';
 import { isValidIPv4, isValidIPv6, isValidSubnetMask } from '@/network/core/ip';
 import { AddressSet } from '../../../nat/AddressSpan';
 import type { AsaFirewall } from '../AsaFirewall';
@@ -89,21 +90,22 @@ export class AsaNatCommands implements AsaNatHost {
     return { from, to };
   }
 
-  private source(words: WordCursor, pair: Interfaces, inline: boolean, selected?: string): Pick<AsaNatRule, 'isStatic' | 'real' | 'mapped' | 'inlineMapped' | 'usesInterface' | 'interfaceIpv6' | 'pool'> {
+  private source(words: WordCursor, pair: Interfaces, inline: boolean, selected?: string): Pick<AsaNatRule, 'isStatic' | 'real' | 'mapped' | 'inlineMapped' | 'usesInterface' | 'interfaceIpv6' | 'netToNet' | 'pool'> {
     const isStatic = words.require((word) => (word === 'static' ? true : word === 'dynamic' ? false : undefined));
     const real = selected ?? this.objectName(words);
     let mapped: string | undefined;
     let inlineMapped: boolean | undefined;
     let pool: AsaPatPool | undefined;
     if (words.peek() !== 'interface' && words.peek() !== 'pat-pool') {
-      inlineMapped = inline && (isValidIPv4(words.peek() ?? '') || isValidIPv6(words.peek() ?? ''));
+      inlineMapped = inline && (isValidIPv4(words.peek() ?? '') || isValidIPv6(words.peek() ?? '') || (isStatic && parseIpv6Prefix(words.peek() ?? '') !== null));
       mapped = inlineMapped ? words.take() : this.objectName(words, isStatic);
     }
+    const netToNet = isStatic && mapped !== undefined && words.accept('net-to-net');
     if (!isStatic && words.accept('pat-pool')) pool = { name: this.objectName(words, false), ...this.poolOptions(words) };
     const ownAddress = (!isStatic || mapped === undefined) && this.interfaceKeyword(words, pair.to, true);
     const interfaceIpv6 = ownAddress && words.accept('ipv6');
     const usesInterface = ownAddress && !interfaceIpv6;
-    return { isStatic, real, mapped, ...(inlineMapped ? { inlineMapped } : {}), usesInterface, ...(interfaceIpv6 ? { interfaceIpv6 } : {}), pool };
+    return { isStatic, real, mapped, ...(inlineMapped ? { inlineMapped } : {}), usesInterface, ...(interfaceIpv6 ? { interfaceIpv6 } : {}), ...(netToNet ? { netToNet } : {}), pool };
   }
 
   private poolOptions(words: WordCursor): Pick<AsaPatPool, 'roundRobin' | 'extended' | 'includeReserve'> {
@@ -157,7 +159,9 @@ export class AsaNatCommands implements AsaNatHost {
     const description = manual && has('description') ? words.rest() : undefined;
     words.finish();
     if (dns && (destination !== undefined || service !== undefined || portMap !== undefined)) return ASA_INVALID_INPUT;
-    if (!this.familiesAgree(start) || (destination !== undefined && !this.sameFamily(destination.mapped ?? destination.real, destination.real))) return ASA_INVALID_INPUT;
+    const crossing = this.crossesFamilies({ ...start, dns, unidirectional, noProxyArp, routeLookup, inactive });
+    if (crossing && (destination !== undefined || service !== undefined || portMap !== undefined || dns)) return ASA_INVALID_INPUT;
+    if ((!crossing && (start.netToNet === true || !this.familiesAgree(start))) || (destination !== undefined && !this.sameFamily(destination.mapped ?? destination.real, destination.real))) return ASA_INVALID_INPUT;
     if (start.isStatic && (start.usesInterface || start.interfaceIpv6) && service === undefined && portMap === undefined) return ASA_INVALID_INPUT;
     if (!start.isStatic && this.mapsToSubnet([start.mapped, start.pool?.name], start.inlineMapped === true)) return ASA_INVALID_INPUT;
     if (service !== undefined && !this.servicesAgree(service)) return ASA_INVALID_INPUT;
@@ -174,10 +178,15 @@ export class AsaNatCommands implements AsaNatHost {
     return (one.v4 && other.v4) || (one.v6 && other.v6) || (!one.v4 && !one.v6);
   }
 
+  private crossesFamilies(rule: AsaNatRule): boolean {
+    const own = this.familiesOf(rule.real);
+    return own.v4 !== own.v6 && (own.v4 ? this.fw.nat64Rules.isEmbedding(rule) : this.fw.nat64Rules.isPool(rule));
+  }
+
   private familiesAgree({ real, mapped, inlineMapped, pool, usesInterface, interfaceIpv6 }: Pick<AsaNatRule, 'real' | 'mapped' | 'inlineMapped' | 'pool' | 'usesInterface' | 'interfaceIpv6'>): boolean {
     const own = this.familiesOf(real);
     if (!own.v4 && !own.v6) return true;
-    if (inlineMapped === true) return isValidIPv6(mapped!) ? own.v6 : own.v4;
+    if (inlineMapped === true) return isValidIPv6(mapped!) ? own.v6 : isValidIPv4(mapped!) && own.v4;
     return [mapped, pool?.name].every((name) => name === undefined || this.sameFamily(real, name)) && (!usesInterface || own.v4) && (interfaceIpv6 !== true || own.v6);
   }
 

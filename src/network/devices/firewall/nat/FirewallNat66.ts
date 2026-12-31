@@ -30,6 +30,8 @@ export interface Nat66Rules {
   destinationOf(ingress: string, packet: IPv6Packet): Nat66Endpoint | undefined;
   sourceOf(probe: PolicyProbe, packet: IPv6Packet): Nat66SourceTranslation | undefined;
   answersFor(iface: string, target: IPv6Address): boolean;
+  crosses64(ingress: string, target: IPv6Address): boolean;
+  pools64(ingress: string, packet: IPv6Packet): readonly string[];
 }
 
 export interface FirewallNat66Deps {

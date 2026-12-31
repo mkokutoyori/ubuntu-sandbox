@@ -16,6 +16,7 @@ export interface TranslatedLeg {
   readonly policyEgress: string;
   readonly sessionEgress: string;
   readonly natRuleId: string;
+  readonly policyDestination?: string;
 }
 
 export interface FirewallNat64Deps {
@@ -26,7 +27,8 @@ export interface FirewallNat64Deps {
   sessions(vdom: string): SessionTable;
   reassemble(ingress: string, packet: IPv6Packet): IPv6Packet | null;
   admit(ingress: string, packet: IPv6Packet, leg: TranslatedLeg): AdmittedFlow | null;
-  servedByNaf(destination: IPv6Address): boolean;
+  servedByNaf(destination: IPv6Address, ingress: string): boolean;
+  sharesPoolAddresses(): boolean;
   poolsFor(vdom: string, ingress: string, packet: IPv6Packet, rule: SecurityRule): readonly string[];
   routeOf(vdom: string, target: string): { iface: string; nextHop?: string } | undefined;
   forward(iface: string, packet: IPv4Packet, nextHop?: string): void;
@@ -82,7 +84,7 @@ export class FirewallNat64 {
   }
 
   forward6(ingress: string, packet: IPv6Packet): boolean {
-    if (this.vipServing(packet, true) === undefined || !this.deps.servedByNaf(packet.destinationIP)) return false;
+    if (this.vipServing(packet, true) === undefined || !this.deps.servedByNaf(packet.destinationIP, ingress)) return false;
     const whole = this.deps.reassemble(ingress, packet);
     if (whole === null) return true;
     if (whole.hopLimit <= 1) return false;
@@ -98,7 +100,7 @@ export class FirewallNat64 {
     const naf = nafInterface(vdom);
     const settled = this.translateSettled(vdom, vip, whole);
     const admitted = this.deps.admit(ingress, whole, {
-      policyEgress: egress.iface, sessionEgress: naf, natRuleId: this.ruleIds.get(vip.name) ?? nat64RuleId(vip.name),
+      policyEgress: egress.iface, sessionEgress: naf, natRuleId: this.ruleIds.get(vip.name) ?? nat64RuleId(vip.name), ...(this.deps.sharesPoolAddresses() ? { policyDestination: target.toString() } : {}),
     });
     if (admitted === null) return this.drop(whole, 'policy');
 
@@ -121,9 +123,10 @@ export class FirewallNat64 {
     const owner = this.poolOwning(target);
     if (owner === undefined) return false;
     const hop = decrementForForwarding(packet);
-    if (hop.kind !== 'forward') return true;
+    if (hop.kind !== 'forward') return !this.deps.sharesPoolAddresses();
     const naf = nafInterface(owner.vdom);
     const result = this.translators.get(poolKey(owner.vdom, owner.pool.name))?.translate4to6Fitted(hop.packet);
+    if (this.deps.sharesPoolAddresses() && result?.ok !== true) return false;
     if (result === undefined || result.ok === false) {
       const reason = result !== undefined && result.ok === false ? result.reason : 'no-binding';
       this.deps.log(`NAT64 dropped ${packet.sourceIP} -> ${packet.destinationIP} (${reason})`);
@@ -207,7 +210,7 @@ export class FirewallNat64 {
   private poolOwning(address: string): { vdom: string; pool: IpPool } | undefined {
     for (const vdom of this.deps.vdoms()) {
       const pool = this.deps.allocator(vdom).all().find(candidate => candidate.nat64 && poolContains(candidate, address));
-      if (pool !== undefined && this.deps.routeOf(vdom, address)?.iface === nafInterface(vdom)) return { vdom, pool };
+      if (pool !== undefined && (this.deps.sharesPoolAddresses() || this.deps.routeOf(vdom, address)?.iface === nafInterface(vdom))) return { vdom, pool };
     }
     return undefined;
   }

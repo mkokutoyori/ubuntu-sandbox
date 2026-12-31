@@ -22,6 +22,7 @@ export interface AsaNatRule {
   readonly inlineMapped?: boolean;
   readonly usesInterface: boolean;
   readonly interfaceIpv6?: boolean;
+  readonly netToNet?: boolean;
   readonly pool?: AsaPatPool;
   readonly destination?: { readonly mapped?: string; readonly real: string };
   readonly service?: { readonly first: string; readonly second: string };
@@ -65,6 +66,7 @@ function sourceWords(rule: AsaNatRule): { readonly head: string; readonly pooled
 function tailWords(rule: AsaNatRule): string {
   const { destination, service, portMap } = rule;
   return [
+    ...(rule.netToNet ? ['net-to-net'] : []),
     ...(destination === undefined ? [] : [`destination static ${destination.mapped ?? 'interface'} ${destination.real}`]),
     ...(service === undefined ? [] : [`service ${service.first} ${service.second}`]),
     ...(portMap === undefined ? [] : [`service ${portMap.protocol} ${asaPortName(portMap.real, portMap.protocol)} ${asaPortName(portMap.mapped, portMap.protocol)}`]),

@@ -165,9 +165,10 @@ export class FirewallIpv6 {
   }
 
   admitTranslated(
-    ingress: string, packet: IPv6Packet, leg: { readonly policyEgress: string; readonly sessionEgress: string; readonly natRuleId: string },
+    ingress: string, packet: IPv6Packet, leg: { readonly policyEgress: string; readonly sessionEgress: string; readonly natRuleId: string; readonly policyDestination?: string },
   ): AdmittedFlow | null {
-    const probe = { ...probeOf(leg.policyEgress, packet, ingress), nat64: true, destinationNatRuleId: leg.natRuleId };
+    const crossing = probeOf(leg.policyEgress, packet, ingress);
+    const probe = leg.policyDestination === undefined ? { ...crossing, nat64: true, destinationNatRuleId: leg.natRuleId } : { ...crossing, destIP: leg.policyDestination };
     return this.admit(packet, probe, leg.sessionEgress);
   }
 
