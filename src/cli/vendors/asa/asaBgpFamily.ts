@@ -14,7 +14,8 @@ export interface AsaBgpHost {
   bgpTimers(args: AsaArgs | undefined): string;
   bgpAddressFamily(present: boolean): string;
   bgpIpv6Family(present: boolean): string;
-  bgpIpv6Network(prefix: string, present: boolean): string;
+  bgpIpv6Network(prefix: string, routeMap: string | undefined, present: boolean): string;
+  bgpIpv6Aggregate(args: AsaArgs, present: boolean): string;
   showBgpIpv6(prefix: string | undefined): string;
   showBgpIpv6Summary(): string;
   showBgpIpv6Neighbors(ip: string | undefined, routes: string | undefined): string;
@@ -116,6 +117,10 @@ export function asaBgpFamily(host: () => AsaBgpHost): CommandSpec[] {
           { keyword: 'restart', description: 'Restart bgp connection after limit is exceeded', argument: number('restart', 'Restart interval in minutes', [1, 65535]) },
           { keyword: 'warning-only', description: 'Only give warning message when limit is exceeded' },
         ]),
+      setting('fall-over', [choice([['bfd', 'Use BFD to detect the failure']], 'bfd')], 'Session fall on peer route lost'),
+      setting('prefix-list', FILTER, 'Filter updates to/from this neighbor'),
+      setting('route-map', FILTER, 'Apply route map to neighbor'),
+      setting('default-originate', [], 'Originate default route to this neighbor', [ROUTE_MAP]),
     ];
   };
   const redistributionOf = (declare: typeof family, prefix: string) => (source: string, path: readonly CommandStep[], description: string, options: readonly OptionSpec[] = METRIC) =>
@@ -142,12 +147,8 @@ export function asaBgpFamily(host: () => AsaBgpHost): CommandSpec[] {
     process('address-family', ['address-family', 'ipv4'], 'Address family', () => host().bgpAddressFamily(true), () => host().bgpAddressFamily(false),
       [{ keyword: 'unicast', description: 'Address family modifier' }]),
     family('exit-address-family', ['exit-address-family'], 'Exit from address family configuration mode', () => host().leaveAddressFamily()),
-    neighbor('fall-over', [choice([['bfd', 'Use BFD to detect the failure']], 'bfd')], 'Session fall on peer route lost'),
-    neighbor('prefix-list', FILTER, 'Filter updates to/from this neighbor'),
-    neighbor('route-map', FILTER, 'Apply route map to neighbor'),
     neighbor('distribute-list', FILTER, 'Filter updates to/from this neighbor'),
     ...shared(family, PEER, ''),
-    neighbor('default-originate', [], 'Originate default route to this neighbor', [ROUTE_MAP]),
     ...SELECTIONS.map(([words, option, help]) => process(words.join('-'), ['bgp', ...words], help, () => host().bgpSelection(option, true), () => host().bgpSelection(option, false))),
     toggle(process, 'enforce-first-as', ['bgp', 'enforce-first-as'], 'enforcesFirstAs', 'Enforce the first AS for EBGP routes(default)'),
     process('maxas-limit', ['bgp', 'maxas-limit', number('count', 'Number of ASes in the AS-PATH attribute', [1, 254])], 'Allow AS-PATH attribute from any neighbor imposing a limit on number of ASes',
@@ -181,10 +182,12 @@ export function asaBgpFamily(host: () => AsaBgpHost): CommandSpec[] {
       [{ keyword: 'unicast', description: 'Address family modifier' }]),
     ipv6('ipv6-exit-address-family', ['exit-address-family'], 'Exit from address family configuration mode', () => host().leaveAddressFamily()),
     ...shared(ipv6, IPV6_PEER, 'ipv6-'),
-    settingOf(ipv6, IPV6_PEER, 'ipv6-')('default-originate', [], 'Originate default route to this neighbor'),
-    ipv6('ipv6-network', ['network', word('prefix', 'IPv6 prefix and length')], 'Specify a network to announce via BGP', (args) => host().bgpIpv6Network(args.prefix!, true), (args) => host().bgpIpv6Network(args.prefix ?? '', false)),
-    ...(['connected', 'static'] as const).map((source) => ipv6Redistribution(source, [], source === 'connected' ? 'Connected' : 'Static routes', [METRIC[0]])),
-    ipv6Redistribution('ospf', [number('source-pid', 'Process ID', [1, 65535])], 'Open Shortest Path First (OSPF)', [...OSPF_ROUTE_MATCH, METRIC[0]]),
+    ipv6('ipv6-network', ['network', word('prefix', 'IPv6 prefix and length')], 'Specify a network to announce via BGP', (args) => host().bgpIpv6Network(args.prefix!, args['route-map'], true),
+      (args) => host().bgpIpv6Network(args.prefix ?? '', undefined, false), [ROUTE_MAP]),
+    ipv6('ipv6-aggregate-address', ['aggregate-address', word('prefix', 'Aggregate prefix and length')], 'Configure BGP aggregate entries',
+      (args) => host().bgpIpv6Aggregate(args, true), (args) => host().bgpIpv6Aggregate(args, false), AGGREGATE_OPTIONS),
+    ...(['connected', 'static'] as const).map((source) => ipv6Redistribution(source, [], source === 'connected' ? 'Connected' : 'Static routes')),
+    ipv6Redistribution('ospf', [number('source-pid', 'Process ID', [1, 65535])], 'Open Shortest Path First (OSPF)', [...OSPF_ROUTE_MATCH, ...METRIC]),
     asaSpec('show-bgp-ipv6', ['show', 'bgp', 'ipv6', 'unicast'], 'IPv6 BGP routing table', ASA_ENABLED_MODES, () => host().showBgpIpv6(undefined)),
     asaSpec('show-bgp-ipv6-entry', ['show', 'bgp', 'ipv6', 'unicast', word('prefix', 'IPv6 prefix and length')], 'IPv6 BGP routing table entry', ASA_ENABLED_MODES, (args) => host().showBgpIpv6(args.prefix)),
     asaSpec('show-bgp-ipv6-summary', ['show', 'bgp', 'ipv6', 'unicast', 'summary'], 'Summary of BGP neighbor status', ASA_ENABLED_MODES, () => host().showBgpIpv6Summary()),

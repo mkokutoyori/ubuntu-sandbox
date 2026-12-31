@@ -1,5 +1,5 @@
 import type { BgpPrefixLimit } from '@/network/bgp/BGPEngine';
-import { BGP_DEFAULTS, type BgpAggregation, type BgpConfiguration, type NamedRouteFilter } from '../../../routing/DynamicRoutingTypes';
+import { BGP_DEFAULTS, type BgpAggregation, type BgpAggregationSettings, type BgpConfiguration, type BgpIpv6Aggregation, type NamedRouteFilter } from '../../../routing/DynamicRoutingTypes';
 import type { AsaRoutedNetwork } from './AsaEigrpState';
 import { matchWords, routeMapWords, routeTypesMatched, type AsaOspfMatchable } from './AsaOspfState';
 import { redistributedSource, type AsaRunningRouters } from './redistributedSource';
@@ -57,7 +57,8 @@ export interface AsaBgpDistance {
 
 export class AsaBgpIpv6Family {
   readonly neighbors = new Map<string, AsaBgpNeighbor>();
-  readonly networks: { readonly network: string; readonly prefixLength: number }[] = [];
+  readonly networks: { readonly network: string; readonly prefixLength: number; readonly routeMap?: string }[] = [];
+  readonly aggregates: BgpIpv6Aggregation[] = [];
   readonly redistribute = new Map<string, AsaBgpRedistribution>();
 }
 
@@ -130,9 +131,10 @@ export function bgpConfigurationOf(process: AsaBgpProcess, running: AsaRunningRo
     distributeOut: distribution('out'),
     ipv6: process.ipv6 === undefined ? undefined : {
       networks: process.ipv6.networks,
+      aggregates: process.ipv6.aggregates,
       redistribute: [...process.ipv6.redistribute].map(([from, entry]) => {
         const [source, instance] = from.split(' ');
-        return { source, metric: entry.metric, ...(instance === undefined ? {} : { processId: Number(instance), match: routeTypesMatched(entry) }) };
+        return { source, metric: entry.metric, routeMap: entry.routeMap, ...(instance === undefined ? {} : { processId: Number(instance), match: routeTypesMatched(entry) }) };
       }),
     },
     neighbours: [...process.neighbors, ...process.ipv6?.neighbors ?? []].map(([ip, neighbor]) => {
@@ -161,8 +163,8 @@ const prefixLimitWords = ({ maximum, threshold, restartMin, warningOnly }: AsaBg
   maximum, ...(threshold === undefined ? [] : [threshold]), ...(restartMin === undefined ? [] : [`restart ${restartMin}`]), ...(warningOnly ? ['warning-only'] : []),
 ].join(' ');
 
-const aggregateWords = (aggregate: BgpAggregation): string => [
-  `${aggregate.prefix} ${aggregate.mask}`, ...(aggregate.asSet ? ['as-set'] : []), ...(aggregate.summaryOnly ? ['summary-only'] : []),
+const aggregateWords = (destination: string, aggregate: BgpAggregationSettings): string => [
+  destination, ...(aggregate.asSet ? ['as-set'] : []), ...(aggregate.summaryOnly ? ['summary-only'] : []),
   ...(aggregate.suppressMap === undefined ? [] : [`suppress-map ${aggregate.suppressMap}`]), ...(aggregate.advertiseMap === undefined ? [] : [`advertise-map ${aggregate.advertiseMap}`]),
   ...(aggregate.attributeMap === undefined ? [] : [`attribute-map ${aggregate.attributeMap}`]),
 ].join(' ');
@@ -204,7 +206,7 @@ function addressFamilyLines(process: AsaBgpProcess): string[] {
       const map = process.networkMaps.get(networkKey({ network, mask }));
       return `  network ${network}${maskTyped ? ` mask ${mask}` : ''}${map === undefined ? '' : ` route-map ${map}`}`;
     }),
-    ...process.aggregates.map((aggregate) => `  aggregate-address ${aggregateWords(aggregate)}`),
+    ...process.aggregates.map((aggregate) => `  aggregate-address ${aggregateWords(`${aggregate.prefix} ${aggregate.mask}`, aggregate)}`),
     ...process.distributions.map((distribution) => `  distribute-list ${distributionWords(distribution)}`),
     ...[...process.redistribute].map(redistributionLine),
     ...(process.originatesDefault ? ['  default-information originate'] : []),
@@ -216,11 +218,12 @@ function addressFamilyLines(process: AsaBgpProcess): string[] {
   ];
 }
 
-function ipv6FamilyLines({ neighbors, networks, redistribute }: AsaBgpIpv6Family): string[] {
+function ipv6FamilyLines({ neighbors, networks, aggregates, redistribute }: AsaBgpIpv6Family): string[] {
   return [
     ' address-family ipv6 unicast',
     ...[...neighbors].flatMap(neighborLines),
-    ...networks.map(({ network, prefixLength }) => `  network ${network}/${prefixLength}`),
+    ...networks.map(({ network, prefixLength, routeMap }) => `  network ${network}/${prefixLength}${routeMap === undefined ? '' : ` route-map ${routeMap}`}`),
+    ...aggregates.map((aggregate) => `  aggregate-address ${aggregateWords(`${aggregate.network}/${aggregate.prefixLength}`, aggregate)}`),
     ...[...redistribute].map(redistributionLine),
     ' exit-address-family',
   ];

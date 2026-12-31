@@ -351,13 +351,17 @@ export interface NamedRouteFilter {
   readonly permits: (network: string, mask: string) => boolean;
 }
 
-export interface BgpAggregation extends RoutedPrefix {
+export interface BgpAggregationSettings {
   readonly asSet: boolean;
   readonly summaryOnly: boolean;
   readonly suppressMap?: string;
   readonly advertiseMap?: string;
   readonly attributeMap?: string;
 }
+
+export interface BgpAggregation extends RoutedPrefix, BgpAggregationSettings {}
+
+export interface BgpIpv6Aggregation extends Ospf6Prefix, BgpAggregationSettings {}
 
 export interface BgpNeighbour {
   readonly ipv6?: boolean;
@@ -427,7 +431,8 @@ export interface BgpNetwork extends DynamicNetwork {
 
 export interface BgpIpv6Family {
   readonly networks: readonly (Ospf6Prefix & { readonly routeMap?: string })[];
-  readonly redistribute: readonly { readonly source: string; readonly processId?: number; readonly match?: readonly string[]; readonly metric?: number }[];
+  readonly redistribute: readonly { readonly source: string; readonly processId?: number; readonly match?: readonly string[]; readonly metric?: number; readonly routeMap?: string }[];
+  readonly aggregates?: readonly BgpIpv6Aggregation[];
 }
 
 export interface BgpConfiguration {

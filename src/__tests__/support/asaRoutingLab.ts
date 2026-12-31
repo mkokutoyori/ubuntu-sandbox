@@ -102,6 +102,32 @@ export async function asaBesideAsa(first: AsaSide, second: AsaSide, settling = S
   return { lab, left, right, pc1, pc2 };
 }
 
+const BGP_SETTLED = 130;
+
+export const ipv6BgpRoutes = (fw: AsaFirewall): Promise<string> => play(fw, 'end', 'show ipv6 route bgp');
+
+export const ipv6BgpProcess = (asn: number, id: string, ...lines: string[]): string[] => [`router bgp ${asn}`, `bgp router-id ${id}`, 'address-family ipv6 unicast', ...lines, 'exit-address-family', 'exit'];
+
+export async function ipv6BgpPair(left: readonly string[], right: readonly string[], asns: readonly [number, number] = [65001, 65002], join?: (lab: AsaRoutingLab, one: AsaFirewall, two: AsaFirewall) => void) {
+  const lab = new AsaRoutingLab();
+  const box = (name: string, inside: number, host: number, ...lines: string[]) => lab.asa(name, {
+    0: ['inside', `192.168.${inside}.1`, `ipv6 address 2001:db8:${inside}::1/64`], 1: ['outside', `10.0.0.${host}`, `ipv6 address 2001:db8:f::${host}/64`],
+  }, ...lines);
+  const statics = ['ipv6 route inside 2001:db8:20::/48 2001:db8:1::10', 'ipv6 route inside 2001:db8:21::/48 2001:db8:1::10'];
+  const one = await box('ONE', 1, 1, ...statics, ...left);
+  const two = await box('TWO', 2, 2, ...right);
+  if (join === undefined) lab.cable(one, 'GigabitEthernet0/1', two, 'GigabitEthernet0/1');
+  else join(lab, one, two);
+  lab.cable(await lab.host('PC1', '192.168.1.10', '192.168.1.1'), 'eth0', one, 'GigabitEthernet0/0');
+  lab.cable(await lab.host('PC2', '192.168.2.10', '192.168.2.1'), 'eth0', two, 'GigabitEthernet0/0');
+  await lab.pass(BGP_SETTLED);
+  const change = async (fw: AsaFirewall, ...lines: string[]): Promise<void> => {
+    await play(fw, 'end', 'configure terminal', `router bgp ${fw === one ? asns[0] : asns[1]}`, 'address-family ipv6', ...lines, 'end');
+    await lab.pass(BGP_SETTLED);
+  };
+  return { lab, one, two, change };
+}
+
 export async function learntRoutes(fw: AsaFirewall, protocol: string): Promise<string> {
   const table = (await play(fw, `show route ${protocol}`)).replaceAll(/ \n +/g, ' ').split('\n');
   return table.slice(table.findIndex((line) => line.startsWith('Gateway of last resort')) + 1).filter((line) => line !== '').join('\n');

@@ -280,6 +280,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (section === 'router') return rest.length < 2 && this.fw.dynamicRouting().clear(name, rest[0]) ? '' : ASA_INVALID_INPUT;
     if (section === 'crypto' && name === 'ca') return this.pki().clearSection(rest.join(' ')) ? '' : ASA_INVALID_INPUT;
     if (section === 'key') { if (name !== 'chain' || rest.length > 1) return ASA_INVALID_INPUT; this.fw.dynamicRouting().keyChains.clear(rest[0]); return ''; }
+    if (section === 'ipv6' && name === 'prefix-list') return rest.length > 1 ? ASA_INVALID_INPUT : this.routeMaps().clearPrefixLists('ipv6', rest[0]);
     if (rest.length > 0) return ASA_INVALID_INPUT;
     if (FAILOVER_SECTIONS.includes(section)) return name === undefined ? this.failover.clearConfiguration(section) : ASA_INVALID_INPUT;
     if (section === 'all') { this.clearEverything(); return ''; }
@@ -288,7 +289,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (VPN_SECTIONS.includes(section)) return this.siteToSite.clearConfiguration(section, name);
     if (section === 'aaa-server') return this.aaa.clearConfiguration(name);
     if (section === 'event') { if (name !== 'manager') return ASA_INVALID_INPUT; this.events().clear(); return ''; }
-    if (section === 'route-map' || section === 'prefix-list') return this.routeMaps().clear(section, name);
+    if (section === 'route-map') return this.routeMaps().clearRouteMaps(name);
+    if (section === 'prefix-list') return this.routeMaps().clearPrefixLists('ipv4', name);
     if (section === 'sla' && name !== 'monitor') return name === undefined ? ASA_INCOMPLETE : ASA_INVALID_INPUT;
     if (name !== undefined && section !== 'sla') return ASA_INVALID_INPUT;
     this.clearSection(section);
@@ -319,8 +321,9 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.flowExport().clear();
     this.fw.policyRoutes().bindings.clear();
     this.fw.policyRoutes().costs.clear();
-    this.routeMaps().clear('route-map', undefined);
-    this.routeMaps().clear('prefix-list', undefined);
+    this.routeMaps().clearRouteMaps(undefined);
+    this.routeMaps().clearPrefixLists('ipv4', undefined);
+    this.routeMaps().clearPrefixLists('ipv6', undefined);
     this.siteToSite.clearAll();
     this.fw.servicePolicies().restoreDefaults();
     for (const section of ['access-group', 'access-list', 'nat', 'route', 'object-group', 'object', 'time-range']) {

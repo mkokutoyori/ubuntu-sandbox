@@ -1,14 +1,16 @@
 import type { AsaOspf6Host } from '@/cli/vendors/asa/asaOspf6Family';
 import type { AsaArgs } from '@/cli/vendors/asa/asaCommandSpec';
-import { cidrPrefixLength, isValidIPv4, isValidIPv6 } from '@/network/core/ip';
+import { isValidIPv4, isValidIPv6 } from '@/network/core/ip';
 import { IPv6Address } from '@/network/core/types';
 import { isAreaId } from '@/network/ospf/types';
 import { ospfv3Database, ospfv3Interfaces, ospfv3Neighbors, ospfv3Process, type Ospfv3Viewed } from '@/network/devices/shells/cisco/CiscoOspfv3Views';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INVALID_INPUT } from '../AsaMessages';
+import type { Ospf6Prefix } from '../../../routing/DynamicRoutingTypes';
+import { prefixTyped } from '../acl/AsaPrefix';
 import { WordCursor } from '../acl/WordCursor';
 import {
-  AsaOspf6Process, OSPF6_LINK_TIMERS, OSPF6_NEIGHBOR_OPTIONS, ospf6InterfaceLines, ospf6RouterLines, type AsaOspf6Neighbor, type AsaOspf6VirtualLink, type AsaOspf6Interface, type AsaOspf6Number, type AsaOspf6Prefix } from '../routing/AsaOspf6State';
+  AsaOspf6Process, OSPF6_LINK_TIMERS, OSPF6_NEIGHBOR_OPTIONS, ospf6InterfaceLines, ospf6RouterLines, type AsaOspf6Neighbor, type AsaOspf6VirtualLink, type AsaOspf6Interface, type AsaOspf6Number } from '../routing/AsaOspf6State';
 import { matchesTyped, setPassive } from './AsaOspfCommands';
 
 const MOST_PROCESSES = 2;
@@ -19,10 +21,7 @@ const HIGHEST_NEIGHBOR_NUMBER = 65535;
 const numberUpTo = (highest: number, lowest = 1) => (word: string): number | undefined =>
   (/^\d{1,5}$/.test(word) && Number(word) >= lowest && Number(word) <= highest ? Number(word) : undefined);
 
-const prefixTyped = (word: string): AsaOspf6Prefix | undefined => {
-  const prefixLength = cidrPrefixLength(word, true);
-  return prefixLength === null ? undefined : { network: new IPv6Address(word.slice(0, word.lastIndexOf('/'))).getNetworkPrefix(prefixLength).toString(), prefixLength };
-};
+const ipv6Prefix = (word: string): Ospf6Prefix | undefined => prefixTyped(word, 'ipv6');
 
 export class AsaOspf6Commands implements AsaOspf6Host {
   private selected = 0;
@@ -71,7 +70,7 @@ export class AsaOspf6Commands implements AsaOspf6Host {
         return undefined;
       }
       if (what === 'range') {
-        const prefix = words.require(prefixTyped);
+        const prefix = words.require(ipv6Prefix);
         const advertise = !words.accept('not-advertise');
         if (advertise) words.accept('advertise');
         words.finish();
@@ -107,7 +106,7 @@ export class AsaOspf6Commands implements AsaOspf6Host {
 
   summary(text: string, present: boolean): string {
     const words = WordCursor.of(text);
-    const prefix = words.require(prefixTyped);
+    const prefix = words.require(ipv6Prefix);
     const advertise = !words.accept('not-advertise');
     const tag = words.accept('tag') ? words.require((word) => (/^\d{1,10}$/.test(word) ? Number(word) : undefined)) : 0;
     words.finish();
@@ -223,7 +222,7 @@ export class AsaOspf6Commands implements AsaOspf6Host {
   }
 }
 
-function change<Entry extends AsaOspf6Prefix>(held: Entry[], entry: Entry, present: boolean): boolean {
+function change<Entry extends Ospf6Prefix>(held: Entry[], entry: Entry, present: boolean): boolean {
   const at = held.findIndex((each) => each.network === entry.network && each.prefixLength === entry.prefixLength);
   if (!present && at < 0) return false;
   if (at >= 0) held.splice(at, 1);

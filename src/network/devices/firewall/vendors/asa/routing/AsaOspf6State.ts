@@ -1,5 +1,5 @@
 import { OSPF_DEFAULT_DEAD_INTERVAL, OSPF_DEFAULT_HELLO_INTERVAL, OSPF_DEFAULT_RETRANSMIT_INTERVAL, OSPF_DEFAULT_TRANSMIT_DELAY } from '@/network/ospf/types';
-import type { Ospf6Configuration } from '../../../routing/DynamicRoutingTypes';
+import type { Ospf6Configuration, Ospf6Prefix } from '../../../routing/DynamicRoutingTypes';
 import { ASA_OSPF_DEFAULT_COST, matchWords, routeTypesMatched, type AsaOspfMatchable } from './AsaOspfState';
 
 const DEAD_PER_HELLO = 4;
@@ -7,12 +7,10 @@ export const ASA_OSPF6_METRIC = 20;
 export const ASA_OSPF6_DEFAULT_ROUTE_METRIC = 10;
 const REFERENCE_BANDWIDTH_MBIT = 100;
 
-export interface AsaOspf6Prefix { readonly network: string; readonly prefixLength: number }
-
 export interface AsaOspf6Area {
   type?: 'stub' | 'stub no-summary' | 'nssa' | 'nssa no-summary';
   defaultCost?: number;
-  readonly ranges: (AsaOspf6Prefix & { readonly advertise: boolean })[];
+  readonly ranges: (Ospf6Prefix & { readonly advertise: boolean })[];
   readonly virtualLinks: Map<string, AsaOspf6VirtualLink>;
 }
 
@@ -36,7 +34,7 @@ export class AsaOspf6Process {
   readonly active = new Set<string>();
   readonly areas = new Map<string, AsaOspf6Area>();
   readonly redistribute = new Map<string, AsaOspf6Redistribution>();
-  readonly summaries: (AsaOspf6Prefix & { readonly advertise: boolean; readonly tag: number })[] = [];
+  readonly summaries: (Ospf6Prefix & { readonly advertise: boolean; readonly tag: number })[] = [];
   defaultRoute?: { always: boolean; metric?: number; metricType?: 1 | 2; routeMap?: string };
 
   constructor(readonly pid: number) {}

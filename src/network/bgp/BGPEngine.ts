@@ -40,7 +40,9 @@ import { AFI_IPV4, AFI_IPV6, SAFI_UNICAST, SAFI_MPLS_VPN, AFI_L2VPN, SAFI_VPLS, 
 import { EvpnBgpSpeaker, type EvpnPeer, type EvpnBgpHost } from './evpn/EvpnBgpSpeaker';
 import { Ipv6UnicastSpeaker, type Ipv6UnicastHost, type Ipv6UnicastPeer } from './ipv6/Ipv6UnicastSpeaker';
 import { VplsBgpSpeaker, type VplsPeer, type VplsBgpHost } from './vpls/VplsBgpSpeaker';
+import { withAsPath, withCommunities } from './attributes';
 import { electRouterId } from '../routing/RouterIdElection';
+import { describeAggregate, hidesComponent, type BgpAggregate, type BgpIpv6Aggregate } from './aggregation';
 
 export interface BgpNetworkStmt { network: string; mask: string; importCheck?: boolean; decide?: () => BgpRouteDecision | null }
 export interface BgpRouteDecision {
@@ -52,16 +54,7 @@ export interface BgpRouteDecision {
   med?: number;
   origin?: BgpOrigin;
   nextHop?: string;
-}
-
-export interface BgpAggregate {
-  readonly network: string;
-  readonly mask: string;
-  readonly asSet: boolean;
-  readonly summaryOnly: boolean;
-  readonly suppresses?: BgpPathTest;
-  readonly contributes?: BgpPathTest;
-  readonly attributes?: BgpRouteDecision;
+  nextHopIsPeer?: boolean;
 }
 
 export type BgpPathTest = (network: string, prefixLength: number, asPath: readonly number[], communities: readonly string[]) => boolean;
@@ -72,17 +65,6 @@ export interface BgpPrefixLimit {
   readonly restartMin?: number;
 }
 
-export function withCommunities(held: readonly string[], decision: BgpRouteDecision): readonly string[] {
-  if (decision.communities === undefined) return held;
-  return decision.communityAdditive === true ? [...new Set([...held, ...decision.communities])] : [...decision.communities];
-}
-
-export function withAsPath(held: readonly number[], decision: BgpRouteDecision): number[] {
-  const edit = decision.asPathEdit;
-  if (edit === undefined) return [...held];
-  return edit.action === 'replace' ? [...edit.asns] : [...edit.asns, ...held];
-}
-
 function decidedAttributes(held: Pick<BgpRibEntry, 'localPref' | 'weight' | 'med' | 'medIsSet' | 'origin' | 'communities'> & { readonly asPath: readonly number[] }, decision: BgpRouteDecision) {
   return {
     localPref: decision.localPref ?? held.localPref, localPrefSet: decision.localPref !== undefined, weight: decision.weight ?? held.weight, med: decision.med ?? held.med,
@@ -90,6 +72,10 @@ function decidedAttributes(held: Pick<BgpRibEntry, 'localPref' | 'weight' | 'med
     communities: withCommunities(held.communities, decision),
   };
 }
+
+const decidedNextHop = (decision: BgpRouteDecision, peerAddress: string): string | undefined => (decision.nextHopIsPeer === true ? peerAddress : decision.nextHop);
+
+const describedPath = (entry: BgpRibEntry): BgpAnnounceable => ({ ...entry, network: String(entry.network), prefixLength: entry.mask.toCIDR(), nextHop: entry.nextHop === null ? null : String(entry.nextHop) });
 
 const LOWEST_ROUTER_ID = '0.0.0.0';
 
@@ -165,6 +151,7 @@ export interface BGPConfig {
   defaultLocalPref: number;
   fastExternalFallover?: boolean;
   aggregates?: readonly BgpAggregate[];
+  ipv6Aggregates?: readonly BgpIpv6Aggregate[];
   bestPath?: BgpBestPathPolicy;
   enforcesFirstAs?: boolean;
   longestAsPath?: number;
@@ -425,13 +412,17 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       ...host,
       localRouterId: () => this.routerId(),
       bestPathPolicy: () => this.config.bestPath,
+      localAsn: () => this.config.asn,
+      aggregates: () => this.config.ipv6Aggregates ?? [],
       peers: () => [...this.peers.keys()].flatMap((ip) => this.ipv6PeerOf(ip) ?? []),
       accepts: (ip, attributes) => this.acceptsPath(ip, attributes),
       outgoing: (ip, path, localIp) => this.outgoing(ip, path, localIp),
       injectedDefault: (ip, localIp) => this.injectedDefault(ip, localIp),
       incoming: (ip, path) => {
         const decision = this.config.neighbors.get(ip)?.inboundPolicy?.(path.network, path.prefixLength, path.asPath, path.communities);
-        return decision === null ? null : decision === undefined ? path : { ...path, ...decidedAttributes(path, decision), nextHop: decision.nextHop ?? path.nextHop };
+        if (decision === null || decision === undefined) return decision === null ? null : path;
+        const nextHop = decidedNextHop(decision, ip);
+        return { ...path, ...decidedAttributes(path, decision), ...(nextHop === undefined ? {} : { nextHop, linkLocalNextHop: undefined }) };
       },
     });
   }
@@ -995,10 +986,11 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
           } else if (previous === undefined && this.flaps.has(this.flapKey(ip, key))) {
             this.recordFlap(ip, key, 0, true);
           }
+          const nextHop = decidedNextHop(decision, ip);
           ps.adjRibIn.set(key, {
             ...entry,
             ...decidedAttributes(entry, decision),
-            nextHop: decision.nextHop === undefined ? entry.nextHop : new IPAddress(decision.nextHop),
+            nextHop: nextHop === undefined ? entry.nextHop : new IPAddress(nextHop),
           });
         }
       }
@@ -1209,22 +1201,15 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     return (this.config.aggregates ?? []).flatMap((aggregate) => {
       const components = best.filter((entry) => this.isComponentOf(aggregate, entry));
       if (components.length === 0) return [];
-      const described = components.filter((entry) => aggregate.contributes?.(String(entry.network), entry.mask.toCIDR(), entry.asPath, entry.communities) !== false);
-      const asSet = aggregate.asSet ? [...new Set(described.flatMap((entry) => [...entry.asPath, ...entry.asSet ?? []]))].sort((left, right) => left - right) : [];
-      const communities = aggregate.asSet ? [...new Set(described.flatMap((entry) => entry.communities))] : [];
-      const origin = aggregate.asSet && described.some((entry) => entry.origin === 'incomplete') ? 'incomplete' : 'igp';
       const decision = aggregate.attributes ?? {};
-      const entry = this.localEntry(new IPAddress(aggregate.network), new SubnetMask(aggregate.mask), decision.origin ?? origin, decision.med, decision);
-      return [{
-        ...entry, communities: withCommunities(communities, decision), asSet, ...(aggregate.asSet ? {} : { atomicAggregate: true as const }),
-        aggregator: { asn: this.config.asn, routerId: this.routerId() },
-      }];
+      const { origin, communities, ...described } = describeAggregate(aggregate, components.map(describedPath));
+      const entry = this.localEntry(new IPAddress(aggregate.network), new SubnetMask(aggregate.mask), origin, decision.med, decision);
+      return [{ ...entry, ...described, communities: withCommunities(communities, decision), aggregator: { asn: this.config.asn, routerId: this.routerId() } }];
     });
   }
 
   private isSuppressed(entry: BgpRibEntry): boolean {
-    return (this.config.aggregates ?? []).some((aggregate) => this.isComponentOf(aggregate, entry)
-      && (aggregate.summaryOnly || aggregate.suppresses?.(String(entry.network), entry.mask.toCIDR(), entry.asPath, entry.communities) === true));
+    return (this.config.aggregates ?? []).some((aggregate) => this.isComponentOf(aggregate, entry) && hidesComponent(aggregate, describedPath(entry)));
   }
 
   private isValid(entry: BgpRibEntry): boolean {
@@ -1310,7 +1295,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     for (const e of this.refreshTableVersion()) {
       if (this.isSuppressed(e)) continue;
       const nlri: BgpNlri = { network: String(e.network), prefixLength: e.mask.toCIDR() };
-      const attrs = this.outgoing(ip, { ...e, ...nlri, nextHop: e.nextHop === null ? null : String(e.nextHop) }, ps.link.localIp);
+      const attrs = this.outgoing(ip, describedPath(e), ps.link.localIp);
       if (attrs !== null) desired.set(`${e.network}/${e.mask}`, { nlri, attrs });
     }
 
@@ -1358,7 +1343,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     return {
       origin: decision.origin ?? path.origin,
       asPath: internal ? withAsPath(path.asPath, decision) : [this.config.asn, ...withAsPath(this.withoutPrivateAs(path.asPath, cfg), decision)],
-      nextHop: decision.nextHop ?? (internal && cfg?.nextHopSelf === false && path.nextHop !== null ? path.nextHop : localIp),
+      nextHop: decidedNextHop(decision, localIp) ?? (internal && cfg?.nextHopSelf === false && path.nextHop !== null ? path.nextHop : localIp),
       med: decision.med ?? path.med,
       ...(communities.length > 0 && cfg?.sendsCommunities !== false ? { communities } : {}),
       ...(path.asSet !== undefined && path.asSet.length > 0 ? { asSet: path.asSet } : {}), ...(path.atomicAggregate === true ? { atomicAggregate: true } : {}),
