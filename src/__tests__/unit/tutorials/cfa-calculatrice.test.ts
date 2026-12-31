@@ -473,6 +473,101 @@ describe('the bond of chapters 61, 64 and 65', () => {
   });
 });
 
+interface Trade { readonly position: string; readonly bought: number; readonly strike: number; readonly premium: number }
+interface Quote { readonly spot: number; readonly strike: number; readonly months: number; readonly rate: number; readonly volatility: number }
+
+describe('the options of chapters 72, 76 and 77', () => {
+  const { OptionPlans: options } = runInThisContext(`(() => { ${script('options')}\nreturn { OptionPlans }; })()`) as {
+    OptionPlans: {
+      outcomeAt(trade: Trade, price: number): { readonly value: number; readonly share: number; readonly profit: number };
+      boundsOf(trade: Trade): { readonly breakEven: number | undefined; readonly gain: number; readonly loss: number };
+      quote(plan: Quote): { readonly placed: number; readonly call: number; readonly put: number };
+      splitOf(plan: Quote, kind: 'call' | 'put'): { readonly price: number; readonly exercise: number; readonly time: number };
+    };
+  };
+  const trade = (position: string, premium: number, strike = 25, bought = 24): Trade => ({ position, premium, strike, bought });
+  const book77: Quote = { spot: 24, strike: 25, months: 12, rate: 3, volatility: 25 };
+  const signed = (number: number) => `${number > 0 ? '+' : '−'}${Math.abs(number).toFixed(2).replace('.', ',')}`;
+
+  it.each([
+    ['long-call', 1.5, 'Acheteur du *call* (prime de 1,50)'], ['short-call', 1.5, 'Vendeur du *call*'],
+    ['long-put', 2, 'Acheteur du *put* (prime de 2)'], ['short-put', 2, 'Vendeur du *put*'],
+  ])('%s gives the line of the table of chapter 72', (position, premium, name) => {
+    const profits = [20, 25, 30].map((price) => signed(options.outcomeAt(trade(position, premium), price).profit));
+    expect(chapterText(72)).toContain(`| ${name} | ${profits.join(' | ')} |`);
+  });
+
+  it('gives the break-even points and the limits of chapter 72', () => {
+    expect(options.boundsOf(trade('long-call', 1.5))).toEqual({ breakEven: 26.5, gain: Infinity, loss: -1.5 });
+    expect(options.boundsOf(trade('long-put', 2))).toEqual({ breakEven: 23, gain: 23, loss: -2 });
+    expect(options.boundsOf(trade('short-call', 1.5))).toEqual({ breakEven: 26.5, gain: 1.5, loss: -Infinity });
+    expect(options.boundsOf(trade('short-put', 2))).toEqual({ breakEven: 23, gain: 2, loss: -23 });
+    expect(options.outcomeAt(trade('short-call', 1.5), 100).profit).toBe(-73.5);
+  });
+
+  it('bounds the positions that hold the share, with or without a break-even point', () => {
+    expect(options.boundsOf(trade('protective-put', 2.5))).toEqual({ breakEven: 26.5, gain: Infinity, loss: -1.5 });
+    expect(options.boundsOf(trade('covered-call', 1.5))).toEqual({ breakEven: 22.5, gain: 2.5, loss: -22.5 });
+    expect(options.boundsOf(trade('protective-put', 2, 40)).breakEven).toBeUndefined();
+    expect(options.boundsOf(trade('covered-call', 2, 10)).breakEven).toBeUndefined();
+  });
+
+  it('never leaves its bounds and is worth nothing at the break-even point', () => {
+    for (const position of ['long-call', 'short-call', 'long-put', 'short-put', 'protective-put', 'covered-call']) {
+      for (const [premium, strike] of [[0.1, 5], [2, 24], [15, 45], [3, 40]]) {
+        const plan = trade(position, premium, strike);
+        const { breakEven, gain, loss } = options.boundsOf(plan);
+        const profits = Array.from({ length: 401 }, (_, index) => options.outcomeAt(plan, index / 4).profit);
+        expect(Math.max(...profits)).toBeLessThanOrEqual(gain + 1e-9);
+        expect(Math.min(...profits)).toBeGreaterThanOrEqual(loss - 1e-9);
+        if (breakEven !== undefined) expect(options.outcomeAt(plan, breakEven).profit).toBeCloseTo(0, 9);
+        else expect(profits.every((profit) => profit > 0) || profits.every((profit) => profit < 0)).toBe(true);
+      }
+    }
+  });
+
+  it('is the limit of the tree of chapter 77, and keeps its put-call parity', () => {
+    const [, call] = /500 pas : call ([\d.]+)/.exec(chapterText(77))!;
+    const [, put] = /put ([\d.]+) \| parité/.exec(chapterText(77))!;
+    expect(Math.abs(options.quote(book77).call - Number(call))).toBeLessThan(0.002);
+    expect(Math.abs(options.quote(book77).put - Number(put))).toBeLessThan(0.002);
+  });
+
+  it('moves the way the table of chapter 76 says', () => {
+    const raised: readonly (readonly [Partial<Quote>, number, number])[] = [
+      [{ spot: 26 }, 1, -1], [{ strike: 27 }, -1, 1], [{ months: 18 }, 1, 1], [{ rate: 6 }, 1, -1], [{ volatility: 40 }, 1, 1],
+    ];
+    const before = options.quote(book77);
+    for (const [change, call, put] of raised) {
+      const after = options.quote({ ...book77, ...change });
+      expect([Math.sign(after.call - before.call), Math.sign(after.put - before.put)]).toEqual([call, put]);
+    }
+    const deep = { ...book77, spot: 1 };
+    expect(options.quote({ ...deep, months: 24 }).put).toBeLessThan(options.quote(deep).put);
+    expect(options.splitOf(deep, 'put').time).toBeLessThan(0);
+  });
+
+  it('stays between the limits of chapter 76, and is worth its exercise value on the last day', () => {
+    expect(chapterText(76)).toContain(`= **${options.quote({ ...book77, strike: 22, volatility: 0 }).call.toFixed(2).replace('.', ',')}**`);
+    for (const spot of [0, 1, 24, 50]) {
+      for (const months of [0, 1, 36]) {
+        for (const volatility of [0, 25, 80]) {
+          for (const strike of [5, 25, 45]) {
+            const plan = { spot, strike, months, rate: 3, volatility };
+            const { placed, call, put } = options.quote(plan);
+            expect(call).toBeGreaterThanOrEqual(Math.max(0, spot - placed));
+            expect(call).toBeLessThanOrEqual(spot);
+            expect(put).toBeGreaterThanOrEqual(Math.max(0, placed - spot) - 1e-9);
+            expect(put).toBeLessThanOrEqual(placed + 1e-6);
+            expect(spot + put).toBeCloseTo(call + placed, 5);
+            if (months === 0) expect(options.splitOf(plan, 'call').time).toBeCloseTo(0, 9);
+          }
+        }
+      }
+    }
+  });
+});
+
 describe('the page', () => {
   it('stands alone, without a network resource, a comment or an evaluation of text', () => {
     expect(page).not.toMatch(/https?:|<link|\ssrc=|@import|url\(/);
