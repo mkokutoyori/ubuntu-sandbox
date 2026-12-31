@@ -151,6 +151,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...(state.managementAccess === null ? [] : [`management-access ${state.managementAccess}`]),
       ...fw.dhcpService().serverLines(),
       ...fw.dhcpService().relayLines(),
+      ...fw.dhcp6Service().poolLines(),
+      ...fw.dhcp6Service().relayLines(),
       ...this.threat().lines(),
       ...this.time.ntpLines(),
       ...vpn.groupPolicyLines(),
@@ -192,6 +194,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
         ...this.fw.dynamicRouting().interfaceLines(name),
         ...this.routeMaps().interfaceLines(name),
         ...this.ipv6().interfaceLines(name),
+        ...this.fw.dhcp6Service().interfaceLines(name),
         ...this.ospf6().interfaceLines(name),
         ...this.fw.bfdSettings().interfaceLines(name),
         ...this.multicast().interfaceLines(name),
@@ -308,6 +311,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.pki().clear();
     this.fw.dynamicRouting().ospf6 = undefined;
     this.fw.dynamicRouting().applyOspf6();
+    this.fw.dhcp6Service().clear();
     this.fw.ipv6Settings().clear();
     this.flowExport().clear();
     this.fw.policyRoutes().bindings.clear();

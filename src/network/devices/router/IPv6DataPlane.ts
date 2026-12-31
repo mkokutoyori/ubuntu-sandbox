@@ -15,6 +15,7 @@ import { TimerSet } from '@/events/TimerSet';
 import { udpPayloadLength } from '../../layers/transport/UdpEgress';
 import { stampUdpChecksum } from '../../layers/transport/UdpChecksum';
 import type { TcpHost } from '../../tcp/TcpStack';
+import { routerSolicitationPacket } from '../../layers/internet/RouterSolicitation';
 import { selectIpv6SourceAddress } from '../../layers/internet/Ipv6Egress';
 import { ipv6PacketBytes } from '../../layers/internet/Ipv6Ingress';
 import { MTU } from '../../core/constants';
@@ -26,14 +27,16 @@ import {
   ETHERTYPE_IPV6, IP_PROTO_ICMPV6, IP_PROTO_UDP, IP_PROTO_TCP,
   createIPv6Packet, createNeighborSolicitation, createNeighborAdvertisement, createRouterAdvertisement,
   createICMPv6EchoReply, createICMPv6EchoRequest,
-  IPV6_ALL_NODES_MULTICAST, IPV6_ALL_ROUTERS_MULTICAST, createRouterSolicitation, NDPRouterAdvertisement,
+  IPV6_ALL_NODES_MULTICAST, IPV6_ALL_ROUTERS_MULTICAST, type NDPRouterAdvertisement,
 } from '../../core/types';
 import { Logger } from '../../core/Logger';
 import { isOspfv3Traffic } from '../../ospf/Ospfv3Authentication';
 import { iosInterfaceUsable } from '../inspection/InterfaceStatusView';
 import { NeighborCache, type NeighborCacheEntry } from '../host/NeighborCache';
+import { dhcpv6ClientFrame } from '../../dhcpv6/Dhcpv6ClientFrame';
 import { DHCPv6Server } from '../../dhcpv6/DHCPv6Server';
 import { startReconfigure } from '../../dhcpv6/Dhcpv6Reconfigure';
+import type { Dhcpv6RelayBindings, Dhcpv6RelayDestination } from '../../dhcpv6/Dhcpv6RelayBindings';
 import { answerRelayForward, buildDhcpv6ServerReply } from '../../dhcpv6/Dhcpv6ServerExchange';
 import { DHCPv6Packet, DHCPV6_HOP_COUNT_LIMIT } from '../../dhcpv6/DHCPv6Packet';
 
@@ -53,6 +56,8 @@ export interface IPv6RouteEntry {
 }
 
 export type { NeighborState, NeighborCacheEntry } from '../host/NeighborCache';
+
+const ND_HOP_LIMIT = 255;
 
 interface QueuedIPv6Packet {
   frame: IPv6Packet;
@@ -113,7 +118,8 @@ export interface IPv6RouterContext {
    */
   advertisesWithoutConfig?(): boolean;
   /** `ipv6 dhcp relay destination <addr>` targets for a relaying interface. */
-  getDhcpv6RelayDestinations(iface: string): string[];
+  getDhcpv6RelayDestinations(iface: string): readonly Dhcpv6RelayDestination[];
+  dhcpv6RelayBindings?(): Dhcpv6RelayBindings | undefined;
   /**
    * OSPFv3 runs directly over IPv6 (next header 89, RFC 5340 §2). Narrow
    * port into the OSPF integration, absent on a router that has none.
@@ -525,6 +531,7 @@ export class IPv6DataPlane {
 
     const relayDests = this.ctx.getDhcpv6RelayDestinations(inPort);
     if (relayDests.length > 0) {
+      if (this.ctx.dhcpv6RelayBindings?.()?.accepts(pkt, ipv6.sourceIP.toString(), inPort) === false) return;
       if (pkt.msgType === 'RELAY-FORW' && pkt.hopCount >= DHCPV6_HOP_COUNT_LIMIT) return;
       // The final RELAY-REPL leg needs to reach the client back on this
       // same link; observing its real MAC now (instead of a separate NDP
@@ -578,7 +585,7 @@ export class IPv6DataPlane {
   }
 
   /** `ipv6 dhcp relay destination <addr>`: wrap the client's message in RELAY-FORW toward each configured server. */
-  private relayDhcpv6ToDestinations(inPort: string, ipv6: IPv6Packet, pkt: DHCPv6Packet, destinations: string[]): void {
+  private relayDhcpv6ToDestinations(inPort: string, ipv6: IPv6Packet, pkt: DHCPv6Packet, destinations: readonly Dhcpv6RelayDestination[]): void {
     const port = this.ctx.getPorts().get(inPort);
     if (!port) return;
     const linkAddr = port.getGlobalIPv6() ?? port.getLinkLocalIPv6();
@@ -586,14 +593,15 @@ export class IPv6DataPlane {
     const relayForw = DHCPv6Packet.createRelayForw(linkAddr.toString(), ipv6.sourceIP.toString(), pkt.msgType === 'RELAY-FORW' ? pkt.hopCount + 1 : 0, inPort, pkt);
 
     for (const dest of destinations) {
-      const dstIp = new IPv6Address(dest);
-      const route = this.lookupRoute(dstIp);
-      if (!route) continue;
+      const dstIp = new IPv6Address(dest.address);
+      const route = this.relayRoute(dstIp, dest.iface);
+      if (!route) { this.ctx.dhcpv6RelayBindings?.()?.unroutable(); continue; }
       const egressPort = this.ctx.getPorts().get(route.iface);
       const egressSrcIp = egressPort?.getGlobalIPv6() ?? egressPort?.getLinkLocalIPv6();
       if (!egressPort || !egressSrcIp) continue;
-      const nextHopMac = this.resolveNeighborSync(route.iface, route.nextHop ?? dstIp);
+      const nextHopMac = dstIp.isMulticast() ? dstIp.toMulticastMAC() : this.resolveNeighborSync(route.iface, route.nextHop ?? dstIp);
       if (!nextHopMac) continue;
+      this.ctx.dhcpv6RelayBindings?.()?.forwarded();
       const udp: UDPPacket = {
         type: 'udp', sourcePort: 547, destinationPort: 547, length: 8 + dhcpv6WireLength(relayForw), checksum: 0, payload: relayForw,
       };
@@ -603,6 +611,28 @@ export class IPv6DataPlane {
         srcMAC: egressPort.getMAC(), dstMAC: nextHopMac, etherType: ETHERTYPE_IPV6, payload: relayedPkt,
       });
     }
+  }
+
+  private relayRoute(destination: IPv6Address, iface: string | undefined): { readonly iface: string; readonly nextHop: IPv6Address | null } | null {
+    const route = destination.isLinkLocal() || destination.isMulticast() ? null : this.lookupRoute(destination);
+    if (iface === undefined) return route;
+    return route?.iface === iface ? route : destination.isLinkLocal() || destination.isMulticast() ? { iface, nextHop: null } : null;
+  }
+
+  sendDhcpv6ToServers(iface: string, message: DHCPv6Packet): void {
+    const port = this.ctx.getPorts().get(iface);
+    const source = port?.getLinkLocalIPv6();
+    if (port && source) this.ctx.sendFrame(iface, dhcpv6ClientFrame(message, source, port.getMAC()));
+  }
+
+  solicitRouters(iface: string): void {
+    const port = this.ctx.getPorts().get(iface);
+    const source = port?.getLinkLocalIPv6();
+    if (!port || !source) return;
+    this.v6Counters.outRequests++;
+    this.ctx.sendFrame(iface, {
+      srcMAC: port.getMAC(), dstMAC: IPV6_ALL_ROUTERS_MULTICAST.toMulticastMAC(), etherType: ETHERTYPE_IPV6, payload: routerSolicitationPacket(source, port.getMAC()),
+    });
   }
 
   /** A relay agent's RELAY-FORW reached us: unwrap and serve the inner message from the relay's own link-address subnet. */
@@ -631,6 +661,7 @@ export class IPv6DataPlane {
 
   /** RELAY-REPL arrived back at the originating relay agent: unwrap and forward the inner reply onto the client's own link. */
   private handleDhcpv6RelayRepl(pkt: DHCPv6Packet): void {
+    if (this.ctx.dhcpv6RelayBindings?.()?.admits(pkt) === false) return;
     const inner = pkt.relayedMessage;
     if (!inner) return;
     const peer = new IPv6Address(pkt.peerAddress);
@@ -769,12 +800,12 @@ export class IPv6DataPlane {
         this.v6Counters.ndInAdverts++;
         this.handleNeighborAdvertisement(inPort, ipv6, icmpv6);
         break;
-      case 'router-advertisement':
-        if (icmpv6.ndp?.ndpType === 'router-advertisement') this.ctx.onRouterAdvertisement?.(inPort, new IPv6Address(ipv6.sourceIP.getHextets(), inPort), icmpv6.ndp);
-        break;
       case 'router-solicitation':
         this.v6Counters.ndInRouterSolicits++;
         this.handleRouterSolicitation(inPort, ipv6, icmpv6);
+        break;
+      case 'router-advertisement':
+        if (icmpv6.ndp?.ndpType === 'router-advertisement' && ipv6.hopLimit === ND_HOP_LIMIT) this.ctx.onRouterAdvertisement?.(inPort, new IPv6Address(ipv6.sourceIP.getHextets(), inPort), icmpv6.ndp);
         break;
       case 'echo-reply':
         this.v6Counters.icmpInEchoReplies++;
@@ -786,16 +817,6 @@ export class IPv6DataPlane {
         this.handleIcmpv6Error(ipv6, icmpv6);
         break;
     }
-  }
-
-  solicitRouters(iface: string): void {
-    const port = this.ctx.getPorts().get(iface);
-    const source = port?.getLinkLocalIPv6();
-    if (port === undefined || !source) return;
-    this.ctx.sendFrame(iface, {
-      srcMAC: port.getMAC(), dstMAC: IPV6_ALL_ROUTERS_MULTICAST.toMulticastMAC(), etherType: ETHERTYPE_IPV6,
-      payload: createIPv6Packet(source, IPV6_ALL_ROUTERS_MULTICAST, IP_PROTO_ICMPV6, 255, createRouterSolicitation(port.getMAC()), 16),
-    });
   }
 
   private handleEchoReply(ipv6: IPv6Packet, icmpv6: ICMPv6Packet): void {

@@ -1,5 +1,5 @@
 import { IPv6Address } from '../core/types';
-import { DHCPv6Packet, DHCPV6_STATUS, DHCPV6_OPTION, DHCPV6_IRT_INFINITY, DHCPV6_IRT_MINIMUM } from './DHCPv6Packet';
+import { DHCPv6Packet, DHCPV6_SERVICE_CODES, type Dhcpv6ServiceKey, DHCPV6_STATUS, DHCPV6_OPTION, DHCPV6_IRT_INFINITY, DHCPV6_IRT_MINIMUM } from './DHCPv6Packet';
 import type { DHCPv6IANA, DHCPv6IAPD, DHCPv6IAAddress, DHCPv6IAPrefix } from './DHCPv6Packet';
 import type { DHCPv6Server } from './DHCPv6Server';
 import type { DHCPv6PoolConfig, DHCPv6RelayLayer } from './types';
@@ -64,7 +64,11 @@ function wants(request: DHCPv6Packet, option: number): boolean {
 function applyConfiguration(reply: DHCPv6Packet, request: DHCPv6Packet, pool: DHCPv6PoolConfig | undefined): void {
   if (!pool) return;
   if (pool.dnsServers.length > 0 && wants(request, DHCPV6_OPTION.DNS_SERVERS)) reply.dnsServers = [...pool.dnsServers];
-  if (pool.domainName && wants(request, DHCPV6_OPTION.DOMAIN_LIST)) reply.domainList = [pool.domainName];
+  const domains = pool.domainNames ?? (pool.domainName ? [pool.domainName] : []);
+  if (domains.length > 0 && wants(request, DHCPV6_OPTION.DOMAIN_LIST)) reply.domainList = [...domains];
+  const services = (Object.entries(DHCPV6_SERVICE_CODES) as ReadonlyArray<readonly [Dhcpv6ServiceKey, number]>)
+    .flatMap(([key, code]) => ((pool.services?.[key]?.length ?? 0) > 0 && wants(request, code) ? [[key, pool.services![key]!] as const] : []));
+  if (services.length > 0) reply.services = Object.fromEntries(services);
 }
 
 function uniformTimers(reply: DHCPv6Packet, pool: DHCPv6PoolConfig | undefined): void {
@@ -282,6 +286,7 @@ function serve(
   server: DHCPv6Server, request: DHCPv6Packet, ctx: Dhcpv6ExchangeContext,
 ): DHCPv6Packet | null {
   const direct = !ctx.relayed;
+  if (request.msgType !== 'INFORMATION-REQUEST' && server.selectPool(ctx.anchor, ctx.poolName)?.informationOnly === true) return null;
   if (ctx.clientAddress && request.clientDuid) server.noteClientAddress(request.clientDuid, ctx.clientAddress, ctx.clientInterface ?? null);
   if (request.clientDuid) server.satisfyReconfigure(request.clientDuid, request.msgType);
   const ownId = server.getServerDuid();
@@ -327,8 +332,10 @@ export function buildDhcpv6ServerReply(
   const original = request.clientDuid;
   const canonical = original === null || original === original.toLowerCase()
     ? request : Object.assign(new DHCPv6Packet(), request, { clientDuid: original.toLowerCase() });
+  server.countMessage(request.msgType);
   const reply = serve(server, canonical, ctx);
   if (!reply) return null;
+  server.countMessage(reply.msgType);
   decorate(server, canonical, ctx, reply);
   if (!ctx.relayed && canonical.clientDuid) server.noteRelayPath(canonical.clientDuid, null);
   if (canonical !== request) reply.clientDuid = original;
@@ -338,6 +345,7 @@ export function buildDhcpv6ServerReply(
 export function answerRelayForward(
   server: DHCPv6Server, forward: DHCPv6Packet, sourceAddress: string, depth = 0,
 ): DHCPv6Packet | null {
+  if (depth === 0) server.countMessage(forward.msgType);
   const inner = forward.relayedMessage;
   if (!inner || depth > 32) return null;
   const answer = inner.msgType === 'RELAY-FORW'
@@ -347,6 +355,7 @@ export function answerRelayForward(
     });
   if (!answer) return null;
   if (depth === 0) {
+    server.countMessage('RELAY-REPL');
     const layers: DHCPv6RelayLayer[] = [];
     let cursor: DHCPv6Packet | null = forward;
     while (cursor && (cursor.msgType === 'RELAY-FORW')) {

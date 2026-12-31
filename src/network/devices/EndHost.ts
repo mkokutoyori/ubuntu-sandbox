@@ -26,6 +26,7 @@ import { millisecondsSinceUtcMidnight, simulationNowMs } from '@/network/core/Sy
 import { PathClock } from '../core/time/PathClock';
 import { awaitQuotedIcmpError, collectTraceHops, type TraceHopHooks, type TraceProbeOutcome } from './host/traceHops';
 import { armEchoWait, type EchoOutcome } from './host/echoWait';
+import { routerSolicitationPacket } from '../layers/internet/RouterSolicitation';
 import { dhcpv6WireLength } from '../dhcpv6/Dhcpv6Codec';
 import { Equipment } from '../equipment/Equipment';
 import { buildEchoReply, ECHO_DATA_BYTES, ICMP_ECHO_HEADER_BYTES } from '../icmp/IcmpEcho';
@@ -101,7 +102,7 @@ import {
   IPv6Address, IPv6Packet, ICMPv6Packet, NDPNeighborSolicitation, NDPNeighborAdvertisement,
   NDPRouterAdvertisement, NDPOptionPrefixInfo, NDPOptionMTU,
   createIPv6Packet, createNeighborSolicitation, createNeighborAdvertisement,
-  createICMPv6EchoRequest, createICMPv6EchoReply, createRouterSolicitation, icmpv6TypeNumber,
+  createICMPv6EchoRequest, createICMPv6EchoReply, icmpv6TypeNumber,
   IPV6_ALL_NODES_MULTICAST, IPV6_ALL_ROUTERS_MULTICAST, addressTextWithoutScope,
 } from '../core/types';
 import {
@@ -176,10 +177,9 @@ import { dhcpClientFrame, isDhcpReplyFor } from '../dhcp/DhcpClientFrame';
 import type { DhcpIpEmission, DhcpUnicastTarget } from '../dhcp/types';
 import { ISC_DHCLIENT_PERSONALITY } from '../dhcp/DhcpClientPersonality';
 import type { DHCPClientIfaceState } from '../dhcp/types';
-import {
-  DHCPv6Packet, DHCPV6_OPTION, DHCPV6_STATUS, DHCPV6_IRT_DEFAULT, DHCPV6_IRT_INFINITY, DHCPV6_IRT_MINIMUM,
-} from '../dhcpv6/DHCPv6Packet';
-import { verifyReconfigure } from '../dhcpv6/Dhcpv6Reconfigure';
+import { DHCPv6Packet } from '../dhcpv6/DHCPv6Packet';
+import { Dhcpv6Client, type Dhcpv6ClientLease, type Dhcpv6InformationState, type Dhcpv6LeaseRequest } from '../dhcpv6/Dhcpv6Client';
+import { dhcpv6ClientFrame } from '../dhcpv6/Dhcpv6ClientFrame';
 import { IP_PROTO_GRE } from '../gre/types';
 import { IP_PROTO_ESP } from '../core/types';
 import { IP_PROTO_IGMP } from '../igmp/types';
@@ -606,25 +606,6 @@ function pickBestRouteInTable(destInt: number, table: HostRouteEntry[]): HostRou
 
 /** `--to-destination`/`--to-source` as iptables/ip6tables accept them: a bare "ip" or "ip:port". */
 // ─── EndHost ───────────────────────────────────────────────────────
-
-export interface Dhcpv6ClientLease {
-  serverDuid: string;
-  iaid: number;
-  address: string | null;
-  prefix: { prefix: string; prefixLength: number } | null;
-  t1: number;
-  t2: number;
-  preferredLifetime: number;
-  validLifetime: number;
-  serverUnicast: string | null;
-  reconfigureKey: string | null;
-}
-
-export interface Dhcpv6InformationState {
-  serverDuid: string;
-  refreshSeconds: number;
-  reconfigureKey: string | null;
-}
 
 const ICMP_TIMESTAMP_BYTES = 12;
 
@@ -1591,367 +1572,69 @@ export abstract class EndHost extends Equipment {
 
   protected onDhcpLeaseReleased(_iface: string): void {}
 
-  // ─── DHCPv6 client (RFC 8415) ─────────────────────────────────
-  // A one-shot SOLICIT->ADVERTISE->REQUEST->REPLY exchange rather than a
-  // full stateful FSM (no RENEW/REBIND background timers) — enough for a
-  // client to obtain a real, wire-negotiated address from a DHCPv6Server.
-  private dhcpv6Inbox: Map<string, DHCPv6Packet[]> = new Map();
-  private dhcpv6XidCounter = 1;
-  private dhcpv6Leases: Map<string, Dhcpv6ClientLease> = new Map();
-  private dhcpv6Information: Map<string, Dhcpv6InformationState> = new Map();
-  private dhcpv6InformationTimers: Map<string, number> = new Map();
-  private dhcpv6Busy = false;
-  private dhcpv6ReconfigureCounters = { accepted: 0, discarded: 0 };
+  private readonly dhcpv6Client = new Dhcpv6Client({
+    port: (iface) => this.ports.get(iface),
+    listen: () => { this.ensureDhcpv6Udp546Listener(); },
+    transmit: (iface, message, unicastTo) => { this.sendDhcpv6Frame(iface, message, unicastTo); },
+    scheduler: () => this.getScheduler(),
+    configured: (iface, dnsServers, domainName) => { this.onDhcpv6LeaseConfigured(iface, dnsServers, domainName); },
+  });
+  private readonly dhcpv6InfoRequested = new Set<string>();
 
-  getDhcpv6ReconfigureCounters(): Readonly<{ accepted: number; discarded: number }> {
-    return { ...this.dhcpv6ReconfigureCounters };
-  }
+  getDhcpv6ReconfigureCounters(): Readonly<{ accepted: number; discarded: number }> { return this.dhcpv6Client.getReconfigureCounters(); }
 
-  getDhcpv6Information(iface: string): Readonly<Dhcpv6InformationState> | null {
-    return this.dhcpv6Information.get(iface) ?? null;
-  }
-
-  private handleDhcpv6Reconfigure(iface: string, pkt: DHCPv6Packet, destination: IPAddress | IPv6Address): void {
-    const discard = () => { this.dhcpv6ReconfigureCounters.discarded++; };
-    if (this.dhcpv6Busy) return;
-    const lease = this.dhcpv6Leases.get(iface);
-    const info = this.dhcpv6Information.get(iface);
-    const serverDuid = lease?.serverDuid ?? info?.serverDuid ?? null;
-    const key = lease?.reconfigureKey ?? info?.reconfigureKey ?? null;
-    if (!key || destination instanceof IPv6Address === false || (destination as IPv6Address).isMulticast()) return discard();
-    if (pkt.serverDuid !== serverDuid || pkt.clientDuid !== this.buildDhcpv6ClientDuid(iface)) return discard();
-    if (!pkt.reconfigureMessage || !verifyReconfigure(pkt, key)) return discard();
-    this.dhcpv6ReconfigureCounters.accepted++;
-    this.dhcpv6Busy = true;
-    try {
-      if (pkt.reconfigureMessage === 'RENEW') this.renewDhcpv6Lease(iface);
-      else if (pkt.reconfigureMessage === 'REBIND') this.rebindDhcpv6Lease(iface);
-      else this.fetchDhcpv6Information(iface);
-    } finally {
-      this.dhcpv6Busy = false;
-    }
-  }
+  getDhcpv6Information(iface: string): Readonly<Dhcpv6InformationState> | null { return this.dhcpv6Client.getInformation(iface); }
 
   private ensureDhcpv6Udp546Listener(): void {
     if (this.udpListeners.has(546)) return;
     this.udpListeners.set(546, (dgram) => {
-      const pkt = dgram.udp.payload;
-      if (pkt instanceof DHCPv6Packet && pkt.msgType === 'RECONFIGURE') {
-        this.handleDhcpv6Reconfigure(dgram.inPort, pkt, dgram.destinationIP);
-        return;
-      }
-      if (pkt instanceof DHCPv6Packet) {
-        const box = this.dhcpv6Inbox.get(dgram.inPort) ?? [];
-        box.push(pkt);
-        this.dhcpv6Inbox.set(dgram.inPort, box);
-      }
+      if (dgram.udp.payload instanceof DHCPv6Packet) this.dhcpv6Client.receive(dgram.inPort, dgram.udp.payload, dgram.sourceIP.toString(), dgram.destinationIP);
     });
   }
 
-  private buildDhcpv6ClientDuid(iface: string): string {
-    return `00:03:00:01:${this.ports.get(iface)!.getMAC().toString()}`;
-  }
-
-  private sendDhcpv6Frame(iface: string, pkt: DHCPv6Packet, unicastTo: string | null = null): void {
+  private sendDhcpv6Frame(iface: string, message: DHCPv6Packet, unicastTo: string | null): void {
     const port = this.ports.get(iface);
-    const srcIp = port?.getLinkLocalIPv6();
-    if (!port || !srcIp) return;
+    const source = port?.getLinkLocalIPv6();
+    if (!port || !source) return;
     if (unicastTo) this.resolveNdpSync(new IPv6Address(unicastTo));
-    if (unicastTo && this.neighborCache.get(unicastTo) && this.sendUdpDatagram6(new IPv6Address(unicastTo), 547, 546, pkt, dhcpv6WireLength(pkt))) return;
-    const dst = new IPv6Address('ff02::1:2');
-    const udp: UDPPacket = {
-      type: 'udp', sourcePort: 546, destinationPort: 547, length: 8 + dhcpv6WireLength(pkt), checksum: 0, payload: pkt,
-    };
-    const ipPkt = createIPv6Packet(
-      srcIp, dst, IP_PROTO_UDP, 1,
-      stampUdpChecksum(udp, srcIp.toString(), dst.toString()), udp.length);
-    this.sendFrame(iface, {
-      srcMAC: port.getMAC(), dstMAC: dst.toMulticastMAC(), etherType: ETHERTYPE_IPV6, payload: ipPkt,
-    });
+    if (unicastTo && this.neighborCache.get(unicastTo) && this.sendUdpDatagram6(new IPv6Address(unicastTo), 547, 546, message, dhcpv6WireLength(message))) return;
+    this.sendFrame(iface, dhcpv6ClientFrame(message, source, port.getMAC()));
   }
 
-  /**
-   * Fetch a DHCPv6 lease because an advertisement asked for one. Skipped
-   * when the interface already holds one: an advertisement arrives on
-   * every solicitation and every link-up.
-   */
   private requestDhcpv6LeaseIfNeeded(iface: string): void {
     const port = this.ports.get(iface);
-    if (!port) return;
-    if (port.getIPv6Addresses().some((e) => e.origin === 'dhcpv6')) return;
-    try { this.requestDhcpv6Lease(iface); } catch { /* pas de serveur : on reste sans bail */ }
+    if (!port || port.getIPv6Addresses().some((entry) => entry.origin === 'dhcpv6')) return;
+    this.requestDhcpv6Lease(iface);
   }
 
-  /**
-   * Fetch the other configuration once per interface, for the O flag.
-   * An attempt that brought nothing back does not count: marking it
-   * would leave a host that booted before its server silent for good,
-   * whereas the M flag's guard — already holding a lease — self-corrects.
-   */
   private requestDhcpv6InfoIfNeeded(iface: string): void {
-    if (this.dhcpv6InfoRequested.has(iface)) return;
-    try {
-      if (this.fetchDhcpv6Information(iface) === null) return;
-    } catch { return; }
+    if (this.dhcpv6InfoRequested.has(iface) || this.dhcpv6Client.fetchInformation(iface) === null) return;
     this.dhcpv6InfoRequested.add(iface);
   }
 
-  private dhcpv6InfoRequested = new Set<string>();
-
-  /**
-   * Stateless DHCPv6: INFORMATION-REQUEST → REPLY (RFC 8415 §18.2.6).
-   * No IA and no lease — the client asks for no address and the server
-   * retains nothing.
-   */
   requestDhcpv6Information(iface: string, verbose = false): string {
-    const port = this.ports.get(iface);
-    if (!port) return verbose ? `${iface}: no such interface` : '';
-
-    const servers = this.fetchDhcpv6Information(iface);
+    if (!this.ports.has(iface)) return verbose ? `${iface}: no such interface` : '';
+    const servers = this.dhcpv6Client.fetchInformation(iface);
     if (!verbose) return '';
-    if (servers === null) {
-      return ['DHCPv6 INFORMATION-REQUEST', 'No DHCPv6 REPLY received'].join('\n');
-    }
+    if (servers === null) return ['DHCPv6 INFORMATION-REQUEST', 'No DHCPv6 REPLY received'].join('\n');
     return ['DHCPv6 INFORMATION-REQUEST', servers.length > 0
       ? `DHCPv6 REPLY with nameserver ${servers.join(', ')}`
       : 'DHCPv6 REPLY with no configuration'].join('\n');
   }
 
-  /** The exchange itself; `null` when no REPLY came back. */
-  private fetchDhcpv6Information(iface: string): readonly string[] | null {
-    const port = this.ports.get(iface);
-    if (!port) return null;
-    if (!port.isIPv6Enabled()) port.enableIPv6();
-    this.ensureDhcpv6Udp546Listener();
+  requestDhcpv6Lease(iface: string, verbose = false, options: Dhcpv6LeaseRequest = {}): string { return this.dhcpv6Client.request(iface, verbose, options); }
 
-    const clientDuid = this.buildDhcpv6ClientDuid(iface);
-    const request = DHCPv6Packet.createInformationRequest(clientDuid, this.nextDhcpv6Xid());
-    request.optionRequest = [DHCPV6_OPTION.DNS_SERVERS, DHCPV6_OPTION.DOMAIN_LIST, DHCPV6_OPTION.INFORMATION_REFRESH_TIME];
-    request.reconfigureAccept = true;
-    const reply = this.exchangeDhcpv6(iface, request);
-    if (!reply) return null;
+  getDhcpv6Lease(iface: string): Readonly<Dhcpv6ClientLease> | null { return this.dhcpv6Client.getLease(iface); }
 
-    const advertised = reply.informationRefreshTime ?? DHCPV6_IRT_DEFAULT;
-    const refreshSeconds = advertised === DHCPV6_IRT_INFINITY ? advertised : Math.max(DHCPV6_IRT_MINIMUM, advertised);
-    this.dhcpv6Information.set(iface, {
-      serverDuid: reply.serverDuid!, refreshSeconds,
-      reconfigureKey: reply.reconfigureAccept && reply.authentication?.type === 1 ? reply.authentication.value : null,
-    });
-    this.scheduleDhcpv6InformationRefresh(iface, refreshSeconds);
-    this.onDhcpv6LeaseConfigured(iface, reply.dnsServers ?? [], reply.domainList?.[0] ?? null);
-    return reply.dnsServers ?? [];
-  }
+  renewDhcpv6Lease(iface: string): ReturnType<Dhcpv6Client['renew']> { return this.dhcpv6Client.renew(iface); }
 
-  private scheduleDhcpv6InformationRefresh(iface: string, seconds: number): void {
-    const previous = this.dhcpv6InformationTimers.get(iface);
-    if (previous !== undefined) this.getScheduler().clear(previous);
-    this.dhcpv6InformationTimers.delete(iface);
-    if (seconds === DHCPV6_IRT_INFINITY) return;
-    this.dhcpv6InformationTimers.set(iface, this.getScheduler().setTimeout(() => {
-      this.dhcpv6InformationTimers.delete(iface);
-      this.fetchDhcpv6Information(iface);
-    }, seconds * 1000));
-  }
+  rebindDhcpv6Lease(iface: string): ReturnType<Dhcpv6Client['rebind']> { return this.dhcpv6Client.rebind(iface); }
 
-  /** Real DHCPv6 SOLICIT->ADVERTISE->REQUEST->REPLY (or SOLICIT->REPLY with Rapid Commit). Returns a verbose transcript, or '' on failure/no verbose. */
-  requestDhcpv6Lease(iface: string, verbose = false, options: { rapidCommit?: boolean; prefixDelegation?: boolean } = {}): string {
-    const port = this.ports.get(iface);
-    if (!port) return verbose ? `${iface}: no such interface` : '';
-    if (!port.isIPv6Enabled()) port.enableIPv6();
-    this.ensureDhcpv6Udp546Listener();
+  confirmDhcpv6Lease(iface: string): ReturnType<Dhcpv6Client['confirm']> { return this.dhcpv6Client.confirm(iface); }
 
-    const clientDuid = this.buildDhcpv6ClientDuid(iface);
-    const iaid = 1;
-    const xid = this.nextDhcpv6Xid();
-    const lines: string[] = [];
+  releaseDhcpv6Lease(iface: string): boolean { return this.dhcpv6Client.release(iface); }
 
-    const solicit = DHCPv6Packet.createSolicit(clientDuid, iaid, xid);
-    solicit.rapidCommit = options.rapidCommit === true;
-    solicit.optionRequest = [DHCPV6_OPTION.DNS_SERVERS, DHCPV6_OPTION.DOMAIN_LIST];
-    solicit.reconfigureAccept = true;
-    if (options.prefixDelegation) solicit.prefixDelegations = [{ iaid, t1: 0, t2: 0, prefixes: [] }];
-    this.dhcpv6Inbox.set(iface, []);
-    this.sendDhcpv6Frame(iface, solicit);
-    if (verbose) lines.push('DHCPv6 SOLICIT');
-
-    let reply = (this.dhcpv6Inbox.get(iface) ?? [])
-      .find(p => p.msgType === 'REPLY' && p.transactionId === xid && p.rapidCommit);
-    if (!reply) {
-      const advertise = (this.dhcpv6Inbox.get(iface) ?? [])
-        .find(p => p.msgType === 'ADVERTISE' && p.transactionId === xid
-          && (p.ia?.addresses[0] || p.prefixDelegations[0]?.prefixes[0]));
-      if (!advertise) return verbose ? [...lines, 'No DHCPv6 ADVERTISE received'].join('\n') : '';
-      if (verbose) lines.push(`DHCPv6 ADVERTISE of ${advertise.ia?.addresses[0]?.address ?? advertise.prefixDelegations[0].prefixes[0].prefix}`);
-
-      const request = DHCPv6Packet.createClientMessage(
-        'REQUEST', clientDuid, advertise.serverDuid, xid, advertise.ias.map(ia => ({ ...ia })),
-        advertise.prefixDelegations.map(pd => ({ ...pd })));
-      request.optionRequest = solicit.optionRequest;
-      request.reconfigureAccept = true;
-      this.dhcpv6Inbox.set(iface, []);
-      this.sendDhcpv6Frame(iface, request, advertise.serverUnicast);
-      if (verbose) lines.push('DHCPv6 REQUEST');
-      reply = (this.dhcpv6Inbox.get(iface) ?? [])
-        .find(p => p.msgType === 'REPLY' && p.transactionId === xid);
-      if (!reply) return verbose ? [...lines, 'No DHCPv6 REPLY received'].join('\n') : '';
-    }
-
-    const granted = reply.ia?.addresses[0];
-    const delegated = reply.prefixDelegations[0]?.prefixes[0];
-    if (!granted && !delegated) return verbose ? [...lines, 'No DHCPv6 REPLY received'].join('\n') : '';
-    this.dhcpv6Leases.set(iface, {
-      serverDuid: reply.serverDuid!, iaid,
-      address: granted?.address ?? null,
-      prefix: delegated ? { prefix: delegated.prefix, prefixLength: delegated.prefixLength } : null,
-      t1: reply.ia?.t1 ?? reply.prefixDelegations[0]?.t1 ?? 0,
-      t2: reply.ia?.t2 ?? reply.prefixDelegations[0]?.t2 ?? 0,
-      preferredLifetime: granted?.preferredLifetime ?? delegated?.preferredLifetime ?? 0,
-      validLifetime: granted?.validLifetime ?? delegated?.validLifetime ?? 0,
-      serverUnicast: reply.serverUnicast,
-      reconfigureKey: reply.reconfigureAccept && reply.authentication?.type === 1 ? reply.authentication.value : null,
-    });
-    if (granted) {
-      port.addDHCPv6Address(new IPv6Address(granted.address), 64);
-      if (verbose) lines.push(`DHCPv6 REPLY of ${granted.address}${reply.rapidCommit ? ' (rapid commit)' : ''}`);
-    }
-    if (delegated && verbose) lines.push(`DHCPv6 REPLY prefix ${delegated.prefix}/${delegated.prefixLength}`);
-    this.onDhcpv6LeaseConfigured(
-      iface, reply.dnsServers ?? [], reply.domainList?.[0] ?? null);
-    return lines.join('\n');
-  }
-
-  getDhcpv6Lease(iface: string): Readonly<Dhcpv6ClientLease> | null {
-    return this.dhcpv6Leases.get(iface) ?? null;
-  }
-
-  private nextDhcpv6Xid(): number {
-    return (this.dhcpv6XidCounter = (this.dhcpv6XidCounter + 1) & 0xffffff);
-  }
-
-  private exchangeDhcpv6(iface: string, pkt: DHCPv6Packet, unicastTo: string | null = null): DHCPv6Packet | null {
-    this.ensureDhcpv6Udp546Listener();
-    this.dhcpv6Inbox.set(iface, []);
-    this.sendDhcpv6Frame(iface, pkt, unicastTo);
-    return (this.dhcpv6Inbox.get(iface) ?? [])
-      .find(p => p.msgType === 'REPLY' && p.transactionId === pkt.transactionId) ?? null;
-  }
-
-  private leaseMessage(
-    msgType: 'CONFIRM' | 'RENEW' | 'REBIND' | 'RELEASE' | 'DECLINE', iface: string,
-  ): { packet: DHCPv6Packet; lease: Dhcpv6ClientLease } | null {
-    const lease = this.dhcpv6Leases.get(iface);
-    if (!lease) return null;
-    const withServer = msgType === 'RENEW' || msgType === 'RELEASE' || msgType === 'DECLINE';
-    const ias = lease.address ? [{
-      iaid: lease.iaid, t1: 0, t2: 0,
-      addresses: [{ address: lease.address, preferredLifetime: 0, validLifetime: 0 }],
-    }] : [];
-    const pds = lease.prefix ? [{
-      iaid: lease.iaid, t1: 0, t2: 0,
-      prefixes: [{ ...lease.prefix, preferredLifetime: 0, validLifetime: 0 }],
-    }] : [];
-    const packet = DHCPv6Packet.createClientMessage(
-      msgType, this.buildDhcpv6ClientDuid(iface), withServer ? lease.serverDuid : null,
-      this.nextDhcpv6Xid(), ias, pds);
-    return { packet, lease };
-  }
-
-  private applyLeaseReply(iface: string, lease: Dhcpv6ClientLease, reply: DHCPv6Packet): 'extended' | 'lost' | 'unchanged' {
-    const port = this.ports.get(iface);
-    const ia = reply.ias.find(candidate => candidate.iaid === lease.iaid);
-    const pd = reply.prefixDelegations.find(candidate => candidate.iaid === lease.iaid);
-    const address = ia?.addresses.find(candidate => candidate.address === lease.address);
-    const prefix = pd?.prefixes.find(candidate => candidate.prefix === lease.prefix?.prefix);
-    const addressGone = lease.address !== null && (!address || address.validLifetime === 0);
-    const prefixGone = lease.prefix !== null && (!prefix || prefix.validLifetime === 0);
-    if (addressGone && prefixGone || (addressGone && lease.prefix === null) || (prefixGone && lease.address === null)) {
-      if (lease.address && port) port.removeIPv6Address(new IPv6Address(lease.address));
-      this.dhcpv6Leases.delete(iface);
-      return 'lost';
-    }
-    const source = address ?? prefix;
-    if (!source) return 'unchanged';
-    lease.preferredLifetime = source.preferredLifetime;
-    lease.validLifetime = source.validLifetime;
-    lease.t1 = (address ? ia : pd)!.t1;
-    lease.t2 = (address ? ia : pd)!.t2;
-    return 'extended';
-  }
-
-  renewDhcpv6Lease(iface: string): 'extended' | 'lost' | 'unchanged' | 'no-reply' | 'no-lease' {
-    const built = this.leaseMessage('RENEW', iface);
-    if (!built) return 'no-lease';
-    const reply = this.exchangeDhcpv6(iface, built.packet, built.lease.serverUnicast);
-    return reply ? this.settleLeaseReply(iface, built.lease, reply) : 'no-reply';
-  }
-
-  rebindDhcpv6Lease(iface: string): 'extended' | 'lost' | 'unchanged' | 'no-reply' | 'no-lease' {
-    const built = this.leaseMessage('REBIND', iface);
-    if (!built) return 'no-lease';
-    const reply = this.exchangeDhcpv6(iface, built.packet);
-    return reply ? this.settleLeaseReply(iface, built.lease, reply) : 'no-reply';
-  }
-
-  private settleLeaseReply(iface: string, lease: Dhcpv6ClientLease, reply: DHCPv6Packet): 'extended' | 'lost' | 'unchanged' {
-    const noBinding = reply.ias.some(ia => ia.statusCode === DHCPV6_STATUS.NoBinding)
-      || reply.prefixDelegations.some(pd => pd.statusCode === DHCPV6_STATUS.NoBinding);
-    if (!noBinding) return this.applyLeaseReply(iface, lease, reply);
-    const port = this.ports.get(iface);
-    const request = DHCPv6Packet.createClientMessage(
-      'REQUEST', this.buildDhcpv6ClientDuid(iface), lease.serverDuid, this.nextDhcpv6Xid(),
-      lease.address ? [{ iaid: lease.iaid, t1: 0, t2: 0, addresses: [{ address: lease.address, preferredLifetime: 0, validLifetime: 0 }] }] : [],
-      lease.prefix ? [{ iaid: lease.iaid, t1: 0, t2: 0, prefixes: [{ ...lease.prefix, preferredLifetime: 0, validLifetime: 0 }] }] : []);
-    const granted = this.exchangeDhcpv6(iface, request, lease.serverUnicast);
-    const address = granted?.ias.find(ia => ia.iaid === lease.iaid)?.addresses[0];
-    const prefix = granted?.prefixDelegations.find(pd => pd.iaid === lease.iaid)?.prefixes[0];
-    if (!address && !prefix) {
-      if (lease.address && port) port.removeIPv6Address(new IPv6Address(lease.address));
-      this.dhcpv6Leases.delete(iface);
-      return 'lost';
-    }
-    if (lease.address && address && address.address !== lease.address && port) {
-      port.removeIPv6Address(new IPv6Address(lease.address));
-      port.addDHCPv6Address(new IPv6Address(address.address), 64);
-      lease.address = address.address;
-    }
-    if (prefix) lease.prefix = { prefix: prefix.prefix, prefixLength: prefix.prefixLength };
-    const source = address ?? prefix!;
-    lease.preferredLifetime = source.preferredLifetime;
-    lease.validLifetime = source.validLifetime;
-    return 'extended';
-  }
-
-  confirmDhcpv6Lease(iface: string): 'success' | 'not-on-link' | 'no-reply' | 'no-lease' {
-    const built = this.leaseMessage('CONFIRM', iface);
-    if (!built) return 'no-lease';
-    const reply = this.exchangeDhcpv6(iface, built.packet);
-    if (!reply) return 'no-reply';
-    if (reply.statusCode === DHCPV6_STATUS.NotOnLink) {
-      const port = this.ports.get(iface);
-      if (built.lease.address && port) port.removeIPv6Address(new IPv6Address(built.lease.address));
-      this.dhcpv6Leases.delete(iface);
-      return 'not-on-link';
-    }
-    return 'success';
-  }
-
-  releaseDhcpv6Lease(iface: string): boolean {
-    return this.relinquishDhcpv6Lease('RELEASE', iface);
-  }
-
-  declineDhcpv6Lease(iface: string): boolean {
-    return this.relinquishDhcpv6Lease('DECLINE', iface);
-  }
-
-  private relinquishDhcpv6Lease(msgType: 'RELEASE' | 'DECLINE', iface: string): boolean {
-    const built = this.leaseMessage(msgType, iface);
-    if (!built) return false;
-    const reply = this.exchangeDhcpv6(iface, built.packet, built.lease.serverUnicast);
-    const port = this.ports.get(iface);
-    if (built.lease.address && port) port.removeIPv6Address(new IPv6Address(built.lease.address));
-    this.dhcpv6Leases.delete(iface);
-    return reply !== null && (reply.statusCode ?? DHCPV6_STATUS.Success) === DHCPV6_STATUS.Success;
-  }
+  declineDhcpv6Lease(iface: string): boolean { return this.dhcpv6Client.decline(iface); }
 
   // ─── Hardware inventory ─────────────────────────────────────────
 
@@ -7723,15 +7406,7 @@ export abstract class EndHost extends Equipment {
     const srcIP = port.getLinkLocalIPv6();
     if (!srcIP) return;
 
-    const rs = createRouterSolicitation(port.getMAC());
-    const rsPkt = createIPv6Packet(
-      srcIP,
-      IPV6_ALL_ROUTERS_MULTICAST,
-      IP_PROTO_ICMPV6,
-      255,
-      rs,
-      16,
-    );
+    const rsPkt = routerSolicitationPacket(srcIP, port.getMAC());
 
     if (!this.sendNeighbourDiscovery(portName, rsPkt, IPV6_ALL_ROUTERS_MULTICAST.toMulticastMAC())) return;
 
