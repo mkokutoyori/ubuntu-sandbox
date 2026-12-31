@@ -47,14 +47,6 @@ export function relayDhcpRequest(
     option82 = { circuitId: inIface, remoteId: host.hostname() };
     request.setOption(82, option82);
   }
-  for (const server of servers) {
-    const udp: UDPPacket = {
-      type: 'udp', sourcePort: DHCP_SERVER_PORT, destinationPort: DHCP_SERVER_PORT,
-      length: 8 + DHCP_WIRE_BYTES, checksum: 0, payload: request,
-    };
-    host.sendToServer(new IPAddress(server),
-      createIPv4Packet(new IPAddress(request.giaddr), new IPAddress(server), IP_PROTO_UDP, 64, udp, 8 + DHCP_WIRE_BYTES));
-  }
   host.countForward();
   host.bus().publish({
     topic: 'dhcp.relay.forwarded',
@@ -66,6 +58,14 @@ export function relayDhcpRequest(
       remoteId: option82?.remoteId ?? null,
     },
   });
+  for (const server of servers) {
+    const udp: UDPPacket = {
+      type: 'udp', sourcePort: DHCP_SERVER_PORT, destinationPort: DHCP_SERVER_PORT,
+      length: 8 + DHCP_WIRE_BYTES, checksum: 0, payload: request,
+    };
+    host.sendToServer(new IPAddress(server),
+      createIPv4Packet(new IPAddress(request.giaddr), new IPAddress(server), IP_PROTO_UDP, 64, udp, 8 + DHCP_WIRE_BYTES));
+  }
 }
 
 export function relayDhcpReply(host: DhcpRelayHost, reply: DHCPPacket): boolean {
@@ -78,7 +78,7 @@ export function relayDhcpReply(host: DhcpRelayHost, reply: DHCPPacket): boolean 
     topic: 'dhcp.relay.reply-forwarded',
     payload: {
       deviceId: host.deviceId, hostname: host.hostname(),
-      iface, clientMac: reply.chaddr, assignedIp: reply.yiaddr,
+      iface, messageType: reply.getMessageType(), clientMac: reply.chaddr, assignedIp: reply.yiaddr,
     },
   });
   return true;

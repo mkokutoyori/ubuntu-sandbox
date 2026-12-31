@@ -11,6 +11,7 @@ export const DEFAULT_ALIASES: readonly CommandAlias[] = ([['h', 'help'], ['lo', 
 export const DEFAULT_ARP_TIMEOUT_SEC = 14_400;
 
 export class AsaHousekeeping {
+  consoleTimeoutMinutes = 0;
   readonly aliases: CommandAlias[] = [];
   arpTimeoutSec = DEFAULT_ARP_TIMEOUT_SEC;
   readonly macAddresses = new Map<string, string>();

@@ -147,6 +147,7 @@ export interface DhcpRelayForwardedPayload extends DhcpDeviceRef {
 
 export interface DhcpRelayReplyForwardedPayload extends DhcpDeviceRef {
   iface: string;
+  messageType: import('./types').DHCPMessageType | undefined;
   clientMac: string;
   assignedIp: string;
 }

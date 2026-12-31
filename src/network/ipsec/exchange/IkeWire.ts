@@ -277,6 +277,29 @@ function informationalBytes(message: IsakmpDpdMessage | IsakmpDeleteMessage): nu
   return encryptedDatagram(header, EXCHANGE_TYPE[header.version].informational ?? 0, flags, first, clear, seed);
 }
 
+function sealedV1Types(message: IkeExchangeMessage): readonly number[] {
+  if (message.reject !== undefined) return [V1.hash, V1.notify];
+  switch (message.kind) {
+    case 'main': case 'aggressive': {
+      const certified = certificateLength(message) > 0;
+      const identity = message.kind === 'main' ? [V1.id] : [];
+      return certified ? [...identity, V1.cert, V1.sig] : [...identity, V1.hash];
+    }
+    case 'quick': {
+      if (message.number === 3) return [V1.hash];
+      const share = message.offer?.keyExchange ?? message.accept?.keyExchange;
+      return [V1.hash, V1.sa, V1.nonce, ...(share === undefined ? [] : [V1.ke]), V1.id, V1.id];
+    }
+    case 'transaction': return [V1.hash, V1.attributes];
+    default: return [V1.hash, V1.notify];
+  }
+}
+
+export function isakmpPayloadTypes(message: IkeDatagram): readonly number[] {
+  if (!isIkeExchange(message)) return [V1.hash, message.type === 'isakmp-delete' ? V1.delete : V1.notify];
+  return isEncrypted(message) ? sealedV1Types(message) : clearPayloads(message).map(({ type }) => type);
+}
+
 const UNDECODED_PAYLOAD_BYTES = 64;
 
 export function ikePayloadLength(payload: unknown): number {

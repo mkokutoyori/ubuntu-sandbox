@@ -1,4 +1,4 @@
-import { CommandTable } from '../../CommandTable';
+import { CommandTable, type CommandSpec } from '../../CommandTable';
 import { newSession, type CliSession } from '../../CliSession';
 import { parseCommand } from '../../CommandParser';
 import { complete, type CompletionTrigger } from '../../CompletionEngine';
@@ -24,6 +24,7 @@ import { asaSnmpFamily, type AsaSnmpHostCommands } from './asaSnmpFamily';
 import { asaFlowExportFamily, type AsaFlowExportHost } from './asaFlowExportFamily';
 import { asaMulticastFamily, type AsaMulticastHost } from './asaMulticastFamily';
 import { asaUtilityFamily, type AsaUtilityHost } from './asaUtilityFamily';
+import { ASA_DEBUG_LEGENDS, asaDebugFamily, type AsaDebugHost } from './asaDebugFamily';
 import { asaPkiFamily, type AsaPkiHost } from './asaPkiFamily';
 import { asaThreatFamily, type AsaThreatHost } from './asaThreatFamily';
 import { asaBgpListFamily, type AsaBgpListHost } from './asaBgpListFamily';
@@ -95,6 +96,7 @@ export interface AsaSocleHosts {
   readonly threat: () => AsaThreatHost;
   readonly pki: () => AsaPkiHost;
   readonly utilities: () => AsaUtilityHost;
+  readonly debugging: () => AsaDebugHost;
   readonly multicast: () => AsaMulticastHost;
   readonly flowExport: () => AsaFlowExportHost;
   readonly events: () => AsaEventHost;
@@ -149,6 +151,8 @@ export class AsaSocle {
     for (const spec of asaMulticastFamily(hosts.multicast)) this.table.declare(spec);
     for (const spec of asaPkiFamily(hosts.pki)) this.table.declare(spec);
     for (const spec of asaUtilityFamily(hosts.utilities)) this.table.declare(spec);
+    for (const spec of asaDebugFamily(hosts.debugging)) this.table.declare(spec);
+    for (const [path, legend] of ASA_DEBUG_LEGENDS) this.table.describePath(path, legend);
     for (const spec of asaThreatFamily(hosts.threat)) this.table.declare(spec);
     for (const spec of asaBfdFamily(hosts.bfd)) this.table.declare(spec);
     for (const spec of asaGuardFamily(hosts.guards)) this.table.declare(spec);
@@ -184,6 +188,11 @@ export class AsaSocle {
     if (parsed.status !== 'ok') return undefined;
     const section = parsed.args.section;
     return [...parsed.spec.path.filter((step): step is string => !isArgumentSpec(step)), ...(section === undefined ? [] : [section.split(/\s+/)[0]])];
+  }
+
+  specsOf(word: string, mode: string): readonly CommandSpec[] {
+    const session = this.session(mode);
+    return this.table.specs().filter((spec) => spec.path[0] === word && spec.hidden !== true && this.table.admetLeMode(spec, session));
   }
 
   configures(line: string, mode: string): boolean | undefined {

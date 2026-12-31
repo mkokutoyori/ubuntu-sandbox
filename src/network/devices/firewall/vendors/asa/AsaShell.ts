@@ -23,6 +23,9 @@ import { AsaFlowExportCommands } from './commands/AsaFlowExportCommands';
 import { AsaMulticastCommands } from './commands/AsaMulticastCommands';
 import { AsaUtilityCommands } from './commands/AsaUtilityCommands';
 import type { AliasMode } from './utilities/AsaHousekeeping';
+import type { CommandSpec } from '@/cli/CommandTable';
+import { AsaDebugSession } from './debug/AsaDebugSession';
+import { AsaDebugCommands } from './debug/AsaDebugCommands';
 import { AsaPkiCommands } from './commands/AsaPkiCommands';
 import { AsaThreatCommands } from './commands/AsaThreatCommands';
 import { AsaReload } from './maintenance/AsaReload';
@@ -159,6 +162,8 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   private readonly threat: AsaThreatCommands;
   private readonly pki: AsaPkiCommands;
   private readonly utilities: AsaUtilityCommands;
+  private readonly debugs: AsaDebugSession;
+  private readonly debugCommands: AsaDebugCommands;
   private readonly multicast: AsaMulticastCommands;
   private readonly flowExport: AsaFlowExportCommands;
   private readonly events: AsaEventCommands;
@@ -204,7 +209,11 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
       configurationLines: () => this.configuration.lines(),
       replay,
     }, this.siteToSite, this.dhcp);
+    this.debugs = new AsaDebugSession(() => fw.debugging());
+    this.debugCommands = new AsaDebugCommands(this.debugs);
     this.utilities = new AsaUtilityCommands(fw, {
+      show: (line) => { const output = this.perform(line); return output === ASA_INVALID_INPUT ? '' : output; },
+      commandSpecs: (command) => this.specsNamed(command), availableCommands: () => this.help('').join('\n'),
       monitors: () => this.monitoring, selectedPort: () => this.interfaces.selectedRoutedPort(),
     });
     this.threat = new AsaThreatCommands(fw);
@@ -281,7 +290,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     if (!this.socleInstance) {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
-        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, reachability: () => this.reachability, routeMaps: () => this.routeMaps, files: () => this.files, ipv6: () => this.ipv6, dhcp6: () => this.dhcp6, ddns: () => this.ddns, ospf6: () => this.ospf6, bfd: () => this.bfd, guards: () => this.guards, maintenance: () => this.maintenance, keyChains: () => this.keyChains, bgpLists: () => this.bgpLists, threat: () => this.threat, multicast: () => this.multicast, pki: () => this.pki, utilities: () => this.utilities, flowExport: () => this.flowExport, events: () => this.events, pager: () => this, logging: () => this.logging, terminal: () => this,
+        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, reachability: () => this.reachability, routeMaps: () => this.routeMaps, files: () => this.files, ipv6: () => this.ipv6, dhcp6: () => this.dhcp6, ddns: () => this.ddns, ospf6: () => this.ospf6, bfd: () => this.bfd, guards: () => this.guards, maintenance: () => this.maintenance, keyChains: () => this.keyChains, bgpLists: () => this.bgpLists, threat: () => this.threat, multicast: () => this.multicast, pki: () => this.pki, utilities: () => this.utilities, debugging: () => this.debugCommands, flowExport: () => this.flowExport, events: () => this.events, pager: () => this, logging: () => this.logging, terminal: () => this,
         servicePolicies: () => this.servicePolicies, inspectPolicies: () => this.inspectPolicies, translations: () => this.translations,
         connections: () => this.connections, troubleshooting: () => this.troubleshooting,
       }, (mode) => { this.mode = mode as AsaMode; });
@@ -301,6 +310,23 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
       nameif: () => this.showNameif(),
     };
     return vues[view]();
+  }
+
+  private specsNamed(typed: string): { readonly command: string; readonly specs: readonly CommandSpec[] } | undefined {
+    const match = resolveAbbreviation(typed, [...new Set(this.socle().suggestions('', this.mode, 'QUESTION_MARK').map(({ keyword }) => keyword))]);
+    if (match.kind !== 'unique') return undefined;
+    const specs = this.socle().specsOf(match.keyword, this.mode);
+    return specs.length === 0 ? undefined : { command: match.keyword, specs };
+  }
+
+  consoleIdleMs(): number {
+    const { authentication, housekeeping } = this.state;
+    return authentication.has('serial') || (authentication.has('enable') && this.mode !== 'exec') ? housekeeping.consoleTimeoutMinutes * 60_000 : 0;
+  }
+
+  consoleIdled(): boolean {
+    this.session.disable();
+    return this.state.authentication.has('serial');
   }
 
   private legacyLines(input: string): HelpLine[] {
@@ -461,7 +487,8 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   subscribeOutput(sink: (line: string) => void): () => void {
     this.fw.printOnConsole(sink);
     const stop = this.fw.getLoggingConfig().subscribeMonitor((line) => { if (this.monitoring) sink(line); });
-    return () => { this.fw.printOnConsole(undefined); stop(); };
+    const closeDebugs = this.debugs.open(sink);
+    return () => { this.fw.printOnConsole(undefined); stop(); closeDebugs(); };
   }
 
   private contextOf(mode: AsaMode): readonly string[] {

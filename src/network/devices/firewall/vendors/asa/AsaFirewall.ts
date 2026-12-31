@@ -8,6 +8,10 @@ import { logFactsOf } from '../../logging/logFacts';
 import type { PacketContext } from '../../pipeline/PacketContext';
 import { AsaDropCounters } from './asp/AsaDropCounters';
 import { AsaCaptures } from './capture/AsaCaptures';
+import { AsaDebugTracer } from './debug/AsaDebugTracer';
+import { AsaStackCounters } from './utilities/AsaStackCounters';
+import { flowKeyFromPacket, reverseFlowKey } from '../../session/FlowKey';
+import type { FrameDirection } from '@/network/hardware/PortTap';
 import { IPAddress, IPv6Address, IP_PROTO_ICMP, IP_PROTO_UDP, MACAddress, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet, type IPv6Packet, type NDPRouterAdvertisement, type UDPPacket } from '../../../../core/types';
 import { certificateMapPermits } from '@/network/devices/router/pki/CertificateMap';
 import type { SshHostKey, SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
@@ -235,6 +239,8 @@ export class AsaFirewall extends Firewall {
       this.tunnelSessions.protects(event.payload.peerIp);
       this.vpn.followSecurityAssociations();
     });
+    this.debugTracer.watch();
+    this.attachCapture((tapped) => { this.stackCounters.count(tapped, (packet) => this.isForItself(tapped.direction, packet)); });
     this.getBus().subscribe('ipsec.sa.deleted', (event) => { if (mine(event)) this.vpn.followSecurityAssociations(); });
   }
 
@@ -734,6 +740,35 @@ export class AsaFirewall extends Firewall {
 
   protected override capturedAnswer(client: { ip: string; port: number }, request: HttpMessage): Promise<HttpMessage> | null { return this.traffic?.answers(client, request) ?? null; }
 
+  private readonly debugTracer = new AsaDebugTracer(this);
+
+  protected override packetDecapsulated(iface: string, packet: IPv4Packet): void { this.debugTracer.decapsulated(iface, packet); }
+
+  debugging(): AsaDebugTracer { return this.debugTracer; }
+
+  private readonly stackCounters = new AsaStackCounters();
+
+  protocolCounters(): AsaStackCounters { return this.stackCounters; }
+
+  private flowIsCarried(packet: IPv4Packet): boolean {
+    const key = flowKeyFromPacket(packet);
+    const sessions = this.getSessionTable();
+    return sessions.lookup(key) !== undefined || sessions.lookup(reverseFlowKey(key)) !== undefined;
+  }
+
+  isForItself(direction: FrameDirection, packet: IPv4Packet): boolean {
+    const own = direction === 'in' ? packet.destinationIP : packet.sourceIP;
+    return this.getInterfaceTable().owningInterface(own.toString()) !== undefined && !this.flowIsCarried(packet);
+  }
+
+  crosses(port: string, direction: FrameDirection, packet: IPv4Packet): 'Inbound' | 'Outbound' | undefined {
+    if (this.isForItself(direction, packet)) return undefined;
+    const levelOf = (name: string | undefined): number => this.getZoneTable().getZone(this.nameOf(name ?? ''))?.securityLevel ?? 0;
+    return levelOf(port) > levelOf(this.egressInterfaceOf(packet.destinationIP.toString())) ? 'Outbound' : 'Inbound';
+  }
+
+  tunnelGroupOf(peer: string): string { return this.vpn.groupOf(peer); }
+
   private packetGuards?: AsaPacketGuards;
 
   guards(): AsaPacketGuards { return (this.packetGuards ??= new AsaPacketGuards()); }
@@ -994,6 +1029,7 @@ export class AsaFirewall extends Firewall {
     super.powerOff();
     this.cancelReload();
     this.localHosts.clear();
+    this.stackCounters.clear();
     this.trafficSince.clear();
     this.failover().powerLost();
   }

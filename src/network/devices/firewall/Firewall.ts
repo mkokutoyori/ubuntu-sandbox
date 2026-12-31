@@ -3928,6 +3928,11 @@ export class Firewall extends Equipment {
 
   private readonly vlanInterfaces = new VlanSubInterfaceTable();
 
+  logicalPortOf(portName: string, frame: EthernetFrame): string {
+    const outer = this.aggregateIngressPort(portName) ?? portName;
+    return this.vlanInterfaces.ingress(outer, frame)?.iface ?? outer;
+  }
+
   vlanInterfaceNames(): readonly string[] { return this.vlanInterfaces.names(); }
 
   getVlanInterface(name: string): VlanSubInterface | undefined {
@@ -4122,6 +4127,8 @@ export class Firewall extends Equipment {
   protected sessionCarried(_session: FirewallSession, _direction: FlowDirection, _bytes: number): void { return; }
 
   protected nat66Rules(): Nat66Rules | undefined { return undefined; }
+
+  protected packetDecapsulated(_iface: string, _packet: IPv4Packet): void { return; }
 
   protected connectionIntercepted(_context: PacketContext, _arrived: IPv4Packet): void { return; }
 
@@ -4576,6 +4583,7 @@ export class Firewall extends Equipment {
     const decision = classifyIpv4(this.ingressHost(), portName, vdom, packet, frame);
     if (decision.kind === 'consumed') return;
     if (decision.kind === 'decapsulated') {
+      this.packetDecapsulated(decision.tunnel, decision.inner);
       this.handleIpv4Frame(decision.tunnel, decision.inner, undefined, decision.arrival);
       return;
     }
