@@ -7,12 +7,7 @@ export interface AsaUtilityHost {
   showReload(): string;
   alias(mode: string, alias: string, original: string, present: boolean): string;
   arpTimeout(seconds: string | undefined): string;
-  segment(minimum: boolean, bytes: string | undefined): string;
-  fragment(text: string, present: boolean): string;
-  showFragments(nameif: string | undefined): string;
-  clearFragments(): string;
   macAddress(typed: string | undefined): string;
-  service(way: string, nameif: string | undefined, present: boolean): string;
   loginHistory(days: string | undefined, present: boolean): string;
   showLoginHistory(user: string | undefined): string;
   quota(kind: string | undefined, most: string, present: boolean): string;
@@ -26,7 +21,6 @@ export interface AsaUtilityHost {
 }
 
 const kept = (spec: CommandSpec): CommandSpec => ({ ...spec, undoOmitsArguments: false }) as CommandSpec;
-const RESETS = [['resetinbound', 'Send TCP resets for denied inbound connections'], ['resetoutbound', 'Send TCP resets for denied outbound connections']] as const;
 const ALIAS_MODES = [['exec', 'User and privileged EXEC modes'], ['configure', 'Global configuration mode'], ['interface', 'Interface configuration mode']] as const;
 
 export function asaUtilityFamily(host: () => AsaUtilityHost): CommandSpec[] {
@@ -40,19 +34,7 @@ export function asaUtilityFamily(host: () => AsaUtilityHost): CommandSpec[] {
     kept(asaSpec('command-alias', ['command-alias', choice(ALIAS_MODES, 'mode'), word('alias', 'New name of the command'), rest('original', 'Existing command, with its keywords')], 'Create an alias for a command', ['config'],
       ({ mode, alias, original }) => host().alias(mode ?? '', alias ?? '', original ?? '', true), ({ mode, alias, original }) => host().alias(mode ?? '', alias ?? '', original ?? '', false))),
     asaSpec('arp-timeout', ['arp', 'timeout', number('seconds', 'Seconds between ARP table rebuilds', [60, 4294967])], 'Configure the ARP timeout', ['config'], ({ seconds }) => host().arpTimeout(seconds), () => host().arpTimeout(undefined)),
-    asaSpec('sysopt-tcpmss', ['sysopt', 'connection', 'tcpmss', number('bytes', 'Maximum TCP segment size, 0 for no limit', [0, 65535])], 'Limit the TCP segment size', ['config'],
-      ({ bytes }) => (Number(bytes) > 0 && Number(bytes) < 48 ? 'ERROR: % Invalid input detected at \'^\' marker.' : host().segment(false, bytes)), () => host().segment(false, undefined)),
-    asaSpec('sysopt-tcpmss-minimum', ['sysopt', 'connection', 'tcpmss', 'minimum', number('bytes', 'Smallest maximum segment size', [48, 65535])], 'Smallest maximum TCP segment size', ['config'], ({ bytes }) => host().segment(true, bytes), () => host().segment(true, undefined)),
-    kept(asaSpec('fragment', ['fragment', rest('text', 'Limit, value and interface', [
-      { keyword: 'chain', description: 'Maximum number of fragments of a packet' }, { keyword: 'reassembly', description: 'Full or virtual reassembly' }, { keyword: 'size', description: 'Maximum number of fragments waiting' }, { keyword: 'timeout', description: 'Seconds to wait for a whole packet' },
-    ])], 'Configure the IP fragment database', ['config'], ({ text }) => host().fragment(text ?? '', true), ({ text }) => host().fragment(text ?? '', false))),
-    asaSpec('show-fragment', ['show', 'fragment', word('nameif', 'Name of the interface', true)], 'Display the IP fragment database', ASA_ENABLED_MODES, ({ nameif }) => host().showFragments(nameif)),
-    asaSpec('clear-fragment', ['clear', 'fragment', { ...choice([['statistics', 'Clear the statistics']], 'what') }], 'Clear the IP fragment statistics', ASA_ENABLED_MODES, () => host().clearFragments()),
     asaSpec('mac-address', ['mac-address', word('address', 'MAC address, H.H.H')], 'Assign a MAC address to the interface', ['config-if', 'config-subif'], ({ address }) => host().macAddress(address), () => host().macAddress(undefined)),
-    ...RESETS.flatMap(([way, description]) => [
-      asaSpec(`service-${way}`, ['service', way], description, ['config'], () => host().service(way, undefined, true), () => host().service(way, undefined, false)),
-      kept(asaSpec(`service-${way}-interface`, ['service', way, 'interface', word('nameif', 'Name of the interface')], description, ['config'], ({ nameif }) => host().service(way, nameif, true), ({ nameif }) => host().service(way, nameif, false))),
-    ]),
     asaSpec('aaa-login-history', ['aaa', 'authentication', 'login-history', 'duration', number('days', 'Days of login history', [1, 365])], 'Set the duration of the login history', ['config'], ({ days }) => host().loginHistory(days, true), () => host().loginHistory(undefined, false)),
     asaSpec('aaa-login-history-default', ['aaa', 'authentication', 'login-history'], 'Keep the login history', ['config'], () => host().loginHistory(undefined, true), () => host().loginHistory(undefined, false)),
     asaSpec('show-login-history', ['show', 'aaa', 'login-history', word('user', 'Name of the user', true)], 'Display the login history', ASA_ENABLED_MODES, ({ user }) => host().showLoginHistory(user)),

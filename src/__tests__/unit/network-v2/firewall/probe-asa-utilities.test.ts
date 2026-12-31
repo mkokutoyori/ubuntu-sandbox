@@ -1,8 +1,8 @@
 /*
- * Utilities of the ASA that the routers already had: scheduled reload, command aliases, fragment database, TCP segment limit, ARP
- * timeout, MAC address of an interface, traffic and performance views, terminal settings, regular expression test.
- * Authority: ASA command reference (reload, show reload, command-alias, fragment, show fragment, sysopt connection tcpmss, arp timeout,
- * mac-address, show traffic, show perfmon, perfmon, show terminal, test regex). Before the change the commands were refused:
+ * Utilities of the ASA that the routers already had: scheduled reload, command aliases, ARP timeout, MAC
+ * address of an interface, traffic and performance views, terminal settings, regular expression test.
+ * Authority: ASA command reference (reload, show reload, command-alias, arp timeout, mac-address, show
+ * traffic, show perfmon, perfmon, show terminal, test regex). Before the change the commands were refused:
  * every case falls but the witness (the ping).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -54,20 +54,6 @@ async function lab(...settings: string[]) {
 
 const reaches = async (pc: LinuxPC, target = '10.2.0.10'): Promise<boolean> => (await meanwhile(type(pc, `ping -c 1 -W 1 ${target}`))).includes(' 0% packet loss');
 
-const mssSeen = async (pc: LinuxPC, server: LinuxPC, value: number): Promise<number | undefined> => {
-  let seen: number | undefined;
-  const port = server.getPort('eth0')!;
-  const receive = port.receiveFrame.bind(port);
-  (port as unknown as { receiveFrame(frame: { payload?: { payload?: { flags?: { syn?: boolean }; options?: { kind: string; value?: number }[] } } }): unknown }).receiveFrame = (frame) => {
-    const segment = frame.payload?.payload;
-    if (segment?.flags?.syn === true) seen = segment.options?.find(({ kind }) => kind === 'mss')?.value;
-    return receive(frame as never);
-  };
-  void (pc as unknown as { tcpConnect(host: string, port: number): Promise<unknown> }).tcpConnect('10.2.0.10', value);
-  clock.advance(100);
-  return seen;
-};
-
 describe('reload', () => {
   it('witness: the ping crosses the firewall', async () => {
     expect(await reaches((await lab()).pc)).toBe(true);
@@ -110,38 +96,7 @@ describe('command-alias', () => {
   });
 });
 
-describe('packets', () => {
-  it('limits the TCP segment, at 1380 without any setting', async () => {
-    const { fw, pc, server } = await lab();
-    expect(await mssSeen(pc, server, 80)).toBe(1380);
-    await type(fw, 'sysopt connection tcpmss 900');
-    expect(await mssSeen(pc, server, 81)).toBe(900);
-    await type(fw, 'sysopt connection tcpmss 0');
-    expect(await mssSeen(pc, server, 82)).toBe(1460);
-    await type(fw, 'sysopt connection tcpmss minimum 2000');
-    expect(await mssSeen(pc, server, 83)).toBe(2000);
-    expect((await type(fw, 'show running-config sysopt')).split('\n')).toEqual(['sysopt connection tcpmss 0', 'sysopt connection tcpmss minimum 2000']);
-    await type(fw, 'clear configure sysopt');
-    expect(await mssSeen(pc, server, 84)).toBe(1380);
-    expect(await type(fw, 'sysopt connection tcpmss 20')).toMatch(REFUSED);
-  });
-
-  it('counts the fragments and refuses a chain that is too long', async () => {
-    const { fw, pc } = await lab();
-    const large = async (): Promise<boolean> => (await meanwhile(type(pc, 'ping -c 1 -W 1 -s 4000 10.2.0.10'))).includes(' 0% packet loss');
-    expect(await large()).toBe(true);
-    expect(await type(fw, 'show fragment inside')).toMatch(/^Interface: inside\n {4}Configuration: Size: 200, Chain: 24, Timeout: 5, Reassembly: virtual\n {4}Run-time stats: Queue: 0, Full assembly: 1\n/);
-    await type(fw, 'fragment chain 1 inside');
-    expect(await large()).toBe(false);
-    expect(await type(fw, 'show fragment inside')).toMatch(/Chain: 1,[^]*Chain overflow: [1-9]/);
-    expect(await reaches(pc)).toBe(true);
-    expect(await type(fw, 'show running-config fragment')).toBe('fragment chain 1 inside');
-    await type(fw, 'no fragment chain 1 inside');
-    expect(await large()).toBe(true);
-    expect(await type(fw, 'show running-config fragment')).toBe('');
-    expect(await type(fw, 'fragment chain 1 dmz')).toMatch(REFUSED);
-  });
-
+describe('neighbours', () => {
   it('forgets the ARP entries after the time given', async () => {
     const { fw, pc } = await lab('arp timeout 60');
     await reaches(pc);

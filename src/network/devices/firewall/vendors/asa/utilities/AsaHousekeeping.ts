@@ -1,6 +1,4 @@
-import type { FragmentLimits } from './AsaFragments';
 import { DEFAULT_HISTORY_DAYS } from './AsaLoginHistory';
-import { AsaResets } from './AsaResets';
 
 export type AliasMode = 'exec' | 'configure' | 'interface';
 export interface CommandAlias { readonly mode: AliasMode; readonly alias: string; readonly original: string }
@@ -10,17 +8,12 @@ export const DEFAULT_AGGREGATE_QUOTA = 15;
 export const DEFAULT_QUOTA = 5;
 
 export const DEFAULT_ALIASES: readonly CommandAlias[] = ([['h', 'help'], ['lo', 'logout'], ['p', 'ping'], ['s', 'show']] as const).map(([alias, original]) => ({ mode: 'exec', alias, original }));
-export const DEFAULT_MAXIMUM_SEGMENT = 1380;
 export const DEFAULT_ARP_TIMEOUT_SEC = 14_400;
 
 export class AsaHousekeeping {
   readonly aliases: CommandAlias[] = [];
-  maximumSegment = DEFAULT_MAXIMUM_SEGMENT;
-  minimumSegment = 0;
   arpTimeoutSec = DEFAULT_ARP_TIMEOUT_SEC;
-  readonly fragments = new Map<string, Partial<FragmentLimits>>();
   readonly macAddresses = new Map<string, string>();
-  readonly resets = new AsaResets();
   loginHistoryDays: number | null = DEFAULT_HISTORY_DAYS;
   readonly quotas = new Map<QuotaKind, number>();
 

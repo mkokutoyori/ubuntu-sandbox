@@ -120,7 +120,7 @@ describe('packet-tracer', () => {
 
 describe('show conn and clear conn', () => {
   it('reads the state and the application bytes of a real exchange', async () => {
-    const { run, client } = await cabled();
+    const { run, client } = await cabled('sysopt connection timewait');
     await client.executeCommand('echo ping | nc 203.0.113.200 80 &');
     expect(run('show conn')).toMatch(/^1 in use, 1 most used\nTCP outside 203\.0\.113\.200:80 inside 10\.1\.1\.10:\d+, idle 0:00:\d\d, bytes \d+, flags U/);
     run('clear conn protocol tcp');

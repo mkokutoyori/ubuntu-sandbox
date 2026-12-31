@@ -122,7 +122,6 @@ export interface FirewallServices {
   sessionTimeouts?: SessionTimeoutProfile;
   sessionHelperFor?: (protocol: number, port: number) => string | undefined;
   treatmentFor?: FlowTreatmentReader;
-  segmentBounds?: () => { readonly maximum: number; readonly minimum: number };
   discardTimeoutSec?: number;
   refusesNewSessions?: () => boolean;
   proxyInspectionPosture?: () => 'normal' | 'bypass' | 'block';
@@ -138,6 +137,12 @@ export interface FirewallServices {
   onDosAnomaly?: (finding: DosFinding, iface: string, traffic: DosTraffic) => void;
   ingressOptions?: IngressInterfaceOptionsReader;
   nat46?: Nat46Gate;
+  mssBounds?: () => MssBounds;
+}
+
+export interface MssBounds {
+  readonly ceiling: number;
+  readonly floor: number;
 }
 
 export interface Nat46Gate {
@@ -844,7 +849,7 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
           return deny(context, 'session-lookup', verdict.reason as VerdictReason);
         }
         found.session.tcpState = machine.state;
-        if (machine.state === 'closed' && machine.timeoutSec === 0) {
+        if (machine.released) {
           translateForSession(services, context, found.session, found.direction);
           carryRewrittenPayload(context, found.session, found.direction, undefined);
           const expiredOnClose = transitTtl(services, context, 'session-lookup');
@@ -882,7 +887,7 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
       const expired = transitTtl(services, context, 'session-lookup');
       if (expired) return expired;
 
-      clampMss(services, context, carried);
+      clampMss(context, carried, services.mssBounds?.());
       rewriteDiffserv(context, carried, found.direction, found.session.originalTos);
       if (found.direction === 'c2s') markSteered(context, found.session.steeredMark);
       if (!context.simulated && found.session.treatment?.admits?.(found.direction, packet.totalLength) === false) return deny(context, 'session-lookup', 'rate-exceeded', found.session.policyId);
@@ -911,6 +916,7 @@ export function tcpTimeoutsFor(
     timeWait: profile.tcpTimeWait,
     closing: profile.tcpHalfClose,
     reset: profile.tcpReset,
+    resetLingers: profile.tcpResetLingers,
   };
 }
 
@@ -1391,22 +1397,17 @@ function trackProgress(
   sessions.trackSequence(session, direction, segment.sequence + consumed);
 }
 
-function clampMss(services: FirewallServices, context: PacketContext, rule: SecurityRule | undefined): string {
+function clampMss(context: PacketContext, rule: SecurityRule | undefined, bounds?: MssBounds): string {
   const packet = ipv4(context);
   const segment = packet?.payload as TcpSegment | undefined;
   if (!packet || packet.protocol !== IP_PROTO_TCP || segment?.type !== 'tcp' || !segment.flags.syn) {
     return 'not-syn';
   }
-  const bounds = services.segmentBounds?.();
-  if (bounds !== undefined) {
-    const bounded = clampSynMss(packet, bounds.maximum || Number.POSITIVE_INFINITY, bounds.minimum);
-    if (bounded === packet) return 'within';
-    context.packet = bounded;
-    return 'bounded';
-  }
-  const ceiling = segment.flags.ack ? rule?.tcpMssReceiver : rule?.tcpMssSender;
-  if (ceiling === undefined || ceiling <= 0) return 'unset';
-  const clamped = clampSynMss(packet, ceiling);
+  const ceilings = [segment.flags.ack ? rule?.tcpMssReceiver : rule?.tcpMssSender, bounds?.ceiling].filter((each): each is number => each !== undefined && each > 0);
+  const floor = bounds?.floor ?? 0;
+  if (ceilings.length === 0 && floor === 0) return 'unset';
+  const ceiling = Math.min(...ceilings);
+  const clamped = clampSynMss(packet, ceiling, floor);
   if (clamped === packet) return 'within';
   context.packet = clamped;
   return `clamped-${ceiling}`;
@@ -1529,7 +1530,7 @@ function tcpMssStage(services: FirewallServices): PipelineStage {
   return {
     name: 'tcp-mss',
     apply(context) {
-      return proceed(context, 'tcp-mss', clampMss(services, context, context.matchedPolicy));
+      return proceed(context, 'tcp-mss', clampMss(context, context.matchedPolicy, services.mssBounds?.()));
     },
   };
 }

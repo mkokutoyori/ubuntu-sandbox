@@ -1,8 +1,7 @@
 /*
- * Administration utilities of the ASA: login history, quota of administrative sessions, levels of SSH ciphers, TCP resets for the
- * denied connections. Authority: ASA command reference (aaa authentication login-history, show aaa login-history, quota
- * management-session, show quota management-session, ssh cipher encryption|integrity, service resetinbound|resetoutbound).
- * Before the change the commands were refused and a denied connection was always silent: every case falls but the witness (the login).
+ * Administration utilities of the ASA: login history, quota of administrative sessions, levels of SSH ciphers. Authority: ASA command reference (aaa authentication login-history, show aaa login-history, quota
+ * management-session, show quota management-session, ssh cipher encryption|integrity).
+ * Before the change the commands were refused: every case falls but the witness (the login).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AsaFirewall } from '@/network/devices/firewall/vendors/asa/AsaFirewall';
@@ -55,7 +54,6 @@ const reaches = async (pc: LinuxPC, target = '10.2.0.10'): Promise<boolean> => (
 
 const ADMIN = ['ssh 10.1.0.0 255.255.255.0 inside', 'username dora password Remote2026! privilege 7', 'aaa authentication ssh console LOCAL', 'crypto key generate rsa modulus 2048'];
 const ssh = (pc: LinuxPC, password = 'Remote2026!', options = ''): Promise<string> => meanwhile(pc.executeCommand(`ssh ${options} dora@10.1.0.1 "show curpriv"`, `${password}\n`));
-const refusal = async (pc: LinuxPC, target: string, port: number): Promise<string> => meanwhile(pc.executeCommand(`nc -z -v -w 2 ${target} ${port}`));
 
 describe('administrators', () => {
   it('witness: an administrator logs in', async () => {
@@ -108,32 +106,5 @@ describe('administrators', () => {
     await type(fw, 'no ssh cipher encryption');
     expect(await ssh(pc, undefined, '-o Ciphers=aes128-ctr')).toContain('Username : dora');
     expect(await type(fw, 'ssh cipher encryption strong')).toMatch(REFUSED);
-  });
-});
-
-describe('resets of the denied connections', () => {
-  const DENY = ['access-list IN extended deny tcp any4 any4 eq 81', 'access-list IN extended permit ip any4 any4', 'access-group IN in interface inside'];
-
-  it('answers the inside by default, and stays silent when told so', async () => {
-    const { fw, pc } = await lab(...DENY);
-    expect(await refusal(pc, '10.2.0.10', 81)).toContain('refused');
-    await type(fw, 'no service resetoutbound');
-    expect(await refusal(pc, '10.2.0.10', 81)).toContain('timed out');
-    await type(fw, 'service resetoutbound interface inside');
-    expect(await refusal(pc, '10.2.0.10', 81)).toContain('refused');
-    expect((await type(fw, 'show running-config service')).split('\n')).toEqual(['no service resetoutbound', 'service resetoutbound interface inside']);
-    await type(fw, 'clear configure service');
-    expect(await type(fw, 'show running-config service')).toBe('');
-    expect(await refusal(pc, '10.2.0.10', 81)).toContain('refused');
-  });
-
-  it('is silent for the outside until service resetinbound', async () => {
-    const { fw, server } = await lab();
-    expect(await refusal(server, '10.1.0.10', 81)).toContain('timed out');
-    await type(fw, 'service resetinbound');
-    expect(await refusal(server, '10.1.0.10', 81)).toContain('refused');
-    await type(fw, 'no service resetinbound interface outside');
-    expect(await refusal(server, '10.1.0.10', 81)).toContain('timed out');
-    expect(await type(fw, 'service resetinbound interface dmz')).toMatch(REFUSED);
   });
 });

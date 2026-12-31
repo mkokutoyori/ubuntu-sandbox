@@ -6,18 +6,13 @@ import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INVALID_INPUT } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';
 import { confirmation } from '../files/AsaCopy';
-import type { ResetWay } from '../utilities/AsaResets';
 import { DEFAULT_HISTORY_DAYS, type LoginAttempt } from '../utilities/AsaLoginHistory';
-import { DEFAULT_AGGREGATE_QUOTA, DEFAULT_ALIASES, DEFAULT_ARP_TIMEOUT_SEC, DEFAULT_MAXIMUM_SEGMENT, DEFAULT_QUOTA, type AliasMode, type QuotaKind } from '../utilities/AsaHousekeeping';
+import { DEFAULT_AGGREGATE_QUOTA, DEFAULT_ALIASES, DEFAULT_ARP_TIMEOUT_SEC, DEFAULT_QUOTA, type AliasMode, type QuotaKind } from '../utilities/AsaHousekeeping';
 import type { PortTotals } from '../utilities/AsaPerformance';
-import { DEFAULT_FRAGMENT_LIMITS, type FragmentLimits } from '../utilities/AsaFragments';
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
 const LONGEST_REASON = 255;
-const FRAGMENT_SETTINGS = ['size', 'chain', 'timeout'] as const;
-const FRAGMENT_BOUNDS: Readonly<Record<typeof FRAGMENT_SETTINGS[number], readonly [number, number]>> = { size: [1, 30000], chain: [1, 8200], timeout: [1, 30] };
-
 const whole = (least: number, most: number) => (word: string): number | undefined => (/^\d{1,10}$/.test(word) && Number(word) >= least && Number(word) <= most ? Number(word) : undefined);
 const counted = (count: number, unit: string): string => `${count} ${unit}${count === 1 ? '' : 's'}`;
 const delayTyped = (word: string): number | undefined => {
@@ -131,59 +126,6 @@ export class AsaUtilityCommands implements AsaUtilityHost {
     return '';
   }
 
-  segment(minimum: boolean, bytes: string | undefined): string {
-    if (minimum) this.kept.minimumSegment = Number(bytes ?? 0);
-    else this.kept.maximumSegment = bytes === undefined ? DEFAULT_MAXIMUM_SEGMENT : Number(bytes);
-    return '';
-  }
-
-  private fragmentPorts(nameif: string | undefined): readonly string[] {
-    const named = this.fw.interfaceNames().filter((port) => this.fw.getZoneTable().zoneOf(port) !== undefined);
-    return nameif === undefined ? named : named.filter((port) => this.fw.getZoneTable().zoneOf(port) === nameif);
-  }
-
-  fragment(text: string, present: boolean): string {
-    const words = WordCursor.of(text);
-    const change: Partial<Record<keyof FragmentLimits, number | string>> = {};
-    if (words.accept('reassembly')) change.reassembly = words.require((word) => (word === 'full' || word === 'virtual' ? word : undefined));
-    else {
-      const setting = words.require((word) => FRAGMENT_SETTINGS.find((each) => each === word));
-      const limit = whole(...FRAGMENT_BOUNDS[setting]);
-      const typed = present || limit(words.peek() ?? '') !== undefined ? words.require(limit) : undefined;
-      change[setting] = typed ?? DEFAULT_FRAGMENT_LIMITS[setting];
-    }
-    const nameif = words.done() ? undefined : words.take();
-    words.finish();
-    const ports = this.fragmentPorts(nameif);
-    if (ports.length === 0) return ASA_INVALID_INPUT;
-    for (const port of ports) {
-      const held: Record<string, unknown> = { ...this.kept.fragments.get(port), ...change };
-      for (const key of Object.keys(change)) if (!present || held[key] === DEFAULT_FRAGMENT_LIMITS[key as keyof FragmentLimits]) delete held[key];
-      this.kept.fragments.set(port, held);
-    }
-    return '';
-  }
-
-  showFragments(nameif: string | undefined): string {
-    const ports = this.fragmentPorts(nameif);
-    if (nameif !== undefined && ports.length === 0) return ASA_INVALID_INPUT;
-    return ports.flatMap((port) => {
-      const { size, chain, timeout, reassembly } = this.fw.fragmentLimits(port);
-      const { queued, assembled, drops } = this.fw.fragmentGate().statistics(port);
-      return [
-        `Interface: ${this.fw.getZoneTable().zoneOf(port)}`,
-        `    Configuration: Size: ${size}, Chain: ${chain}, Timeout: ${timeout}, Reassembly: ${reassembly}`,
-        `    Run-time stats: Queue: ${queued}, Full assembly: ${assembled}`,
-        `    Drops: Size overflow: ${drops.size}, Timeout: ${drops.timeout},`,
-        `           Chain overflow: ${drops.chain}, Fragment queue threshold exceeded: ${drops.threshold},`,
-        '           Small fragments: 0, Invalid IP len: 0,', '           Reassembly overlap: 0, Fraghead alloc failed: 0,',
-        '           SGT mismatch: 0, Block alloc failed: 0,', '           Invalid IPV6 header: 0',
-      ];
-    }).join('\n');
-  }
-
-  clearFragments(): string { this.fw.fragmentGate().clearStatistics(); return ''; }
-
   macAddress(typed: string | undefined): string {
     const port = this.ports.selectedPort();
     if (typed === undefined) return this.kept.macAddresses.delete(port) ? (this.fw.applyMacAddress(port), '') : ASA_INVALID_INPUT;
@@ -194,12 +136,6 @@ export class AsaUtilityCommands implements AsaUtilityHost {
     if ((first & 1) === 1 || mac.toString() === '00:00:00:00:00:00') return ASA_INVALID_INPUT;
     this.kept.macAddresses.set(port, mac.toCiscoString());
     this.fw.applyMacAddress(port);
-    return '';
-  }
-
-  service(way: string, nameif: string | undefined, present: boolean): string {
-    if (nameif !== undefined && this.fw.portNamed(nameif) === undefined) return ASA_INVALID_INPUT;
-    this.kept.resets.set(way as ResetWay, present, nameif);
     return '';
   }
 
@@ -283,15 +219,11 @@ export class AsaUtilityCommands implements AsaUtilityHost {
   }
 
   lines(): { readonly aliases: readonly string[]; readonly network: readonly string[] } {
-    const { aliases, maximumSegment, minimumSegment, arpTimeoutSec, fragments } = this.kept;
+    const { aliases, arpTimeoutSec } = this.kept;
     return {
       aliases: aliases.map(({ mode, alias, original }) => `command-alias ${mode} ${alias} ${original}`),
       network: [
-        ...[...fragments].flatMap(([port, limits]) => { const nameif = this.fw.getZoneTable().zoneOf(port); return nameif === undefined ? [] : Object.entries(limits).map(([key, value]) => `fragment ${key} ${value} ${nameif}`); }),
         ...(arpTimeoutSec === DEFAULT_ARP_TIMEOUT_SEC ? [] : [`arp timeout ${arpTimeoutSec}`]),
-        ...(maximumSegment === DEFAULT_MAXIMUM_SEGMENT ? [] : [`sysopt connection tcpmss ${maximumSegment}`]),
-        ...this.kept.resets.lines(),
-        ...(minimumSegment === 0 ? [] : [`sysopt connection tcpmss minimum ${minimumSegment}`]),
       ],
     };
   }
