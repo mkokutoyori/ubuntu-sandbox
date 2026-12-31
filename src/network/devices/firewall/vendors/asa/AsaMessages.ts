@@ -1,4 +1,5 @@
 export const ASA_INVALID_INPUT = 'ERROR: % Invalid input detected at \'^\' marker.';
+export const ASA_STUB_WITH_PIM = '%Error: PIM-SM/Bidir and IGMP forwarding are not supported concurrently';
 export const ASA_INVALID_PASSWORD = 'Invalid password';
 export const ASA_ACCESS_DENIED = 'Access denied.';
 export const ASA_UNAUTHORIZED = 'Command authorization failed';
@@ -59,3 +60,8 @@ export const ASA_NO_RELAY_SERVER = [
   'No relaying can be done without a server!',
   "Use the 'dhcprelay server <server_ip> <server_interface>' command",
 ].join('\n');
+export const ASA_PASSWORD_AGAINST_POLICY = 'ERROR: Password must contain:\nERROR: a value that complies with the password policy';
+export const ASA_USERNAME_FAILED = 'ERROR: Username addition failed.';
+export const ASA_OWN_PASSWORD = 'ERROR: Changing your own password is prohibited';
+export const ASA_OWN_ACCOUNT = 'ERROR: You cannot delete all usernames because you are not allowed to delete yourself';
+export const ASA_NO_RELOAD = 'No reload is scheduled.';

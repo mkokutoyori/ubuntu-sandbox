@@ -2,8 +2,8 @@ import type { IEventBus } from '@/events/EventBus';
 import type { IScheduler } from '@/events/Scheduler';
 import { SnmpAgent, type SnmpHost } from '../../../snmp/SnmpAgent';
 import { NET_SNMP_VERSION } from '../../../snmp/netsnmp/NetSnmpArguments';
-import { netSnmpMibSearchPath } from '../../../snmp/netsnmp/NetSnmpOid';
-import { openListeners, type Endpoint, type ListenDatagram, type ListenPlatform } from '../../../snmp/ListenAddress';
+import { openListeners, type ListenDatagram, type ListenEndpoint, type ListenPlatform } from '../../../snmp/ListenAddress';
+import { daemonConfigHost, type DaemonNames } from './DaemonConfigHost';
 import { routeLog, type LogSinks } from '../../../snmp/LogRouter';
 import { parseSnmpdConfig, type SnmpdConfig } from '../../../snmp/snmpd/SnmpdConfig';
 import { unitSnmpdCommandLine, type SnmpdCommandLine } from '../../../snmp/snmpd/SnmpdArguments';
@@ -26,13 +26,12 @@ const NO_VIEW = '_none_';
 const LOG_INFO = 6;
 const LOG_ERR = 3;
 
-export interface SnmpdPlatform extends ListenPlatform, LogSinks {
+export interface SnmpdPlatform extends ListenPlatform, DaemonNames, LogSinks {
   readFile(path: string): string | null;
   writeFile(path: string, text: string): void;
   host(): SnmpHost;
   bus(): IEventBus;
   scheduler(): IScheduler;
-  home(): string;
   pid(): number;
   trapReload(handler: () => void): () => void;
 }
@@ -44,7 +43,7 @@ export interface SnmpdStartResult {
 
 export class LinuxSnmpdService {
   private agent: SnmpAgent | null = null;
-  private endpoints: Endpoint[] = [];
+  private endpoints: ListenEndpoint[] = [];
   private logDestinations: SnmpdCommandLine['logDestinations'] = [];
   private pendingCommandLine: SnmpdCommandLine | null = null;
   private pendingUid = 0;
@@ -98,7 +97,7 @@ export class LinuxSnmpdService {
   stop(): void {
     if (this.agent === null) return;
     this.log(LOG_INFO, 'Received TERM or STOP signal...  shutting down...\n');
-    for (const endpoint of this.endpoints.splice(0)) this.platform.udpClose(endpoint.address, endpoint.port);
+    for (const endpoint of this.endpoints.splice(0)) this.platform.udpClose(endpoint);
     this.agent.stop();
     this.agent = null;
     this.untrap?.();
@@ -113,8 +112,8 @@ export class LinuxSnmpdService {
     const previous = this.agent;
     previous.stop();
     for (const endpoint of this.endpoints) {
-      this.platform.udpClose(endpoint.address, endpoint.port);
-      this.platform.udpBind(endpoint.address, endpoint.port, (datagram) => this.receive(rebuilt.agent, datagram));
+      this.platform.udpClose(endpoint);
+      this.platform.udpBind(endpoint, (datagram) => this.receive(rebuilt.agent, datagram));
     }
     rebuilt.agent.start();
     this.agent = rebuilt.agent;
@@ -131,10 +130,7 @@ export class LinuxSnmpdService {
       const text = this.platform.readFile(path);
       return text === null ? [] : [{ path, text }];
     });
-    const { config, diagnostics } = parseSnmpdConfig(files, {
-      resolveHost: (name) => this.platform.resolveHost(name),
-      mibSearchPath: () => netSnmpMibSearchPath(this.platform.home()),
-    });
+    const { config, diagnostics } = parseSnmpdConfig(files, daemonConfigHost(this.platform));
     for (const diagnostic of diagnostics) {
       if (diagnostic.priority !== null) this.log(diagnostic.priority, diagnostic.text);
     }

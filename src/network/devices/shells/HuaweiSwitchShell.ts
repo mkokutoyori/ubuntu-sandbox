@@ -63,6 +63,7 @@ import { vrpClockFamily, VRP_TIMEZONE_DEFAUT } from '@/cli/vendors/vrp/vrpClockF
 import { mqcMatchLine, mqcRemarkLines } from '../Switch';
 import { DSCP_KEYWORD_TO_VALUE } from '../router/ACLEngine';
 import { resolveHuaweiInterfaceName, huaweiDisplayInterfaceName, huaweiShortInterfaceName } from './cli-utils';
+import { registerVrpArpReset } from './huawei/huaweiArpReset';
 import { iosInterfaceStatus } from '../inspection/InterfaceStatusView';
 import {
   type LigneIpBrief, type LigneInterface, protocoleVrp, rendreIpInterfaceBrief,
@@ -2982,6 +2983,8 @@ export class HuaweiSwitchShell implements ISwitchShell {
       this.swRef ? this.displayDhcpSnoopingUserBind(this.swRef) : 'Error: Incomplete command.');
 
     this.registerAclDisplay(trie);
+
+    registerVrpArpReset(trie, () => this.swRef, (typed) => this.resolveInterfaceName(typed));
 
     // reset acl counter { all | name <name> | <number> }
     trie.registerGreedy('reset acl counter', 'Reset ACL match counters', (args) => {

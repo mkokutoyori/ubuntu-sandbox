@@ -28,6 +28,8 @@ export interface AsaBfdTemplate {
   echo?: true;
 }
 
+export interface BfdSessionTemplate { readonly timers: BfdTimers; readonly authentication?: BfdAuthenticationKey; readonly echo: boolean }
+
 export interface AsaBfdMap {
   readonly family: 'ipv4' | 'ipv6';
   readonly destination: string;
@@ -92,6 +94,12 @@ export class AsaBfd {
     }
     if (this.fw.dynamicRouting().state.bgp !== undefined) this.fw.dynamicRouting().applyBgp();
     this.prune();
+    this.fw.failover().refreshHealthCheck();
+  }
+
+  singleHopSession(name: string): BfdSessionTemplate | undefined {
+    const template = this.usable(name, 'single-hop');
+    return template === undefined ? undefined : { timers: templateTimers(template.interval!), authentication: template.authentication, echo: template.echo === true };
   }
 
   withMultihopPeers(config: BgpConfiguration): BgpConfiguration {

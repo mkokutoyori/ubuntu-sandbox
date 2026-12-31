@@ -1,14 +1,15 @@
 import { isSnmpDatagram } from '../../../snmp/SnmpDatagram';
-import { IPAddress } from '../../../core/types';
+import type { DialAddress } from '../../../tcp/dial';
+import type { SnmpClientSocket } from '../../../snmp/SnmpClientSession';
 import type { TimeZone } from '../../../core/time/TimeZone';
 import { partsAt } from '../../../core/time/TimeZoneRegistry';
-import { netSnmpMibSearchPath } from '../../../snmp/netsnmp/NetSnmpOid';
 import { NET_SNMP_VERSION } from '../../../snmp/netsnmp/NetSnmpArguments';
 import type { SnmpMessage } from '../../../snmp/types';
 import { UDP_PORT_SNMP_TRAP } from '../../../snmp/types';
 import { SnmptrapdEngine, LOG_PRIORITY, type TrapdHost } from '../../../snmp/trapd/Snmptrapd';
 import { applyFormat, parseTrapdConfig, type ConfigDiagnostic, type TrapdConfig } from '../../../snmp/trapd/TrapdConfig';
-import { openListeners, type Endpoint, type ListenDatagram, type ListenPlatform } from '../../../snmp/ListenAddress';
+import { openListeners, type ListenDatagram, type ListenEndpoint, type ListenPlatform } from '../../../snmp/ListenAddress';
+import { daemonConfigHost, type DaemonNames } from './DaemonConfigHost';
 import { unitCommandLine, type SnmptrapdCommandLine } from '../../../snmp/trapd/SnmptrapdArguments';
 
 export const SNMPTRAPD_CONFIG_PATH = '/etc/snmp/snmptrapd.conf';
@@ -17,18 +18,17 @@ export const SNMPTRAPD_PROCESS_NAME = 'snmptrapd';
 
 const DEFAULT_LISTEN_ADDRESS = 'udp:162';
 
-export interface SnmptrapdPlatform extends ListenPlatform {
+export interface SnmptrapdPlatform extends ListenPlatform, DaemonNames {
   readFile(path: string): string | null;
   writeFile(path: string, text: string): void;
   appendFile(path: string, text: string): boolean;
-  send(destination: IPAddress, destinationPort: number, source: IPAddress, sourcePort: number, payload: SnmpMessage): boolean;
-  forward(destination: IPAddress, destinationPort: number, payload: SnmpMessage): boolean;
+  send(destination: DialAddress, destinationPort: number, source: DialAddress, sourcePort: number, payload: SnmpMessage): boolean;
+  forward(destination: DialAddress, destinationPort: number, payload: SnmpMessage, socket: SnmpClientSocket): boolean;
   logSyslog(priority: number, facility: string, text: string): void;
   runCommand(command: string, input: string): void;
-  reverseName(address: IPAddress): string | null;
+  reverseName(address: DialAddress): string | null;
   nowMs(): number;
   zone(): TimeZone;
-  home(): string;
   pid(): number;
   trapReload(handler: () => void): () => void;
   terminal(stream: 'stdout' | 'stderr', text: string): void;
@@ -41,7 +41,7 @@ export interface SnmptrapdStartResult {
 
 export class LinuxSnmptrapdService {
   private engine: SnmptrapdEngine | null = null;
-  private readonly endpoints: Endpoint[] = [];
+  private readonly endpoints: ListenEndpoint[] = [];
   private pendingCommandLine: SnmptrapdCommandLine | null = null;
   private pendingUid = 0;
   private failure: string | null = null;
@@ -93,7 +93,7 @@ export class LinuxSnmptrapdService {
   stop(): void {
     if (this.engine === null) return;
     this.engine.emit(LOG_PRIORITY.info, 'Stopping snmptrapd\n');
-    for (const endpoint of this.endpoints.splice(0)) this.platform.udpClose(endpoint.address, endpoint.port);
+    for (const endpoint of this.endpoints.splice(0)) this.platform.udpClose(endpoint);
     this.engine = null;
     this.untrap?.();
     this.untrap = null;
@@ -108,8 +108,8 @@ export class LinuxSnmptrapdService {
     const engine = new SnmptrapdEngine(config, this.hostFor(), behaviour);
     this.report(engine, diagnostics);
     for (const endpoint of this.endpoints) {
-      this.platform.udpClose(endpoint.address, endpoint.port);
-      this.platform.udpBind(endpoint.address, endpoint.port, (datagram) => this.receive(engine, endpoint.port, datagram));
+      this.platform.udpClose(endpoint);
+      this.platform.udpBind(endpoint, (datagram) => this.receive(engine, endpoint.port, datagram));
     }
     this.engine = engine;
     previous.emit(LOG_PRIORITY.info, `NET-SNMP version ${NET_SNMP_VERSION} restarted\n`);
@@ -133,10 +133,7 @@ export class LinuxSnmptrapdService {
       return text === null ? [] : [{ path, text }];
     });
     const base = structuredClone(commandLine.base);
-    const parsed = parseTrapdConfig(files, {
-      resolveHost: (name) => this.platform.resolveHost(name),
-      mibSearchPath: () => netSnmpMibSearchPath(this.platform.home()),
-    }, base);
+    const parsed = parseTrapdConfig(files, daemonConfigHost(this.platform), base);
     const config = parsed.config;
     if (commandLine.dropAuthFailure) config.ignoreAuthFailure = true;
     if (commandLine.syslogDisabled) config.syslogDisabled = true;
@@ -160,8 +157,8 @@ export class LinuxSnmptrapdService {
       terminal: (stream, text) => platform.terminal(stream, text),
       appendFile: (path, text) => platform.appendFile(path, text),
       runCommand: (command, input) => platform.runCommand(command, input),
-      resolveHost: (name) => platform.resolveHost(name),
-      forward: (destination, port, message) => platform.forward(destination, port, message),
+      resolveHost: (name, family) => platform.resolveHost(name, family),
+      forward: (destination, port, message, socket) => platform.forward(destination, port, message, socket),
     };
   }
 

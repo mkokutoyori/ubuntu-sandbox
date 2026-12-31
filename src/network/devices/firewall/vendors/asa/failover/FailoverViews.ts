@@ -131,10 +131,10 @@ export class FailoverViews {
     const { settings } = this.unit;
     const links = [settings.lan, settings.link].filter((link): link is FailoverLink => link !== undefined);
     return [...new Map(links.map((link) => [link.name, link])).values()].flatMap(({ name, port }) => {
-      const { active = '0.0.0.0', mask = '0.0.0.0', standby = '0.0.0.0' } = settings.linkAddresses.get(name) ?? {};
+      const { active = '0.0.0.0', standby = '0.0.0.0', configured = '0.0.0.0 0.0.0.0' } = settings.linkAddresses.get(name) ?? {};
       const [mine, other] = settings.isPrimary() ? [active, standby] : [standby, active];
       return [
-        `        interface ${name} ${port}`, `                System IP Address: ${active} ${mask}`,
+        `        interface ${name} ${port}`, `                System IP Address: ${configured}`,
         `                My IP Address    : ${mine}`, `                Other IP Address : ${other}`,
       ];
     }).join('\n');

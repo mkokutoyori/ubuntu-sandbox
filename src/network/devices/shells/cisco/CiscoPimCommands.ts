@@ -1,10 +1,10 @@
 import type { CiscoRouter } from '../../CiscoRouter';
-import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { CommandSpec } from '@/cli/CommandTable';
 import type { ArgumentSpec } from '@/cli/ArgumentTypes';
 import type { Router } from '../../Router';
 import type { PimAgent } from '../../../pim/PimAgent';
+import { AUTO_RP_INTERVAL_SEC, type AutoRpAgent } from '../../../pim/autorp/AutoRpAgent';
 import type { PimMode } from '../../../pim/types';
 import { hms } from '@/lib/format';
 import { CliInvalidInput } from '../cli/CliDiagnostic';
@@ -116,14 +116,31 @@ export function pimInterfaceSpecs(ctx: IfCtx): CommandSpec[] {
   ];
 }
 
+function autoRpOf(router: Router): AutoRpAgent | undefined {
+  return (router as Partial<Pick<CiscoRouter, 'getAutoRpAgent'>>).getAutoRpAgent?.();
+}
+
+function autoRpRunningConfigLines(autoRp: AutoRpAgent | undefined): string[] {
+  if (autoRp === undefined) return [];
+  const every = (seconds: number): string => (seconds === AUTO_RP_INTERVAL_SEC ? '' : ` interval ${seconds}`);
+  const agency = autoRp.mappingAgency;
+  return [
+    ...(autoRp.enabled ? [] : ['no ip pim autorp']),
+    ...(autoRp.listener ? ['ip pim autorp listener'] : []),
+    ...autoRp.listCandidacies().map(({ iface, scope, intervalSec, groupList }) => `ip pim send-rp-announce ${iface} scope ${scope}${groupList === undefined ? '' : ` group-list ${groupList}`}${every(intervalSec)}`),
+    ...(agency === undefined ? [] : [`ip pim send-rp-discovery${agency.iface === undefined ? '' : ` ${agency.iface}`} scope ${agency.scope}${every(agency.intervalSec)}`]),
+  ];
+}
+
 export function pimGlobalRunningConfigLines(router: Router): string[] {
   const a = agent(router);
   if (!a) return [];
   const spt = a.getSptThreshold();
   return [
+    ...autoRpRunningConfigLines(autoRpOf(router)),
     ...a.listRps()
       .filter((rp) => rp.isStatic)
-      .map((rp) => `ip pim rp-address ${rp.rpAddress}`),
+      .map((rp) => `ip pim rp-address ${rp.rpAddress}${rp.overridesLearned ? ' override' : ''}`),
     ...(spt === null ? [] : [`ip pim spt-threshold ${spt}`]),
   ];
 }
@@ -142,7 +159,8 @@ export function pimGlobalSpecs(ctx: ShowCtx): CommandSpec[] {
       }],
       description: 'Configure static PIM RP address',
       undoDescription: 'Remove static PIM RP address',
-      run: (_session, args) => withAgent((a) => { a.addStaticRp(args.rp); return ''; }),
+      options: [{ keyword: 'override', description: 'Overrides the dynamically learned RP mappings' }],
+      run: (_session, args) => withAgent((a) => { a.addStaticRp(args.rp, undefined, undefined, undefined, args.override !== undefined); return ''; }),
       undo: (_session, args) => withAgent((a) => { a.removeStaticRp(args.rp); return ''; }),
     },
     {
@@ -203,9 +221,9 @@ export function pimGlobalSpecs(ctx: ShowCtx): CommandSpec[] {
   ];
   const interfaceAddress = (name: string): string | undefined =>
     ctx.r().getPort(name)?.getIPAddress()?.toString();
-  const device = () => ctx.r() as unknown as {
-    _recordUnhandledConfigLine?: (line: string) => void;
-    _removeUnhandledConfigLine?: (line: string) => void;
+  const withAutoRp = (apply: (autoRp: AutoRpAgent) => string): string => {
+    const autoRp = autoRpOf(ctx.r());
+    return autoRp === undefined ? '' : apply(autoRp);
   };
   const interfacePlace: ArgumentSpec = {
     name: 'interface', type: 'INTERFACE', description: 'Interface whose address identifies this router',
@@ -217,8 +235,6 @@ export function pimGlobalSpecs(ctx: ShowCtx): CommandSpec[] {
     keyword: 'interval', description: 'Advertisement interval',
     argument: { name: 'interval', type: 'INT', range: [1, 16383], description: 'Seconds' },
   } as const;
-  const autoRpLine = (keyword: string, args: Record<string, string>): string =>
-    `ip pim ${keyword}${args.interface ? ` ${args.interface}` : ''} scope ${args.ttl}`;
   const autoRp: CommandSpec[] = [
     {
       ...base, id: 'config-ip-pim-rp-candidate',
@@ -244,18 +260,22 @@ export function pimGlobalSpecs(ctx: ShowCtx): CommandSpec[] {
       path: ['ip', 'pim', 'send-rp-announce', interfacePlace, 'scope', scopePlace],
       description: 'Announce this router as an Auto-RP candidate RP',
       undoDescription: 'Stop announcing this router as an Auto-RP candidate RP',
-      run: (_session, args) => withAgent((a) => {
-        const ip = interfaceAddress(args.interface);
-        if (!ip) return `% Interface ${args.interface} has no IP address`;
-        a.setRpCandidate(ip, 0);
-        device()._recordUnhandledConfigLine?.(autoRpLine('send-rp-announce', args));
+      options: [
+        { keyword: 'group-list', description: 'Standard access list of the groups announced',
+          argument: { name: 'groupList', type: 'WORD', description: 'IP standard access list' } },
+        intervalOption,
+      ],
+      run: (_session, args) => withAutoRp((autoRp) => {
+        if (!interfaceAddress(args.interface)) return `% Interface ${args.interface} has no IP address`;
+        autoRp.announce({ iface: args.interface, scope: parseInt(args.ttl, 10), intervalSec: parseInt(args.interval ?? `${AUTO_RP_INTERVAL_SEC}`, 10), groupList: args.groupList });
         return '';
       }),
-      undo: (_session, args) => withAgent((a) => {
-        a.clearRpCandidate();
-        device()._removeUnhandledConfigLine?.(autoRpLine('send-rp-announce', args));
-        return '';
-      }),
+      undo: (_session, args) => withAutoRp((autoRp) => { autoRp.withdraw(args.interface); return ''; }),
+    },
+    {
+      ...base, id: 'config-ip-pim-send-rp-announce-negated', path: ['ip', 'pim', 'send-rp-announce', interfacePlace],
+      description: 'Announce this router as an Auto-RP candidate RP', existsOnlyNegated: true,
+      run: () => '', undo: (_session, args) => withAutoRp((autoRp) => { autoRp.withdraw(args.interface); return ''; }),
     },
     ...[
       { id: 'config-ip-pim-send-rp-discovery', places: [] as ArgumentSpec[] },
@@ -265,15 +285,26 @@ export function pimGlobalSpecs(ctx: ShowCtx): CommandSpec[] {
       path: ['ip', 'pim', 'send-rp-discovery', ...places, 'scope', scopePlace],
       description: 'Act as the Auto-RP mapping agent',
       undoDescription: 'Stop acting as the Auto-RP mapping agent',
-      run: (_session, args) => withAgent(() => {
-        device()._recordUnhandledConfigLine?.(autoRpLine('send-rp-discovery', args));
+      options: [intervalOption],
+      run: (_session, args) => withAutoRp((autoRp) => {
+        if (args.interface !== undefined && !interfaceAddress(args.interface)) return `% Interface ${args.interface} has no IP address`;
+        autoRp.serveMappings({ iface: args.interface, scope: parseInt(args.ttl, 10), intervalSec: parseInt(args.interval ?? `${AUTO_RP_INTERVAL_SEC}`, 10) });
         return '';
       }),
-      undo: (_session, args) => withAgent(() => {
-        device()._removeUnhandledConfigLine?.(autoRpLine('send-rp-discovery', args));
-        return '';
-      }),
+      undo: () => withAutoRp((autoRp) => { autoRp.serveMappings(undefined); return ''; }),
     })),
+    {
+      ...base, id: 'config-ip-pim-autorp', path: ['ip', 'pim', 'autorp'],
+      description: 'Enable Auto-RP', undoDescription: 'Disable Auto-RP',
+      run: () => withAutoRp((autoRp) => { autoRp.setEnabled(true); return ''; }),
+      undo: () => withAutoRp((autoRp) => { autoRp.setEnabled(false); return ''; }),
+    },
+    {
+      ...base, id: 'config-ip-pim-autorp-listener', path: ['ip', 'pim', 'autorp', 'listener'],
+      description: 'Flood the two Auto-RP groups across the sparse mode interfaces', undoDescription: 'Stop flooding the Auto-RP groups across the sparse mode interfaces',
+      run: () => withAutoRp((autoRp) => { autoRp.listener = true; return ''; }),
+      undo: () => withAutoRp((autoRp) => { autoRp.listener = false; return ''; }),
+    },
   ];
   return [...native, ...autoRp];
 }
@@ -286,8 +317,8 @@ export function pimShowSpecs(ctx: ShowCtx): CommandSpec[] {
     const rows = ['PIM Neighbor Table',
       'Neighbor Address  Interface                Uptime/Expires    Ver  DR Prio/Mode'];
     for (const n of neighbors) {
-      const uptime = hms(simulationNowMs() - n.upSinceMs);
-      const expires = hms(Math.max(0, n.helloHoldSec * 1000 - (simulationNowMs() - n.lastHeardMs)));
+      const uptime = hms(a.nowMs() - n.upSinceMs);
+      const expires = hms(Math.max(0, n.helloHoldSec * 1000 - (a.nowMs() - n.lastHeardMs)));
       rows.push(`${padToWidth(n.neighborIp, 18)}${padToWidth(n.iface, 25)}${padToWidth(uptime + '/' + expires, 18)}v2   ${n.drPriority}${n.hasDrPriorityOption ? '' : ' (default)'}`);
     }
     return rows.join('\n');
@@ -296,11 +327,21 @@ export function pimShowSpecs(ctx: ShowCtx): CommandSpec[] {
   const rpMapping = (): string => {
     const a = agent(ctx.r());
     if (!a) return '';
-    const rps = a.listRps();
-    if (rps.length === 0) return 'PIM Group-to-RP Mappings\nThis system is not a PIM RP.';
+    const rps = a.listRps().filter((rp) => !rp.isAutoRp);
+    const autoRp = autoRpOf(ctx.r());
+    const announced = autoRp?.mappings() ?? [];
+    const roles = [...(autoRp?.isCandidate() ? ['This system is an RP (Auto-RP)'] : []), ...(autoRp?.mappingAgency === undefined ? [] : ['This system is an RP-mapping agent'])];
+    if (rps.length === 0 && announced.length === 0 && roles.length === 0) return 'PIM Group-to-RP Mappings\nThis system is not a PIM RP.';
     const now = a.nowMs();
     const bsr = a.getConfig().currentBsr;
-    const lines: string[] = ['PIM Group-to-RP Mappings'];
+    const lines: string[] = ['PIM Group-to-RP Mappings', ...roles];
+    let shown = '';
+    for (const { rpAddress, range, infoSource, sinceMs, expiresMs, elected } of announced) {
+      const group = `Group(s) ${range.denied ? '(-)' : ''}${range.address}/${range.maskBits}`;
+      if (group !== shown) lines.push('', group);
+      shown = group;
+      lines.push(`  RP ${rpAddress} (?), v2v1`, `    Info source: ${infoSource} (?), ${elected ? 'elected ' : ''}via Auto-RP`, `         Uptime: ${hms(now - sinceMs)}, expires: ${hms(Math.max(0, expiresMs - now))}`);
+    }
     for (const rp of rps) {
       lines.push('');
       lines.push(`Group(s) ${rp.groupRangeAddress}/${rp.groupRangeMaskBits}`);
@@ -314,6 +355,18 @@ export function pimShowSpecs(ctx: ShowCtx): CommandSpec[] {
       }
     }
     return lines.join('\n');
+  };
+
+  const autoRpState = (): string => {
+    const [a, autoRp] = [agent(ctx.r()), autoRpOf(ctx.r())];
+    if (!a || autoRp === undefined) return '';
+    if (!autoRp.enabled) return 'AutoRP Information:\n  AutoRP is disabled.';
+    const served = a.servedInterfaces();
+    const joined = served[0];
+    const { announce, discovery } = autoRp.statistics;
+    return ['AutoRP Information:', '  AutoRP is enabled.', `  RP Discovery packet MTU is ${discovery.sent > 0 ? Math.min(...served.map(({ iface }) => ctx.r().getPort(iface)?.getMTU() ?? 0)) : 0}.`,
+      ...(joined === undefined ? [] : [`  224.0.1.40 is joined on ${joined.iface}.`]), ...(autoRp.listener ? ['  AutoRP groups over sparse mode interface is enabled'] : []), '',
+      'PIM AutoRP Statistics: Sent/Received', `  RP Announce: ${announce.sent}/${announce.received}, RP Discovery: ${discovery.sent}/${discovery.received}`].join('\n');
   };
 
   const bsrRouter = (): string => {
@@ -394,14 +447,14 @@ export function pimShowSpecs(ctx: ShowCtx): CommandSpec[] {
       ''];
     for (const m of mroutes) {
       const src = m.sourceAddress ?? '*';
-      lines.push(`(${src}, ${m.groupAddress}), ${hms(simulationNowMs() - m.uptimeMs)}/${hms(Math.max(0, m.joinExpiryMs - simulationNowMs()))}, ${m.sourceAddress === null ? `RP ${m.rpAddress ?? '0.0.0.0'}, flags: S` : `flags: ${m.registering && m.registerSuppressedUntilMs === undefined ? 'F' : ''}${m.onSourceTree ? 'T' : ''}`}`);
+      lines.push(`(${src}, ${m.groupAddress}), ${hms(a.nowMs() - m.uptimeMs)}/${hms(Math.max(0, m.joinExpiryMs - a.nowMs()))}, ${m.sourceAddress === null ? `RP ${m.rpAddress ?? '0.0.0.0'}, flags: S` : `flags: ${m.registering && m.registerSuppressedUntilMs === undefined ? 'F' : ''}${m.onSourceTree ? 'T' : ''}`}`);
       lines.push(`  Incoming interface: ${m.incomingInterface ?? 'Null'}, RPF nbr ${m.upstreamNeighborIp ?? '0.0.0.0'}`);
       lines.push(`  Outgoing interface list:`);
       if (m.outgoingInterfaces.size === 0) {
         lines.push(`    Null`);
       } else {
         for (const oif of m.outgoingInterfaces) {
-          lines.push(`    ${oif}, Forward/${m.entryType === 'star-g' ? 'Sparse' : 'Sparse-Dense'}, ${hms(simulationNowMs() - m.uptimeMs)}/${hms(Math.max(0, m.joinExpiryMs - simulationNowMs()))}`);
+          lines.push(`    ${oif}, Forward/${m.entryType === 'star-g' ? 'Sparse' : 'Sparse-Dense'}, ${hms(a.nowMs() - m.uptimeMs)}/${hms(Math.max(0, m.joinExpiryMs - a.nowMs()))}${a.sourceTrees.asserts.won(m.groupAddress, m.sourceAddress, oif) ? ', A' : ''}`);
         }
       }
       lines.push('');
@@ -421,6 +474,10 @@ export function pimShowSpecs(ctx: ShowCtx): CommandSpec[] {
     {
       ...base, id: 'show-ip-pim-rp-mapping', path: ['show', 'ip', 'pim', 'rp', 'mapping'],
       description: 'Display PIM RP mappings', run: () => rpMapping(),
+    },
+    {
+      ...base, id: 'show-ip-pim-autorp', path: ['show', 'ip', 'pim', 'autorp'],
+      description: 'Display global Auto-RP information', run: () => autoRpState(),
     },
     {
       ...base, id: 'show-ip-pim-bsr-router', path: ['show', 'ip', 'pim', 'bsr-router'],

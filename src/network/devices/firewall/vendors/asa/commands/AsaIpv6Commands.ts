@@ -7,7 +7,7 @@ import { showIpv6Traffic } from '@/network/devices/shells/cisco/CiscoShowCommand
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';
-import { IPV6_ND_DEFAULTS, type AsaIcmp6Rule, type AsaIpv6Address, type AsaIpv6Interface, type AsaIpv6Route } from '../ipv6/AsaIpv6';
+import { IPV6_ND_DEFAULTS, sameNetwork6, type AsaIcmp6Rule, type AsaIpv6Address, type AsaIpv6Interface, type AsaIpv6Route } from '../ipv6/AsaIpv6';
 
 const LARGEST = 4294967295;
 const HOST_LENGTH = 128;
@@ -35,6 +35,8 @@ const addressTyped = (word: string): string | undefined => (isValidIPv6(word) ? 
 const bare = (address: IPv6Address): string => address.withScopeId(null).toString();
 const networkOf = (prefix: string, length: number): string => bare(new IPv6Address(prefix).getNetworkPrefix(length));
 
+const standbyWords = (standby: string | undefined): string => (standby === undefined ? '' : ` standby ${standby}`);
+
 interface RouteRow { readonly code: string; readonly prefix: string; readonly length: number; readonly distance: number; readonly metric: number; readonly paths: string[] }
 
 export class AsaIpv6Commands implements AsaIpv6Host {
@@ -57,6 +59,7 @@ export class AsaIpv6Commands implements AsaIpv6Host {
     if (text === undefined) return present ? ASA_INCOMPLETE : this.change((settings) => {
       settings.addresses.length = 0;
       settings.linkLocal = undefined;
+      settings.linkLocalStandby = undefined;
       settings.autoconfig = undefined;
       settings.learned.clear();
       this.fw.dhcp6Service().stopClient(this.selectedPort());
@@ -70,17 +73,21 @@ export class AsaIpv6Commands implements AsaIpv6Host {
     if (prefix === undefined) {
       const local = addressTyped(typed);
       words.expect('link-local');
+      const standby = words.accept('standby') ? words.require((word) => (isValidIPv6(word) && new IPv6Address(word).isLinkLocal() && word.toLowerCase() !== local ? word.toLowerCase() : undefined)) : undefined;
       words.finish();
       if (local === undefined || !new IPv6Address(local).isLinkLocal()) return ASA_INVALID_INPUT;
       return this.change((settings) => {
         if (!present && settings.linkLocal !== local) return false;
         settings.linkLocal = present ? local : undefined;
+        settings.linkLocalStandby = present ? standby : undefined;
         return undefined;
       });
     }
     const eui64 = words.accept('eui-64');
+    const standby = !eui64 && words.accept('standby')
+      ? words.require((word) => (isValidIPv6(word) && word.toLowerCase() !== prefix.prefix && sameNetwork6(word, prefix.prefix, prefix.length) ? word.toLowerCase() : undefined)) : undefined;
     words.finish();
-    const wanted = { address: prefix.prefix, length: prefix.length, eui64 };
+    const wanted = { address: prefix.prefix, length: prefix.length, eui64, standby };
     const port = this.selectedPort();
     const target = this.ipv6.addressOn(port, wanted)!;
     if (present && (target.isMulticast() || target.isLinkLocal() || this.takenBy(target, port) !== undefined)) return ASA_INVALID_INPUT;
@@ -92,7 +99,7 @@ export class AsaIpv6Commands implements AsaIpv6Host {
       const at = addresses.findIndex((held) => held.address === wanted.address && held.length === wanted.length && held.eui64 === wanted.eui64 && held.prefixName === wanted.prefixName);
       if (!present && at < 0) return false;
       if (!present) addresses.splice(at, 1);
-      else if (at < 0) addresses.push(wanted);
+      else addresses.splice(at < 0 ? addresses.length : at, 1, wanted);
       return undefined;
     });
   }
@@ -227,9 +234,9 @@ export class AsaIpv6Commands implements AsaIpv6Host {
     const client = this.fw.dhcp6Service().clients.get(port);
     const numbers: ReadonlyArray<readonly [AsaNdNumber, 'dadAttempts' | 'nsIntervalMs' | 'reachableMs' | 'raLifetimeSec']> = [['dad attempts', 'dadAttempts'], ['ns-interval', 'nsIntervalMs'], ['reachable-time', 'reachableMs'], ['ra-lifetime', 'raLifetimeSec']];
     return [
-      ...(settings.linkLocal === undefined ? [] : [` ipv6 address ${settings.linkLocal} link-local`]),
+      ...(settings.linkLocal === undefined ? [] : [` ipv6 address ${settings.linkLocal} link-local${standbyWords(settings.linkLocalStandby)}`]),
       ...(settings.autoconfig === undefined ? [] : [` ipv6 address autoconfig${settings.autoconfig === 'addresses' ? '' : ` ${settings.autoconfig}`}`]),
-      ...settings.addresses.map(({ address, length, eui64, prefixName }) => ` ipv6 address ${prefixName === undefined ? '' : `${prefixName} `}${address}/${length}${eui64 ? ' eui-64' : ''}`),
+      ...settings.addresses.map(({ address, length, eui64, standby, prefixName }) => ` ipv6 address ${prefixName === undefined ? '' : `${prefixName} `}${address}/${length}${eui64 ? ' eui-64' : standbyWords(standby)}`),
       ...(client === undefined ? [] : [` ipv6 address ${client}`]),
       ...(settings.enabled ? [' ipv6 enable'] : []),
       ...numbers.flatMap(([words, field]) => (settings[field] === IPV6_ND_DEFAULTS[field] ? [] : [` ipv6 nd ${words} ${settings[field]}`])),

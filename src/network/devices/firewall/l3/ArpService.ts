@@ -84,6 +84,13 @@ export class ArpService implements INeighborResolver<string> {
     this.settle(this.keyOf(address, iface), mac);
   }
 
+  adopt(address: string, mac: MACAddress, iface: string, ageMs: number): void {
+    const key = this.keyOf(address, iface);
+    if (this.cache.get(key)?.type === 'static' || this.ownerIn(address, iface) !== undefined) return;
+    this.cache.set(key, { mac, iface, timestamp: this.now() - ageMs, type: 'dynamic' });
+    this.deps.onCacheChanged?.();
+  }
+
   setStatic(address: string, mac: MACAddress, iface: string): void {
     this.cache.set(this.keyOf(address, iface), { mac, iface, timestamp: this.now(), type: 'static' });
     this.deps.onCacheChanged?.();

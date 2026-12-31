@@ -1,5 +1,6 @@
 import type { IPv4Packet } from '@/network/core/types';
 import type { NetworkPdu } from '@/network/core/NetworkPdu';
+import type { ForwardingCounters } from './ForwardingCounters';
 import { ipToUint32, prefixLengthToMaskUint32 } from '../core/ip';
 export const IP_PROTO_PIM = 103;
 export const PIM_ALL_ROUTERS = '224.0.0.13';
@@ -11,6 +12,7 @@ export type PimMessageType =
   | 'register-stop'
   | 'join-prune'
   | 'bootstrap'
+  | 'assert'
   | 'candidate-rp-advertisement';
 
 export type PimMode = 'sparse' | 'dense' | 'sparse-dense';
@@ -41,6 +43,19 @@ export interface PimRegisterBody {
   readonly source: string;
   readonly group: string;
   readonly packet?: IPv4Packet;
+  readonly wholeChecksum?: boolean;
+}
+
+export const ANY_SOURCE = '0.0.0.0';
+export const ASSERT_INFINITE_PREFERENCE = 0x7fffffff;
+export const ASSERT_INFINITE_METRIC = 0xffffffff;
+
+export interface PimAssertBody {
+  readonly group: string;
+  readonly source: string;
+  readonly onSharedTree: boolean;
+  readonly preference: number;
+  readonly metric: number;
 }
 
 export interface PimPacket extends NetworkPdu {
@@ -54,6 +69,7 @@ export interface PimPacket extends NetworkPdu {
   joinPrune?: PimJoinPruneBody;
   register?: PimRegisterBody;
   registerStop?: { readonly group: string; readonly source: string };
+  assert?: PimAssertBody;
   bootstrap?: PimBootstrapBody;
   candidateRp?: PimCandidateRpBody;
 }
@@ -68,11 +84,12 @@ export interface PimMroutEntry {
   upstreamNeighborIp: string | null;
   rpAddress: string | null;
   outgoingInterfaces: Set<string>;
+  members: Set<string>;
   downstream: Map<string, number>;
   prunedSources: Map<string, Map<string, number>>;
   lastDataMs: number;
-  packets: number;
-  bytes: number;
+  readonly traffic: ForwardingCounters;
+  readonly outgoingSinceMs: Map<string, number>;
   onSourceTree: boolean;
   joined: boolean;
   switched?: boolean;
@@ -93,6 +110,8 @@ export interface PimRpEntry {
   groupRangeAddress: string;
   groupRangeMaskBits: number;
   isStatic: boolean;
+  isAutoRp?: boolean;
+  overridesLearned?: boolean;
   admitsGroup?: (group: string) => boolean;
   /** Candidate-RP priority — lower wins (RFC 5059 §3.2). BSR entries only. */
   priority?: number;
@@ -174,6 +193,7 @@ export interface PimConfig {
   rps: PimRpEntry[];
   /** RPs learned from a Bootstrap message; never mixed with `rps`. */
   learnedRps: PimRpEntry[];
+  autoRps: readonly PimRpEntry[];
   mroutes: Map<string, PimMroutEntry>;
   joinPruneIntervalSec: number;
   sptThreshold: 'infinity' | number | null;
@@ -207,6 +227,7 @@ export function createDefaultPimConfig(): PimConfig {
     neighbors: new Map(),
     rps: [],
     learnedRps: [],
+    autoRps: [],
     mroutes: new Map(),
     joinPruneIntervalSec: 60,
     sptThreshold: null,

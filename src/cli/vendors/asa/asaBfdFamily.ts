@@ -67,9 +67,9 @@ export function asaBfdFamily(host: () => AsaBfdHost): CommandSpec[] {
       'Associate addresses with a multi-hop BFD template', ['config'], (args) => host().map(family, args, true), (args) => host().map(family, args, false)))),
     ...HOPS.map(([hop, description]) => keepingArguments(asaSpec(`bfd-template-${hop}`, ['bfd-template', hop, word('name', 'Name of the template')], description, ['config', ...TEMPLATE_MODE],
       ({ name }) => host().template(hop, name!, true), ({ name }) => host().template(hop, name!, false)))),
-    asaSpec('bfd-template-interval', ['interval', rest('text', 'Rates of the control packets, then the multiplier', [
+    ...[['interval'], ['bfd', 'interval']].map((words) => asaSpec(`bfd-template-${words.join('-')}`, [...words, rest('text', 'Rates of the control packets, then the multiplier', [
       { keyword: 'both', description: 'Rate of the packets sent and received' }, { keyword: 'microseconds', description: 'Rates in microseconds' }, { keyword: 'min-tx', description: 'Rate of the packets sent' },
-    ])], 'Configure the intervals of the template', TEMPLATE_MODE, ({ text }) => host().templateInterval(text), () => host().templateInterval(undefined)),
+    ])], 'Configure the intervals of the template', TEMPLATE_MODE, ({ text }) => host().templateInterval(text), () => host().templateInterval(undefined))),
     ...AUTHENTICATION_TYPES.map(([type, description]) => asaSpec(`bfd-template-authentication-${type}`, ['authentication', type, rest('text', 'Key string, then key-id and the shared key identifier', [{ keyword: '0', description: 'Specifies an UNENCRYPTED password will follow' }])],
       description, TEMPLATE_MODE, ({ text }) => host().templateAuthentication(type, text), () => host().templateAuthentication(undefined, undefined))),
     asaSpec('bfd-template-echo', ['echo'], 'Enable echo in the single-hop template', TEMPLATE_MODE, () => host().templateEcho(true), () => host().templateEcho(false)),

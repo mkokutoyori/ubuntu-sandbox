@@ -19,7 +19,8 @@ import { pimText } from './TcpdumpPim';
 import { ipOptionsText, type IpOptionsText } from './TcpdumpIpOptions';
 import { ieee8023, llcDescription, llcPrint, snapText, type LlcContext } from './TcpdumpLlc';
 import { lldpText } from './TcpdumpLldp';
-import { AUTORP_PORT, autorpText } from './TcpdumpAutorp';
+import { AUTO_RP_PORT } from '@/network/pim/autorp/AutoRpMessage';
+import { autorpText } from './TcpdumpAutorp';
 import { slowText } from './TcpdumpSlow';
 import { mplsLabelsText, mplsPayloadSeparator, mplsPrint, type MplsPayloadPrinters } from './TcpdumpMpls';
 import { ospfText } from './TcpdumpOspf';
@@ -736,7 +737,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${domainText(udpPayloadToIpEnd(frame), length, { verbose: opt.verbose, overTcp: false, multicast })}`;
     }
-    if (!opt.quiet && appPayload && eitherPort((port) => port === AUTORP_PORT)) {
+    if (!opt.quiet && appPayload && eitherPort((port) => port === AUTO_RP_PORT)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${autorpText(appPayload, datagramDataLength(frame), (address) => state.host(address))}`;
     }

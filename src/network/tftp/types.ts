@@ -6,6 +6,8 @@
  * 2349) that RRQ/WRQ requested.
  */
 
+import type { IpFamily } from '../tcp/TcpStack';
+
 export type TftpMode = 'netascii' | 'octet' | 'mail';
 
 export interface TftpOptions {
@@ -55,7 +57,9 @@ export type TftpPacket = TftpRequestPacket | TftpDataPacket | TftpAckPacket | Tf
  */
 export interface TftpEndpoint {
   allocateEphemeralPort(): number;
-  udpBind(port: number, handler: (delivery: TftpUdpDelivery) => void, owner?: string): number | false;
+  udpBind(
+    port: number, handler: (delivery: TftpUdpDelivery) => void, owner?: string, socket?: { readonly families?: readonly IpFamily[] },
+  ): number | false;
   udpClose(port: number): void;
   sendUdpDatagramTo(
     destIP: unknown, destPort: number, sourcePort: number,

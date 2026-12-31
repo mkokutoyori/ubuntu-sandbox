@@ -4,7 +4,7 @@ import type { MibViewEntry } from '../mibView';
 import type { SnmpCommunityAcl } from '../types';
 import { parseObjectIdentifier } from '../netsnmp/NetSnmpOid';
 import {
-  configWords, nextWord, parseSource, parseView, type ConfigDiagnostic, type TrapdConfigHost,
+  configWords, nextWord, parseIpv4Source, parseIpv6Source, parseView, type ConfigDiagnostic, type TrapdConfigHost,
 } from '../trapd/TrapdConfig';
 
 export interface SnmpdUserAccess {
@@ -34,6 +34,10 @@ export function emptySnmpdConfig(): SnmpdConfig {
 
 const WARNING = 4;
 const ERROR = 3;
+const COMMUNITY_TOKENS: ReadonlyMap<string, { readonly access: 'ro' | 'rw'; readonly source: typeof parseIpv4Source }> = new Map([
+  ['rocommunity', { access: 'ro', source: parseIpv4Source }], ['rwcommunity', { access: 'rw', source: parseIpv4Source }],
+  ['rocommunity6', { access: 'ro', source: parseIpv6Source }], ['rwcommunity6', { access: 'rw', source: parseIpv6Source }],
+]);
 const ADVERTISED_TOKENS = new Set(['engineidtype', 'engineidnic', 'authuser']);
 
 export function parseSnmpdConfig(
@@ -71,18 +75,17 @@ export function parseSnmpdConfig(
         case 'syscontact': config.contact = rest; break;
         case 'sysname': config.name = rest; break;
         case 'sysservices': config.services = Number.parseInt(rest, 10) || 0; break;
-        case 'rocommunity': case 'rwcommunity': {
+        case 'rocommunity': case 'rwcommunity': case 'rocommunity6': case 'rwcommunity6': {
+          const { access, source: parse } = COMMUNITY_TOKENS.get(token)!;
           const first = nextWord(rest);
           if (first.word === '') { error('illegal line'); break; }
           const source = first.rest === null ? null : nextWord(first.rest);
-          const parsedSource = parseSource(source === null || source.word === '' ? 'default' : source.word, host);
+          const parsedSource = parse(source === null || source.word === '' ? 'default' : source.word, host);
           if ('error' in parsedSource) { error(parsedSource.error); break; }
           const viewName = readView(source?.rest ?? null, error);
           if (viewName === null) break;
           config.communities.push({
-            community: first.word, access: token === 'rwcommunity' ? 'rw' : 'ro',
-            ...(viewName === undefined ? {} : { viewName }),
-            ...(parsedSource.source.mask === 0 ? {} : { source: parsedSource.source }),
+            community: first.word, access, sources: parsedSource.sources, ...(viewName === undefined ? {} : { viewName }),
           });
           break;
         }

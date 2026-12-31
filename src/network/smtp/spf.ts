@@ -1,4 +1,5 @@
 import { tryIpToUint32, prefixLengthToMaskUint32 } from '@/network/core/ip';
+import { prefixMask128 } from '@/network/core/Ipv6Arithmetic';
 import type { MxTarget } from './relay';
 
 export type SpfResult = 'pass' | 'fail' | 'softfail' | 'neutral' | 'none' | 'temperror' | 'permerror';
@@ -60,8 +61,7 @@ function ip6InCidr(ip: string, network: string, prefix: number): boolean {
   if (ipValue === null || netValue === null) return false;
   if (prefix <= 0) return true;
   if (prefix >= 128) return ipValue === netValue;
-  const shift = BigInt(128 - prefix);
-  const mask = ((1n << 128n) - 1n) >> shift << shift;
+  const mask = prefixMask128(prefix);
   return (ipValue & mask) === (netValue & mask);
 }
 

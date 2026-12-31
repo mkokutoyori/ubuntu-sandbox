@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { isIpLiteral } from '@/network/dns/compat/DnsWireCompat';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
@@ -788,6 +789,11 @@ async function performHttpRequest(
           ? {
             ok: false, code: 28,
             message: `curl: (28) Operation timed out after ${Math.round(host.tcpStack().clock().now() - budget.operationStartedAt)} milliseconds with 0 bytes received`,
+            url, remoteIp, method, numRedirects: redirects, trace,
+          }
+          : result.failure === 'reset'
+          ? {
+            ok: false, code: 56, message: `curl: (56) Recv failure: ${host.resetText ?? strerror('ECONNRESET')}`,
             url, remoteIp, method, numRedirects: redirects, trace,
           }
           : empty

@@ -8,8 +8,9 @@ import type { BgpPeerTransition } from '../../../snmp/Bgp4MibNotifications';
 import type { OspfNeighborTransition } from '../../../snmp/OspfTrapMibNotifications';
 import type { SnmpCommunityAcl, SnmpValue, SnmpVersion } from '../../../snmp/types';
 import {
-  IPAddress, IP_PROTO_UDP, type EthernetFrame, type IPv4Packet, type MACAddress, SubnetMask, type UDPPacket,
+  IPAddress, IP_PROTO_UDP, type EthernetFrame, type IPv4Packet, IPv6Address, type IPv6Packet, type MACAddress, type SubnetMask, type UDPPacket,
 } from '../../../core/types';
+import { parseDialAddress, type DialAddress } from '../../../tcp/dial';
 import type { PortNumber } from '../../../core/ports/PortNumber';
 import type { Port } from '../../../hardware/Port';
 import type { UdpSendRequest } from '../../../layers/transport/UdpEgress';
@@ -61,13 +62,31 @@ export type SnmpManagerHostType = 'any' | 'query' | 'trap';
 
 export type SnmpInterfaceSelectMethod = 'auto' | 'sdwan' | 'specify';
 
+export interface SnmpStations {
+  readonly destinations: readonly DialAddress[];
+  covers(sender: DialAddress, inPort: string): boolean;
+}
+
+export function stationsInPrefix6(address: IPv6Address, prefixLength: number): SnmpStations {
+  return {
+    destinations: prefixLength === SINGLE_HOST6_PREFIX_LENGTH ? [address] : [],
+    covers: (sender) => sender instanceof IPv6Address && sender.isInSameSubnet(address, prefixLength),
+  };
+}
+
+export function stationsInSubnet(address: IPAddress, mask: SubnetMask): SnmpStations {
+  return {
+    destinations: mask.toCIDR() === SINGLE_HOST_PREFIX_LENGTH ? [address] : [],
+    covers: (sender) => sender instanceof IPAddress && sender.isInSameSubnet(address, mask),
+  };
+}
+
 export interface SnmpManagerHost {
   readonly id: string;
-  readonly address: IPAddress;
-  readonly mask: SubnetMask;
+  readonly stations: SnmpStations;
   readonly hostType: SnmpManagerHostType;
   readonly haDirect: boolean;
-  readonly source: IPAddress | null;
+  readonly sources: readonly DialAddress[];
   readonly interfaceSelectMethod: SnmpInterfaceSelectMethod;
   readonly iface: string | null;
   readonly vrf: number;
@@ -99,14 +118,16 @@ export interface SnmpCommunitySettings {
 }
 
 export interface SnmpUserSettings {
+  readonly id: string;
   readonly name: string;
   readonly enabled: boolean;
   readonly level: UsmSecurityLevel;
   readonly credentials: UsmCredentials;
   readonly queries: SnmpQueryAccess;
   readonly traps: SnmpTrapChannel;
-  readonly notifyHosts: readonly IPAddress[];
-  readonly source: IPAddress | null;
+  readonly notifyHosts: readonly DialAddress[];
+  readonly queriedBy?: SnmpStations;
+  readonly sources: readonly DialAddress[];
   readonly haDirect: boolean;
   readonly interfaceSelectMethod: SnmpInterfaceSelectMethod;
   readonly iface: string | null;
@@ -196,6 +217,10 @@ export interface FirewallSnmpHost {
   ports(): Port[];
   sendFrame(name: string, frame: EthernetFrame): void;
   sendUdpDatagram(request: UdpSendRequest): boolean;
+  sendUdpDatagram6(
+    destination: IPv6Address, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes: number,
+    options: { sourceIp?: IPv6Address; iface?: string },
+  ): boolean;
   sourceAddressFor(destination: IPAddress, iface?: string): IPAddress | null;
   sdwanEgress(destination: IPAddress, sourcePort: PortNumber, destinationPort: PortNumber): string | null;
   vrfs(): readonly number[];
@@ -209,14 +234,17 @@ export interface FirewallSnmpHost {
 
 const COMMUNITY_ACL_PREFIX = 'community:';
 const USER_VIEW_PREFIX = 'user:';
+const USER_ACL_PREFIX = 'user:';
 const SINGLE_HOST_PREFIX_LENGTH = 32;
-const SINGLE_HOST_MASK = SubnetMask.fromCIDR(SINGLE_HOST_PREFIX_LENGTH);
+const SINGLE_HOST6_PREFIX_LENGTH = 128;
 const ENGINE_BOOTS = 1;
 const TICKS_PER_SECOND = 100;
 const LOAD_EVENTS: readonly SnmpTrapEvent[] = Object.freeze(['cpu-high', 'mem-low', 'log-full']);
 
+type TrapRouting = Pick<SnmpManagerHost, 'haDirect' | 'sources' | 'interfaceSelectMethod' | 'iface' | 'vrf'>;
+
 interface TrapEgress {
-  readonly source?: IPAddress;
+  readonly source?: DialAddress;
   readonly iface?: string;
 }
 
@@ -240,6 +268,8 @@ export class FirewallSnmp {
       getSysDescr: () => this.sysinfo.description,
       getSysObjectId: () => host.identity().sysObjectId,
       sendUdpDatagram: (request) => host.sendUdpDatagram(request),
+      sendUdpDatagram6: (destination, destinationPort, sourcePort, payload, payloadBytes, options) =>
+        host.sendUdpDatagram6(destination, destinationPort, sourcePort, payload, payloadBytes, options),
       sourceAddressFor: (destination, iface) => host.sourceAddressFor(destination, iface),
       evaluateAclPermit: (aclName, source, inPort) => this.admits(aclName, source, inPort),
       describeInterface: (port) => ({
@@ -282,12 +312,12 @@ export class FirewallSnmp {
   }
 
   applyUser(settings: SnmpUserSettings): void {
-    this.users.set(settings.name, settings);
+    this.users.set(settings.id, settings);
     this.project();
   }
 
-  removeUser(name: string): void {
-    this.users.delete(name);
+  removeUser(id: string): void {
+    this.users.delete(id);
     this.project();
   }
 
@@ -298,7 +328,8 @@ export class FirewallSnmp {
       name: user.name, credentials: user.credentials, minimumLevel: user.level, queryPort: user.queries.port,
       access: {
         community: user.name, access: 'ro',
-        ...(user.mibView === '' ? {} : { viewName: `${USER_VIEW_PREFIX}${user.name}` }),
+        ...(user.queriedBy === undefined ? {} : { aclName: `${USER_ACL_PREFIX}${user.id}` }),
+        ...(user.mibView === '' ? {} : { viewName: `${USER_VIEW_PREFIX}${user.id}` }),
         ...(user.vdoms.length === 0 ? {} : { interfaceNames: this.interfacesOf(user.vdoms) }),
       },
     }));
@@ -308,10 +339,7 @@ export class FirewallSnmp {
     for (const user of this.users.values()) {
       if (!user.enabled || !user.traps.enabled || (event !== null && !user.events.includes(event))) continue;
       for (const address of user.notifyHosts) {
-        const egress = this.trapEgress({
-          id: user.name, address, mask: SINGLE_HOST_MASK, hostType: 'trap', haDirect: user.haDirect, source: user.source,
-          interfaceSelectMethod: user.interfaceSelectMethod, iface: user.iface, vrf: user.vrf,
-        }, user.traps);
+        const egress = this.trapEgress(user, address, user.traps);
         if (egress === null) continue;
         this.agent.notifySecured(user, user.level, {
           destination: address, destinationPort: user.traps.remotePort, sourcePort: user.traps.localPort, ...egress,
@@ -325,8 +353,8 @@ export class FirewallSnmp {
     this.project();
   }
 
-  listensOn(packet: IPv4Packet): boolean {
-    if (!this.sysinfo.enabled || packet.protocol !== IP_PROTO_UDP) return false;
+  listensOn(packet: IPv4Packet | IPv6Packet): boolean {
+    if (!this.sysinfo.enabled || ('nextHeader' in packet ? packet.nextHeader : packet.protocol) !== IP_PROTO_UDP) return false;
     const udp = packet.payload as UDPPacket | undefined;
     if (udp?.type !== 'udp') return false;
     if (this.agentUsers().some((user) => user.queryPort.value === udp.destinationPort)) return true;
@@ -335,7 +363,7 @@ export class FirewallSnmp {
         || (community.queryV2c.enabled && community.queryV2c.port.value === udp.destinationPort)));
   }
 
-  handleUdp(iface: string, packet: IPv4Packet): void {
+  handleUdp(iface: string, packet: IPv4Packet | IPv6Packet): void {
     const udp = packet.payload as UDPPacket | undefined;
     if (udp?.type !== 'udp') return;
     this.agent.handleUdp(iface, packet.sourceIP, udp, packet.destinationIP);
@@ -391,26 +419,29 @@ export class FirewallSnmp {
     for (const community of this.communities.values()) {
       if (!community.enabled || (event !== null && !community.events.includes(event))) continue;
       for (const manager of community.hosts) {
+        if (manager.hostType === 'query') continue;
         const channels: ReadonlyArray<readonly [SnmpVersion, SnmpTrapChannel]> = [
           ['v1', community.trapV1], ['v2c', community.trapV2c],
         ];
         for (const [version, channel] of channels) {
           if (!channel.enabled) continue;
-          const egress = this.trapEgress(manager, channel);
-          if (egress === null) continue;
-          this.agent.notify({
-            version, community: community.name, destination: manager.address,
-            destinationPort: channel.remotePort, sourcePort: channel.localPort, ...egress,
-          }, stamped);
+          for (const destination of manager.stations.destinations) {
+            const egress = this.trapEgress(manager, destination, channel);
+            if (egress === null) continue;
+            this.agent.notify({
+              version, community: community.name, destination,
+              destinationPort: channel.remotePort, sourcePort: channel.localPort, ...egress,
+            }, stamped);
+          }
         }
       }
     }
   }
 
-  private trapEgress(manager: SnmpManagerHost, channel: SnmpTrapChannel): TrapEgress | null {
-    if (manager.hostType === 'query' || manager.mask.toCIDR() !== SINGLE_HOST_PREFIX_LENGTH) return null;
+  private trapEgress(manager: TrapRouting, destination: DialAddress, channel: SnmpTrapChannel): TrapEgress | null {
     if (!this.host.vrfs().includes(manager.vrf)) return null;
-    const source = manager.source === null ? {} : { source: manager.source };
+    const configured = manager.sources.find((each) => (each instanceof IPv6Address) === (destination instanceof IPv6Address));
+    const source = configured === undefined ? {} : { source: configured };
     if (manager.haDirect) {
       const reserved = this.host.haManagementInterfaces()[0];
       return reserved === undefined ? null : { ...source, iface: reserved };
@@ -418,8 +449,8 @@ export class FirewallSnmp {
     if (manager.interfaceSelectMethod === 'specify') {
       return manager.iface === null ? null : { ...source, iface: manager.iface };
     }
-    if (manager.interfaceSelectMethod === 'sdwan') {
-      const steered = this.host.sdwanEgress(manager.address, channel.localPort, channel.remotePort);
+    if (manager.interfaceSelectMethod === 'sdwan' && destination instanceof IPAddress) {
+      const steered = this.host.sdwanEgress(destination, channel.localPort, channel.remotePort);
       return steered === null ? source : { ...source, iface: steered };
     }
     return source;
@@ -448,7 +479,7 @@ export class FirewallSnmp {
     }
     for (const user of this.users.values()) {
       const view = this.configuredView(user.mibView);
-      if (view) this.agent.setMibView(`${USER_VIEW_PREFIX}${user.name}`, view);
+      if (view) this.agent.setMibView(`${USER_VIEW_PREFIX}${user.id}`, view);
     }
     this.agent.replaceCommunities(entries);
   }
@@ -469,13 +500,13 @@ export class FirewallSnmp {
   }
 
   private admits(aclName: string, source: string, inPort: string): boolean {
+    const sender = parseDialAddress(source);
+    if (sender === null) return false;
+    if (aclName.startsWith(USER_ACL_PREFIX)) return this.users.get(aclName.slice(USER_ACL_PREFIX.length))?.queriedBy?.covers(sender, inPort) ?? false;
     if (!aclName.startsWith(COMMUNITY_ACL_PREFIX)) return false;
     const community = this.communities.get(aclName.slice(COMMUNITY_ACL_PREFIX.length));
     if (!community) return false;
-    const manager = new IPAddress(source);
     const reserved = this.host.haManagementInterfaces().includes(inPort);
-    return community.hosts.some((host) => host.hostType !== 'trap'
-      && host.haDirect === reserved
-      && manager.isInSameSubnet(host.address, host.mask));
+    return community.hosts.some((host) => host.hostType !== 'trap' && host.haDirect === reserved && host.stations.covers(sender, inPort));
   }
 }

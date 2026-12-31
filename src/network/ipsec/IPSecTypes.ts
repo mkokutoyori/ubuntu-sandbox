@@ -107,6 +107,7 @@ export interface IkePeerFacts {
 export interface CryptoMapEntry {
   tailoredTo?: (peer: IkePeerFacts) => Partial<CryptoMapEntry> | null;
   derivedFrom?: CryptoMapEntry;
+  tailoredFor?: IkePeerFacts;
   narrowsToAssigned?: boolean;
   offersAssignedSource?: boolean;
   dfBit?: DfBitPolicy;

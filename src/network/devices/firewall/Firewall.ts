@@ -465,7 +465,7 @@ export class Firewall extends Equipment {
     sessions: (iface) => this.vdoms.contextOfInterface(iface).sessions,
     dhcpv6Server: () => this.dhcp6.getServer(),
     dhcpv6PoolFor: (iface) => this.dhcp6.poolOfInterface(iface),
-    deliverUdp: (iface, packet, udp) => this.bfdClaims(iface, packet.sourceIP.withScopeId(null).toString(), udp, packet.hopLimit) || this.claimsDhcpv6(iface, packet, udp) || this.dnsServer.handleUdp(iface, packet, udp),
+    deliverUdp: (iface, packet, udp) => this.bfdClaims(iface, packet.sourceIP.withScopeId(null).toString(), udp, packet.hopLimit) || this.claimsDhcpv6(iface, packet, udp) || this.claimsSnmp6(iface, packet) || this.dnsServer.handleUdp(iface, packet, udp),
     dhcpv6RelayTo: (iface) => this.dhcpv6RelayTo(iface),
     dhcpv6RelayBindings: () => this.dhcpv6RelayBindings(),
     deliverTcp: (iface, packet) => { if (answersProxiedConnection(this.tcp, packet) || (isBgpSegment(packet) && this.runsRoutingDaemons())) this.tcp.handleIp6(iface, packet.sourceIP, packet); },
@@ -790,6 +790,7 @@ export class Firewall extends Equipment {
         closeCrossFamily(this.getVdom(vdom).sessions, session);
         if (translatedLeg) return;
         if (reason === 'timeout') this.resetExpiredSession(vdom, session);
+        if (reason === 'appliance-reset') this.resetBothEnds(vdom, session);
         this.trafficLogger?.onSessionClosed(session, reason);
         this.exportNetflow(session);
         this.sessionObserver?.(session, reason);
@@ -1550,10 +1551,20 @@ export class Firewall extends Equipment {
     this.sendUdpDatagram6(new IPv6Address(to), port, DNS_PORT, payload);
   }
 
-  sendUdpDatagram6(destination: IPv6Address, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes?: number): boolean {
+  private claimsSnmp6(iface: string, packet: IPv6Packet): boolean {
+    if (this.snmpService === null || !this.snmpService.listensOn(packet) || !this.servesSnmp6To(iface, packet)) return false;
+    this.snmpService.handleUdp(iface, packet);
+    return true;
+  }
+
+  sendUdpDatagram6(
+    destination: IPv6Address, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes?: number,
+    options: { sourceIp?: IPv6Address; iface?: string } = {},
+  ): boolean {
     const plane = this.ipv6.dataPlane();
-    const egress = plane.resolveEgress(destination);
-    if (egress === null) return false;
+    const scoped = options.iface !== undefined && destination.isLinkLocal() ? destination.withScopeId(options.iface) : destination;
+    const egress = plane.resolveEgress(scoped, options.sourceIp?.toString());
+    if (egress === null || (options.iface !== undefined && egress.iface !== options.iface)) return false;
     plane.sendUdpDatagram(egress, destination, { sourcePort, destinationPort, payload, payloadBytes });
     return true;
   }
@@ -1612,6 +1623,8 @@ export class Firewall extends Equipment {
         ports: () => this.getPorts(),
         sendFrame: (name, frame) => { this.sendFrame(name, frame); },
         sendUdpDatagram: (request) => this.sendUdpDatagram(request),
+        sendUdpDatagram6: (destination, destinationPort, sourcePort, payload, payloadBytes, options) =>
+          this.sendUdpDatagram6(destination, destinationPort, sourcePort, payload, payloadBytes, options),
         sourceAddressFor: (destination, iface) => this.sourceAddressFor(destination, iface),
         sdwanEgress: (destination, sourcePort, destinationPort) => this.localOutSteering({
           destination, protocol: IP_PROTO_UDP, sourcePort, destinationPort,
@@ -3480,6 +3493,8 @@ export class Firewall extends Equipment {
 
   protected servesSnmpTo(_iface: string, _packet: IPv4Packet): boolean { return true; }
 
+  protected servesSnmp6To(iface: string, packet: IPv6Packet): boolean { return this.ipv6.allowsAccessTo(iface, packet.destinationIP, 'snmp'); }
+
   protected reportsClosedPort(_packet: IPv4Packet): boolean { return false; }
 
   protected knowsAdministrator(user: string): boolean { return this.access.getAdmin(user) !== undefined; }
@@ -4720,12 +4735,15 @@ export class Firewall extends Equipment {
   }
 
   private resetExpiredSession(vdomName: string, session: FirewallSession): void {
-    if (session.c2s.protocol !== IP_PROTO_TCP || session.nextSequence === undefined) return;
     const rule = this.vdoms.require(vdomName).policy.ordered().find(r => r.id === session.policyId);
-    if (rule?.timeoutSendRst !== true && session.treatment?.resetsIdle !== true) return;
+    if (rule?.timeoutSendRst === true || session.treatment?.resetsIdle === true) this.resetBothEnds(vdomName, session);
+  }
 
-    const towardServer = session.nextSequence.c2s;
-    const towardClient = session.nextSequence.s2c;
+  private resetBothEnds(vdomName: string, session: FirewallSession): void {
+    if (session.c2s.protocol !== IP_PROTO_TCP || session.nextSequence === undefined) return;
+    const { c2s, s2c } = session.nextSequence;
+    const towardServer = c2s === undefined ? undefined : session.streamShift?.shifted('c2s', c2s) ?? c2s;
+    const towardClient = s2c === undefined ? undefined : session.streamShift?.shifted('s2c', s2c) ?? s2c;
     if (towardServer !== undefined) {
       this.sendSessionReset(vdomName, session.s2c.destIP, session.s2c.destPort,
         session.s2c.sourceIP, session.s2c.sourcePort, towardServer);

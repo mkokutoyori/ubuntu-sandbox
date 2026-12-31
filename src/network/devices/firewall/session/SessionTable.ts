@@ -4,6 +4,7 @@ import type { FlowTreatment } from './FlowTreatment';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { StreamShift } from '../../../nat/StreamShift';
+import type { InspectedStream } from './StreamInspection';
 import { FlowProgress } from './FlowProgress';
 import { flowKeyToString, reverseFlowKey, type FlowKey } from './FlowKey';
 import type { FlowDirection, ObservedTcpState, TcpStateMachine } from './TcpStateMachine';
@@ -15,7 +16,7 @@ import { TimerSet } from '@/events/TimerSet';
 export type SessionState = 'init' | 'opening' | 'active' | 'closing' | 'closed' | 'discard';
 
 export type SessionCloseReason =
-  | 'tcp-fin' | 'tcp-rst' | 'timeout' | 'clear' | 'parent-closed' | 'policy-change' | 'schedule-end' | 'answered';
+  | 'tcp-fin' | 'tcp-rst' | 'timeout' | 'clear' | 'parent-closed' | 'policy-change' | 'schedule-end' | 'answered' | 'appliance-reset';
 
 export interface SessionCounters {
   packetsC2S: number;
@@ -84,6 +85,7 @@ export interface FirewallSession {
   pendingExchanges?: Set<number>;
   dnsAdvertised?: AdvertisedDnsLengths;
   streamShift?: StreamShift;
+  inspectedStream?: InspectedStream;
 }
 
 export interface SessionInstallOptions {

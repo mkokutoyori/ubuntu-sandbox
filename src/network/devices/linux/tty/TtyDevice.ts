@@ -14,6 +14,7 @@ function word(value: number): number {
 }
 
 export const CONSOLE_TERMINAL = 'tty1';
+export const CONSOLE_DEVICE = `/dev/${CONSOLE_TERMINAL}`;
 export const FIRST_PSEUDO_TERMINAL = 'pts/0';
 export const NO_TERMINAL = '?';
 

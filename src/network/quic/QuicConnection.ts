@@ -6,6 +6,7 @@ import type { TlsClientSession } from '@/network/tls/TlsClientSession';
 import type { TlsServerSession } from '@/network/tls/TlsServerSession';
 import type { TlsRecord } from '@/network/tls/recordLayer';
 import { IPAddress } from '@/network/core/types';
+import { DUAL_STACK } from '@/network/tcp/TcpStack';
 import { QUIC_VERSION_1, type PacketProtectionKeys, type PacketNumberSpace } from './types';
 import { encodeLongHeader, decodeLongHeader, encodeShortHeader, decodeShortHeader } from './packetFormat';
 import { encodeFrame, decodeFrames, type QuicFrame } from './frames';
@@ -112,7 +113,7 @@ export class QuicConnection {
     private readonly eventBus?: IEventBus,
   ) {
     this.streams = new QuicStreamManager(role);
-    host.udpBind(localPort, (delivery) => this.handleDatagram(delivery));
+    host.udpBind(localPort, (delivery) => this.handleDatagram(delivery), undefined, { families: DUAL_STACK });
 
     if (this.config.mode === 'test-keys') {
       this.initialKeys = { send: this.config.keys.initial, receive: this.config.keys.initial };

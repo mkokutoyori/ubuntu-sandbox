@@ -48,8 +48,6 @@ export class FailoverInterfaces {
     watch.failed = false;
   }
 
-  lastHello(): number { return Math.max(0, ...[...this.watches.values()].map(({ helloAt }) => helloAt ?? 0)); }
-
   condition(port: string): LinkCondition {
     if (this.fw.getPort(port)?.isConnected() !== true) return 'No Link';
     if (!this.fw.getInterfaceTable().isUp(port)) return 'Link Down';
@@ -63,10 +61,15 @@ export class FailoverInterfaces {
     return this.named().map(({ port, nameif }) => {
       const watch = this.watch(port);
       return {
-        nameif, address: this.fw.getInterfaceTable().get(port)?.ip ?? '0.0.0.0', condition: this.condition(port),
+        nameif, address: this.addressShown(port), condition: this.condition(port),
         monitored: this.isMonitored(port, nameif), waiting: watch.helloAt === undefined, receives: !watch.silent && watch.frameAt !== undefined,
       };
     });
+  }
+
+  private addressShown(port: string): string {
+    const local = this.fw.ipv6Settings().linkLocalOf(port);
+    return `${this.fw.getInterfaceTable().get(port)?.ip ?? '0.0.0.0'}${local === undefined ? '' : `/${local}`}`;
   }
 
   failures(): number {
@@ -102,5 +105,6 @@ export class FailoverInterfaces {
   private provoke(port: string): void {
     const neighbours = this.fw.getArpService().entries().filter(({ entry }) => entry.iface === port).slice(-NEIGHBOURS_ASKED);
     for (const { address } of neighbours) this.fw.askWhoHas(address, port);
+    if (neighbours.length === 0) this.fw.getIpv6().dataPlane().solicitNeighbors(port, NEIGHBOURS_ASKED);
   }
 }

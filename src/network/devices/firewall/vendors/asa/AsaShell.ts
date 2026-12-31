@@ -10,6 +10,7 @@ import { isValidIPv4, isValidIPv6 } from '@/network/core/ip';
 import { AsaAccessCommands } from './commands/AsaAccessCommands';
 import { AsaInterfaceCommands } from './commands/AsaInterfaceCommands';
 import { AsaRoutingCommands } from './commands/AsaRoutingCommands';
+import { AsaInspectPolicyCommands } from './commands/AsaInspectPolicyCommands';
 import { AsaServicePolicyCommands } from './commands/AsaServicePolicyCommands';
 import { AsaNatCommands } from './commands/AsaNatCommands';
 import { AsaConnectionCommands } from './commands/AsaConnectionCommands';
@@ -22,6 +23,7 @@ import { AsaFlowExportCommands } from './commands/AsaFlowExportCommands';
 import { AsaMulticastCommands } from './commands/AsaMulticastCommands';
 import { AsaPkiCommands } from './commands/AsaPkiCommands';
 import { AsaThreatCommands } from './commands/AsaThreatCommands';
+import { AsaReload } from './maintenance/AsaReload';
 import { AsaGuardCommands } from './commands/AsaGuardCommands';
 import { AsaBfdCommands } from './commands/AsaBfdCommands';
 import { AsaOspf6Commands } from './commands/AsaOspf6Commands';
@@ -86,6 +88,7 @@ export type AsaMode = 'exec' | 'privileged' | 'config' | 'config-if' | 'config-s
   | 'config-router-bgp'
   | 'config-router-bgp-af' | 'config-router-bgp-af6'
   | 'config-cmap' | 'config-pmap' | 'config-pmap-c' | 'config-pmap-p'
+  | 'config-cmap-regex' | 'config-cmap-http' | 'config-cmap-ftp' | 'config-pmap-http' | 'config-pmap-http-c' | 'config-pmap-http-p' | 'config-pmap-ftp' | 'config-pmap-ftp-c' | 'config-pmap-ftp-p' | 'config-pmap-esmtp' | 'config-pmap-esmtp-c' | 'config-pmap-esmtp-p'
   | 'config-ldap-attribute-map' | 'config-ca-trustpoint' | 'config-ca-crl' | 'config-ca-cert-map' | 'config-cert-chain' | 'config-ikev1-policy' | 'config-ikev2-policy' | 'config-ipsec-proposal' | 'config-ipsec-profile' | 'config-tunnel-general' | 'config-tunnel-ipsec' | 'config-group-policy'
   | 'config-aaa-server-group' | 'config-aaa-server-host' | 'config-username' | 'config-sla-monitor' | 'config-sla-monitor-echo' | 'config-route-map' | 'config-applet' | 'config-router-ospf6' | 'config-keychain' | 'config-keychain-key' | 'config-bfd' | 'config-dhcpv6' | 'config-ddns-method';
 
@@ -125,6 +128,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   private readonly interfaces: AsaInterfaceCommands;
   private readonly routing: AsaRoutingCommands;
   private readonly servicePolicies: AsaServicePolicyCommands;
+  private readonly inspectPolicies: AsaInspectPolicyCommands;
   private readonly translations: AsaNatCommands;
   private readonly connections: AsaConnectionCommands;
   private readonly troubleshooting: AsaTroubleshootingCommands;
@@ -149,6 +153,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   private readonly ospf6: AsaOspf6Commands;
   private readonly bfd: AsaBfdCommands;
   private readonly guards: AsaGuardCommands;
+  private readonly maintenance: AsaReload;
   private readonly threat: AsaThreatCommands;
   private readonly pki: AsaPkiCommands;
   private readonly multicast: AsaMulticastCommands;
@@ -175,6 +180,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
       for (const line of lines) shell.execute(line);
     };
     this.servicePolicies = new AsaServicePolicyCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
+    this.inspectPolicies = new AsaInspectPolicyCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
     this.translations = new AsaNatCommands(fw, () => this.access.selectedNetworkObject());
     this.connections = new AsaConnectionCommands(fw);
     this.troubleshooting = new AsaTroubleshootingCommands(fw, {
@@ -189,7 +195,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     this.system = new AsaSystemCommands(fw, () => this.typed);
     this.reachability = new AsaReachabilityCommands(fw, (mode) => { this.mode = mode as AsaMode; });
     this.siteToSite = new AsaVpnCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
-    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, this.siteToSite, this.failover, this.logging, this.aaa, this.time, this.snmp, this.reachability, () => this.routeMaps, () => this.events, () => this.flowExport, () => this.ipv6, () => this.ospf6, () => this.threat, () => this.multicast, () => this.pki, replay);
+    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, this.siteToSite, this.failover, this.logging, this.aaa, this.time, this.snmp, this.reachability, () => this.routeMaps, () => this.events, () => this.flowExport, () => this.ipv6, () => this.ospf6, () => this.threat, () => this.multicast, () => this.pki, () => this.inspectPolicies, replay);
     this.interfaces = new AsaInterfaceCommands(fw, {
       enter: (mode) => { this.mode = mode; },
       configurationLines: () => this.configuration.lines(),
@@ -199,6 +205,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     this.pki = new AsaPkiCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, later: (run) => { this.pendingAsync = run; return ''; } });
     this.multicast = new AsaMulticastCommands(fw, () => this.interfaces.selectedRoutedPort());
     this.guards = new AsaGuardCommands(fw);
+    this.maintenance = new AsaReload(fw, () => this.configuration.writeMemory());
     this.bfd = new AsaBfdCommands(fw, { selectedPort: () => this.interfaces.selectedRoutedPort(), enter: (mode) => { this.mode = mode as AsaMode; } });
     this.ospf6 = new AsaOspf6Commands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, selectedPort: () => this.interfaces.selectedRoutedPort() });
     this.ipv6 = new AsaIpv6Commands(fw, () => this.interfaces.selectedRoutedPort());
@@ -246,6 +253,11 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     return this.mode;
   }
 
+  openUnrecordedAtPrivilegedExec(): void {
+    this.silent = true;
+    this.openAtPrivilegedExec();
+  }
+
   openAtPrivilegedExec(): void {
     this.attended = false;
     this.session.enable();
@@ -263,8 +275,8 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     if (!this.socleInstance) {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
-        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, reachability: () => this.reachability, routeMaps: () => this.routeMaps, files: () => this.files, ipv6: () => this.ipv6, dhcp6: () => this.dhcp6, ddns: () => this.ddns, ospf6: () => this.ospf6, bfd: () => this.bfd, guards: () => this.guards, keyChains: () => this.keyChains, bgpLists: () => this.bgpLists, threat: () => this.threat, multicast: () => this.multicast, pki: () => this.pki, flowExport: () => this.flowExport, events: () => this.events, pager: () => this, logging: () => this.logging, terminal: () => this,
-        servicePolicies: () => this.servicePolicies, translations: () => this.translations,
+        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, reachability: () => this.reachability, routeMaps: () => this.routeMaps, files: () => this.files, ipv6: () => this.ipv6, dhcp6: () => this.dhcp6, ddns: () => this.ddns, ospf6: () => this.ospf6, bfd: () => this.bfd, guards: () => this.guards, maintenance: () => this.maintenance, keyChains: () => this.keyChains, bgpLists: () => this.bgpLists, threat: () => this.threat, multicast: () => this.multicast, pki: () => this.pki, flowExport: () => this.flowExport, events: () => this.events, pager: () => this, logging: () => this.logging, terminal: () => this,
+        servicePolicies: () => this.servicePolicies, inspectPolicies: () => this.inspectPolicies, translations: () => this.translations,
         connections: () => this.connections, troubleshooting: () => this.troubleshooting,
       }, (mode) => { this.mode = mode as AsaMode; });
     }
@@ -369,6 +381,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     const context = this.contextOf(this.mode);
     const changes = this.configures(line);
     const configures = !this.silent && failover.settings.enabled && changes;
+    if (failover.isLocked() && !this.fw.isReplaying() && changes) return ASA_INVALID_INPUT;
     this.currentLine = line;
     const user = this.session.username;
     this.configuresHere = !this.silent && this.mode.startsWith('config') && changes;
@@ -510,6 +523,8 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     const verb = this.mode === 'exec' ? undefined : FILE_VERBS.find((each) => each === this.socle().keywordsOf(line, this.mode)?.[0]);
     if (argument === undefined && this.mode !== 'exec' && this.socle().keywordsOf(line, this.mode)?.[0] === 'ping') return this.pings.dialogue();
     if (verb !== undefined) return this.files.dialogue(verb, line.slice(typed.length).trim());
+    if (this.mode !== 'exec' && this.socle().keywordsOf(line, this.mode)?.[0] === 'change-password') return this.administration.changePasswordPlan(line);
+    if (this.mode !== 'exec' && this.socle().keywordsOf(line, this.mode)?.[0] === 'reload') return this.maintenance.dialogue(line.slice(typed.length).trim());
     if (extra.length > 0) return null;
     const match = resolveAbbreviation(typed, this.navigationVocabulary());
     if (match.kind !== 'unique') return null;
@@ -596,7 +611,9 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     this.routing.forgetSelection();
     this.siteToSite.forgetSelection();
     this.aaa.forgetSelection();
-    if (!this.mode.startsWith('config-pmap')) this.servicePolicies.forgetSelection();
+    if (this.mode.startsWith('config-pmap')) return;
+    this.servicePolicies.forgetSelection();
+    this.inspectPolicies.forgetSelection();
     this.currentDnsGroup = undefined;
   }
 

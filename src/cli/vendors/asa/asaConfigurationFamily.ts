@@ -7,7 +7,6 @@ export interface AsaConfigurationHost {
   writeMemory(): string;
   writeErase(): string;
   mergeStartup(): string;
-  reload(): string;
   clearConfigure(section: readonly string[]): string;
 }
 
@@ -18,6 +17,7 @@ export const ASA_CONFIGURATION_SECTIONS: readonly EnumValue[] = Object.freeze([
   { keyword: 'aaa-server', description: 'Show AAA server configuration' },
   { keyword: 'access-group', description: 'Show access group information' },
   { keyword: 'access-list', description: 'Show access control elements' },
+  { keyword: 'all', description: 'Show the configuration with its default values' },
   { keyword: 'arp', description: 'Show static ARP entries' },
   { keyword: 'banner', description: 'Show login/session banners' },
   { keyword: 'clock', description: 'Show time zone and summer time configuration' },
@@ -47,9 +47,11 @@ export const ASA_CONFIGURATION_SECTIONS: readonly EnumValue[] = Object.freeze([
   { keyword: 'ntp', description: 'Show NTP configuration' },
   { keyword: 'object', description: 'Show objects' },
   { keyword: 'object-group', description: 'Show object groups' },
+  { keyword: 'password-policy', description: 'Show password policy' },
   { keyword: 'privilege', description: 'Show command privilege levels' },
   { keyword: 'prompt', description: 'Show session prompt configuration' },
   { keyword: 'prefix-list', description: 'Show prefix list configuration' },
+  { keyword: 'regex', description: 'Show regular expressions' },
   { keyword: 'route-map', description: 'Show route-map configuration' },
   { keyword: 'route', description: 'Show static routes' },
   { keyword: 'router', description: 'Show router configuration' },
@@ -110,11 +112,13 @@ const CLEARABLE: readonly EnumValue[] = Object.freeze([
   { keyword: 'nat', description: 'Clear NAT configuration' },
   { keyword: 'object', description: 'Clear objects' },
   { keyword: 'object-group', description: 'Clear object groups' },
+  { keyword: 'password-policy', description: 'Clear password policy' },
   { keyword: 'privilege', description: 'Clear command privilege levels' },
   { keyword: 'prompt', description: 'Clear session prompt configuration' },
   { keyword: 'prefix-list', description: 'Clear prefix list configuration' },
   { keyword: 'route-map', description: 'Clear route-map configuration' },
   { keyword: 'route', description: 'Clear static routes' },
+  { keyword: 'regex', description: 'Clear regular expressions' },
   { keyword: 'router', description: 'Clear router configuration' },
   { keyword: 'same-security-traffic', description: 'Clear same-security-traffic configuration' },
   { keyword: 'ssh', description: 'Clear ssh configuration' },
@@ -159,10 +163,6 @@ export function asaConfigurationFamily(host: () => AsaConfigurationHost): Comman
     {
       id: 'write-erase', path: ['write', 'erase'], description: 'Clear flash memory configuration',
       modes: ASA_ENABLED_MODES, minPrivilege: 15, run: () => host().writeErase(),
-    },
-    {
-      id: 'reload', path: ['reload'], description: 'Halt and reload system',
-      modes: ASA_ENABLED_MODES, minPrivilege: 15, run: () => host().reload(),
     },
     {
       id: 'clear-configure', path: ['clear', 'configure', { name: 'section', type: 'REST', description: 'Configuration to clear', alternatives: CLEARABLE, formsAreExhaustive: true, leadingOnly: true }],

@@ -257,7 +257,7 @@ describe('nc -u over IPv6 between two machines on a real cable', () => {
 
   it('WITNESS: a port with a listener answers nothing, so the same test succeeds', async () => {
     const { a, b } = pair();
-    b.udpListen(40123, 'listener', {});
+    b.udpListen(40123, 'listener', {}, undefined, '::');
     const output = await a.executeCommand('nc -u -z -v 2001:db8::2 40123; echo "status=$?"');
     expect(output).toMatch(/Connection to 2001:db8::2 40123 port \[udp\/\*\] succeeded!/);
     expect(output).toMatch(/status=0/);
@@ -301,7 +301,7 @@ describe('nc -s names the source of the connection, whatever the family (netcat.
   it.each([['2001:db8::1'], [ALIAS]])('UDP: the datagram arrives from %s', async (source) => {
     const { a, b } = labWithAlias();
     const seen: string[] = [];
-    b.udpBind(40123, (delivery) => { seen.push(delivery.sourceIP.toString()); });
+    b.udpBind(40123, (delivery) => { seen.push(delivery.sourceIP.toString()); }, undefined, { families: ['ipv6'] });
     await a.executeCommand(`echo hello | nc -u -w 1 -s ${source} 2001:db8::2 40123`);
     expect(seen).toEqual([source]);
   });

@@ -29,6 +29,8 @@ import { CPU_IDLE_LINE, IDLE_LOAD_AVERAGE } from './system/LoadAverage';
 import { systemdPalette, underlined, type SystemdPalette } from './systemd/SystemdColors';
 import { UNSET_CELL, renderTable, type TableCell } from './systemd/SystemdTable';
 import { fullUnitName, unitSuffix } from './systemd/DependencyGraph';
+import { operandsAfterVerb, systemctlWords } from './systemd/SystemctlArguments';
+import { OUTPUT_MODES, type OutputMode } from './journal/JournalOutput';
 import { runSystemctlShow } from './systemd/systemctl/SystemctlShow';
 import { runSystemctlSetProperty } from './systemd/systemctl/SystemctlSetProperty';
 import { systemctlHelp } from './systemd/systemctl/SystemctlHelp';
@@ -472,6 +474,14 @@ function queryEveryUnit(units: readonly string[], query: UnitQuery, quiet: boole
   };
 }
 
+function everyUnitRefusal(units: readonly string[], action: string, run: (unit: string) => OperationResult): SysCtlResult {
+  const refusals = units.flatMap((each) => {
+    const result = run(each.replace(/\.service$/, ''));
+    return result.ok ? [] : [`Failed to ${action} ${fullUnitName(each)}: ${result.error}`];
+  });
+  return { output: '', stderr: refusals.join('\n'), exitCode: refusals.length > 0 ? 1 : 0 };
+}
+
 const NO_INSTALLATION_CONFIG_NOTICE = [
   'The unit files have no installation config (WantedBy=, RequiredBy=, Also=,',
   'Alias= settings in the [Install] section, and DefaultInstance= for template',
@@ -526,7 +536,26 @@ function unitFileListRequest(args: readonly string[]): UnitFileListRequest {
   return { states, types, patterns, legend };
 }
 
-export type UnitJournal = (unitId: string, notBefore: { realtimeUsec: number; journalMark?: number } | undefined) => string;
+const DEFAULT_JOURNAL_LINES = 10;
+
+function journalExcerptOf(args: readonly string[]): { readonly lines: number; readonly mode: OutputMode } | { readonly answer: SysCtlResult } {
+  let lines = DEFAULT_JOURNAL_LINES;
+  let mode: OutputMode = 'short';
+  for (const { letter, argument = '' } of systemctlWords(args).options) {
+    if (letter === 'n') {
+      if (!/^\s*\+?\d+$/.test(argument)) return { answer: { output: '', stderr: `Failed to parse lines '${argument}'`, exitCode: 1 } };
+      lines = Number(argument);
+    }
+    if (letter !== 'o') continue;
+    if (argument === 'help') return { answer: { output: OUTPUT_MODES.join('\n'), exitCode: 0 } };
+    const known = OUTPUT_MODES.find((name) => name === argument);
+    if (known === undefined) return { answer: { output: '', stderr: `Unknown output '${argument}'.`, exitCode: 1 } };
+    mode = known;
+  }
+  return { lines, mode };
+}
+
+export type UnitJournal = (unitId: string, notBefore: { realtimeUsec: number; journalMark?: number } | undefined, lines: number, mode: OutputMode) => string;
 
 const UNIT_JOB_METHODS: Readonly<Record<string, (sm: LinuxServiceManager, unit: string) => OperationResult>> = {
   start: (sm, unit) => sm.start(unit),
@@ -607,7 +636,7 @@ function installerVerb(
 }
 
 export async function runSystemctlJobs(args: readonly string[], sm: LinuxServiceManager, color = false): Promise<SysCtlResult> {
-  const [sub, ...operands] = args.filter((word) => !word.startsWith('-'));
+  const [sub, ...operands] = systemctlWords(args).operands.map(({ value }) => value);
   const units = operands.map((operand) => operand.replace(/\.service$/, ''));
   const filed = sub === 'enable' || sub === 'disable' ? cmdSystemctl(args.filter((word) => word !== '--now'), sm, color) : { output: '', exitCode: 0 };
   if (filed.exitCode !== 0) return filed;
@@ -632,7 +661,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
   // Les options se glissent avant le nom d'unité : `enable --now cron`
   // faisait chercher une unité nommée « --now ». Le nom est le premier
   // mot qui n'est pas une option.
-  const operands = args.slice(1).filter((a) => !a.startsWith('-'));
+  const operands = operandsAfterVerb(args);
   const withNow = args.slice(1).some((a) => a === '--now');
   const unit = (operands[0] || '').replace(/\.service$/, '');
   const units = operands.map((operand) => operand.replace(/\.service$/, ''));
@@ -643,6 +672,8 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
   switch (sub) {
     case 'status': {
       const inspector = sm.inspector();
+      const excerpt = journalExcerptOf(args);
+      if ('answer' in excerpt) return excerpt.answer;
       if (!unit) return { output: renderSystemStatus(inspector, color), exitCode: 0 };
       const shown: string[] = [];
       const complaints: string[] = [];
@@ -658,7 +689,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
         }
         const exit = u.timestamps?.inactiveExitUsec;
         const notBefore = exit === undefined ? undefined : { realtimeUsec: exit, journalMark: u.timestamps?.inactiveExitJournalMark };
-        const journal = unitJournal?.(fullUnitName(u.name), notBefore) ?? '';
+        const journal = unitJournal?.(fullUnitName(u.name), notBefore, excerpt.lines, excerpt.mode) ?? '';
         const status = renderUnitStatus(u, inspector, color);
         if (inspector.changedOnDisk(u)) complaints.push(unitFileChangedWarning(fullUnitName(u.name), color));
         shown.push(journal === '' ? status : `${status}\n${journal.replace(/\n$/, '')}`);
@@ -686,22 +717,17 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
 
     case 'kill': {
       let signal: Signal = 'SIGTERM';
-      let target = '';
-      const rest = args.slice(1);
-      for (let index = 0; index < rest.length; index++) {
-        const word = rest[index];
-        const value = word === '-s' || word === '--signal' ? rest[++index] : word.startsWith('--signal=') ? word.slice('--signal='.length) : null;
-        if (value === null) {
-          if (!word.startsWith('-') && target === '') target = word.replace(/\.service$/, '');
-          continue;
-        }
-        const parsed = parseSignalArg(value ?? '');
-        if (parsed === null) return { output: `Failed to parse signal string ${value}.`, exitCode: 1 };
+      let whom = 'all';
+      for (const { letter, long, argument = '' } of systemctlWords(args).options) {
+        if (long === 'kill-who') whom = argument;
+        if (letter !== 's') continue;
+        const parsed = parseSignalArg(argument);
+        if (parsed === null) return { output: `Failed to parse signal string ${argument}.`, exitCode: 1 };
         signal = parsed;
       }
-      if (target === '') return TOO_FEW_ARGUMENTS;
-      const killed = sm.kill(target, signal);
-      return killed.ok ? { output: '', exitCode: 0 } : { output: killed.error ?? '', exitCode: 1 };
+      if (!unit) return TOO_FEW_ARGUMENTS;
+      const sentAs = args.includes('--job-mode=fail') || args.includes('--fail') ? `${whom}-fail` : whom;
+      return everyUnitRefusal(units, 'kill unit', (each) => sm.kill(each, signal, sentAs));
     }
 
     case 'rescue':
@@ -874,7 +900,8 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
     }
 
     case 'reset-failed':
-      sm.resetFailed(unit || undefined);
+      if (unit) return everyUnitRefusal(units, 'reset failed state of unit', (each) => sm.resetFailed(each));
+      sm.resetFailed();
       return { output: '', exitCode: 0 };
 
     case 'show':

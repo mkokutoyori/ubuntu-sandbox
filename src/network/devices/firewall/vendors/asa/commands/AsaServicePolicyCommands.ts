@@ -14,17 +14,18 @@ import {
 } from '../AsaMessages';
 import { CLASS_DEFAULT,
   CONNECTION_COUNTS, renderClassMatch,
-  type AsaClassActions, type AsaClassMap, type AsaClassMatch, type AsaDnsMap, type AsaPolicyMap, type AsaServicePolicies, type PolicyAttachment,
+  type AsaClassActions, type ConfiguredInspection, type AsaClassMap, type AsaClassMatch, type AsaDnsMap, type AsaPolicyMap, type AsaServicePolicies, type PolicyAttachment,
 } from '../mpf/AsaServicePolicies';
 import { ASA_INSPECTIONS, inspectionNamed } from '../mpf/AsaInspections';
+import { DEFAULT_ESMTP_MAP } from '../mpf/inspection/AsaInspectPolicies';
 import { POLICE_DIRECTIONS } from '../mpf/AsaPolicing';
 import { ASA_TIMEOUT_NAMES, type AsaTimeoutName } from '../mpf/AsaTimeouts';
 import type { AsaModeControl } from './AsaAccessCommands';
 
-const NAME_LIMIT = 40;
-const DESCRIPTION_LIMIT = 200;
-const MAXIMUM_CLASS_MAPS = 255;
-const RESERVED = /^(_internal|_default|class-default$)/;
+export const NAME_LIMIT = 40;
+export const DESCRIPTION_LIMIT = 200;
+export const MAXIMUM_CLASS_MAPS = 255;
+export const RESERVED_NAME = /^(_internal|_default|class-default$)/;
 const LONGEST = 1193 * 3600;
 const CEILING = 2000000;
 
@@ -52,18 +53,18 @@ export class AsaServicePolicyCommands implements AsaServicePolicyHost {
 
   openClassMap(name: string): string {
     const known = this.policies.classMaps.get(name);
-    if (known === undefined && (name.length > NAME_LIMIT || RESERVED.test(name) || this.policies.classMaps.size >= MAXIMUM_CLASS_MAPS)) return ASA_INVALID_INPUT;
+    if (known === undefined && (name.length > NAME_LIMIT || RESERVED_NAME.test(name) || this.policies.nameIsTaken(name) || this.policies.classCount >= MAXIMUM_CLASS_MAPS)) return ASA_INVALID_INPUT;
     this.forgetSelection();
     this.classMap = known ?? { name };
-    this.policies.classMaps.set(name, this.classMap);
+    this.policies.addClassMap(this.classMap);
     this.modes.enter('config-cmap');
     return '';
   }
 
   removeClassMap(name: string): string {
-    if (!this.policies.classMaps.has(name)) return ASA_INVALID_INPUT;
-    if (this.policies.classIsUsed(name)) return asaClassMapInUse(name);
-    this.policies.classMaps.delete(name);
+    if (!this.policies.nameIsTaken(name)) return ASA_INVALID_INPUT;
+    if (this.policies.classIsReferenced(name)) return asaClassMapInUse(name);
+    this.policies.dropClass(name);
     this.fw.accessPolicy().refresh();
     return '';
   }
@@ -125,7 +126,7 @@ export class AsaServicePolicyCommands implements AsaServicePolicyHost {
   }
 
   openPolicyMap(name: string): string {
-    if (name.length > NAME_LIMIT || RESERVED.test(name) || this.policies.dnsMaps.has(name)) return ASA_INVALID_INPUT;
+    if (name.length > NAME_LIMIT || RESERVED_NAME.test(name) || (!this.policies.policyMaps.has(name) && this.policies.policyNameIsTaken(name))) return ASA_INVALID_INPUT;
     this.forgetSelection();
     this.policyMap = this.policies.ensurePolicy(name);
     this.modes.enter('config-pmap');
@@ -139,7 +140,7 @@ export class AsaServicePolicyCommands implements AsaServicePolicyHost {
   }
 
   openDnsMap(name: string): string {
-    if (name.length > NAME_LIMIT || RESERVED.test(name) || this.policies.policyMaps.has(name)) return ASA_INVALID_INPUT;
+    if (name.length > NAME_LIMIT || RESERVED_NAME.test(name) || (!this.policies.dnsMaps.has(name) && this.policies.policyNameIsTaken(name))) return ASA_INVALID_INPUT;
     this.forgetSelection();
     this.dnsMap = this.policies.ensureDnsMap(name);
     this.modes.enter('config-pmap');
@@ -147,7 +148,7 @@ export class AsaServicePolicyCommands implements AsaServicePolicyHost {
   }
 
   removeDnsMap(name: string): string {
-    if (!this.policies.dnsMaps.has(name) || this.policies.dnsMapIsUsed(name)) return ASA_INVALID_INPUT;
+    if (!this.policies.dnsMaps.has(name) || this.policies.inspectMapIsUsed(name)) return ASA_INVALID_INPUT;
     this.policies.dnsMaps.delete(name);
     return '';
   }
@@ -236,8 +237,9 @@ export class AsaServicePolicyCommands implements AsaServicePolicyHost {
     const inspection = compound ?? inspectionNamed(first);
     if (inspection === undefined) return words.refuse();
     const known = settings.inspections.findIndex((each) => each.inspection === inspection);
-    const map = words.done() ? undefined : words.require((word) => (
-      (inspection.name === 'dns' && this.policies.dnsMaps.has(word)) || word === inspection.defaultMap ? word : undefined));
+    const strict = inspection.name === 'ftp' && words.accept('strict');
+    const map = words.done() || (inspection.name === 'ftp' && !strict) ? undefined : words.require((word) => (
+      (inspection.name === 'dns' && this.policies.dnsMaps.has(word)) || this.policies.applications.maps.get(word)?.application === inspection.name || word === inspection.defaultMap ? word : undefined));
     words.finish();
     if (!present) {
       if (known < 0) return ASA_INVALID_INPUT;
@@ -246,9 +248,15 @@ export class AsaServicePolicyCommands implements AsaServicePolicyHost {
     }
     const several = this.policies.classMaps.get(className)?.match?.kind === 'default-inspection-traffic';
     if (known < 0 && settings.inspections.length > 0 && !several) return asaSingleInspection();
-    const entry = { inspection, ...(map === undefined || map === inspection.defaultMap ? {} : { map }) };
+    const entry = { inspection, ...(strict ? { strict } : {}), ...(map === undefined || map === inspection.defaultMap ? {} : { map }) };
+    const held = settings.inspections[known];
+    if (held !== undefined && !this.mayReplace(held, entry)) return ASA_INVALID_INPUT;
     if (known < 0) settings.inspections.push(entry); else settings.inspections[known] = entry;
     return '';
+  }
+
+  private mayReplace(held: ConfiguredInspection, entry: ConfiguredInspection): boolean {
+    return entry.inspection.name === 'dns' || (held.map === entry.map && held.strict === entry.strict) || (held.map === undefined && held.strict === undefined);
   }
 
   connection(text: string, present: boolean): string {
@@ -406,12 +414,20 @@ export class AsaServicePolicyCommands implements AsaServicePolicyHost {
     const { policies } = this;
     if (section === 'timeout') policies.timeouts.reset();
     else if (section === 'service-policy') policies.attachments.length = 0;
-    else if (section === 'class-map') for (const known of name === undefined ? [...policies.classMaps.keys()] : [name]) if (!policies.classIsUsed(known)) policies.classMaps.delete(known);
+    else if (section === 'class-map') this.dropUnusedClasses(name);
     if (section === 'policy-map') {
       for (const known of name === undefined ? [...policies.policyMaps.keys()] : [name]) if (!policies.attachments.some(({ policy }) => policy === known)) policies.policyMaps.delete(known);
+      for (const known of name === undefined ? [...policies.applications.maps.keys()] : [name]) if (known !== DEFAULT_ESMTP_MAP && !policies.inspectMapIsUsed(known)) policies.applications.maps.delete(known);
     }
     this.fw.accessPolicy().refresh();
     return '';
+  }
+
+  private dropUnusedClasses(name: string | undefined): void {
+    const { policies } = this;
+    const unused = (name === undefined ? policies.classes() : [name]).filter((known) => !policies.classIsReferenced(known));
+    for (const known of unused) policies.dropClass(known);
+    if (name === undefined && unused.length > 0) this.dropUnusedClasses(undefined);
   }
 
   forgetSelection(): void {

@@ -1,4 +1,5 @@
-import { CounterWindow, GaugeWindow } from './LoadWindow';
+import { CounterWindow } from '@/network/core/CounterWindow';
+import { GaugeWindow } from './LoadWindow';
 
 export type PacketWorkKind = 'kernel' | 'inspection';
 

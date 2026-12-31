@@ -1,7 +1,6 @@
 import { unsignedRelativeTime } from './TcpdumpTime';
 import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
-export const AUTORP_PORT = 496;
 const TRUNCATED = ' [|cisco_autorp]';
 const HEADER_BYTES = 8;
 const ENTRY_BYTES = 6;

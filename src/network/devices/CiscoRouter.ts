@@ -59,6 +59,9 @@ import { BfdAgent } from '../bfd/BfdAgent';
 import { UDP_PORT_BFD_CONTROL, UDP_PORT_BFD_ECHO } from '../bfd/types';
 import { IgmpAgent } from '../igmp/IgmpAgent';
 import { PimAgent } from '../pim/PimAgent';
+import { ipToUint32 } from '../core/ip';
+import { AutoRpAgent } from '../pim/autorp/AutoRpAgent';
+import type { AutoRpRange } from '../pim/autorp/AutoRpMessage';
 import { followMembership } from '../pim/membership';
 import { SyslogAgent } from '../syslog/SyslogAgent';
 import { RadiusClientAgent } from '../radius/RadiusClientAgent';
@@ -365,6 +368,7 @@ export class CiscoRouter extends Router {
   private readonly bfdAgent: BfdAgent;
   private readonly igmpAgent: IgmpAgent;
   private readonly pimAgent: PimAgent;
+  private readonly autoRpAgent: AutoRpAgent;
   private igmpPimUnsubs: Array<() => void> = [];
   private readonly syslogAgent: SyslogAgent;
   private readonly radiusClient: RadiusClientAgent;
@@ -396,7 +400,7 @@ export class CiscoRouter extends Router {
       resolveRoute: (ip: string) => this.resolveRouteForHost(ip),
       nextHopTowards: (address: string) => {
         const route = this.resolveRouteForHost(address);
-        return route === null ? undefined : { iface: route.iface, nextHop: route.nextHopIp };
+        return route === null ? undefined : { iface: route.iface, nextHop: route.nextHopIp, distance: route.distance, metric: route.metric };
       },
       emitMulticast: (iface: string, packet: IPv4Packet) => { this.emitMulticast(iface, packet); },
       sendIpv4FrameArpAware: (p: string, ipPkt: IPv4Packet, nextHopIP: IPAddress) =>
@@ -450,6 +454,9 @@ export class CiscoRouter extends Router {
     });
     this.igmpAgent = new IgmpAgent(hostBase, () => this.getBus(), () => this.getScheduler());
     this.pimAgent = new PimAgent(hostBase, () => this.getBus(), () => this.getScheduler());
+    this.autoRpAgent = new AutoRpAgent({
+      ...hostBase, hasMember: (iface: string, group: string) => this.igmpAgent.hasMember(iface, group), rangesOf: (list: string | undefined) => this.multicastRangesOf(list),
+    }, this.pimAgent, () => this.getScheduler());
     this.bindIgmpToPim();
     this.syslogAgent = new SyslogAgent(hostBase, () => this.getBus(),
       () => this.getRouterScheduler());
@@ -482,7 +489,7 @@ export class CiscoRouter extends Router {
     this.agents.registerAll(
       this.cdpAgent, this.lldpAgent, this.hsrpAgent, this.vrrpAgent,
       this.ntpAgent, this.glbpAgent, this.bfdAgent, this.igmpAgent,
-      this.pimAgent, this.syslogAgent, this.radiusClient, this.radiusServer,
+      this.pimAgent, this.autoRpAgent, this.syslogAgent, this.radiusClient, this.radiusServer,
       this.radiusAccountingClient, this.coaListener, this.coaClient,
       this.radiusTcpClient, this.radiusTcpServer,
       this.greAgent, this.snmpAgent, this.netflowAgent, this.tacacsClient,
@@ -662,6 +669,17 @@ export class CiscoRouter extends Router {
   protected override checksOspfMtu(): boolean { return true; }
   getIgmpAgent(): IgmpAgent { return this.igmpAgent; }
   getPimAgent(): PimAgent { return this.pimAgent; }
+  getAutoRpAgent(): AutoRpAgent { return this.autoRpAgent; }
+
+  private multicastRangesOf(list: string | undefined): readonly AutoRpRange[] {
+    if (list === undefined) return [{ address: '224.0.0.0', maskBits: 4 }];
+    const held = this._getAccessListsInternal().find((acl) => acl.name === list || String(acl.id) === list);
+    return (held?.entries ?? []).map((entry) => ({ address: entry.srcIP.toString(), maskBits: Math.clz32(ipToUint32(entry.srcWildcard.toString())), ...(entry.action === 'deny' ? { denied: true } : {}) }));
+  }
+
+  protected override forwardMulticast(inPort: string, packet: IPv4Packet): void {
+    if (!this.autoRpAgent.receive(inPort, packet)) super.forwardMulticast(inPort, packet);
+  }
   private radiusSourceAddress(): IPAddress | null {
     const name = getSecurityConfig(this).radiusDefaults.sourceInterface;
     const port = name === undefined ? undefined : this.getPort(name);

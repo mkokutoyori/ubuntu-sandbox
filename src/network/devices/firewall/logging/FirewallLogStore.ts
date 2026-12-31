@@ -50,7 +50,7 @@ import {
 
 export class FirewallLogStore {
   private records: FirewallLogRecord[] = [];
-  private capacity: number;
+  private capacity = DEFAULT_CAPACITY;
   private maxBytes: number | null = null;
   private droppedCount = 0;
   private thresholds: Record<LogFullLevel, number> = { ...DEFAULT_LOG_FULL_THRESHOLDS };
@@ -60,9 +60,7 @@ export class FirewallLogStore {
 
   private silencedEvents: ReadonlySet<string> = new Set();
 
-  constructor(private readonly vdom: string, capacity = DEFAULT_CAPACITY) {
-    this.capacity = Math.max(1, capacity);
-  }
+  constructor(private readonly vdom: string, private readonly savedRecordsToCome: () => boolean = () => false) {}
 
   addSink(sink: (record: FirewallLogRecord) => void): void {
     this.sinks.push(sink);
@@ -147,7 +145,7 @@ export class FirewallLogStore {
       fields,
     });
 
-    if (record.type === 'event' && this.silencedEvents.has(record.subtype)) return record;
+    if (this.savedRecordsToCome() || (record.type === 'event' && this.silencedEvents.has(record.subtype))) return record;
     this.records.push(record);
     this.trim();
     this.announceFullness(draft.at);

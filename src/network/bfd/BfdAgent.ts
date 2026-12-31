@@ -28,6 +28,7 @@ export interface BfdHost {
   getHostname(): string;
   getPort(name: string): import('../hardware/Port').Port | undefined;
   getPorts(): import('../hardware/Port').Port[];
+  sourceAddress?(iface: string): IPAddress | IPv6Address;
   sendFrame(portName: string, frame: EthernetFrame): void;
   sendIpv4FrameArpAware(outPortName: string, ipPkt: IPv4Packet, nextHopIP: IPAddress): void;
   sendIpv6FrameNdpAware?(outPortName: string, packet: IPv6Packet, nextHop: IPv6Address): void;
@@ -249,9 +250,10 @@ export class BfdAgent {
     if (packet.protocol !== IP_PROTO_UDP || udp?.type !== 'udp' || udp.destinationPort !== UDP_PORT_BFD_ECHO) return false;
     const payload = udp.payload as BfdEchoPacket | undefined;
     if (payload?.type !== 'bfd-echo') return false;
-    if (this.host.getPort(inPort)?.getIPAddress()?.equals(packet.destinationIP)) {
-      const own = this.bySessionDiscriminator(payload.discriminator);
-      if (own !== undefined && own.iface === inPort) own.echoHeardMs = simulationNowMs();
+    const own = this.host.sourceAddress?.(inPort) ?? this.host.getPort(inPort)?.getIPAddress();
+    if (own?.toString() === packet.destinationIP.toString()) {
+      const session = this.bySessionDiscriminator(payload.discriminator);
+      if (session?.iface === inPort) session.echoHeardMs = simulationNowMs();
       return true;
     }
     const neighbour = this.config.sessions.get(makeKey(inPort, packet.sourceIP.toString()));
@@ -371,6 +373,7 @@ export class BfdAgent {
   }
 
   private sourceFor(s: BfdSessionRuntime): IPAddress | IPv6Address | null {
+    if (this.host.sourceAddress !== undefined) return this.host.sourceAddress(s.iface);
     const port = this.host.getPort(s.iface);
     const neighbour = IPv6Address.tryParse(s.neighborIp);
     if (neighbour === null) return port?.getIPAddress() ?? null;

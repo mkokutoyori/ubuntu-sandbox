@@ -88,3 +88,11 @@ export function clockSetting(time: string, date: readonly string[]): number | un
   if (typed === null || midnight === null || !(year >= 1993 && year <= 2035) || new Date(midnight).getUTCDate() !== day) return undefined;
   return midnight + (Number(typed[1]) * 3600 + Number(typed[2]) * 60 + Number(typed[3])) * 1000;
 }
+
+export function nextClock(clock: string, dated: readonly string[] | undefined, nowMs: number): number | undefined {
+  const { year, month, day } = wordsOf(nowMs);
+  const full = clock.split(':').length === 2 ? `${clock}:00` : clock;
+  const at = clockSetting(full, [...(dated ?? [month, String(day)]), String(year)]);
+  if (at === undefined || at >= nowMs) return at;
+  return dated === undefined ? at + 86_400_000 : clockSetting(full, [...dated, String(Number(year) + 1)]);
+}

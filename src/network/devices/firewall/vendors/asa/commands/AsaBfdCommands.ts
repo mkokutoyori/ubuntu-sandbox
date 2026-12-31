@@ -82,7 +82,7 @@ export class AsaBfdCommands implements AsaBfdHost {
   template(hop: AsaBfdHop, name: string, present: boolean): string {
     const { templates } = this.settings;
     const held = templates.get(name);
-    if (held === undefined ? !present : held.hop !== hop) return ASA_INVALID_INPUT;
+    if (held === undefined ? !present : held.hop !== hop || (!present && this.fw.failover().settings.healthTemplate === name)) return ASA_INVALID_INPUT;
     if (!present) { templates.delete(name); return this.applied(); }
     if (held === undefined) templates.set(name, { name, hop });
     this.selected = name;
