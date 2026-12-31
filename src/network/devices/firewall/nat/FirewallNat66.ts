@@ -32,6 +32,7 @@ export interface Nat66Rules {
   answersFor(iface: string, target: IPv6Address): boolean;
   crosses64(ingress: string, target: IPv6Address): boolean;
   pools64(ingress: string, packet: IPv6Packet): readonly string[];
+  pools46(probe: PolicyProbe): readonly string[];
 }
 
 export interface FirewallNat66Deps {

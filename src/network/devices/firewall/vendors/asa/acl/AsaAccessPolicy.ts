@@ -93,6 +93,11 @@ export class AsaAccessPolicy {
 
   getTimeRange(name: string): TimeRange | undefined { return this.timeRanges.get(name); }
 
+  withinHours(name: string, localMs: number): boolean {
+    const range = this.timeRanges.get(name);
+    return range !== undefined && isTimeRangeActive(range, new Date(localMs));
+  }
+
   listTimeRanges(): TimeRange[] { return [...this.timeRanges.values()]; }
 
   removeTimeRange(name: string): boolean {
