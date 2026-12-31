@@ -170,7 +170,11 @@ export class FirewallIpv6 {
     if (!this.addressedToUs(packet.destinationIP)) return true;
     if (this.deps.localInVerdict?.(iface, localInTrafficOf(packet)) === 'deny') return false;
     if (!this.isEchoRequest(packet)) return true;
-    return this.allowsAccess(this.servingInterface(iface, packet.destinationIP), 'ping');
+    return this.allowsAccessTo(iface, packet.destinationIP, 'ping');
+  }
+
+  allowsAccessTo(ingress: string, destination: IPv6Address, service: string): boolean {
+    return this.allowsAccess(this.servingInterface(ingress, destination), service);
   }
 
   admitTranslated(

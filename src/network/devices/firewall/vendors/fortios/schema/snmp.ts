@@ -1,16 +1,18 @@
 import * as rejections from './rejections';
-import { IPAddress, SubnetMask } from '../../../../../core/types';
+import { IPAddress, IPv6Address, SubnetMask } from '../../../../../core/types';
+import { parseDialAddress, type DialAddress } from '../../../../../tcp/dial';
 import { PortNumber } from '../../../../../core/ports/PortNumber';
 import {
-  SNMP_TRAP_EVENTS, type SnmpInterfaceSelectMethod, type SnmpManagerHost, type SnmpManagerHostType,
-  type SnmpEngineIdType, type SnmpTrapChannel, type SnmpTrapEvent,
+  SNMP_TRAP_EVENTS, stationsInPrefix6, stationsInSubnet, type SnmpInterfaceSelectMethod, type SnmpManagerHost, type SnmpManagerHostType,
+  type SnmpEngineIdType, type SnmpStations, type SnmpTrapChannel, type SnmpTrapEvent,
 } from '../../../mgmt/FirewallSnmp';
 import type { UsmSecurityLevel } from '../../../../../snmp/v3/SnmpV3Message';
 import type { UsmAuthProtocol, UsmCredentials, UsmPrivProtocol } from '../../../../../snmp/v3/UsmKeys';
 import {
   address, addressMask, choice, count, enable, reference, refList, text, word,
-  type FortiObjectView, type FortiTableSpec,
+  type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec,
 } from './types';
+import { parseIpv6Prefix } from '../../../../../core/Ipv6Arithmetic';
 
 const INTERFACE_SELECT_METHODS = [
   { keyword: 'auto', description: 'Set outgoing interface automatically.' },
@@ -179,63 +181,103 @@ export const SYSTEM_SNMP_MIB_VIEW: FortiTableSpec = {
 
 const HOST_MASK = '255.255.255.255';
 
-const SNMP_COMMUNITY_HOSTS: FortiTableSpec = {
-  path: ['hosts'],
-  getAfter: 'name',
-  kind: 'table',
-  keyType: 'integer',
-  ordered: false,
-  scope: 'global',
-  accessGroup: 'sysgrp',
-  renderOrder: 83,
-  help: 'Configure IPv4 SNMP managers (hosts).',
-  attributes: [
-    { ...word('id', 'Host entry ID.'), readOnly: true },
-    enable('ha-direct', 'Enable/disable direct management of HA cluster members.'),
-    choice('host-type', 'Control whether the SNMP manager sends SNMP queries, receives SNMP traps, or both.', [
-      { keyword: 'any', description: 'Accept queries from and send traps to this SNMP manager.' },
-      { keyword: 'query', description: 'Accept queries from this SNMP manager but do not send traps.' },
-      {
-        keyword: 'trap',
-        description: 'Send traps to this SNMP manager but do not accept SNMP queries from this SNMP manager.',
-      },
-    ], 'any'),
-    choice('interface-select-method', 'Specify how to select outgoing interface to reach server.', INTERFACE_SELECT_METHODS, 'auto'),
-    {
-      ...reference('interface', 'Specify outgoing interface to reach server.', ['system interface']),
-      availableWhen: (object) => object.effective('interface-select-method')[0] === 'specify',
-      hiddenErrorAt: 'value',
-    },
-    {
-      ...addressMask('ip', 'IPv4 address of the SNMP manager (host).', ['0.0.0.0', '0.0.0.0']),
-      optionalParts: 1,
-      completesWith: [HOST_MASK],
-      rejects: rejections.invalidAddressValue('ip'),
-    },
-    { ...address('source-ip', 'Source IPv4 address for SNMP traps.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('source-ip') },
-    count('vrf-select', 'VRF ID used for connection to server.', 0, 511, 0),
-  ],
-};
-
 const UNSET_ADDRESS = '0.0.0.0';
+const UNSET_ADDRESS6 = '::';
+const ANY_PREFIX6 = '::/0';
 
-function managerHosts(object: FortiObjectView): SnmpManagerHost[] {
-  return object.childEntries('hosts').map((entry) => {
-    const [ip, mask] = entry.effective('ip');
-    const source = entry.effective('source-ip')[0] ?? UNSET_ADDRESS;
+function address6(name: string, help: string): FortiAttributeSpec {
+  return {
+    name, help, quoted: false, parts: [{ name, type: 'WORD', description: 'IPv6 address.' }], defaultValue: [UNSET_ADDRESS6],
+    acceptsValue: (value) => parseIpv6Prefix(`${value}/128`) !== null,
+    expectedValue: 'an IPv6 address such as `2001:db8::10`.',
+  };
+}
+
+function managerTable(
+  family: 'IPv4' | 'IPv6', table: 'hosts' | 'hosts6', renderOrder: number, keyHelp: string, addressing: readonly FortiAttributeSpec[],
+): FortiTableSpec {
+  return {
+    path: [table],
+    getAfter: 'name',
+    kind: 'table',
+    keyType: 'integer',
+    ordered: false,
+    scope: 'global',
+    accessGroup: 'sysgrp',
+    renderOrder,
+    help: family === 'IPv4' ? 'Configure IPv4 SNMP managers (hosts).' : 'Configure IPv6 SNMP managers.',
+    attributes: [
+      { ...word('id', keyHelp), readOnly: true },
+      enable('ha-direct', 'Enable/disable direct management of HA cluster members.'),
+      choice('host-type', 'Control whether the SNMP manager sends SNMP queries, receives SNMP traps, or both.', [
+        { keyword: 'any', description: 'Accept queries from and send traps to this SNMP manager.' },
+        { keyword: 'query', description: 'Accept queries from this SNMP manager but do not send traps.' },
+        {
+          keyword: 'trap',
+          description: 'Send traps to this SNMP manager but do not accept SNMP queries from this SNMP manager.',
+        },
+      ], 'any'),
+      choice('interface-select-method', 'Specify how to select outgoing interface to reach server.', INTERFACE_SELECT_METHODS, 'auto'),
+      {
+        ...reference('interface', 'Specify outgoing interface to reach server.', ['system interface']),
+        availableWhen: (object) => object.effective('interface-select-method')[0] === 'specify',
+        hiddenErrorAt: 'value',
+      },
+      ...addressing,
+      count('vrf-select', 'VRF ID used for connection to server.', 0, 511, 0),
+    ],
+  };
+}
+
+const SNMP_COMMUNITY_HOSTS = managerTable('IPv4', 'hosts', 83, 'Host entry ID.', [
+  {
+    ...addressMask('ip', 'IPv4 address of the SNMP manager (host).', [UNSET_ADDRESS, UNSET_ADDRESS]),
+    optionalParts: 1,
+    completesWith: [HOST_MASK],
+    rejects: rejections.invalidAddressValue('ip'),
+  },
+  { ...address('source-ip', 'Source IPv4 address for SNMP traps.', UNSET_ADDRESS), rejects: rejections.nodeCheckedAddress('source-ip') },
+]);
+
+const SNMP_COMMUNITY_HOSTS6 = managerTable('IPv6', 'hosts6', 83.2, 'Host6 entry ID.', [
+  {
+    name: 'ipv6', help: 'SNMP manager IPv6 address prefix.', quoted: false,
+    parts: [{ name: 'prefix', type: 'WORD', description: 'IPv6 address and prefix length, <address>/<0-128>.' }],
+    defaultValue: [ANY_PREFIX6],
+    rejects: rejections.invalidIpv6Prefix,
+    acceptsValue: (value) => parseIpv6Prefix(value) !== null,
+    expectedValue: 'an IPv6 prefix such as `2001:db8::/64`.',
+  },
+  address6('source-ipv6', 'Source IPv6 address for SNMP traps.'),
+]);
+
+function given(...values: readonly (string | undefined)[]): DialAddress[] {
+  return values.flatMap((value) => (value === undefined || value === UNSET_ADDRESS || value === UNSET_ADDRESS6 ? [] : parseDialAddress(value) ?? []));
+}
+
+function managers(object: FortiObjectView, table: 'hosts' | 'hosts6'): SnmpManagerHost[] {
+  return object.childEntries(table).map((entry) => {
     const method = (entry.effective('interface-select-method')[0] ?? 'auto') as SnmpInterfaceSelectMethod;
     return {
-      id: entry.key,
-      address: new IPAddress(ip ?? UNSET_ADDRESS),
-      mask: new SubnetMask(mask ?? UNSET_ADDRESS),
+      id: `${table} ${entry.key}`,
+      stations: stationsOf(entry, table),
       hostType: (entry.effective('host-type')[0] ?? 'any') as SnmpManagerHostType,
       haDirect: entry.effective('ha-direct')[0] === 'enable',
-      source: source === UNSET_ADDRESS ? null : new IPAddress(source),
+      sources: given(entry.effective(table === 'hosts' ? 'source-ip' : 'source-ipv6')[0]),
       interfaceSelectMethod: method,
       iface: method === 'specify' ? entry.effective('interface')[0] ?? null : null,
       vrf: Number.parseInt(entry.effective('vrf-select')[0] ?? '0', 10),
     };
   });
+}
+
+function stationsOf(entry: FortiObjectView, table: 'hosts' | 'hosts6'): SnmpStations {
+  if (table === 'hosts') {
+    const [ip, mask] = entry.effective('ip');
+    return stationsInSubnet(new IPAddress(ip ?? UNSET_ADDRESS), new SubnetMask(mask ?? UNSET_ADDRESS));
+  }
+  const prefix = parseIpv6Prefix(entry.effective('ipv6')[0] ?? ANY_PREFIX6) ?? parseIpv6Prefix(ANY_PREFIX6)!;
+  return stationsInPrefix6(new IPv6Address(prefix.address), prefix.prefixLength);
 }
 
 function trapChannel(object: FortiObjectView, version: 'v1' | 'v2c'): SnmpTrapChannel {
@@ -287,7 +329,7 @@ export const SYSTEM_SNMP_COMMUNITY: FortiTableSpec = {
     enable('trap-v2c-status', 'Enable/disable SNMP v2c traps.', true),
     refList('vdoms', 'SNMP access control VDOMs.', ['vdom']),
   ],
-  children: [SNMP_COMMUNITY_HOSTS],
+  children: [SNMP_COMMUNITY_HOSTS, SNMP_COMMUNITY_HOSTS6],
   maxEntries: () => 3,
   onCommit(object, context) {
     if ((object.effective('name')[0] ?? '') === '') {
@@ -297,7 +339,7 @@ export const SYSTEM_SNMP_COMMUNITY: FortiTableSpec = {
       id: object.key,
       name: object.effective('name')[0] ?? '',
       enabled: object.effective('status')[0] === 'enable',
-      hosts: managerHosts(object),
+      hosts: [...managers(object, 'hosts'), ...managers(object, 'hosts6')],
       queryV1: {
         enabled: object.effective('query-v1-status')[0] === 'enable',
         port: queryPort(object, 'query-v1-port'),
@@ -336,9 +378,6 @@ function userCredentials(object: FortiObjectView): UsmCredentials {
   return { auth, priv: { protocol: PRIV_PROTOCOLS[object.effective('priv-proto')[0]] ?? 'aes128', passphrase: object.effective('priv-pwd')[0] ?? '' } };
 }
 
-const givenAddress = (value: string | undefined): IPAddress | null =>
-  value === undefined || value === '0.0.0.0' ? null : IPAddress.tryParse(value);
-
 export const SYSTEM_SNMP_USER: FortiTableSpec = {
   path: ['system', 'snmp', 'user'],
   kind: 'table',
@@ -357,8 +396,9 @@ export const SYSTEM_SNMP_USER: FortiTableSpec = {
     enable('queries', 'Enable/disable SNMP queries for this user.', true),
     count('query-port', 'SNMPv3 query port (default = 161).', 1, 65535, 161),
     { ...address('notify-hosts', 'SNMP managers to send notifications (traps) to.'), multiValue: true },
-    { ...address('source-ip', 'Source IP for SNMP trap.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('source-ip') },
-    { ...text('source-ipv6', 'Source IPv6 for SNMP trap.'), quoted: false, defaultValue: ['::'] },
+    { ...address6('notify-hosts6', 'IPv6 SNMP managers to send notifications (traps) to.'), multiValue: true, defaultValue: [] },
+    { ...address('source-ip', 'Source IP for SNMP trap.', UNSET_ADDRESS), rejects: rejections.nodeCheckedAddress('source-ip') },
+    address6('source-ipv6', 'Source IPv6 for SNMP trap.'),
     enable('ha-direct', 'Enable/disable direct management of HA cluster members.'),
     {
       name: 'events', help: 'SNMP notifications (traps) to send.', quoted: false, multiValue: true,
@@ -408,6 +448,7 @@ export const SYSTEM_SNMP_USER: FortiTableSpec = {
     if (authenticates(object) && (object.effective('auth-pwd')[0] ?? '') === '') return "Attribute 'auth-pwd' MUST be set.";
     if (encrypts(object) && (object.effective('priv-pwd')[0] ?? '') === '') return "Attribute 'priv-pwd' MUST be set.";
     context.device.applySnmpUser({
+      id: object.key,
       name: object.key,
       enabled: object.effective('status')[0] === 'enable',
       level: (object.effective('security-level')[0] ?? 'no-auth-no-priv') as UsmSecurityLevel,
@@ -418,8 +459,8 @@ export const SYSTEM_SNMP_USER: FortiTableSpec = {
         localPort: PortNumber.of(Number(object.effective('trap-lport')[0])),
         remotePort: PortNumber.of(Number(object.effective('trap-rport')[0])),
       },
-      notifyHosts: object.effective('notify-hosts').flatMap((value) => givenAddress(value) ?? []),
-      source: givenAddress(object.effective('source-ip')[0]),
+      notifyHosts: given(...object.effective('notify-hosts'), ...object.effective('notify-hosts6')),
+      sources: given(object.effective('source-ip')[0], object.effective('source-ipv6')[0]),
       haDirect: object.effective('ha-direct')[0] === 'enable',
       interfaceSelectMethod: (object.effective('interface-select-method')[0] ?? 'auto') as SnmpInterfaceSelectMethod,
       iface: object.effective('interface')[0] || null,

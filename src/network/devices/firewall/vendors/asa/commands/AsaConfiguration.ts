@@ -303,6 +303,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (section === 'event') { if (name !== 'manager') return ASA_INVALID_INPUT; this.events().clear(); return ''; }
     if (section === 'route-map' || section === 'prefix-list') return this.routeMaps().clear(section, name);
     if (section === 'sla' && name !== 'monitor') return name === undefined ? ASA_INCOMPLETE : ASA_INVALID_INPUT;
+    if (section === 'snmp-server' && name !== undefined) return this.snmp.clearSection(name);
     if (name !== undefined && section !== 'sla') return ASA_INVALID_INPUT;
     this.clearSection(section);
     return '';
@@ -336,11 +337,11 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.routeMaps().clear('prefix-list', undefined);
     this.siteToSite.clearAll();
     this.fw.servicePolicies().restoreDefaults();
-    for (const section of ['access-group', 'access-list', 'nat', 'route', 'object-group', 'object', 'time-range']) {
+    for (const section of ['access-group', 'access-list', 'nat', 'route', 'snmp-server', 'object-group', 'object', 'time-range']) {
       if (NAMED_SECTIONS.includes(section)) this.access.clearConfiguration(section, undefined);
       else this.clearSection(section);
     }
-    for (const section of ['track', 'sla', 'icmp', 'management-access', 'pager', 'terminal', 'snmp-server', 'banner', 'clock', 'ntp', 'dhcprelay', 'dhcpd', 'ssh', 'telnet', 'dns', 'logging', 'smtp-server', 'ftp', 'tftp-server', 'mtu', 'arp', 'aaa', 'username', 'passwd', 'privilege', 'same-security-traffic']) this.clearSection(section);
+    for (const section of ['track', 'sla', 'icmp', 'management-access', 'pager', 'terminal', 'banner', 'clock', 'ntp', 'dhcprelay', 'dhcpd', 'ssh', 'telnet', 'dns', 'logging', 'smtp-server', 'ftp', 'tftp-server', 'mtu', 'arp', 'aaa', 'username', 'passwd', 'privilege', 'same-security-traffic']) this.clearSection(section);
     this.aaa.clearConfiguration(undefined);
     this.fw.dynamicDns().clear();
     this.clearInterfaces(replicated);

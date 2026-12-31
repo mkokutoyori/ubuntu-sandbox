@@ -117,9 +117,13 @@ export class AsaAccessCommands implements AsaAccessHost {
   removeObject(kind: AsaObjectKind, name: string): string {
     const known = kind === 'network' ? this.policy.catalog.networks : this.policy.catalog.services;
     if (!known.has(name)) return asaObjectMissing(name);
-    if (this.policy.referentsOf(name).length > 0 || this.fw.natNames(name)) return asaObjectInUse(name);
+    if (this.isNamed(name)) return asaObjectInUse(name);
     this.policy.catalog.remove(name);
     return '';
+  }
+
+  private isNamed(object: string): boolean {
+    return this.policy.referentsOf(object).length > 0 || this.fw.natNames(object) || this.fw.snmpSettings().namesObject(object);
   }
 
   selectedNetworkObject(): string | undefined { return this.network?.name; }
@@ -161,7 +165,7 @@ export class AsaAccessCommands implements AsaAccessHost {
 
   removeGroup(kind: AsaGroupFamily, name: string): string {
     if (this.policy.catalog.groupKind(name) !== kind) return asaGroupMissing(name);
-    if (this.policy.referentsOf(name).length > 0 || this.fw.natNames(name)) return asaGroupInUse(name);
+    if (this.isNamed(name)) return asaGroupInUse(name);
     this.policy.catalog.remove(name);
     return '';
   }
@@ -238,7 +242,7 @@ export class AsaAccessCommands implements AsaAccessHost {
     else if (section === 'access-group') lists.bindings.splice(0);
     else if (section === 'object' || section === 'object-group') {
       const doomed = section === 'object-group' ? [...catalog.groups.keys()] : [...catalog.networks.keys(), ...catalog.services.keys()];
-      for (const known of doomed) if (this.policy.referentsOf(known).length === 0 && !this.fw.natNames(known)) catalog.remove(known);
+      for (const known of doomed) if (!this.isNamed(known)) catalog.remove(known);
     } else if (section === 'time-range') for (const range of this.policy.listTimeRanges()) this.policy.removeTimeRange(range.name);
     else return false;
     this.policy.refresh();

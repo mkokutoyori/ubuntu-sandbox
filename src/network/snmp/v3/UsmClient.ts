@@ -1,6 +1,6 @@
 import { equalBytes } from '@/crypto/encoding';
-import type { IPAddress } from '../../core/types';
 import type { PortNumber } from '../../core/ports/PortNumber';
+import type { DialAddress } from '../../tcp/dial';
 import type { SnmpExchange, SnmpManager, SnmpQuery, SnmpRetransmission } from '../SnmpManager';
 import type { SnmpPacket } from '../types';
 import { localizeCredentials, type UsmLocalizedKeys } from './UsmKeys';
@@ -62,7 +62,7 @@ export class UsmClient {
     }, localizeCredentials(security.user.credentials, engine.engineId));
   }
 
-  unwrap(sender: IPAddress, senderPort: PortNumber, message: SnmpV3Message, security: UsmSessionSecurity): SnmpPacket | null {
+  unwrap(sender: DialAddress, senderPort: PortNumber, message: SnmpV3Message, security: UsmSessionSecurity): SnmpPacket | null {
     const peer = `${sender}:${senderPort.value}`;
     const { engineId } = message.security;
     const engine = this.engines.get(peer);

@@ -9,7 +9,7 @@ const NAME_POSITION: Readonly<Record<string, (words: readonly string[]) => numbe
   'tftp-server': () => 1,
   'management-access': () => 1,
   icmp: (words) => (words[1] === 'unreachable' ? -1 : words.length - 1),
-  'snmp-server': (words) => (words[1] === 'host' ? 2 : -1),
+  'snmp-server': (words) => (words[1] === 'host' || words[1] === 'host-group' ? 2 : -1),
   ntp: (words) => (words[1] === 'server' ? words.indexOf('source') + 1 || -1 : -1),
   'aaa-server': (words) => (words[3] === 'host' ? 2 : -1),
   'flow-export': (words) => (words[1] === 'destination' ? 2 : -1),
