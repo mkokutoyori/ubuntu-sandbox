@@ -197,7 +197,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     this.bfd = new AsaBfdCommands(fw, { selectedPort: () => this.interfaces.selectedRoutedPort(), enter: (mode) => { this.mode = mode as AsaMode; } });
     this.ospf6 = new AsaOspf6Commands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, selectedPort: () => this.interfaces.selectedRoutedPort() });
     this.ipv6 = new AsaIpv6Commands(fw, () => this.interfaces.selectedRoutedPort());
-    this.pings = new AsaPingCommands(fw, { withAddress: (target, run) => this.withAddress(target, run) });
+    this.pings = new AsaPingCommands(fw, { withAddress: (target, run) => this.withAddress(target, run), takePendingAsync: () => this.takePendingAsync() });
     this.dhcp6 = new AsaDhcp6Commands(fw, { selectedPort: () => this.interfaces.selectedRoutedPort(), enterPool: () => { this.mode = 'config-dhcpv6'; } });
     this.files = new AsaFileCommands(fw, {
       later: (run) => { this.pendingAsync = run; return ''; }, runningText: () => this.configuration.showConfiguration('running-in-clear', []), writeMemory: () => this.configuration.writeMemory(), mergeStartup: () => this.configuration.mergeStartup(),
