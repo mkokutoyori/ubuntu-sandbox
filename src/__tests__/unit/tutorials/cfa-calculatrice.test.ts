@@ -398,6 +398,81 @@ describe('the dated flows of chapters 5 and 43', () => {
   });
 });
 
+interface Bond { readonly coupon: number; readonly years: number; readonly from: number; readonly to: number }
+interface Move { readonly price: number; readonly percent: number }
+
+describe('the bond of chapters 61, 64 and 65', () => {
+  const { BondPlans: bonds } = runInThisContext(
+    `(() => { ${script('engine')}\n${script('flows')}\n${script('bond')}\nreturn { BondPlans }; })()`,
+  ) as {
+    BondPlans: {
+      readonly EXAMPLES: readonly (Bond & { readonly title: string })[];
+      priceAt(bond: Bond, rate: number): number;
+      sharesOf(bond: Bond): readonly { readonly year: number; readonly today: number; readonly weight: number }[];
+      measuresOf(bond: Bond): { readonly macaulay: number; readonly modified: number; readonly convexity: number };
+      movesOf(bond: Bond): { readonly before: number; readonly exact: Move; readonly duration: Move; readonly curved: Move };
+      sideOfPar(bond: Bond, rate: number): string;
+      keysFor(bond: Bond): string;
+    };
+  };
+  const five: Bond = { coupon: 6, years: 5, from: 6, to: 7 };
+  const comma = (number: number, decimals: number) => number.toFixed(decimals).replace('.', ',').replace('-', '−');
+  const plus = (number: number) => `${number > 0 ? '+' : ''}${comma(number, 2)} %`;
+
+  it('gives the prices of chapter 61 and the side of par', () => {
+    const chapter = chapterText(61);
+    for (const [rate, side, words] of [[5, 'premium', 'au-dessus du pair'], [6, 'par', 'au pair'], [7, 'discount', 'sous le pair']] as const) {
+      expect(chapter).toContain(`| ${rate} % | ${comma(bonds.priceAt(five, rate), 3)} | **${words}**`);
+      expect(bonds.sideOfPar(five, rate)).toBe(side);
+    }
+  });
+
+  it('gives the three sensitivities of chapter 61', () => {
+    for (const [years, coupon] of [[5, 6], [5, 2], [20, 6]]) {
+      const [down, up] = [5, 7].map((to) => bonds.movesOf({ coupon, years, from: 6, to }).exact.percent);
+      expect(chapterText(61)).toContain(`| ${years} ans, coupon de ${coupon} % | ${plus(down)} | ${plus(up)} |`);
+    }
+  });
+
+  it('gives the weights and the duration of chapter 64', () => {
+    const chapter = chapterText(64);
+    for (const { year, today, weight } of bonds.sharesOf(five)) {
+      expect(chapter).toContain(`| ${comma(today, 3)} | ${comma(weight, 4)} | ${comma(year * weight, 4)} |`);
+    }
+    expect(chapter).toContain(`**${comma(bonds.measuresOf(five).macaulay, 3)}**`);
+    expect(bonds.measuresOf({ ...five, coupon: 0 }).macaulay).toBeCloseTo(5, 9);
+  });
+
+  it('gives the modified duration, the convexity and the estimates of chapter 65', () => {
+    const chapter = chapterText(65);
+    const { modified, convexity } = bonds.measuresOf(five);
+    expect(chapter).toContain(`**${comma(modified, 3)}**`);
+    expect(chapter).toContain(`est de ${comma(convexity, 2)}`);
+    const { exact, duration, curved } = bonds.movesOf({ ...five, to: 8 });
+    expect(chapter).toContain(`= ${comma(duration.percent, 3)} %`);
+    expect(chapter).toContain(`**${comma(curved.percent, 3)} %**`);
+    expect(chapter).toContain(`donnait ${comma(exact.percent, 3)} %`);
+  });
+
+  it('keeps the straight line under the curve, whatever the bond and the move', () => {
+    for (const coupon of [0, 4.5, 15]) {
+      for (const years of [1, 12, 30]) {
+        for (const from of [0, 6, 15]) {
+          for (const to of [0, 5.5, 15]) {
+            const { exact, duration } = bonds.movesOf({ coupon, years, from, to });
+            expect(exact.price).toBeGreaterThanOrEqual(duration.price - 1e-9);
+          }
+        }
+      }
+    }
+  });
+
+  it('shows keys that give the new price on the calculator', () => {
+    const plans = [...bonds.EXAMPLES, { coupon: 0, years: 30, from: 1, to: 0.5 }, { coupon: 4.5, years: 1, from: 3, to: 0 }];
+    for (const plan of plans) expect(-value(bonds.keysFor(plan))).toBeCloseTo(bonds.priceAt(plan, plan.to), 6);
+  });
+});
+
 describe('the page', () => {
   it('stands alone, without a network resource, a comment or an evaluation of text', () => {
     expect(page).not.toMatch(/https?:|<link|\ssrc=|@import|url\(/);

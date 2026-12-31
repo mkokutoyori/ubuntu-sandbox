@@ -114,6 +114,7 @@ kbd { background: var(--chip); border: 1px solid var(--line); border-radius: 5px
 .line-key { display: inline-block; width: 16px; height: 3px; border-radius: 2px; margin-right: 8px; vertical-align: middle; }
 .chart .zero { stroke: var(--muted); stroke-width: 1; }
 .chart .crossing { fill: var(--panel); stroke: var(--text); stroke-width: 2; }
+.chart .pivot { fill: var(--text); }
 .chart .crossing-name { fill: var(--text); font-weight: 600; stroke: var(--panel); stroke-width: 4; paint-order: stroke; }
 .figures tr.read { background: var(--chip); }
 .figures input { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; width: 6.5em; text-align: right; }
@@ -123,6 +124,9 @@ kbd { background: var(--chip); border: 1px solid var(--line); border-radius: 5px
 @media (max-width: 350px) {
   .second { font-size: .62rem; }
   .key.long { font-size: .74rem; }
+}
+@media (min-width: 761px) {
+  .menu { flex-wrap: wrap; }
 }
 @media (max-width: 480px) {
   .fields label { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
@@ -1554,6 +1558,58 @@ const FlowPlans = (() => {
   return { LIMITS, EXAMPLES, netValue, rowsOf, returnsOf, keysFor };
 })();
 </script>
+<script id="bond">
+const BondPlans = (() => {
+  'use strict';
+  const { netValue, rowsOf } = FlowPlans;
+  const PAR = 100;
+  const LIMITS = { coupon: [0, 15], years: [1, 30], yield: [0, 15] };
+  const EXAMPLES = [
+    { title: '5 ans, un point de hausse', coupon: 6, years: 5, from: 6, to: 7 },
+    { title: '20 ans, un point de hausse', coupon: 6, years: 20, from: 6, to: 7 },
+    { title: '5 ans, deux points de hausse', coupon: 6, years: 5, from: 6, to: 8 },
+  ];
+
+  const paymentsOf = ({ coupon, years }) => Array.from({ length: years + 1 }, (_, year) => (year && coupon) + (year === years ? PAR : 0));
+  const priceAt = (bond, rate) => netValue(paymentsOf(bond), rate);
+
+  function sharesOf(bond) {
+    const price = priceAt(bond, bond.from);
+    return rowsOf({ amounts: paymentsOf(bond), rate: bond.from }).slice(1).map(({ year, today }) => ({ year, today, weight: today / price }));
+  }
+
+  function measuresOf(bond) {
+    const shares = sharesOf(bond);
+    const growth = 1 + bond.from / 100;
+    const macaulay = shares.reduce((sum, { year, weight }) => sum + year * weight, 0);
+    const convexity = shares.reduce((sum, { year, weight }) => sum + year * (year + 1) * weight, 0) / growth ** 2;
+    return { macaulay, modified: macaulay / growth, convexity };
+  }
+
+  function movesOf(bond) {
+    const before = priceAt(bond, bond.from);
+    const { modified, convexity } = measuresOf(bond);
+    const shift = (bond.to - bond.from) / 100;
+    const straight = -modified * shift;
+    const moved = (change) => ({ price: before * (1 + change), percent: change * 100 });
+    return {
+      before,
+      exact: moved(priceAt(bond, bond.to) / before - 1),
+      duration: moved(straight),
+      curved: moved(straight + (convexity * shift ** 2) / 2),
+    };
+  }
+
+  function sideOfPar({ coupon }, rate) {
+    if (coupon === rate) return 'par';
+    return coupon > rate ? 'premium' : 'discount';
+  }
+
+  const keysFor = ({ coupon, years, to }) => `2nd CLR_TVM ${years} N ${to} I/Y ${coupon} PMT ${PAR} FV CPT PV`.replace(/\./g, ',');
+
+  return { LIMITS, EXAMPLES, priceAt, sharesOf, measuresOf, movesOf, sideOfPar, keysFor };
+})();
+</script>
 <script id="view">
 (() => {
   'use strict';
@@ -2172,7 +2228,7 @@ const FlowPlans = (() => {
   }
 
   let flowPlan = FlowPlans.EXAMPLES[0];
-  const signed = (value) => `${Math.abs(value) < 0.005 ? '' : value > 0 ? '+' : '−'}${french(Math.abs(value), 2)}`;
+  const signed = (value, digits = 2) => `${Math.abs(value) < 0.5 * 10 ** -digits ? '' : value > 0 ? '+' : '−'}${french(Math.abs(value), digits)}`;
   const percent = (value) => `${french(value, 2).replace('-', '−')}\u00a0%`;
   const listed = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} et ${items.at(-1)}` : items.join(''));
 
@@ -2181,6 +2237,25 @@ const FlowPlans = (() => {
     const round = Math.min(4, width / 2, height);
     const inner = to + (to < from ? round : -round);
     return `M${x},${from}V${inner}Q${x},${to} ${x + round},${to}H${x + width - round}Q${x + width},${to} ${x + width},${inner}V${from}Z`;
+  }
+
+  function slideRate(chart, { range: [from, to], place, current, change }) {
+    const ask = (value) => change(Math.min(to, Math.max(from, Math.round(value * 2) / 2)));
+    function follow(event) {
+      if (!place() || (event.type === 'pointermove' && event.buttons === 0)) return;
+      const { left, right } = place();
+      ask(from + ((event.clientX - chart.getBoundingClientRect().left - left) / (right - left)) * (to - from));
+    }
+    chart.addEventListener('pointerdown', follow);
+    chart.addEventListener('pointermove', follow);
+    chart.addEventListener('keydown', (event) => {
+      const rate = current();
+      const target = { ArrowLeft: rate - 0.5, ArrowDown: rate - 0.5, ArrowRight: rate + 0.5, ArrowUp: rate + 0.5, Home: from, End: to }[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      ask(target);
+    });
+    setAll(chart, { role: 'slider', tabindex: '0', 'aria-valuemin': from, 'aria-valuemax': to });
   }
 
   function mountFlows(root) {
@@ -2361,8 +2436,7 @@ const FlowPlans = (() => {
     }
 
     function askRate(value) {
-      const [from, to] = LIMITS.rate;
-      flowPlan = { ...flowPlan, rate: Math.min(to, Math.max(from, Math.round(value * 2) / 2)) };
+      flowPlan = { ...flowPlan, rate: value };
       refresh();
     }
 
@@ -2370,22 +2444,9 @@ const FlowPlans = (() => {
     longer.addEventListener('click', () => rebuild({ ...flowPlan, amounts: [...flowPlan.amounts, 0] }));
     shorter.addEventListener('click', () => rebuild({ ...flowPlan, amounts: flowPlan.amounts.slice(0, -1) }));
 
-    function follow(event) {
-      if (!place || (event.type === 'pointermove' && event.buttons === 0)) return;
-      const share = (event.clientX - curve.getBoundingClientRect().left - place.left) / (place.right - place.left);
-      askRate(LIMITS.rate[0] + share * (LIMITS.rate[1] - LIMITS.rate[0]));
-    }
-    curve.addEventListener('pointerdown', follow);
-    curve.addEventListener('pointermove', follow);
-    curve.addEventListener('keydown', (event) => {
-      const { rate: asked } = flowPlan;
-      const target = { ArrowLeft: asked - 0.5, ArrowDown: asked - 0.5, ArrowRight: asked + 0.5, ArrowUp: asked + 0.5, Home: LIMITS.rate[0], End: LIMITS.rate[1] }[event.key];
-      if (target === undefined) return;
-      event.preventDefault();
-      askRate(target);
-    });
+    slideRate(curve, { range: LIMITS.rate, place: () => place, current: () => flowPlan.rate, change: askRate });
     setAll(timeline, { role: 'img' });
-    setAll(curve, { role: 'slider', tabindex: '0', 'aria-label': 'Taux exigé, sur la courbe de la NPV', 'aria-valuemin': LIMITS.rate[0], 'aria-valuemax': LIMITS.rate[1] });
+    curve.setAttribute('aria-label', 'Taux exigé, sur la courbe de la NPV');
 
     const wideHead = heads(['Date', [lineKey('simple'), 'Somme'], 'Divisée par', [lineKey('compound'), "Valeur aujourd'hui"]]);
     wideHead.rows[0].cells[2].className = 'wide';
@@ -2423,10 +2484,192 @@ const FlowPlans = (() => {
     return () => watcher.disconnect();
   }
 
+  let bondPlan = BondPlans.EXAMPLES[0];
+
+  function mountBond(root) {
+    const { LIMITS, EXAMPLES, priceAt, sharesOf, measuresOf, movesOf, sideOfPar, keysFor } = BondPlans;
+    const { ticks } = InterestCurves;
+    const curve = blankChart.cloneNode(true);
+    const balance = blankChart.cloneNode(true);
+    const SIDES = {
+      par: "Elle est au pair\u00a0: son coupon est égal au rendement exigé.",
+      premium: 'Elle est au-dessus du pair\u00a0: son coupon est plus généreux que le rendement exigé.',
+      discount: 'Elle est sous le pair\u00a0: son coupon est plus petit que le rendement exigé.',
+    };
+    const ROWS = [
+      { id: 'exact', name: [lineKey('simple'), 'Calcul exact'] },
+      { id: 'duration', name: [lineKey('compound'), 'Duration seule'] },
+      { id: 'curved', name: ['Duration et convexité'] },
+    ];
+    let place = null;
+
+    const controls = [
+      { part: 'coupon', name: 'Coupon', range: LIMITS.coupon, step: '0.5', show: (value) => french(value, 1) },
+      { part: 'years', name: 'Échéance', range: LIMITS.years, step: '1', show: yearsText },
+      { part: 'from', name: 'Rendement', range: LIMITS.yield, step: '0.5', show: (value) => `${french(value, 1)} %` },
+      { part: 'to', name: 'Il passe à', range: LIMITS.yield, step: '0.5', show: (value) => `${french(value, 1)} %` },
+    ].map(({ part, name, range: [min, max], step, show }) => {
+      const input = element('input', { type: 'range', min, max, step });
+      const output = element('output');
+      input.addEventListener('input', () => change({ [part]: Number(input.value) }));
+      return {
+        label: field(name, input, output),
+        write: () => {
+          input.value = String(bondPlan[part]);
+          output.textContent = show(bondPlan[part]);
+        },
+      };
+    });
+    const caption = element('caption');
+    const body = element('tbody');
+    const side = element('p', { attributes: { 'aria-live': 'polite' } });
+    const gap = element('p');
+    const middle = element('p');
+    const sensitivity = element('p');
+    const keys = element('ol', { className: 'steps' });
+
+    function drawCurve() {
+      const width = Math.round(curve.getBoundingClientRect().width);
+      if (!width) return;
+      const [from, to] = LIMITS.yield;
+      const points = Array.from({ length: (to - from) * 4 + 1 }, (_, index) => [from + index / 4, priceAt(bondPlan, from + index / 4)]);
+      const [highest, lowest] = [points[0][1], points.at(-1)[1]];
+      const amounts = ticks(highest, 5, lowest);
+      const labels = scaleLabels(amounts);
+      const [left, right, top, bottom] = [labelRoom(labels), width - 18, 22, HEIGHT - 40];
+      place = {
+        left, right,
+        x: (value) => left + ((right - left) * (value - from)) / (to - from),
+        y: (value) => bottom - ((bottom - top) * (value - lowest)) / (highest - lowest),
+      };
+      const { before, exact, duration } = movesOf(bondPlan);
+      const slope = (-measuresOf(bondPlan).modified * before) / 100;
+      const straight = (value) => before + slope * (value - bondPlan.from);
+      const ends = [Math.max(from, bondPlan.from + (highest - before) / slope), Math.min(to, bondPlan.from + (lowest - before) / slope)];
+      const cursor = place.x(bondPlan.to);
+      const line = (id, pairs) => shape('polyline', { class: 'curve', style: `stroke: var(--${id})`, points: pairs.map(([value, price]) => `${place.x(value)},${place.y(price)}`).join(' ') });
+      const dot = (id, price) => shape('circle', { class: 'dot', cx: cursor, cy: place.y(price), r: 5, style: `fill: var(--${id})` });
+      curve.setAttribute('viewBox', `0 0 ${width} ${HEIGHT}`);
+      curve.replaceChildren(
+        shape('text', { x: 0, y: 11 }, 'Prix'),
+        shape('text', { x: right, y: HEIGHT - 4, 'text-anchor': 'end' }, 'Rendement exigé'),
+        ...scaleLines(amounts, labels, place),
+        ...ticks(to, 5).map((value) => shape('text', { x: place.x(value), y: bottom + 18, 'text-anchor': 'middle' }, `${value}\u00a0%`)),
+        line('compound', ends.map((value) => [value, straight(value)])),
+        line('simple', points),
+        shape('line', { class: 'cursor', x1: cursor, x2: cursor, y1: top, y2: bottom }),
+        shape('circle', { class: 'crossing', cx: place.x(bondPlan.from), cy: place.y(before), r: 5 }),
+        ...(duration.price >= lowest && duration.price <= highest ? [dot('compound', duration.price)] : []),
+        dot('simple', exact.price),
+      );
+      curve.setAttribute('aria-valuenow', bondPlan.to);
+      curve.setAttribute('aria-valuetext', `${french(bondPlan.to, 1)} % : prix ${french(exact.price, 3)}`);
+    }
+
+    function drawBalance() {
+      const width = Math.round(balance.getBoundingClientRect().width);
+      if (!width) return;
+      const shares = sharesOf(bondPlan);
+      const { macaulay } = measuresOf(bondPlan);
+      const highest = Math.max(...shares.map(({ today }) => today));
+      const amounts = ticks(highest, 5);
+      const labels = scaleLabels(amounts);
+      const [left, right, top, bottom] = [labelRoom(labels), width - 4, 22, HEIGHT - 62];
+      const y = (value) => bottom - ((bottom - top) * value) / highest;
+      const band = (right - left) / shares.length;
+      const x = (year) => left + band * (year - 0.5);
+      const thick = Math.min(24, band * 0.7);
+      const every = Math.ceil(shares.length / (width < 420 ? 6 : 10));
+      const pivot = x(macaulay);
+      const anchor = pivot > right - 70 ? 'end' : pivot < left + 70 ? 'start' : 'middle';
+      balance.setAttribute('viewBox', `0 0 ${width} ${HEIGHT}`);
+      balance.setAttribute('aria-label', `Valeur d'aujourd'hui de chaque paiement, en équilibre sur ${french(macaulay, 2)} ans`);
+      balance.replaceChildren(
+        shape('text', { x: 0, y: 11 }, "Valeur aujourd'hui"),
+        ...scaleLines(amounts, labels, { left, right, y }),
+        shape('line', { class: 'zero', x1: left, x2: right, y1: bottom, y2: bottom }),
+        ...shares.flatMap(({ year, today, weight }) => [
+          ...(today ? [shape('path', { d: barPath(x(year) - thick / 2, thick, bottom, y(today)), style: 'fill: var(--simple)' })] : []),
+          ...(year % every === 0 || shares.length === 1 ? [shape('text', { x: x(year), y: HEIGHT - 26, 'text-anchor': 'middle' }, String(year))] : []),
+          hoverArea(x(year) - band / 2, band, `Année ${year}\u00a0: ${french(today, 3)}, soit ${percent(weight * 100)} du prix`),
+        ]),
+        shape('path', { class: 'pivot', d: `M${pivot},${bottom + 2}l9,15h-18Z` }),
+        shape('text', { class: 'crossing-name', x: pivot, y: HEIGHT - 6, 'text-anchor': anchor }, `Duration ${french(macaulay, 2)} ans`),
+      );
+    }
+
+    function hoverArea(x, width, text) {
+      const area = shape('rect', { x, y: 0, width, height: HEIGHT, fill: 'transparent' });
+      area.addEventListener('pointerenter', () => { shareRead.textContent = text; });
+      area.addEventListener('pointerleave', () => { shareRead.textContent = SHARE_HINT; });
+      return area;
+    }
+
+    const SHARE_HINT = 'Passez sur une barre pour lire ce que pèse chaque paiement.';
+    const shareRead = element('p', { className: 'note', textContent: SHARE_HINT });
+
+    function explain() {
+      const { from, to } = bondPlan;
+      const moves = movesOf(bondPlan);
+      const { macaulay, modified, convexity } = measuresOf(bondPlan);
+      caption.textContent = `Prix à ${french(to, 1)}\u00a0% (départ\u00a0: ${french(moves.before, 3)} à ${french(from, 1)}\u00a0%)`;
+      body.replaceChildren(...ROWS.map(({ id, name }) => element('tr', {}, [
+        element('th', { attributes: { scope: 'row' } }, name.map((part) => part.cloneNode?.(true) ?? part)),
+        element('td', { className: 'amount', textContent: french(moves[id].price, 3) }),
+        element('td', { textContent: `${signed(moves[id].percent, 3)}\u00a0%` }),
+      ])));
+      side.textContent = `À ${french(to, 1)}\u00a0%, l'obligation vaut ${french(moves.exact.price, 3)}. ${SIDES[sideOfPar(bondPlan, to)]}`;
+      if (from === to) gap.textContent = 'Le rendement ne change pas\u00a0: déplacez-le pour voir le prix bouger.';
+      else gap.textContent = `La duration seule suit la droite. Elle ${to > from ? 'exagère la perte' : 'sous-estime le gain'} de ${french(Math.abs(moves.exact.percent - moves.duration.percent), 3)} point, car le vrai prix suit une courbe creuse. La convexité corrige presque tout l'écart quand le mouvement reste petit.`;
+      middle.textContent = `La duration de Macaulay est de ${french(macaulay, 3)} ans\u00a0: c'est la date moyenne des paiements, chacun comptant selon sa valeur d'aujourd'hui.`;
+      sensitivity.textContent = `La duration modifiée est de ${french(modified, 3)}\u00a0: si le rendement monte de 1 point, le prix baisse d'environ ${french(modified, 1)}\u00a0%. La convexité est de ${french(convexity, 2)}.`;
+      keys.replaceChildren(...keySteps(keysFor(bondPlan)));
+    }
+
+    function redraw() {
+      drawCurve();
+      drawBalance();
+    }
+
+    function change(part) {
+      bondPlan = { ...bondPlan, ...part };
+      controls.forEach(({ write }) => write());
+      explain();
+      redraw();
+    }
+
+    slideRate(curve, { range: LIMITS.yield, place: () => place, current: () => bondPlan.to, change: (to) => change({ to }) });
+    curve.setAttribute('aria-label', 'Nouveau rendement, sur la courbe du prix');
+    balance.setAttribute('role', 'img');
+    root.replaceChildren(
+      element('h2', { textContent: "Le prix d'une obligation" }),
+      element('p', { className: 'note', textContent: 'Chapitres 61, 64 et 65. Nominal de 100, un coupon par an. Touchez la courbe, ou faites glisser, pour changer le rendement.' }),
+      element('div', { className: 'actions' }, EXAMPLES.map((example) => {
+        const button = element('button', { type: 'button', textContent: example.title });
+        button.addEventListener('click', () => change(example));
+        return button;
+      })),
+      element('div', { className: 'fields' }, controls.map(({ label }) => label)),
+      curve,
+      element('table', { className: 'figures' }, [caption, heads(['Méthode', 'Prix', 'Variation']), body]),
+      side, gap,
+      element('h3', { textContent: 'La balançoire des paiements' }),
+      shareRead, balance, middle, sensitivity,
+      element('h3', { textContent: 'Le nouveau prix, sur la calculatrice' }),
+      keys,
+      element('p', { className: 'note', textContent: "L'appareil affiche un nombre négatif\u00a0: c'est ce que vous payez." }),
+    );
+    change({});
+    const watcher = new ResizeObserver(redraw);
+    watcher.observe(root);
+    return () => watcher.disconnect();
+  }
+
   const tools = [
     { id: 'exercises', title: 'Exercices du livre', mount: (root) => { mountExerciseList(root); return stopExercise; } },
     { id: 'interest', title: 'Intérêts', mount: mountInterest },
     { id: 'flows', title: 'Flux et NPV', mount: mountFlows },
+    { id: 'bond', title: 'Obligation', mount: mountBond },
     { id: 'journal', title: 'Journal', mount: mountJournal },
     { id: 'shortcuts', title: 'Raccourcis clavier', mount: mountShortcuts },
   ];
