@@ -131,12 +131,12 @@ describe('threat detection', () => {
 
   it('renders, refuses and clears its configuration', async () => {
     const { fw } = await lab(...SCAN, 'threat-detection scanning-threat shun except ip-address 10.1.0.0 255.255.255.0');
-    expect((await type(fw, 'show running-config threat-detection')).split('\n')).toEqual(['threat-detection basic-threat', ...SCAN, 'threat-detection scanning-threat shun', 'threat-detection scanning-threat shun except ip-address 10.1.0.0 255.255.255.0']);
+    expect((await type(fw, 'show running-config threat-detection')).split('\n')).toEqual(['threat-detection basic-threat', ...SCAN, 'threat-detection statistics access-list', 'threat-detection scanning-threat shun', 'threat-detection scanning-threat shun except ip-address 10.1.0.0 255.255.255.0']);
     for (const line of ['threat-detection rate acl-drop rate-interval 10 average-rate 1 burst-rate 1', 'threat-detection rate other rate-interval 600 average-rate 1 burst-rate 1', 'threat-detection scanning-threat shun duration 5']) expect(await type(fw, line), line).toMatch(REFUSED);
     await type(fw, 'no threat-detection basic-threat');
     expect(await type(fw, 'show running-config threat-detection')).toContain('no threat-detection basic-threat');
     await type(fw, 'clear configure threat-detection');
-    expect(await type(fw, 'show running-config threat-detection')).toBe('threat-detection basic-threat');
+    expect(await type(fw, 'show running-config threat-detection')).toBe('threat-detection basic-threat\nthreat-detection statistics access-list');
   });
 });
 

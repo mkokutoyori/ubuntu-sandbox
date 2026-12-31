@@ -6,7 +6,7 @@ import { asaClock } from '../AsaClock';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_NAT_SECTIONS } from '../AsaProfile';
 import { asaProtocolNumber } from '../acl/AsaLiterals';
-import type { AsaNatRule } from './AsaNatRules';
+import { ANY_NAME, type AsaNatRule } from './AsaNatRules';
 
 export type AsaXlateType = 'static' | 'dynamic' | 'portmap' | 'twice-nat';
 export const ASA_XLATE_TYPES: readonly AsaXlateType[] = Object.freeze(['static', 'portmap', 'dynamic', 'twice-nat']);
@@ -14,6 +14,7 @@ export const ASA_XLATE_TYPES: readonly AsaXlateType[] = Object.freeze(['static',
 export interface AsaXlate {
   readonly ruleId: string;
   readonly slot?: TranslationSlot;
+  readonly shown6?: { readonly real: string; readonly mapped: string };
   readonly from: string;
   readonly to: string;
   readonly real: AddressSet;
@@ -66,6 +67,8 @@ export class AsaXlates {
 
   private fixedOf(rule: AsaNatRule): AsaXlate[] {
     const stored = this.fw.getNatPolicy().byId(rule.id);
+    const { nat6 } = this.fw;
+    const shown6 = rule.isStatic && rule.real !== ANY_NAME && nat6.concerns(rule) ? { shown6: { real: nat6.setNamed(rule.real).shown().replaceAll('/128', ''), mapped: nat6.mappedOf(rule).shown().replaceAll('/128', '') } } : {};
     const terms = stored?.twice;
     if (terms === undefined) return [];
     const twice = rule.section !== ASA_NAT_SECTIONS.auto;
@@ -76,7 +79,7 @@ export class AsaXlates {
     });
     const { portMap, destination } = rule;
     const source = rule.isStatic ? [{
-      ...entry(rule.from, rule.to, terms.real(), terms.mapped?.() ?? this.ownAddress(rule.to), rule.real === rule.mapped),
+      ...entry(rule.from, rule.to, terms.real(), terms.mapped?.() ?? this.ownAddress(rule.to), rule.real === rule.mapped), ...shown6,
       ...(portMap === undefined ? {} : {
         protocol: asaProtocolNumber(portMap.protocol), realPort: portMap.real, mappedPort: portMap.mapped, types: ['static', 'portmap'] as const, flags: `${rule.dns ? 'D' : ''}sr`,
       }),
@@ -120,12 +123,13 @@ export class AsaXlates {
 
   private line(xlate: AsaXlate): string {
     const { slot, realPort, mappedPort, protocol } = xlate;
+    const { real, mapped } = xlate.shown6 ?? { real: shownBlocks(xlate.real), mapped: shownBlocks(xlate.mapped) };
     const clocks = `flags ${xlate.flags} idle ${asaClock(xlate.idleMs / 1000)} timeout ${asaClock(xlate.timeoutSec)}`;
     if (realPort === undefined || mappedPort === undefined) {
-      return `NAT from ${xlate.from}:${shownBlocks(xlate.real)} to ${xlate.to}:${shownBlocks(xlate.mapped)}\n    ${clocks}`;
+      return `NAT from ${xlate.from}:${real} to ${xlate.to}:${mapped}\n    ${clocks}`;
     }
     const extended = slot?.extendedTo === undefined ? '' : `(${slot.extendedTo.split('/')[0]})`;
-    return `${xlateProtocolName(protocol ?? 0)} PAT from ${xlate.from}:${shownBlocks(xlate.real)}/${realPort} to ${xlate.to}:${shownBlocks(xlate.mapped)}/${mappedPort}${extended} ${clocks}`;
+    return `${xlateProtocolName(protocol ?? 0)} PAT from ${xlate.from}:${real}/${realPort} to ${xlate.to}:${mapped}/${mappedPort}${extended} ${clocks}`;
   }
 
   clear(chosen: (xlate: AsaXlate) => boolean): void {

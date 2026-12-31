@@ -32,6 +32,7 @@ export interface AccountedSession {
   readonly remoteAddress: string;
   readonly sessionId: string;
   readonly task: number;
+  readonly octets?: () => { readonly input: number; readonly output: number };
 }
 
 export interface AsaAaaServersPorts {
@@ -228,7 +229,7 @@ export class AsaAaaServers {
     client.addServer(address, server.key ?? '', { port: server.accountingPort });
     const { reply, transmissions } = await client.sendAttributes(address, acctAttributesFor({
       sessionId: session.sessionId, username: session.user, nasIp: this.ports.sourceToward(address), status: moment, delaySec: 0,
-      sessionTimeSec: Math.floor((this.ports.now() - session.startedMs) / 1000), inputOctets: 0, outputOctets: 0,
+      sessionTimeSec: Math.floor((this.ports.now() - session.startedMs) / 1000), inputOctets: session.octets?.().input ?? 0, outputOctets: session.octets?.().output ?? 0,
       ...(moment === 'stop' ? { terminateCause: 'user-request' as const } : {}),
     }), { sourcePort: ACCOUNTING_SOURCE_PORT, port: server.accountingPort, ...this.waits(server) });
     server.statistics.retransmissions += Math.max(0, transmissions - 1);

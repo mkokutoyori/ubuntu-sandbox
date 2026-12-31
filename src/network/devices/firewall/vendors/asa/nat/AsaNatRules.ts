@@ -21,6 +21,8 @@ export interface AsaNatRule {
   readonly mapped?: string;
   readonly inlineMapped?: boolean;
   readonly usesInterface: boolean;
+  readonly interfaceIpv6?: boolean;
+  readonly netToNet?: boolean;
   readonly pool?: AsaPatPool;
   readonly destination?: { readonly mapped?: string; readonly real: string };
   readonly service?: { readonly first: string; readonly second: string };
@@ -56,7 +58,7 @@ function sourceWords(rule: AsaNatRule): { readonly head: string; readonly pooled
     'source', rule.isStatic ? 'static' : 'dynamic', rule.real, ...(rule.mapped === undefined ? [] : [rule.mapped]),
     ...(pool === undefined ? [] : ['pat-pool', pool.name]),
     ...(pool?.roundRobin ? ['round-robin'] : []), ...(pool?.extended ? ['extended'] : []), ...(pool?.includeReserve ? ['include-reserve'] : []),
-    ...(rule.usesInterface ? ['interface'] : []),
+    ...(rule.usesInterface ? ['interface'] : rule.interfaceIpv6 ? ['interface', 'ipv6'] : []),
   ];
   return { head: words.join(' '), pooled: pool !== undefined };
 }
@@ -64,6 +66,7 @@ function sourceWords(rule: AsaNatRule): { readonly head: string; readonly pooled
 function tailWords(rule: AsaNatRule): string {
   const { destination, service, portMap } = rule;
   return [
+    ...(rule.netToNet ? ['net-to-net'] : []),
     ...(destination === undefined ? [] : [`destination static ${destination.mapped ?? 'interface'} ${destination.real}`]),
     ...(service === undefined ? [] : [`service ${service.first} ${service.second}`]),
     ...(portMap === undefined ? [] : [`service ${portMap.protocol} ${asaPortName(portMap.real, portMap.protocol)} ${asaPortName(portMap.mapped, portMap.protocol)}`]),
@@ -159,10 +162,23 @@ export class AsaNatCompiler {
   private precedence(rule: AsaNatRule): string {
     const real = this.term(rule.real)();
     const padded = (value: number): string => String(value).padStart(10, '0');
-    return [rule.isStatic ? 0 : 1, padded(real.size), padded(real.size === 0 ? 0 : real.lowest), rule.real].join('|');
+    const real6 = this.fw.nat6.setNamed(rule.real);
+    const wide = (value: bigint): string => String(value).padStart(39, '0');
+    return [rule.isStatic ? 0 : 1, padded(real.size), padded(real.size === 0 ? 0 : real.lowest), wide(real6.size), wide(real6.spans[0]?.from ?? 0n), rule.real].join('|');
+  }
+
+  private detailLines6(rule: AsaNatRule): string[] {
+    const { nat6 } = this.fw;
+    const { destination } = rule;
+    return [
+      `    Source - Origin: ${nat6.setNamed(rule.real).shown()}, Translated: ${nat6.mappedOf(rule).shown()}`,
+      ...(destination === undefined ? [] : [`    Destination - Origin: ${nat6.setNamed(destination.mapped ?? destination.real).shown()}, Translated: ${nat6.setNamed(destination.real).shown()}`]),
+      ...this.shownServices(rule),
+    ];
   }
 
   detailLines(rule: AsaNatRule): string[] {
+    if (this.fw.nat6.concerns(rule) && rule.real !== ANY_NAME) return this.detailLines6(rule);
     const { destination } = rule;
     const target = this.shownTargets(rule);
     return [

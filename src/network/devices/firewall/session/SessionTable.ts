@@ -109,6 +109,7 @@ export interface SessionTableDeps {
   limits?: SessionTableLimits;
   onCreated?: (session: FirewallSession) => void;
   onClosed?: (session: FirewallSession, reason: SessionCloseReason) => void;
+  onTraffic?: (session: FirewallSession, direction: FlowDirection, bytes: number) => void;
 }
 
 export interface SessionLookup {
@@ -242,6 +243,7 @@ export class SessionTable {
       session.counters.packetsS2C++;
       session.counters.bytesS2C += bytes;
     }
+    this.deps.onTraffic?.(session, direction, bytes);
     this.refresh(session);
   }
 

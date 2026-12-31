@@ -63,6 +63,12 @@ export class AsaPolicyCompiler {
     return stored?.entry.kind === 'extended' ? stored.entry : undefined;
   }
 
+  lineOf(ruleId: string): string | undefined {
+    const held = this.compiled.get(ruleId);
+    if (held === undefined) return undefined;
+    return `${held.list.name}/${held.list.entries.findIndex(({ entry }) => entry === held.entry) + 1}`;
+  }
+
   origin(ruleId: string): { readonly entry: AsaExtendedEntry; readonly binding: AccessBinding } | undefined { return this.compiled.get(ruleId); }
 
   rulesFor(entries: readonly AsaExtendedEntry[]): readonly SecurityRule[] {

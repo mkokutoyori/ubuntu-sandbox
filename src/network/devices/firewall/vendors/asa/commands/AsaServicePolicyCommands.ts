@@ -17,6 +17,7 @@ import { CLASS_DEFAULT,
   type AsaClassActions, type AsaClassMap, type AsaClassMatch, type AsaDnsMap, type AsaPolicyMap, type AsaServicePolicies, type PolicyAttachment,
 } from '../mpf/AsaServicePolicies';
 import { ASA_INSPECTIONS, inspectionNamed } from '../mpf/AsaInspections';
+import { POLICE_DIRECTIONS } from '../mpf/AsaPolicing';
 import { ASA_TIMEOUT_NAMES, type AsaTimeoutName } from '../mpf/AsaTimeouts';
 import type { AsaModeControl } from './AsaAccessCommands';
 
@@ -29,6 +30,9 @@ const CEILING = 2000000;
 
 const wholeWithin = (least: number, most: number) => (word: string): number | undefined => (
   /^\d{1,7}$/.test(word) && Number(word) >= least && Number(word) <= most ? Number(word) : undefined);
+
+const rateWithin = (least: number, most: number) => (word: string): number | undefined => (
+  /^\d{1,12}$/.test(word) && Number(word) >= least && Number(word) <= most ? Number(word) : undefined);
 
 const clockWithin = (least: number, most = LONGEST, zero = false) => (word: string): number | undefined => {
   const seconds = parseAsaClock(word);
@@ -197,6 +201,30 @@ export class AsaServicePolicyCommands implements AsaServicePolicyHost {
     return '';
   }
 
+  police(text: string | undefined, present: boolean): string {
+    const { police, buckets } = this.actions!.settings;
+    const words = WordCursor.of(text);
+    if (!present && words.done()) {
+      if (police.size === 0) return ASA_INVALID_INPUT;
+      police.clear();
+      buckets.clear();
+      return '';
+    }
+    const direction = words.require((word) => POLICE_DIRECTIONS.find((each) => each === word));
+    if (present || !words.done()) {
+      const bitsPerSecond = words.require(rateWithin(8000, 100_000_000_000));
+      const burstBytes = /^\d/.test(words.peek() ?? '') ? words.require(rateWithin(1000, 25_600_000_000)) : undefined;
+      const action = (): 'drop' | 'transmit' => words.require((word) => (word === 'drop' || word === 'transmit' ? word : undefined));
+      const conformAction = words.accept('conform-action') ? action() : undefined;
+      const exceedAction = conformAction !== undefined && words.accept('exceed-action') ? action() : 'drop';
+      words.finish();
+      if (present) police.set(direction, { bitsPerSecond, burstBytes, conformAction: conformAction ?? 'transmit', exceedAction });
+    }
+    if (!present && !police.delete(direction)) return ASA_INVALID_INPUT;
+    for (const key of [...buckets.keys()]) if (key.endsWith(` ${direction}`)) buckets.delete(key);
+    return '';
+  }
+
   inspect(text: string, present: boolean): string {
     const { settings, className } = this.actions!;
     const words = WordCursor.of(text);
@@ -315,6 +343,8 @@ export class AsaServicePolicyCommands implements AsaServicePolicyHost {
       if (wanted === '') return ASA_INCOMPLETE;
       if (!ASA_INSPECTIONS.some(({ name }) => name === wanted || name.startsWith(`${wanted} `))) return ASA_INVALID_INPUT;
       only = (kind, name) => kind === 'inspect' && (name === wanted || name.startsWith(`${wanted} `));
+    } else if (words.accept('police')) {
+      only = (kind) => kind === 'police';
     } else if (words.accept('set')) {
       words.expect('connection');
       only = (kind) => kind === 'connection';
