@@ -4,7 +4,7 @@ import type { AsaConfigurationHost } from '@/cli/vendors/asa/asaConfigurationFam
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_NAT_SECTIONS, ASA_PROFILE } from '../AsaProfile';
 import { DEFAULT_UNREACHABLE_RATE } from '../AsaIcmpRules';
-import { ASA_DEFAULT_PAGE, ASA_DEFAULT_WIDTH } from '../AsaRunningState';
+import { ASA_DEFAULT_PAGE, ASA_DEFAULT_WIDTH, DNS_DEFAULT_RETRIES, DNS_DEFAULT_TIMEOUT } from '../AsaRunningState';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
 import type { AsaAdministration } from './AsaAdministration';
 import { interfacesBootShutdown } from '@/network/devices/inspection/InterfaceStatusView';
@@ -97,7 +97,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     const lines = [
       `hostname ${fw.getName()}`,
       ...administration.early,
-      'names', ...[...state.names].map(([name, address]) => `name ${address} ${name}`),
+      state.namesShown ? 'names' : 'no names', ...state.nameLines(),
       ...this.multicast().routingLines(),
       '!', ...this.interfaceLines(),
       ...policy.timeRangeLines(),
@@ -216,6 +216,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...[...dnsGroups].flatMap(([name, group]) => [
         `dns server-group ${name}`,
         ...group.servers.map((server) => ` name-server ${server}`),
+        ...(group.retries === DNS_DEFAULT_RETRIES ? [] : [` retries ${group.retries}`]),
+        ...(group.timeout === DNS_DEFAULT_TIMEOUT ? [] : [` timeout ${group.timeout}`]),
         ...(group.domain === '' ? [] : [` domain-name ${group.domain}`]),
       ]),
     ];

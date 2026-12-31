@@ -125,7 +125,7 @@ export interface IPv6RouterContext {
    * answer is the router's business, so it settles its own awaiters.
    */
   onIcmpv6EchoReply?(payload: {
-    fromIp: string; toIp: string; id: number; seq: number; hopLimit: number;
+    fromIp: string; toIp: string; id: number; seq: number; hopLimit: number; dataSize?: number; data?: readonly number[];
   }): void;
   onIcmpv6EchoFailed?(payload: { fromIp: string; reason: string }): void;
   /**
@@ -711,10 +711,10 @@ export class IPv6DataPlane {
   /** Put one Echo Request on the wire; the caller awaits the reply. */
   sendEchoRequest(
     egress: IPv6EgressResolution, destIP: IPv6Address,
-    id: number, seq: number, dataSize: number, hopLimit?: number,
+    id: number, seq: number, dataSize: number, hopLimit?: number, data?: readonly number[],
   ): void {
     this.v6Counters.outRequests++;
-    const echo = createICMPv6EchoRequest(id, seq, dataSize);
+    const echo = createICMPv6EchoRequest(id, seq, dataSize, data);
     const pkt = createIPv6Packet(
       egress.sourceIP, destIP, IP_PROTO_ICMPV6,
       hopLimit ?? this.defaultHopLimit, echo, 8 + dataSize,
@@ -805,7 +805,7 @@ export class IPv6DataPlane {
       toIp: ipv6.destinationIP.toString(),
       id: icmpv6.id ?? 0,
       seq: icmpv6.sequence ?? 0,
-      hopLimit: ipv6.hopLimit,
+      hopLimit: ipv6.hopLimit, dataSize: icmpv6.dataSize, data: icmpv6.data,
     });
   }
 

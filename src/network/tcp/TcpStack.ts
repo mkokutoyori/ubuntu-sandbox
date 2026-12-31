@@ -1396,6 +1396,8 @@ export class TcpStack {
     return null;
   }
 
+  localPortTaken(port: PortNumber, remoteIp: string, remotePort: number): boolean { return this.bindConflicts(port, remoteIp, remotePort, false); }
+
   through(iface: string): TcpStack {
     const connect: TcpStack['connect'] = (address, port, opts) => this.connect(address, port, { ...opts, iface });
     return new Proxy<TcpStack>(this, { get: (stack, key, bound) => (key === 'connect' ? connect : Reflect.get(stack, key, bound)) });

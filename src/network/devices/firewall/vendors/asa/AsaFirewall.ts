@@ -73,7 +73,7 @@ import { AsaDhcp } from './dhcp/AsaDhcp';
 import { AsaFailover } from './failover/AsaFailover';
 import { serialNumberOf } from '../../ha/FirewallHa';
 import { AsaRouting } from './routing/AsaRouting';
-import { AsaRunningState, ASA_KEY_EXCHANGE_GROUPS, ASA_DEFAULT_DNS_GROUP } from './AsaRunningState';
+import { AsaRunningState, ASA_KEY_EXCHANGE_GROUPS, ASA_DEFAULT_DNS_GROUP, DNS_DEFAULT_RETRIES, DNS_DEFAULT_TIMEOUT } from './AsaRunningState';
 import { ciscoSshIdentification } from '../../../../protocols/ssh/serverIdentification';
 
 const portsLeftUp = (lines: readonly string[]): readonly string[] => lines.flatMap((line, at) => {
@@ -995,7 +995,7 @@ export class AsaFirewall extends Firewall {
       const nameif = port === undefined ? undefined : this.getZoneTable().zoneOf(port);
       return nameif !== undefined && this.state.dnsLookupInterfaces.has(nameif);
     });
-    this.getDnsClient().applySettings({ primary: reachable[0] ?? '', secondary: reachable[1] ?? '', domain: group?.domain ?? '' });
+    this.getDnsClient().applySettings({ primary: reachable[0] ?? '', secondary: reachable[1] ?? '', further: reachable.slice(2), domain: group?.domain ?? '', retries: group?.retries ?? DNS_DEFAULT_RETRIES, timeoutMs: (group?.timeout ?? DNS_DEFAULT_TIMEOUT) * 1000 });
   }
 
   trackChanged(track: number, up: boolean): void {

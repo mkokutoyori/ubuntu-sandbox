@@ -39,7 +39,7 @@ export interface FirewallIpv6Deps {
   scheduler(): IScheduler;
   managementAllows(iface: string, service: string): boolean;
   onEchoReply(payload: {
-    fromIp: string; toIp: string; id: number; seq: number; hopLimit: number;
+    fromIp: string; toIp: string; id: number; seq: number; hopLimit: number; dataSize?: number; data?: readonly number[];
   }): void;
   onEchoFailed?(payload: { fromIp: string; reason: string }): void;
   transitDecision(probe: PolicyProbe): PolicyDecision;

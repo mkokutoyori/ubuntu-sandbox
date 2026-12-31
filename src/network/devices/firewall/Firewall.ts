@@ -162,7 +162,7 @@ import { deliverLocally } from './l3/LocalDelivery';
 import { ControlPlaneUdpEndpoint } from '../udp/ControlPlaneUdpEndpoint';
 import { dhcpServerId, type FirewallDhcp } from './l3/FirewallDhcp';
 import { DeviceInventory, observationOf, type DetectedDevice } from './identity/DeviceInventory';
-import type { TcpSocket, TcpStack } from '../../tcp/TcpStack';
+import type { TcpConnectOptions, TcpSocket, TcpStack } from '../../tcp/TcpStack';
 import type { TcpInfo } from '../../tcp/TcpInfo';
 import { buildFirewallAgents } from './FirewallAgents';
 import { AccessMatrix, SUPER_ADMIN } from './authz/AccessMatrix';
@@ -228,7 +228,7 @@ import { SslOffload, type SslOffloadMode } from './inspection/SslOffload';
 import { ModeCfgPool } from './vpn/ModeCfgPool';
 import type { CryptoMapEntry, IkeConfigReply, IkeConfigRequest } from '../../ipsec/IPSecTypes';
 import type { NtpAgent } from '../../ntp/NtpAgent';
-import { FirewallPing, hostAddressOf, isPingRefusal, type FirewallPingEgress } from './diag/FirewallPing';
+import { FirewallPing, hostAddressOf, isPingRefusal, type EchoSettings, type FirewallPingEgress } from './diag/FirewallPing';
 import type { TracedRoute } from './diag/FirewallTraceroute';
 import { inSameSubnet, ipv4MulticastToMac, isMulticastIpv4, isValidIPv4, isValidIPv6, uint32ToIp } from '../../core/ip';
 import { Logger } from '../../core/Logger';
@@ -1294,8 +1294,8 @@ export class Firewall extends Equipment {
 
   resolvedAddressOf(target: string): string | null { return hostAddressOf(target, { resolveName: (name) => this.resolveHostName(name) }); }
 
-  probeTcp(address: string, port: number): boolean {
-    const socket = this.tcp.connect(address, port);
+  probeTcp(address: string, port: number, opts: Pick<TcpConnectOptions, 'localIp' | 'localPort'> = {}): boolean {
+    const socket = this.tcp.connect(address, port, opts);
     const established = socket !== null && socket.state === 'established';
     socket?.close();
     return established;
@@ -1331,7 +1331,7 @@ export class Firewall extends Equipment {
     return lines.join('\n');
   }
 
-  beginPing(target: string) { return this.ping.begin(target); }
+  beginPing(target: string, asked?: EchoSettings) { return this.ping.begin(target, asked); }
 
   private answersEcho(address: string): boolean {
     const run = this.ping.begin(address);
@@ -1423,6 +1423,10 @@ export class Firewall extends Equipment {
     if (literal) return false;
     const answered = family === 'ipv4' ? this.resolveHostName(name) : this.resolveHostName6(name);
     return answered === null && this.dnsClient.awaitingReply(name, family);
+  }
+
+  async awaitHostReply(name: string): Promise<string | null> {
+    return (await this.dnsClient.awaitReply(name)).find(isValidIPv4) ?? null;
   }
 
   async awaitHostName(name: string, family: 'ipv4' | 'ipv6' = 'ipv4'): Promise<void> {
