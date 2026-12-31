@@ -6,7 +6,8 @@ import { timeTicksOfMs } from '@/network/snmp/types';
 export function linuxNetSnmpHost(ctx: LinuxCommandContext): NetSnmpHost {
   return {
     resolveHostname: (name) => ctx.net.resolveHostname(name),
-    openSession: (processName) => ctx.net.openSnmpSession(processName),
+    resolveHostname6: (name) => ctx.net.resolveHostname6(name),
+    openSession: (processName, socket) => ctx.net.openSnmpSession(processName, socket),
     homeDirectory: () => {
       const users = ctx.executor.userMgr;
       return users.getUser(users.currentUser)?.home ?? '/root';

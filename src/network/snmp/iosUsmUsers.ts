@@ -16,9 +16,8 @@ const SECURITY_LEVELS: Readonly<Record<SnmpV3Level, UsmSecurityLevel>> = {
 
 export const securityLevelOf = (level: SnmpV3Level | undefined): UsmSecurityLevel => SECURITY_LEVELS[level ?? 'noauth'];
 
-function privacyOf(algorithm: SnmpPrivAlgo, keyBits: number | undefined): UsmPrivProtocol | null {
-  if (algorithm === 'des') return 'des';
-  if (algorithm === '3des') return null;
+function privacyOf(algorithm: SnmpPrivAlgo, keyBits: number | undefined): UsmPrivProtocol {
+  if (algorithm !== 'aes') return algorithm;
   if (keyBits === 192) return 'aes192-cisco';
   return keyBits === 256 ? 'aes256-cisco' : 'aes128';
 }
@@ -26,9 +25,8 @@ function privacyOf(algorithm: SnmpPrivAlgo, keyBits: number | undefined): UsmPri
 function credentialsOf(user: SnmpUser): UsmCredentials {
   if (user.authAlgo === undefined || user.authPassword === undefined) return {};
   const auth = { protocol: user.authAlgo === 'sha' ? 'sha1' as const : 'md5' as const, passphrase: user.authPassword };
-  const privacy = user.privAlgo === undefined ? null : privacyOf(user.privAlgo, user.privKeyBits);
-  if (privacy === null || user.privPassword === undefined) return { auth };
-  return { auth, priv: { protocol: privacy, passphrase: user.privPassword } };
+  if (user.privAlgo === undefined || user.privPassword === undefined) return { auth };
+  return { auth, priv: { protocol: privacyOf(user.privAlgo, user.privKeyBits), passphrase: user.privPassword } };
 }
 
 function usmUsersOf(service: SnmpService): UsmAgentUser[] {

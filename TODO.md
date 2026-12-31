@@ -2271,7 +2271,7 @@ machine prend, ce qui est pire que l'inverse. Il faudrait la liste
 attestee des types que CE simulateur sait emettre — `getEnabledTraps`
 en connait trois.
 
-### [snmp] Les formes SNMPv3 de VRP et d'IOS qui restent inertes
+### [snmp] Les formes SNMPv3 de VRP qui restent inertes
 Depuis le lot « une vue MIB filtre vraiment », `mib-view` est EVALUE :
 la vue nommee par une communaute decide, OID par OID, de ce qu'elle
 peut lire, selon la regle du sous-arbre le plus long (RFC 3415).
@@ -2282,7 +2282,7 @@ pas honorer : `group v3`, `usm-user v3`, `packet max-size`,
 `target-host trap-hostname` / `trap-paramsname`. Elles vont dans
 `SnmpService.recordVrpLine`, sont rendues telles qu'ecrites, et rien ne
 les lit.
-**Mesure** : un `usm-user v3` (VRP) ou un `snmp-server user ... v3` (IOS) declare ne permet aucune requete v3. Le modele USM existe
+**Mesure** : un `usm-user v3` (VRP) declare ne permet aucune requete v3 ; `snmp-server user ... v3` d'IOS est evalue (`secureIosAgent`). Le modele USM existe
 (`src/network/snmp/v3/`, `SnmpAgent.setSecurity`) et sert le FortiGate et le `snmpd` de Linux ; `SnmpService` des routeurs ne lui passe pas encore ses utilisateurs.
 **Pourquoi ce n'est pas ferme** : les refuser casserait le rejeu d'une
 configuration reelle et les ferait disparaitre a l'import d'une
@@ -2327,7 +2327,9 @@ propres adresses de groupe ; NTP, BFD, RADIUS et SNMP sont les memes
 protocoles sur une autre couche 3) — et non la suite mecanique du socle.
 Le socle, lui, a un appelant reel (la table de ports du plan de controle,
 ou TFTP et le client DNS se lient), donc ce n'est pas un moteur sans
-porte.
+porte. Le moteur SNMP, lui, lit deja les deux familles (ASA, FortiGate et
+net-snmp de Linux) : pour un routeur, seul manque le raccord de
+`receiveControlPlaneUdp`.
 
 ### [ssh] le nom NON RESOLU cote SSH d'IOS n'est pas atteste
 **Constat.** `sshDialect.ts` porte les trois issues d'echec d'IOS sur
@@ -6452,7 +6454,7 @@ Measured against FortiOS 7.6.2 build3462. Not closed: access profile `admintimeo
 
 ## FortiOS system settings (corpus `fortios-sysglobal-corpus.txt`, 25 answers listed)
 
-Measured against FortiOS 7.6.2 build3462. Accepted by the real box, stored and rendered here, read by no engine yet (rule-6 nuance): the tables `system fortiguard`, `system central-management` and `system replacemsg-group`; the global settings `language`, `ssl-min-proto-version`, `admin-ssh-v1`, `daily-restart`, `check-reset-range`, `wireless-controller`, `traffic-priority`, `gui-ipv6`, `remoteauthtimeout`, `ldapconntimeout`, `proxy-auth-timeout`, `refresh`, `admin-console-timeout`, `management-vdom`; the sysinfo `engine-id`, `engine-id-type`, `append-index`, `non-mgmt-vdom-query`. `system snmp user` exists but REFUSES `auth-no-priv` and `auth-priv`: the agent has no SNMPv3 user-based security model, and storing credentials nobody checks would be worse than refusing them. Not closed: duplicate SNMP community name (-5, needs the sibling entries in the commit context), the single-address form of an SNMP host `ip`, HA `hbdev` interface check at `set` time, the `ntpserver` attribute set, `get system ntp` and `get system snmp sysinfo` listings, `admin-server-cert` node check, `admin-https-redirect` gate, entries `g1`/`u1` left by an earlier capture on the real box.
+Measured against FortiOS 7.6.2 build3462. Accepted by the real box, stored and rendered here, read by no engine yet (rule-6 nuance): the tables `system fortiguard`, `system central-management` and `system replacemsg-group`; the global settings `language`, `ssl-min-proto-version`, `admin-ssh-v1`, `daily-restart`, `check-reset-range`, `wireless-controller`, `traffic-priority`, `gui-ipv6`, `remoteauthtimeout`, `ldapconntimeout`, `proxy-auth-timeout`, `refresh`, `admin-console-timeout`, `management-vdom`; the sysinfo `engine-id`, `engine-id-type`, `append-index`, `non-mgmt-vdom-query`. Not closed: duplicate SNMP community name (-5, needs the sibling entries in the commit context), the single-address form of an SNMP host `ip`, HA `hbdev` interface check at `set` time, the `ntpserver` attribute set, `get system ntp` and `get system snmp sysinfo` listings, `admin-server-cert` node check, `admin-https-redirect` gate, entries `g1`/`u1` left by an earlier capture on the real box.
 
 ## FortiOS users (corpus `fortios-users-corpus.txt`, 26 answers listed)
 
@@ -7615,7 +7617,7 @@ Texts kept without an official capture: the `show xlate` line of a static port t
 Troubleshooting views: `show conn long`, `packet-tracer ... detailed` (accepted, prints the ordinary phases: the rule dump of a real ASA is made of memory addresses), `packet-tracer ... xml|transmit|persist` (refused), `show capture ... decode|trace`, `capture ... trace|real-time|headers-only` (refused), the text of an 802.1Q or unknown-protocol packet, the layout of `dump` and the `[Stopped - ...]` label come from no captured output. The HTTPS download of a capture does not exist. Blocked by: no source found; a real ASA output settles them.
 Time: the source named by `show clock detail` while neither a manual setting nor NTP rules is `hardware calendar`, without a source; the ASA steps to its NTP server whatever the gap (the reference only says that NTP overrides the time set by hand); IPv6 NTP servers and `ntp authentication-key ... 8` are refused.
 Banners: `banner asdm` is stored and rendered without effect (no ASDM); the failover state that 9.22 adds to `banner motd` is not printed.
-SNMP: traps `config`, `connection-limit-reached`, `entity`, `ikev2`, `link-threshold`, `memory-threshold`, `cpu threshold rising`, `nat`, `remote-access`, `cluster-state`, `failover-state`, `peer-flap` and `snmp warmstart` are stored and rendered, none is sent (`snmp authentication|linkup|linkdown|coldstart`, `syslog` and `ipsec` are). Refused: `priv 3des` (the USM engine has no 3DES), `community 8`, `host-group`, `user-list`, `enable oid`, IPv6 stations. `show snmp-server group` names the hosts' own communities too, without a source.
+SNMP: traps `config`, `connection-limit-reached`, `entity`, `ikev2`, `link-threshold`, `memory-threshold`, `cpu threshold rising`, `nat`, `remote-access`, `cluster-state`, `failover-state`, `peer-flap` and `snmp warmstart` are stored and rendered, none is sent (`snmp authentication|linkup|linkdown|coldstart`, `syslog` and `ipsec` are). Refused: `community 8` (the cipher of the encrypted form is not documented) and `enable oid`; `host-group` over an IPv6 object (the 9.16 guide says it does not support IPv6, 9.17 adds it) or a name. `show snmp-server group` names the hosts' own communities too, without a source. Without a source either: the message of a refused association (more than 4000 hosts, a user list of one user, a user still named), answered with the generic invalid input marker; `poll` written in the running configuration of a host group typed without a role; how long `show snmp-server host` keeps a member of a group that stopped polling (it stays until the SNMP configuration is cleared). The limit on trap destinations is not enforced: the same guide says 128 and, further, unlimited; the 128 active polling destinations are not counted.
 System: `management-access` is stored and rendered without effect; `icmp unreachable rate-limit` too (no rate is applied to the messages of the box); `show version` leaves out the lines that would be invented (image file, compilation date, licences); `show memory detail`, `show cpu detailed`, `show processes`, `show resource usage` are absent (no engine measures them).
 SLA and tracking: `sla monitor` runs only `type echo protocol ipIcmpEcho` (the ASA has no other), on the IP SLA engine of the routers. The line `Number of Octets Used by this Entry` of `show sla monitor operational-state` is left out (a memory size nothing measures) and `ageout` is bounded at 2073600 like IOS, without an ASA source. Message 622001 (tracked route added or removed) is not written: its text was not read. `route ... tunneled` is refused.
 Route maps and policy based routing: refused because nothing evaluates them, `match ip route-source`, `match ipv6 address`, `set automatic-tag`, `set ip next-hop peer-address`, every `ipv6` form, `policy-route path-monitoring`, and `prefix-list sequence-number`. Kept without a source: an extended access list used on a route reads its source as the network and its destination as the mask (the IOS reading), `prefix-lists:` in `show route-map`, the `refcount` of `show prefix-list`, the PBR-LOOKUP phase of `packet-tracer`, and a route map named by `redistribute` that does not exist (it lets nothing through). Policy routing is IPv4 only.

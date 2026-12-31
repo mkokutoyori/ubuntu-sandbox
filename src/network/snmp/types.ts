@@ -1,5 +1,6 @@
 import type { UsmSecurityLevel } from './v3/SnmpV3Message';
 import type { MibViewEntry } from './mibView';
+import type { SnmpSource } from './SnmpSource';
 import type { NetworkPdu } from '@/network/core/NetworkPdu';
 import type { PortNumber } from '@/network/core/ports/PortNumber';
 import type { IPAddress } from '@/network/core/types';
@@ -114,7 +115,7 @@ export interface SnmpCommunityAcl {
   viewName?: string;
   queryPorts?: Partial<Record<SnmpVersion, PortNumber>>;
   interfaceNames?: readonly string[];
-  source?: { readonly network: number; readonly mask: number };
+  sources?: readonly SnmpSource[];
 }
 
 export interface SnmpTrapHost {

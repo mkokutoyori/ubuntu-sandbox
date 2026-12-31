@@ -1,4 +1,5 @@
-import type { IPAddress } from '../../core/types';
+import type { DialAddress } from '../../tcp/dial';
+import { udpPeerText } from '../Endpoint';
 import {
   formatObjectIdentifier, formatVariable, type NetSnmpOutputOptions,
 } from '../netsnmp/NetSnmpOutput';
@@ -19,7 +20,7 @@ export interface TrapFormatContext {
   readonly nowMs: number;
   readonly localFields: (epochMs: number) => CalendarFields;
   readonly numericAddresses: boolean;
-  readonly reverseName: (address: IPAddress) => string | null;
+  readonly reverseName: (address: DialAddress) => string | null;
   readonly output: NetSnmpOutputOptions;
 }
 
@@ -80,7 +81,7 @@ function sourceAddressText(notification: ReceivedNotification, hostName: boolean
     const name = context.reverseName(source);
     return name ?? UNKNOWN_ADDRESS;
   }
-  return `UDP: [${source}]:${sourcePort}->[${local}]:${localPort}`;
+  return udpPeerText(source, sourcePort, local, localPort);
 }
 
 function agentName(notification: ReceivedNotification, context: TrapFormatContext): string {

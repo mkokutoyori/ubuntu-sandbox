@@ -1073,7 +1073,11 @@ export class AsaFirewall extends Firewall {
   }
 
   protected override servesSnmpTo(iface: string, packet: IPv4Packet): boolean {
-    return this.snmpServer.serves(this.getZoneTable().zoneOf(iface), packet.sourceIP.toString());
+    return this.snmpServer.serves(iface, packet.sourceIP);
+  }
+
+  protected override servesSnmp6To(iface: string, packet: IPv6Packet): boolean {
+    return this.snmpServer.serves(iface, packet.sourceIP);
   }
 
   refreshSnmpAccess(nameifs: ReadonlySet<string>): void {

@@ -1,5 +1,6 @@
 import type { UsmSecurityLevel } from '../v3/SnmpV3Message';
 import { IPAddress } from '../../core/types';
+import type { DialAddress } from '../../tcp/dial';
 import { OID_SYS_UPTIME, v, vb, type SnmpMessage, type SnmpVarBinding } from '../types';
 import { OID_SNMP_TRAP_OID, OID_SNMP_TRAPS } from '../SnmpNotification';
 
@@ -30,16 +31,16 @@ export interface ReceivedNotification {
   readonly time: number;
   readonly requestId: number;
   readonly original: SnmpMessage;
-  readonly source: IPAddress;
+  readonly source: DialAddress;
   readonly sourcePort: number;
-  readonly local: IPAddress;
+  readonly local: DialAddress;
   readonly localPort: number;
 }
 
 export interface NotificationEndpoints {
-  readonly source: IPAddress;
+  readonly source: DialAddress;
   readonly sourcePort: number;
-  readonly local: IPAddress;
+  readonly local: DialAddress;
   readonly localPort: number;
 }
 

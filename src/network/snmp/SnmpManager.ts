@@ -1,7 +1,7 @@
 import type { IScheduler } from '@/events/Scheduler';
 import { TimerSet } from '@/events/TimerSet';
-import type { IPAddress } from '../core/types';
 import type { PortNumber } from '../core/ports/PortNumber';
+import type { DialAddress } from '../tcp/dial';
 import type { UsmSessionSecurity } from './v3/UsmClient';
 import type { UsmFault } from './v3/UsmEngine';
 import { v, vb, type SnmpPacket, type SnmpVarBinding, type SnmpVersion } from './types';
@@ -9,7 +9,7 @@ import { v, vb, type SnmpPacket, type SnmpVarBinding, type SnmpVersion } from '.
 export type SnmpQueryPdu = 'get-request' | 'get-next-request' | 'inform-request' | 'set-request' | 'get-bulk-request';
 
 export interface SnmpQuery {
-  readonly server: IPAddress;
+  readonly server: DialAddress;
   readonly port: PortNumber;
   readonly community: string;
   readonly version: SnmpVersion;
@@ -87,7 +87,7 @@ export class SnmpManager {
     });
   }
 
-  accept(sender: IPAddress, senderPort: PortNumber, packet: SnmpPacket): boolean {
+  accept(sender: DialAddress, senderPort: PortNumber, packet: SnmpPacket): boolean {
     if (packet.pduType !== 'get-response' && packet.pduType !== 'report') return false;
     const entry = this.pending.get(packet.requestId);
     if (!entry) return false;

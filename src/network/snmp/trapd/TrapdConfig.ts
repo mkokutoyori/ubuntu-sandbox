@@ -1,18 +1,14 @@
 import type { UsmSecurityLevel } from '../v3/SnmpV3Message';
 import { parseCreateUser, PASSPHRASE_TOO_SHORT, securityLevelOf, type UsmUserDirective } from '../v3/UsmOptions';
-import { IPAddress, SubnetMask } from '../../core/types';
+import { IPAddress, IPv6Address, SubnetMask } from '../../core/types';
+import { hostMask128, ipv6ToBigInt, prefixMask128 } from '../../core/Ipv6Arithmetic';
+import type { SnmpSource } from '../SnmpSource';
 import { oidCompare } from '../types';
 import type { MibViewEntry } from '../mibView';
 import { applyOutputToggles, defaultOutputOptions, type NetSnmpOutputOptions } from '../netsnmp/NetSnmpOutput';
 import { parseObjectIdentifier } from '../netsnmp/NetSnmpOid';
 
 export type AuthType = 'log' | 'execute' | 'net';
-
-export interface SourceMatcher {
-  readonly network: number;
-  readonly mask: number;
-}
-
 
 export type ViewReference =
   | { readonly kind: 'subtree'; readonly oid: string }
@@ -22,7 +18,7 @@ export interface AuthCommunityRule {
   readonly types: ReadonlySet<AuthType>;
   readonly community: string;
   readonly version: 'v1' | 'v2c' | 'any';
-  readonly source: SourceMatcher;
+  readonly sources: readonly SnmpSource[];
   readonly view: ViewReference;
 }
 
@@ -90,6 +86,7 @@ export function configWords(text: string): string[] {
 
 export interface TrapdConfigHost {
   resolveHost(name: string): IPAddress | null;
+  resolveHost6(name: string): readonly IPv6Address[] | { readonly error: string };
   mibSearchPath(): string;
 }
 
@@ -207,28 +204,47 @@ function parseBoolean(word: string): boolean | null {
   return null;
 }
 
-export function parseSource(text: string, host: TrapdConfigHost): { source: SourceMatcher } | { error: string } {
-  if (text === 'default') return { source: { network: 0, mask: 0 } };
+export type ParsedSources = { readonly sources: readonly SnmpSource[] } | { readonly error: string };
+
+function splitSource(text: string): { address: string; mask: string } {
   const slash = text.indexOf('/');
-  const addressText = slash < 0 ? text : text.slice(0, slash);
-  const maskText = slash < 0 ? '' : text.slice(slash + 1);
-  const address = IPAddress.tryParse(addressText) ?? host.resolveHost(addressText);
+  return slash < 0 ? { address: text, mask: '' } : { address: text.slice(0, slash), mask: text.slice(slash + 1) };
+}
+
+function parseMask<M>(text: string, longest: number, prefix: (length: number) => M, literal: (text: string) => M | null): { mask: M } | { error: string } {
+  if (text === '') return { mask: prefix(longest) };
+  if (/^\d+$/.test(text)) return Number(text) > longest ? { error: 'bad mask length' } : { mask: prefix(Number(text)) };
+  const mask = literal(text);
+  return mask === null ? { error: 'bad mask' } : { mask };
+}
+
+export function parseIpv4Source(text: string, host: TrapdConfigHost): ParsedSources {
+  if (text === 'default') return { sources: [{ family: 'ipv4', network: 0, mask: 0 }] };
+  const typed = splitSource(text);
+  const address = IPAddress.tryParse(typed.address) ?? host.resolveHost(typed.address);
   if (address === null) return { error: 'cannot resolve IPv4 source hostname' };
-  let mask = 0xffffffff;
-  if (maskText !== '') {
-    if (/^\d+$/.test(maskText)) {
-      const length = Number(maskText);
-      if (length < 0 || length > 32) return { error: 'bad mask length' };
-      mask = length === 0 ? 0 : SubnetMask.fromCIDR(length).toUint32();
-    } else {
-      const dotted = IPAddress.tryParse(maskText);
-      if (dotted === null) return { error: 'bad mask' };
-      mask = dotted.toUint32();
-    }
-  }
+  const parsed = parseMask(typed.mask, 32, (length) => (length === 0 ? 0 : SubnetMask.fromCIDR(length).toUint32()), (dotted) => IPAddress.tryParse(dotted)?.toUint32() ?? null);
+  if ('error' in parsed) return parsed;
   const network = address.toUint32();
-  if ((network & ~mask) >>> 0 !== 0) return { error: 'source/mask mismatch' };
-  return { source: { network, mask } };
+  return (network & ~parsed.mask) >>> 0 !== 0 ? { error: 'source/mask mismatch' } : { sources: [{ family: 'ipv4', network, mask: parsed.mask }] };
+}
+
+export function parseIpv6Source(text: string, host: TrapdConfigHost): ParsedSources {
+  if (text === 'default') return { sources: [{ family: 'ipv6', network: 0n, mask: 0n }] };
+  const typed = splitSource(text);
+  const literal = (word: string): bigint | null => {
+    const address = word.includes(':') ? IPv6Address.tryParse(word) : null;
+    return address === null ? null : ipv6ToBigInt(address);
+  };
+  const parsed = parseMask(typed.mask, 128, prefixMask128, literal);
+  if ('error' in parsed) return parsed;
+  const numeric = literal(typed.address);
+  if (numeric === null && IPAddress.tryParse(typed.address) !== null) return { sources: [] };
+  const resolved = numeric === null ? host.resolveHost6(typed.address) : [];
+  if ('error' in resolved) return resolved;
+  const networks = numeric === null ? resolved.map(ipv6ToBigInt) : [numeric];
+  if (networks.some((network) => (network & hostMask128(parsed.mask)) !== 0n)) return { error: 'source/mask mismatch' };
+  return { sources: networks.map((network) => ({ family: 'ipv6', network, mask: parsed.mask })) };
 }
 
 function parseAuthTypes(text: string, report: (message: string) => void): ReadonlySet<AuthType> {
@@ -303,12 +319,13 @@ function parseAuthCommunity(line: string, host: TrapdConfigHost, report: (messag
       view = parsed;
     }
   }
-  const source = parseSource(sourceText, host);
-  if ('error' in source) {
-    report(source.error);
-    return null;
-  }
-  return { types, community, version, source: source.source, view };
+  const sources = [parseIpv4Source, parseIpv6Source].flatMap((parse) => {
+    const parsed = parse(sourceText, host);
+    if ('sources' in parsed) return parsed.sources;
+    report(parsed.error);
+    return [];
+  });
+  return { types, community, version, sources, view };
 }
 
 export function parseView(line: string, host: TrapdConfigHost, report: (message: string) => void): { name: string; subtree: MibViewEntry } | null {
