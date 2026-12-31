@@ -6,7 +6,7 @@
  * monitoring, echo and authentication of the template, IPv6 only interfaces, what stateful failover copies) and the 9.1 one for the 8341-50000 range of the replication rate;
  * show failover and show monitor-interface print `v4/link-local`. Everything is read on the wire or on the units after the active one
  * loses its power.
- * Measured on the parent tree: 17 of the 21 cases fall. The four others pass either way: the two witnesses (the pair forms, and the hold
+ * Measured on the parent tree: 18 of the 22 cases fall. The four others pass either way: the two witnesses (the pair forms, and the hold
  * time without BFD), and the two refusals (a standby address outside the prefix, a rate outside the range), which the parent tree
  * refuses too because it knows neither keyword.
  */
@@ -338,6 +338,13 @@ describe('failover health-check bfd', () => {
     clock.advance(20_000);
     expect(await state(one)).toBe('Primary - Active');
     expect(await state(two)).toBe('Secondary - Standby Ready');
+  });
+
+  it('comes back from the saved configuration, its template being read first', async () => {
+    const unit = new AsaFirewall('firewall-cisco', 'ALONE', 0, 0);
+    await type(unit, 'enable', 'configure terminal', ...TEMPLATE, 'interface GigabitEthernet0/2', 'no shutdown', 'exit', 'failover lan unit primary',
+      'failover lan interface FO GigabitEthernet0/2', 'failover interface ip FO 10.9.9.1 255.255.255.0 standby 10.9.9.2', ...WATCH, 'failover', 'write memory', 'reload', 'enable');
+    expect(await type(unit, 'show running-config failover')).toContain('failover health-check bfd failover-temp');
   });
 
   it('wants an existing single-hop template, keeps it while it is used, and refuses what it cannot honour', async () => {
