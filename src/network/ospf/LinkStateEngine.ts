@@ -1,3 +1,4 @@
+import { LsaOriginationThrottle, PacketPacer, type OspfPacing, type OspfThrottle } from './LsaPacing';
 import {
   OSPFConfig, OSPFInterface, OSPFNeighbor, OSPFNeighborState, OSPFNeighborEvent, OSPFInterfaceOptions,
   OSPFInterfaceState, OSPFArea, OSPFAreaType, OSPFNetworkType, OSPFPacketStats, OSPFLsuRetransmission, LSA,
@@ -48,6 +49,7 @@ function lsaContents(lsa: LSA): string {
   return JSON.stringify(contents);
 }
 
+const DEFAULT_LSA_THROTTLE: OspfThrottle = { initial: 0, hold: OSPF_MIN_LS_INTERVAL * 1000, max: OSPF_MIN_LS_INTERVAL * 1000 };
 const FLOODING_STATES: ReadonlySet<OSPFNeighborState> = new Set<OSPFNeighborState>(['Exchange', 'Loading', 'Full']);
 
 export interface RedistributedRoute {
@@ -699,15 +701,17 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       lastLength: lsas.length,
       maxLength: Math.max(resent.maxLength, lsas.length),
     };
-    this.dispatchOutgoing(iface.name, {
-      type: 'ospf',
-      version: this.version,
-      packetType: 4,
-      routerId: this.config.routerId,
-      areaId: iface.areaId,
-      numLSAs: lsas.length,
-      lsas,
-    }, neighbor.ipAddress);
+    this.pacer.send(`retransmission ${iface.name}`, this.pacing.retransmissionMs, () => {
+      this.dispatchOutgoing(iface.name, {
+        type: 'ospf',
+        version: this.version,
+        packetType: 4,
+        routerId: this.config.routerId,
+        areaId: iface.areaId,
+        numLSAs: lsas.length,
+        lsas,
+      }, neighbor.ipAddress);
+    });
     if (neighbor.lsRetransmissionList.length > 0) this.startLSURetransmitTimer(iface, neighbor);
   }
 
@@ -738,11 +742,36 @@ export abstract class LinkStateEngine implements IProtocolEngine {
   }
 
   protected minimumLsArrivalMs = OSPF_MIN_LS_ARRIVAL * 1000;
-  protected minimumLsIntervalMs = OSPF_MIN_LS_INTERVAL * 1000;
+  private lsaThrottle: OspfThrottle = DEFAULT_LSA_THROTTLE;
+  private originationThrottle = new LsaOriginationThrottle(DEFAULT_LSA_THROTTLE);
+  private pacing: OspfPacing = {};
+  private readonly pacer = new PacketPacer(() => this.now(), (milliseconds, emit) => { this.timers.setTimeout(emit, milliseconds); });
+  private secondsInLsaGroup = 0;
 
-  setLsaPacing(minimumArrivalMs: number | undefined, minimumIntervalMs: number | undefined): void {
+  setLsaPacing(minimumArrivalMs: number | undefined, throttle: OspfThrottle | undefined, pacing: OspfPacing = {}): void {
     this.minimumLsArrivalMs = minimumArrivalMs ?? OSPF_MIN_LS_ARRIVAL * 1000;
-    this.minimumLsIntervalMs = minimumIntervalMs ?? OSPF_MIN_LS_INTERVAL * 1000;
+    const { initial, hold, max } = throttle ?? DEFAULT_LSA_THROTTLE;
+    if (initial !== this.lsaThrottle.initial || hold !== this.lsaThrottle.hold || max !== this.lsaThrottle.max) {
+      this.lsaThrottle = { initial, hold, max };
+      this.originationThrottle = new LsaOriginationThrottle(this.lsaThrottle);
+    }
+    this.pacing = pacing;
+  }
+
+  getLsaPacing(): OspfPacing & { readonly arrivalMs: number; readonly throttle: OspfThrottle } {
+    return { ...this.pacing, arrivalMs: this.minimumLsArrivalMs, throttle: this.lsaThrottle };
+  }
+
+  private closesLsaGroup(): boolean {
+    this.secondsInLsaGroup += 1;
+    if (this.secondsInLsaGroup < (this.pacing.lsaGroupSec ?? 1)) return false;
+    this.secondsInLsaGroup = 0;
+    return true;
+  }
+
+  private refreshesAt(age: number, groupCloses: boolean): boolean {
+    if (this.pacing.lsaGroupSec === undefined) return age === OSPF_LS_REFRESH_TIME;
+    return age >= OSPF_LS_REFRESH_TIME && (groupCloses || age === OSPF_MAX_AGE - 1);
   }
 
   private maximumMetric: MaximumMetric | null = null;
@@ -2750,7 +2779,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       return current;
     }
     const last = this.lastOriginationAt.get(key);
-    const wait = this.batchConvergence || last === undefined ? 0 : last + this.minimumLsIntervalMs - this.now();
+    const wait = this.batchConvergence || last === undefined && this.lsaThrottle.initial === 0 ? 0 : this.originationThrottle.delayBefore(key, last, this.now());
     if (wait > 0) {
       this.deferOrigination(key, areaId, lsa, wait);
       return current ?? lsa;
@@ -2765,6 +2794,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
   }
 
   protected installOwnInstance(areaId: string, key: string, lsa: LSA): void {
+    this.originationThrottle.originated(key, this.lastOriginationAt.get(key), this.now());
     this.lastOriginationAt.set(key, this.now());
     this.lsaOriginatedCount++;
     this.installLSA(areaId, lsa);
@@ -3075,7 +3105,9 @@ export abstract class LinkStateEngine implements IProtocolEngine {
 
     const lsu = this.updateCarrying(iface, lsa);
     const destinations = iface.networkType === 'broadcast' ? [this.allSpfRouters] : receivers.map((n) => n.ipAddress);
-    for (const destination of destinations) this.dispatchOutgoing(iface.name, lsu, destination);
+    this.pacer.send(`flood ${iface.name}`, this.batchConvergence ? undefined : this.pacing.floodMs, () => {
+      for (const destination of destinations) this.dispatchOutgoing(iface.name, lsu, destination);
+    });
     return true;
   }
 
@@ -3747,6 +3779,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     if (this.flushedInstances.size > 0 && !this.isSynchronizing()) this.flushedInstances.clear();
     const flushed: { areaId: string; lsa: LSA }[] = [];
     const refreshDue: { areaId: string; lsa: LSA }[] = [];
+    const groupCloses = this.closesLsaGroup();
 
     for (const { areaId, lsas } of this.stores()) {
       for (const [key, lsa] of [...lsas]) {
@@ -3756,7 +3789,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
           this.lsArrivalTimes.delete(this.instanceKey(areaId, lsa));
           flushed.push({ areaId, lsa });
           this.graceful.topologyChanged(areaId, lsa, true);
-        } else if (lsa.advertisingRouter === this.config.routerId && lsa.lsAge === OSPF_LS_REFRESH_TIME) {
+        } else if (lsa.advertisingRouter === this.config.routerId && this.refreshesAt(lsa.lsAge, groupCloses)) {
           refreshDue.push({ areaId, lsa });
         }
       }

@@ -139,6 +139,9 @@ export interface OSPFExtraConfig {
   areaKeys: Map<string, Pick<OspfInterfaceSettings, 'authKey' | 'md5Keys'>>;
   timersLsaArrivalMs?: number;
   timersLsaIntervalMs?: number;
+  timersThrottleLsa?: { startMs: number; holdMs: number; maxMs: number };
+  timersPacingFloodMs?: number;
+  timersPacingRetransmissionMs?: number;
   shamLinks?: Map<string, { areaId: string; source: string; destination: string }>;
   distributeList?: { aclId?: string; prefixListName?: string; direction: 'in' | 'out' };
   defaultInformation?: DefaultInformationOriginate;
@@ -771,12 +774,13 @@ export class RouterOSPFIntegration {
   }
 
   private tuneProcess(engine: OSPFEngine): void {
-    const { maxMetric, timersLsaArrivalMs, timersLsaIntervalMs, spfThrottle } = this.extraConfig;
+    const { maxMetric, timersLsaArrivalMs, timersLsaIntervalMs: interval, timersThrottleLsa: lsa, timersPacingFloodMs, timersPacingRetransmissionMs, spfThrottle } = this.extraConfig;
+    const throttle = lsa === undefined ? interval === undefined ? undefined : { initial: 0, hold: interval, max: interval } : { initial: lsa.startMs, hold: lsa.holdMs, max: lsa.maxMs };
     engine.setMaximumMetric(maxMetric ?? null);
     this.filterSummaries();
     engine.setOpaqueCapability(this.isOpaqueCapable());
     engine.setGracefulHelper(this.restartHelperOf(this.extraConfig.restart));
-    engine.setLsaPacing(timersLsaArrivalMs, timersLsaIntervalMs);
+    engine.setLsaPacing(timersLsaArrivalMs, throttle, { floodMs: timersPacingFloodMs, retransmissionMs: timersPacingRetransmissionMs });
     engine.setThrottleSPF(
       spfThrottle?.initial ?? OSPF_CONSTANTS.SPF_THROTTLE_INITIAL_MS, spfThrottle?.hold ?? OSPF_CONSTANTS.SPF_THROTTLE_HOLD_MS,
       spfThrottle?.max ?? OSPF_CONSTANTS.SPF_THROTTLE_MAX_MS,

@@ -6,16 +6,22 @@ import { isAreaId } from '@/network/ospf/types';
 import { ospfv3Database, ospfv3Interfaces, ospfv3Neighbors, ospfv3Process, type Ospfv3Viewed } from '@/network/devices/shells/cisco/CiscoOspfv3Views';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INVALID_INPUT } from '../AsaMessages';
-import type { Ospf6Prefix } from '../../../routing/DynamicRoutingTypes';
+import type { Ospf6Prefix, Ospf6Protection } from '../../../routing/DynamicRoutingTypes';
 import { prefixTyped } from '../acl/AsaPrefix';
 import { WordCursor } from '../acl/WordCursor';
 import {
-  AsaOspf6Process, OSPF6_LINK_TIMERS, OSPF6_NEIGHBOR_OPTIONS, ospf6InterfaceLines, ospf6RouterLines, type AsaOspf6Neighbor, type AsaOspf6VirtualLink, type AsaOspf6Interface, type AsaOspf6Number } from '../routing/AsaOspf6State';
+  AsaOspf6Process, OSPF6_LINK_TIMERS, OSPF6_NEIGHBOR_OPTIONS, ospf6InterfaceLines, ospf6RouterLines, type AsaOspf6Neighbor, type AsaOspf6VirtualLink, type AsaOspf6Interface, type AsaOspf6Number, ASA_OSPF6_AES, type AsaOspf6Distance, type AsaOspf6Interval, type AsaOspf6Throttled } from '../routing/AsaOspf6State';
+import type { Ospfv3Cipher } from '@/network/ospf/Ospfv3Authentication';
+import { IPSEC_KEY_DIGITS, ipsecHexKey } from '@/network/devices/shells/cisco/CiscoOspfCommands';
 import { matchesTyped, setPassive } from './AsaOspfCommands';
 
 const MOST_PROCESSES = 2;
 const LONGEST_LINK_TIMER = 8192;
+const MOST_SECURITY_HOPS = 254;
 const HIGHEST_PRIORITY = 255;
+const AES_BY_KEY_DIGITS: Readonly<Record<number, Ospfv3Cipher>> = { 32: 'aes128', 48: 'aes192', 64: 'aes256' };
+const CIPHER_KEY_DIGITS: Readonly<Record<string, readonly number[]>> = { des: [16], '3des': [48], [ASA_OSPF6_AES]: Object.keys(AES_BY_KEY_DIGITS).map(Number) };
+const KEY_FORMS: readonly string[] = ['0', '7'];
 const HIGHEST_NEIGHBOR_NUMBER = 65535;
 
 const numberUpTo = (highest: number, lowest = 1) => (word: string): number | undefined =>
@@ -80,6 +86,11 @@ export class AsaOspf6Commands implements AsaOspf6Host {
         const peer = words.require((word) => (isValidIPv4(word) ? word : undefined));
         const typed: AsaOspf6VirtualLink = {};
         while (!words.done()) {
+          if (words.accept('ttl-security')) {
+            words.expect('hops');
+            typed.securityHops = words.require(numberUpTo(MOST_SECURITY_HOPS));
+            continue;
+          }
           const [field] = words.require((word) => OSPF6_LINK_TIMERS.find(([, keyword]) => keyword === word));
           typed[field] = words.require(numberUpTo(LONGEST_LINK_TIMER));
         }
@@ -142,6 +153,51 @@ export class AsaOspf6Commands implements AsaOspf6Host {
     });
   }
 
+  distance(kind: AsaOspf6Distance, distance: string | undefined): string {
+    return this.onProcess(({ distances }) => (distance === undefined ? distances.delete(kind) : void distances.set(kind, Number(distance))));
+  }
+
+  forgetDistances(): string { return this.onProcess(({ distances }) => { distances.clear(); }); }
+
+  interval(which: AsaOspf6Interval, value: string | undefined): string {
+    return this.onProcess(({ intervals }) => { if (value === undefined) intervals.delete(which); else intervals.set(which, Number(value)); });
+  }
+
+  throttle(what: AsaOspf6Throttled, typed: readonly [number, number, number] | undefined): string {
+    if (typed === undefined) return this.onProcess(({ throttles }) => { throttles.delete(what); });
+    const [initial, hold, max] = typed;
+    const corrected = { initial, hold: Math.max(hold, initial), max: Math.max(max, hold, initial) };
+    const refusal = this.onProcess(({ throttles }) => { throttles.set(what, corrected); });
+    if (refusal !== '' || (corrected.hold === hold && corrected.max === max)) return refusal;
+    return `% OSPFv3: Throttle timers corrected to: ${corrected.initial} ${corrected.hold} ${corrected.max}`;
+  }
+
+  encryption(spi: string | undefined, text: string | undefined, present: boolean): string {
+    if (!present) return this.onInterface((settings) => { settings.protection = undefined; });
+    const protection = spi === undefined ? 'null' : this.protectionTyped(Number(spi), WordCursor.of(text));
+    return this.onInterface((settings) => { settings.protection = protection; });
+  }
+
+  private protectionTyped(spi: number, words: WordCursor): Ospf6Protection {
+    const keyOf = (digits: readonly number[]): string => {
+      const form = KEY_FORMS.includes(words.peek() ?? '') ? `${words.take()} ` : '';
+      return ipsecHexKey(`${form}${words.take()}`, digits);
+    };
+    const cipher = words.require((word) => (word === 'null' || word in CIPHER_KEY_DIGITS ? word : undefined));
+    const cipherKey = cipher === 'null' ? '' : keyOf(CIPHER_KEY_DIGITS[cipher]);
+    const algorithm = words.require((word) => (word === 'md5' || word === 'sha1' ? word : undefined));
+    const key = keyOf([IPSEC_KEY_DIGITS[algorithm]]);
+    words.finish();
+    return { spi, algorithm, key, encryption: { algorithm: cipher === ASA_OSPF6_AES ? AES_BY_KEY_DIGITS[cipherKey.length] : cipher as Ospfv3Cipher, key: cipherKey } };
+  }
+
+  databaseFilter(on: boolean): string { return this.onInterface((settings) => { settings.withholdsLsas = on ? true : undefined; }); }
+
+  clearRouters(): string {
+    this.routing.ospf6.clear();
+    return this.settle();
+  }
+
   private onInterface(change: (settings: AsaOspf6Interface) => void): string {
     const { ospf6Interfaces } = this.routing;
     const port = this.shell.selectedPort();
@@ -196,7 +252,7 @@ export class AsaOspf6Commands implements AsaOspf6Host {
     const nameOf = (port: string): string => this.fw.getZoneTable().zoneOf(port) ?? port;
     const isUp = (port: string): boolean => this.fw.interfaceForwards(port);
     return show({
-      engine, nameOf, isUp, bfd: false, redistributed: [...(this.routing.ospf6.get(pid)?.redistribute.keys() ?? [])], authenticationLine: () => undefined,
+      engine, nameOf, isUp, bfd: false, redistributed: [...(this.routing.ospf6.get(pid)?.redistribute.keys() ?? [])], authenticationLine: (port) => protectionLine(this.routing.ospf6Interfaces.get(port)?.protection),
       statusLine: (port) => `${nameOf(port)} is ${this.fw.getInterfaceTable().isUp(port) ? 'up' : 'administratively down'}, line protocol is ${isUp(port) ? 'up' : 'down'}`,
     }, pid);
   }
@@ -220,6 +276,12 @@ export class AsaOspf6Commands implements AsaOspf6Host {
     for (const pid of this.routing.ospf6.keys()) if (process === undefined || pid === Number(process)) this.fw.getRouting().getOspf6(pid).clearProcess();
     return '';
   }
+}
+
+function protectionLine(protection: AsaOspf6Interface['protection']): string | undefined {
+  if (protection === undefined || protection === 'null') return undefined;
+  const { spi, algorithm, encryption } = protection;
+  return `  ${(encryption?.algorithm ?? 'null').toUpperCase()} Encryption ${algorithm === 'md5' ? 'MD5' : 'SHA-1'} Auth, SPI ${spi}`;
 }
 
 function change<Entry extends Ospf6Prefix>(held: Entry[], entry: Entry, present: boolean): boolean {

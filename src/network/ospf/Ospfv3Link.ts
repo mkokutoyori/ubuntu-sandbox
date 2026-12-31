@@ -8,7 +8,7 @@ import { protectOspfv3, type Ospfv3Authentication } from './Ospfv3Authentication
 import type { OSPFPacketHeader, OSPFRouteEntry, OSPFv3InterfaceAddress } from './types';
 
 const LINK_HOP_LIMIT = 1;
-const VIRTUAL_LINK_HOP_LIMIT = 255;
+export const VIRTUAL_LINK_HOP_LIMIT = 255;
 
 export const OSPFV3_DISTANCE = 110;
 
@@ -67,23 +67,25 @@ export interface Ospfv3RouteInstallation {
   readonly owns?: (iface: string) => boolean;
   readonly replaces?: (iface: string) => boolean;
   readonly maximumPaths?: number;
+  readonly distanceOf?: (routeType: string) => number;
 }
 
 export function installOspfv3Routes(
   dataPlane: IPv6DataPlane, routes: ReadonlyArray<OSPFRouteEntry>, installation: Ospfv3RouteInstallation,
 ): void {
-  const { permits, owns = () => true, replaces = owns, maximumPaths = Infinity } = installation;
+  const { permits, owns = () => true, replaces = owns, maximumPaths = Infinity, distanceOf = () => OSPFV3_DISTANCE } = installation;
   const held = dataPlane.getRoutingTableInternal();
   const replaced = (route: IPv6RouteEntry) => route.type === 'ospf' && replaces(route.iface);
   const others = held.filter((route) => !replaced(route));
-  const taken = new Set(others.filter((route) => (route.type === 'connected' || route.type === 'ospf') && owns(route.iface))
-    .map((route) => `${route.prefix}/${route.prefixLength}`));
+  const taken = new Map(others.filter((route) => (route.type === 'connected' || route.type === 'ospf') && owns(route.iface))
+    .map((route) => [`${route.prefix}/${route.prefixLength}`, route.ad]));
   const kept = new Map(held.filter(replaced)
     .map((route) => [`${route.prefix}/${route.prefixLength}|${route.nextHop}|${route.iface}`, route.installedAtMs]));
   const installed: IPv6RouteEntry[] = [];
   for (const route of routes) {
     const prefixLength = Number(route.mask);
-    if (taken.has(`${route.network}/${prefixLength}`) || !permits(route.network, prefixLength)) continue;
+    const ad = distanceOf(route.routeType);
+    if ((taken.get(`${route.network}/${prefixLength}`) ?? Infinity) <= ad || !permits(route.network, prefixLength)) continue;
     const nextHops = route.nextHops?.length ? route.nextHops : [route.nextHop];
     nextHops.slice(0, maximumPaths).forEach((nextHop, index) => {
       const iface = route.ifaces?.[index] ?? route.iface;
@@ -93,7 +95,7 @@ export function installOspfv3Routes(
         nextHop: nextHop ? new IPv6Address(nextHop) : null,
         iface,
         type: 'ospf',
-        ad: OSPFV3_DISTANCE,
+        ad,
         metric: route.cost,
         routeType: route.routeType,
         installedAtMs: kept.get(`${route.network}/${prefixLength}|${nextHop || null}|${iface}`) ?? dataPlane.routeClockMs(),

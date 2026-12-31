@@ -281,6 +281,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (section === 'crypto' && name === 'ca') return this.pki().clearSection(rest.join(' ')) ? '' : ASA_INVALID_INPUT;
     if (section === 'key') { if (name !== 'chain' || rest.length > 1) return ASA_INVALID_INPUT; this.fw.dynamicRouting().keyChains.clear(rest[0]); return ''; }
     if (section === 'ipv6' && name === 'prefix-list') return rest.length > 1 ? ASA_INVALID_INPUT : this.routeMaps().clearPrefixLists('ipv6', rest[0]);
+    if (section === 'ipv6' && name === 'router') return rest.length > 0 ? ASA_INVALID_INPUT : this.ospf6().clearRouters();
     if (rest.length > 0) return ASA_INVALID_INPUT;
     if (FAILOVER_SECTIONS.includes(section)) return name === undefined ? this.failover.clearConfiguration(section) : ASA_INVALID_INPUT;
     if (section === 'all') { this.clearEverything(); return ''; }

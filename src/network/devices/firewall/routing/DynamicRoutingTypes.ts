@@ -4,6 +4,7 @@ import type { BgpPrefixLimit } from '../../../bgp/BGPEngine';
 import type { BgpBestPathPolicy } from '../../../bgp/bestPath';
 import type { ExternalSummary } from '../../../ospf/ExternalSummary';
 import type { OspfKeyRing } from '../../../ospf/types';
+import type { OspfPacing, OspfThrottle } from '../../../ospf/LsaPacing';
 import { EIGRP_EXTERNAL_AD, EIGRP_INTERNAL_AD, type EigrpDefaultRouteExchange, type EigrpSeedMetric, type EigrpStubConfig, type EigrpSummary } from '../../../eigrp/EIGRPEngine';
 
 export interface RoutedPrefix {
@@ -213,12 +214,14 @@ export interface Ospf6InterfaceSettings extends Ospf6Timers {
   readonly mtuIgnore: boolean;
   readonly bfd: 'global' | 'enable' | 'disable';
   readonly protection?: Ospf6Protection;
+  readonly withholdsLsas?: boolean;
   readonly neighbors: readonly {
     readonly address: string; readonly pollIntervalSec: number; readonly cost: number; readonly priority: number;
   }[];
 }
 
 export interface Ospf6VirtualLink extends Ospf6Timers {
+  readonly securityHops?: number;
   readonly name: string;
   readonly peer: string;
   readonly protection?: Ospf6Protection;
@@ -242,7 +245,15 @@ export interface Ospf6Area {
 
 export type Ospf6Redistribution = OspfConfiguration['redistribute'][number] & { readonly includesConnected?: boolean };
 
+export interface Ospf6Pacing extends OspfPacing {
+  readonly arrivalMs?: number;
+  readonly lsaThrottle?: OspfThrottle;
+  readonly spfThrottle?: OspfThrottle;
+}
+
 export interface Ospf6Configuration {
+  readonly pacing?: Ospf6Pacing;
+  readonly distance?: OspfConfiguration['distance'];
   readonly routerId: string;
   readonly abrType: string;
   readonly referenceBandwidthMbit: number;
