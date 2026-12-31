@@ -5,6 +5,8 @@ import { parseAuthorization } from '../../../../../radius/authorization';
 import type { TacacsClientAgent } from '../../../../../tacacs/TacacsClientAgent';
 import { shellAccountingArguments } from '../../../../../tacacs/shellAccounting';
 import type { LdapAuthenticationResult, LdapServerProfile } from '../../../identity/LdapAuthentication';
+import { NAS_PORT_TYPE_VIRTUAL } from '../../../../../radius/eap';
+import type { EapRound } from '../../../../router/aaa/RadiusEapRelay';
 import { AaaGroup, type AaaServer, emptyStatistics, type LdapAttributeMap } from './AaaGroups';
 import { AaaTransactions, type Attempt } from './AaaTransactions';
 
@@ -104,6 +106,21 @@ export class AsaAaaServers {
     if (verdict?.accepted === true) server.statistics.accepts++;
     if (verdict?.accepted === false) server.statistics.rejects++;
     return verdict;
+  }
+
+  eapConversation(group: AaaGroup): EapRound {
+    let bound: string | undefined;
+    return async (username, eapHex, state) => await this.transact(group, async (server, address) => {
+      if (bound !== undefined && bound !== address) return undefined;
+      const radius = this.ports.radius();
+      radius.addServer(address, server.key ?? '', { port: server.authenticationPort, requiresMessageAuthenticator: server.requiresMessageAuthenticator, ...this.waits(server) });
+      if (state === null) server.statistics.authentications++;
+      const outcome = await radius.sendEapRound(username, eapHex, state, { portType: NAS_PORT_TYPE_VIRTUAL }, address);
+      if (outcome.kind === 'timeout') return undefined;
+      bound = address;
+      server.statistics[outcome.kind === 'accept' ? 'accepts' : outcome.kind === 'reject' ? 'rejects' : 'challenges']++;
+      return outcome;
+    }) ?? { kind: 'timeout' };
   }
 
   private waits(server: AaaServer): { timeoutMs: number; retransmit: number; lastWaitMs: number } {

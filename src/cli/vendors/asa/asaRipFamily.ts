@@ -3,6 +3,7 @@ import type { OptionSpec } from '../../OptionBag';
 import { ROUTE_MAP, address, asaSpec, choice, mask, number, word, type AsaArgs } from './asaCommandSpec';
 import { INTERFACE_MODES } from './asaInterfaceFamily';
 import { ASA_ENABLED_MODES } from './asaModes';
+import { distributionSpecs } from './asaEigrpFamily';
 import { OSPF_ROUTE_MATCH } from './asaOspfFamily';
 
 export interface AsaRipHost {
@@ -11,7 +12,8 @@ export interface AsaRipHost {
   ripVersion(version: string | undefined): string;
   ripAutoSummary(on: boolean): string;
   ripPassive(nameif: string, passive: boolean): string;
-  ripDefaultInformation(present: boolean): string;
+  ripDefaultInformation(routeMap: string | undefined, present: boolean): string;
+  ripDistributeList(args: AsaArgs, direction: 'in' | 'out', present: boolean): string;
   ripRedistribute(source: string, args: AsaArgs, present: boolean): string;
   ripInterfaceVersions(direction: AsaRipDirection, versions: readonly string[] | undefined): string;
   ripAuthenticationMode(mode: string | undefined): string;
@@ -48,7 +50,8 @@ export function asaRipFamily(host: () => AsaRipHost): CommandSpec[] {
     router('auto-summary', ['auto-summary'], 'Enable automatic network number summarization', () => host().ripAutoSummary(true), () => host().ripAutoSummary(false)),
     router('passive-interface', ['passive-interface', word('interface', 'Name of interface, or default', true)], 'Suppress routing updates on an interface',
       (args) => host().ripPassive(args.interface ?? 'default', true), (args) => host().ripPassive(args.interface ?? 'default', false)),
-    router('default-information', ['default-information', 'originate'], 'Distribute a default route', () => host().ripDefaultInformation(true), () => host().ripDefaultInformation(false)),
+    router('default-information', ['default-information', 'originate'], 'Distribute a default route', (args) => host().ripDefaultInformation(args['route-map'], true), (args) => host().ripDefaultInformation(args['route-map'], false), [ROUTE_MAP]),
+    ...distributionSpecs('rip', MODE, (args, direction, present) => host().ripDistributeList(args, direction, present)),
     redistribution('connected', [], 'Connected'),
     redistribution('static', [], 'Static routes'),
     redistribution('eigrp', [number('source-pid', 'Autonomous system number', [1, 65535])], 'Enhanced Interior Gateway Routing Protocol (EIGRP)'),

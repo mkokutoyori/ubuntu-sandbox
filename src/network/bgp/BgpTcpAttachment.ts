@@ -17,7 +17,10 @@ export class BgpTcpAttachment {
   private listening = false;
 
   constructor(private readonly engine: BGPEngine, private readonly host: BgpTcpHost) {
-    engine.setWire({ connect: (ip) => this.connect(ip) });
+    engine.setWire({
+      connect: (ip) => this.connect(ip),
+      authenticate: (ip, secret) => { this.host.tcpStack().setMd5Secret(ip, BGP_PORT, secret); },
+    });
   }
 
   ensureListener(): void {

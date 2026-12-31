@@ -9,18 +9,21 @@ import { DHCPClient } from '../../../dhcp/DHCPClient';
 import { WireDhcpChannel } from '../../../dhcp/DhcpServerChannel';
 import { dhcpClientFrame } from '../../../dhcp/DhcpClientFrame';
 import { dhcpLinkDestination, dhcpServerReplyFrame } from '../../../dhcp/DhcpServerReplyFrame';
-import type { DHCPClientLease, DHCPClientState, DhcpUnicastTarget } from '../../../dhcp/types';
-import { DHCPPacket, DHCP_WIRE_BYTES } from '../../../dhcp/DHCPPacket';
+import type { DHCPClientLease, DHCPClientState, DhcpClientFqdn, DhcpUnicastTarget } from '../../../dhcp/types';
+import { DHCPPacket, DHCP_OPTION, DHCP_WIRE_BYTES } from '../../../dhcp/DHCPPacket';
 import { buildDhcpServerReply, dhcpReplyRoute, type DhcpReplyRoute } from '../../../dhcp/DhcpServerExchange';
 import type { IEventBus } from '../../../../events/EventBus';
 import { DHCP_SERVER_PORT, DHCP_CLIENT_PORT } from '@/network/core/WellKnownPorts';
-import type { FirewallDdns, DdnsSettings } from './FirewallDdns';
+import type { FirewallDdns, DdnsRecord, DdnsSettings } from './FirewallDdns';
 import type { DhcpDebug } from './DhcpDebug';
 import { relayDhcpReply, relayDhcpRequest, type DhcpRelayHost } from '../../../dhcp/DhcpRelay';
 import { DhcpBulkLeasequeryService } from '../../../dhcp/DhcpBulkLeasequery';
 import type { TcpStack } from '../../../tcp/TcpStack';
 
 
+
+export type DhcpScopeDdns = { readonly enabled: boolean; readonly override: boolean; readonly ttl: number }
+  & Omit<DdnsSettings, 'serverIp'> & { readonly serverIp?: string; readonly nameServer?: () => string | undefined; readonly domain?: () => string; readonly records?: readonly DdnsRecord[] };
 
 export interface DhcpScope {
   readonly id: string;
@@ -41,7 +44,7 @@ export interface DhcpScope {
   readonly bootFile?: string;
   readonly macAclDefaultAction?: 'assign' | 'block';
   readonly wifiControllers?: readonly string[];
-  readonly ddns?: { readonly enabled: boolean; readonly override: boolean; readonly ttl: number } & DdnsSettings;
+  readonly ddns?: DhcpScopeDdns;
   readonly vciMatch?: boolean;
   readonly vciStrings?: readonly string[];
   readonly excludeRanges?: ReadonlyArray<{ startIp: string; endIp: string }>;
@@ -86,6 +89,11 @@ const DEFAULT_CLIENT_SETTINGS: DhcpClientSettings = { gateway: true, distance: 5
 const POOL_USAGE_TRAP_PERCENT = 90;
 const UNLIMITED_LEASE = 0;
 const ROUTER_OPTION = 3;
+const FQDN_SERVER_UPDATES = 0x01;
+const FQDN_OVERRIDDEN = 0x02;
+const FQDN_ENCODED = 0x04;
+const FQDN_NO_UPDATE = 0x08;
+const FQDN_RCODE = 255;
 const NTP_SERVERS_OPTION = 42;
 const WIFI_CONTROLLER_OPTION = 138;
 
@@ -102,9 +110,10 @@ export class FirewallDhcp {
   private readonly relays = new Map<string, readonly string[]>();
   private readonly relayOptionInterfaces = new Set<string>();
   private readonly relayGateways = new Set<string>();
+  private relayInformationTrust?: ReadonlySet<string>;
   private readonly relayedCounts = new Map<string, number>();
   private relayingFrom: string | null = null;
-  private readonly registeredNames = new Map<string, { fqdn: string; scope: DhcpScope }>();
+  private readonly registeredNames = new Map<string, { fqdn: string; settings: DdnsSettings; records: readonly DdnsRecord[] }>();
 
   private readonly server = new DHCPServer();
   private readonly bulkLeasequery: DhcpBulkLeasequeryService;
@@ -212,6 +221,8 @@ export class FirewallDhcp {
     this.client.renewLease(iface);
     return '';
   }
+
+  setClientFqdn(policy: (iface: string) => DhcpClientFqdn | undefined): void { this.client.setFqdnPolicy(policy); }
 
   startClient(iface: string): void {
     if (this.client.getState(iface).lease === null) this.client.requestLease(iface, {});
@@ -377,21 +388,27 @@ export class FirewallDhcp {
     const ddns = this.deps.ddns?.();
     if (scope?.ddns === undefined || !scope.ddns.enabled || ddns === undefined) return;
     const fqdnOption = request.getOption(81) as { flags: number; name: string } | undefined;
-    if (fqdnOption !== undefined && (fqdnOption.flags & 0x01) === 0 && !scope.ddns.override) return;
-    const declared = String(request.getOption(12) ?? fqdnOption?.name ?? '').trim();
-    if (declared.length === 0) return;
-    const fqdn = `${declared.split('.')[0]}.${scope.ddns.zone}`;
-    if (ddns.register(scope.ddns, fqdn, reply.yiaddr, scope.ddns.ttl)) {
-      this.registeredNames.set(reply.yiaddr, { fqdn, scope });
+    const records = recordsToUpdate(scope.ddns, fqdnOption?.flags);
+    if (scope.ddns.records !== undefined && fqdnOption !== undefined) {
+      reply.setOption(DHCP_OPTION.CLIENT_FQDN, { flags: answeredFqdnFlags(fqdnOption.flags, records), name: fqdnOption.name, rcode1: FQDN_RCODE, rcode2: FQDN_RCODE });
+    }
+    const fqdn = nameToRegister(scope.ddns, request.getOption(DHCP_OPTION.HOST_NAME) as string | undefined, fqdnOption?.name);
+    const serverIp = scope.ddns.serverIp ?? scope.ddns.nameServer?.();
+    if (records.length === 0 || fqdn === undefined || serverIp === undefined) return;
+    const settings: DdnsSettings = { ...scope.ddns, serverIp };
+    const held = this.registeredNames.get(reply.yiaddr);
+    if (held !== undefined && held.fqdn !== fqdn) this.withdrawName(reply.yiaddr);
+    if (ddns.register(settings, fqdn, reply.yiaddr, scope.ddns.ttl, records)) {
+      this.registeredNames.set(reply.yiaddr, { fqdn, settings, records });
     }
   }
 
   private withdrawName(address: string): void {
     const held = this.registeredNames.get(address);
     const ddns = this.deps.ddns?.();
-    if (held === undefined || held.scope.ddns === undefined || ddns === undefined) return;
+    if (held === undefined || ddns === undefined) return;
     this.registeredNames.delete(address);
-    ddns.withdraw(held.scope.ddns, held.fqdn, address);
+    ddns.withdraw(held.settings, held.fqdn, address, held.records);
   }
 
   private vendorClassAllows(vendorClass: string | undefined, pool: string): boolean {
@@ -476,6 +493,8 @@ export class FirewallDhcp {
     else this.relayGateways.delete(iface);
   }
 
+  setRelayInformationTrust(interfaces: ReadonlySet<string>): void { this.relayInformationTrust = interfaces; }
+
   relayedMessages(): ReadonlyMap<string, number> { return this.relayedCounts; }
 
   clearRelayedMessages(): void { this.relayedCounts.clear(); }
@@ -501,7 +520,7 @@ export class FirewallDhcp {
     return this.relays.get(iface) ?? [];
   }
 
-  private relayHost(): DhcpRelayHost {
+  private relayHost(forwarded: () => void = () => undefined): DhcpRelayHost {
     return {
       deviceId: this.deps.deviceId,
       hostname: () => this.deps.hostname(),
@@ -514,7 +533,8 @@ export class FirewallDhcp {
       sendToServer: (server, packet) => this.deps.sendToServer?.(server, packet) ?? false,
       deliverReply: (iface, reply, route) => { this.deliverRelayed(iface, reply, route); },
       relayInformationOption: () => this.relayingFrom !== null && this.relayOptionInterfaces.has(this.relayingFrom),
-      countForward: () => undefined,
+      trustsRelayInformation: (iface) => this.relayInformationTrust?.has(iface) ?? true,
+      countForward: forwarded,
       countReply: () => undefined,
       countDrop: () => undefined,
     };
@@ -533,8 +553,7 @@ export class FirewallDhcp {
     const relayServers = this.relays.get(iface);
     if (relayServers) {
       this.relayingFrom = iface;
-      this.countRelayed(request);
-      relayDhcpRequest(this.relayHost(), iface, request, relayServers);
+      relayDhcpRequest(this.relayHost(() => { this.countRelayed(request); }), iface, request, relayServers);
       this.relayingFrom = null;
       return true;
     }
@@ -657,6 +676,29 @@ export class FirewallDhcp {
 
     this.deps.sendFrame(iface, dhcpServerReplyFrame(reply, source, mac, dhcpLinkDestination(route, clientMac)));
   }
+}
+
+function recordsToUpdate({ records, override }: DhcpScopeDdns, clientFlags: number | undefined): readonly DdnsRecord[] {
+  const clientUpdatesForward = clientFlags !== undefined && (clientFlags & FQDN_SERVER_UPDATES) === 0;
+  if (records === undefined) return clientUpdatesForward && !override ? [] : ['A'];
+  if (override || clientFlags === undefined) return records;
+  if ((clientFlags & FQDN_NO_UPDATE) !== 0) return [];
+  return clientUpdatesForward ? records.filter((record) => record !== 'A') : records;
+}
+
+function answeredFqdnFlags(asked: number, records: readonly DdnsRecord[]): number {
+  const updates = records.includes('A') ? FQDN_SERVER_UPDATES : 0;
+  const overridden = (asked & FQDN_SERVER_UPDATES) === updates ? 0 : FQDN_OVERRIDDEN;
+  return (asked & FQDN_ENCODED) | updates | overridden | (records.length === 0 ? FQDN_NO_UPDATE : 0);
+}
+
+function nameToRegister({ zone, domain }: DhcpScopeDdns, hostName: string | undefined, fqdn: string | undefined): string | undefined {
+  const declared = String((zone === undefined ? fqdn : undefined) ?? hostName ?? fqdn ?? '').trim().replace(/\.$/, '');
+  if (declared.length === 0) return undefined;
+  if (zone !== undefined) return `${declared.split('.')[0]}.${zone}`;
+  if (declared.includes('.')) return declared;
+  const suffix = domain?.() ?? '';
+  return suffix.length === 0 ? undefined : `${declared}.${suffix}`;
 }
 
 function isFixedReservation(reservation: { ip: string; mac: string; action?: string; type?: string }): boolean {

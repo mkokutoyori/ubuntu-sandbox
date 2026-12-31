@@ -1,7 +1,7 @@
 import type { BgpPrefixLimit } from '@/network/bgp/BGPEngine';
 import { BGP_DEFAULTS, type BgpAggregation, type BgpConfiguration, type NamedRouteFilter } from '../../../routing/DynamicRoutingTypes';
 import type { AsaRoutedNetwork } from './AsaEigrpState';
-import { matchWords, routeMapWords, type AsaOspfMatchable } from './AsaOspfState';
+import { matchWords, routeMapWords, routeTypesMatched, type AsaOspfMatchable } from './AsaOspfState';
 import { redistributedSource, type AsaRunningRouters } from './redistributedSource';
 
 const LONGEST_MULTIHOP = 255;
@@ -55,7 +55,14 @@ export interface AsaBgpDistance {
   readonly local: number;
 }
 
+export class AsaBgpIpv6Family {
+  readonly neighbors = new Map<string, AsaBgpNeighbor>();
+  readonly networks: { readonly network: string; readonly prefixLength: number }[] = [];
+  readonly redistribute = new Map<string, AsaBgpRedistribution>();
+}
+
 export class AsaBgpProcess {
+  ipv6?: AsaBgpIpv6Family;
   routerId?: string;
   logsNeighbors = true;
   fastFallover = true;
@@ -121,10 +128,17 @@ export function bgpConfigurationOf(process: AsaBgpProcess, running: AsaRunningRo
     honoursNextHop: true,
     distributeIn: distribution('in'),
     distributeOut: distribution('out'),
-    neighbours: [...process.neighbors].map(([ip, neighbor]) => {
+    ipv6: process.ipv6 === undefined ? undefined : {
+      networks: process.ipv6.networks,
+      redistribute: [...process.ipv6.redistribute].map(([from, entry]) => {
+        const [source, instance] = from.split(' ');
+        return { source, metric: entry.metric, ...(instance === undefined ? {} : { processId: Number(instance), match: routeTypesMatched(entry) }) };
+      }),
+    },
+    neighbours: [...process.neighbors, ...process.ipv6?.neighbors ?? []].map(([ip, neighbor]) => {
       const timers = neighbor.timers ?? process.timers ?? REFERENCE_TIMERS;
       return {
-        ip, remoteAs: neighbor.remoteAs, activated: neighbor.activated, weight: neighbor.weight, shutdown: neighbor.shutdown === true, bfd: neighbor.fallsOver === true, description: neighbor.description,
+        ip, ipv6: ip.includes(':') ? true : undefined, remoteAs: neighbor.remoteAs, activated: neighbor.activated, weight: neighbor.weight, shutdown: neighbor.shutdown === true, bfd: neighbor.fallsOver === true, description: neighbor.description,
         keepaliveSec: timers.keepaliveSec, holdTimeSec: timers.holdSec, minHoldTimeSec: timers.minHoldSec,
         prefixListIn: neighbor.filters['prefix-list in'], prefixListOut: neighbor.filters['prefix-list out'],
         asPathListIn: neighbor.filters['filter-list in'], asPathListOut: neighbor.filters['filter-list out'],
@@ -192,7 +206,7 @@ function addressFamilyLines(process: AsaBgpProcess): string[] {
     }),
     ...process.aggregates.map((aggregate) => `  aggregate-address ${aggregateWords(aggregate)}`),
     ...process.distributions.map((distribution) => `  distribute-list ${distributionWords(distribution)}`),
-    ...[...process.redistribute].map(([from, entry]) => [`  redistribute ${from}`, ...matchWords(entry), ...(entry.metric === undefined ? [] : [`metric ${entry.metric}`]), ...routeMapWords(entry)].join(' ')),
+    ...[...process.redistribute].map(redistributionLine),
     ...(process.originatesDefault ? ['  default-information originate'] : []),
     ...(process.redistributesInternal ? [] : ['  no bgp redistribute-internal']),
     ...(distance === undefined ? [] : [`  distance bgp ${distance.external} ${distance.internal} ${distance.local}`]),
@@ -201,6 +215,19 @@ function addressFamilyLines(process: AsaBgpProcess): string[] {
     ' exit-address-family',
   ];
 }
+
+function ipv6FamilyLines({ neighbors, networks, redistribute }: AsaBgpIpv6Family): string[] {
+  return [
+    ' address-family ipv6 unicast',
+    ...[...neighbors].flatMap(neighborLines),
+    ...networks.map(({ network, prefixLength }) => `  network ${network}/${prefixLength}`),
+    ...[...redistribute].map(redistributionLine),
+    ' exit-address-family',
+  ];
+}
+
+const redistributionLine = ([from, entry]: readonly [string, AsaBgpRedistribution]): string =>
+  [`  redistribute ${from}`, ...matchWords(entry), ...(entry.metric === undefined ? [] : [`metric ${entry.metric}`]), ...routeMapWords(entry)].join(' ');
 
 export function bgpRouterLines(process: AsaBgpProcess): string[] {
   return [
@@ -214,6 +241,7 @@ export function bgpRouterLines(process: AsaBgpProcess): string[] {
     ...(process.fastFallover ? [] : [' no bgp fast-external-fallover']),
     ...(process.timers === undefined ? [] : [` timers bgp ${timerWords(process.timers)}`]),
     ...(process.servesIpv4 ? addressFamilyLines(process) : []),
+    ...(process.ipv6 === undefined ? [] : ipv6FamilyLines(process.ipv6)),
     '!',
   ];
 }

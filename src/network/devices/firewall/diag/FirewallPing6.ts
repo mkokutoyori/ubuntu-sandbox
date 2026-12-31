@@ -2,7 +2,7 @@ import { IPv6Address } from '../../../core/types';
 import type { IPv6DataPlane } from '../../router/IPv6DataPlane';
 import { ECHO_DATA_BYTES } from '../../../icmp/IcmpEcho';
 import { isValidIPv6 } from '../../../core/ip';
-import { PING_NO_ROUTE, isPingRefusal, type PingRefusal, type PingRun } from './FirewallPing';
+import { PING_NO_ROUTE, isPingRefusal, sameEcho, type EchoSettings, type PingRefusal, type PingRun } from './FirewallPing';
 import type { PingOptions } from './PingOptions';
 
 export interface Ipv6EchoReply {
@@ -11,9 +11,11 @@ export interface Ipv6EchoReply {
   readonly id: number;
   readonly seq: number;
   readonly hopLimit: number;
+  readonly dataSize?: number;
+  readonly data?: readonly number[];
 }
 
-interface Awaited6 { answered: boolean; hopLimit: number }
+interface Awaited6 { answered: boolean; hopLimit: number; readonly sent?: EchoSettings }
 
 export type Ipv6NameResolver = (name: string) => string | null;
 
@@ -41,31 +43,32 @@ export class FirewallPing6 {
 
   observeReply(reply: Ipv6EchoReply): void {
     const waiting = this.pending.get(`${reply.id}:${reply.seq}`);
-    if (!waiting) return;
+    if (!waiting || !sameEcho(waiting.sent, reply)) return;
     waiting.answered = true;
     waiting.hopLimit = reply.hopLimit;
   }
 
-  begin(target: string): PingRun | PingRefusal {
+  begin(target: string, asked?: EchoSettings): PingRun | PingRefusal {
     const address = hostAddress6Of(target, this.resolveName);
     if (address === null) return { refusal: `ping6: cannot resolve ${target}: Unknown host` };
     const destination = new IPv6Address(address);
-    const egress = this.engine().resolveEgress(destination);
+    const routed = this.engine().resolveEgress(destination);
+    const egress = routed && asked?.source !== undefined ? { ...routed, sourceIP: new IPv6Address(asked.source) } : routed;
     if (!egress) return { refusal: PING_NO_ROUTE };
 
     const identifier = this.nextIdentifier++;
     const answered: Awaited6[] = [];
-    const { dataSize } = this.settings();
+    const dataSize = asked?.dataSize ?? this.settings().dataSize;
 
     return {
       header: `PING ${target} (${address}): ${dataSize} data bytes`,
       step: (sequence: number) => {
-        const waiting: Awaited6 = { answered: false, hopLimit: 0 };
+        const waiting: Awaited6 = { answered: false, hopLimit: 0, sent: asked };
         answered.push(waiting);
         const key = `${identifier}:${sequence}`;
         this.pending.set(key, waiting);
         this.engine().sendEchoRequest(
-          egress, destination, identifier, sequence, dataSize);
+          egress, destination, identifier, sequence, dataSize, undefined, asked?.data);
         this.pending.delete(key);
         if (!waiting.answered) return null;
         return `${dataSize + 8} bytes from ${address}: `

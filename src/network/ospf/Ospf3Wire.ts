@@ -1,4 +1,4 @@
-import { IPv6Address } from '@/network/core/types';
+import { ipv6TextToBytes } from '@/network/core/Ipv6Arithmetic';
 import { ipv4ToBytes, u16, u24, u32 } from '@/network/core/WireBytes';
 import { onesComplement, pushBytesAsWords, pushPseudoHeader } from '@/network/layers/transport/L4Checksum';
 import { fletcherChecksum } from './fletcher';
@@ -23,17 +23,13 @@ const PREFIX_WORD_BITS = 32;
 
 export const OSPFV3_UNSPECIFIED = '::';
 
-function ipv6ToBytes(address: string): number[] {
-  return new IPv6Address(address).getHextets().flatMap(u16);
-}
-
 export function linkStateIdNumber(linkStateId: string): number {
   if (!linkStateId.includes('.')) return Number(linkStateId) >>> 0;
   return ipv4ToBytes(linkStateId).reduce((value, byte) => value * 256 + byte, 0);
 }
 
 function prefixBytes(prefix: string, prefixLen: number): number[] {
-  return ipv6ToBytes(prefix).slice(0, Math.ceil(prefixLen / PREFIX_WORD_BITS) * 4);
+  return ipv6TextToBytes(prefix).slice(0, Math.ceil(prefixLen / PREFIX_WORD_BITS) * 4);
 }
 
 function routerBody(lsa: OSPFv3RouterLSA): number[] {
@@ -52,14 +48,14 @@ function externalBody(lsa: OSPFv3ExternalLSA): number[] {
     | (forwards ? EXTERNAL_FORWARDING_BIT : 0) | (lsa.externalRouteTag ? EXTERNAL_TAG_BIT : 0);
   return [
     flags, ...u24(lsa.metric), lsa.prefixLen, lsa.prefixOptions, 0, 0, ...prefixBytes(lsa.prefix, lsa.prefixLen),
-    ...(forwards ? ipv6ToBytes(lsa.forwardingAddress) : []),
+    ...(forwards ? ipv6TextToBytes(lsa.forwardingAddress) : []),
     ...(lsa.externalRouteTag ? u32(lsa.externalRouteTag >>> 0) : []),
   ];
 }
 
 function linkBody(lsa: OSPFv3LinkLSA): number[] {
   return [
-    lsa.priority & 0xff, ...u24(lsa.options & OPTIONS_MASK), ...ipv6ToBytes(lsa.linkLocalAddress), ...u32(lsa.prefixes.length),
+    lsa.priority & 0xff, ...u24(lsa.options & OPTIONS_MASK), ...ipv6TextToBytes(lsa.linkLocalAddress), ...u32(lsa.prefixes.length),
     ...lsa.prefixes.flatMap((entry) => [
       entry.prefixLen, entry.prefixOptions, 0, 0, ...prefixBytes(entry.prefix, entry.prefixLen),
     ]),

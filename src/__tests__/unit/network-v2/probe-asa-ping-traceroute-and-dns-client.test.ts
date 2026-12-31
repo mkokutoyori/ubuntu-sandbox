@@ -6,10 +6,10 @@
  * FirewallDnsClient, TcpStack) and rendered back in the running-config. DNS lookup is gated as the reference says: a server is queried only when 'dns domain-lookup' is
  * enabled on the interface that reaches it. Output follows the reference examples ('Sending 5, 100-byte ICMP Echos to NAME, timeout is 2 seconds:', '!!!!!', 'Success rate
  * is 100 percent (5/5), ...', 'Tracing the route to ADDRESS', ' 1 10.83.194.1 0 msec 0 msec 0 msec', 'Sending 5 TCP SYN requests to ADDRESS port PORT'). Not in the
- * reference: the wording for a name that does not resolve (the IOS wording is used), and the 'data', 'size', 'validate' and 'source' keywords, which are refused.
+ * reference: the wording for a name that does not resolve (the IOS wording is used). The 'data', 'size', 'validate' and 'source' keywords are measured by firewall/probe-asa-basic-commands.
  *
  * Measured against the commit before (worktree): 8 of the 10 cases fall; the 2 that pass either way are the WITNESS (the ASA is placed, cabled and named in the lab the other cases rely on)
- * and the refusal of 'size' (the base refuses every word of these commands, so a refusal proves nothing there: it is a non-regression of the refusal, not of an effect).
+ * and the refusal of an unknown word (the base refuses every word of these commands, so a refusal proves nothing there: it is a non-regression of the refusal, not of an effect).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useNetworkStore } from '@/store/networkStore';
@@ -109,7 +109,7 @@ describe('ASA ping, traceroute, route and DNS client (ASA command reference)', (
     expect(out).toContain(' name-server 10.20.20.10');
   });
 
-  it('the keywords the simulator does not evaluate are refused', async () => {
-    expect(await (await asa()).executeCommand('ping 10.20.20.10 size 200')).toContain('Invalid input');
+  it('a keyword the reference does not give is refused', async () => {
+    expect(await (await asa()).executeCommand('ping 10.20.20.10 count 2')).toContain('Invalid input');
   });
 });

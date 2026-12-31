@@ -33,7 +33,7 @@ async function capture(): Promise<string> {
   const pending = sniffer.executeCommand('sudo tcpdump -c 40 -nn -v "udp port 3784"');
   for (const [router, address, id] of [[r1, '10.0.0.1', '1.1.1.1'], [r2, '10.0.0.2', '2.2.2.2']] as const) {
     await type(router, [
-      'enable', 'configure terminal', 'interface GigabitEthernet0/0', `ip address ${address} 255.255.255.0`, 'bfd interval 300 min_rx 300 multiplier 3', 'no shutdown', 'exit',
+      'enable', 'configure terminal', 'interface GigabitEthernet0/0', `ip address ${address} 255.255.255.0`, 'bfd interval 300 min_rx 300 multiplier 3', 'no bfd echo', 'no shutdown', 'exit',
       'router ospf 1', `router-id ${id}`, 'bfd all-interfaces', 'network 10.0.0.0 0.0.0.255 area 0', 'end',
     ]);
   }

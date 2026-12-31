@@ -7,7 +7,12 @@ export const DEFAULT_LEASE_SECONDS = 3600;
 export const DEFAULT_PING_TIMEOUT_MS = 50;
 export const DEFAULT_RELAY_TIMEOUT_SECONDS = 60;
 const LARGEST_POOL = 256;
+const MOST_INTERFACE_RELAY_SERVERS = 4;
 const CLIENT_ROUTE_DISTANCE = 1;
+const SHORTEST_NAME_TTL = 600;
+const NAME_TTL_SHARE = 3;
+
+export function nameLifetime(leaseSeconds = 0): number { return Math.max(SHORTEST_NAME_TTL, Math.floor(leaseSeconds / NAME_TTL_SHARE)); }
 
 export interface AsaDhcpOption {
   readonly code: number;
@@ -15,13 +20,16 @@ export interface AsaDhcpOption {
   readonly values: readonly string[];
 }
 
+export interface AsaDhcpAutoConfig { readonly client: string; readonly vpnClientWins: boolean }
+
 export interface AsaDhcpSettings {
   dns?: readonly string[];
   wins?: readonly string[];
   domain?: string;
   lease?: number;
   pingTimeout?: number;
-  autoConfig?: string;
+  autoConfig?: AsaDhcpAutoConfig;
+  updateDns?: { readonly both: boolean; readonly override: boolean };
   readonly options: Map<number, AsaDhcpOption>;
 }
 
@@ -53,7 +61,8 @@ function settingLines(of: AsaDhcpSettings): string[] {
     ...(of.lease === undefined ? [] : [`lease ${of.lease}`]),
     ...(of.pingTimeout === undefined ? [] : [`ping_timeout ${of.pingTimeout}`]),
     ...(of.domain === undefined ? [] : [`domain ${of.domain}`]),
-    ...(of.autoConfig === undefined ? [] : [`auto_config ${of.autoConfig}`]),
+    ...(of.autoConfig === undefined ? [] : [`auto_config ${of.autoConfig.client}${of.autoConfig.vpnClientWins ? ' vpnclient-wins-override' : ''}`]),
+    ...(of.updateDns === undefined ? [] : [`update dns${of.updateDns.both ? ' both' : ''}${of.updateDns.override ? ' override' : ''}`]),
     ...[...of.options.values()].map(optionLine),
   ];
 }
@@ -65,6 +74,9 @@ export class AsaDhcp {
   readonly relayServers: AsaRelayServer[] = [];
   readonly relayed = new Set<string>();
   readonly relayGateways = new Set<string>();
+  readonly interfaceRelayServers = new Map<string, string[]>();
+  readonly trustedInterfaces = new Set<string>();
+  trustsEveryInterface = false;
   private relayTimeout = DEFAULT_RELAY_TIMEOUT_SECONDS;
   private readonly clients = new Map<string, boolean>();
   private expired = 0;
@@ -132,6 +144,35 @@ export class AsaDhcp {
 
   setRelayTimeout(seconds = DEFAULT_RELAY_TIMEOUT_SECONDS): void { this.relayTimeout = seconds; }
 
+  hasRelayServer(): boolean { return this.relayServers.length > 0 || this.interfaceRelayServers.size > 0; }
+
+  addInterfaceRelayServer(port: string, address: string): boolean {
+    const held = this.interfaceRelayServers.get(port) ?? [];
+    if (held.includes(address)) return true;
+    if (this.clients.has(port) || held.length >= MOST_INTERFACE_RELAY_SERVERS) return false;
+    this.interfaceRelayServers.set(port, [...held, address]);
+    this.apply();
+    return true;
+  }
+
+  removeInterfaceRelayServer(port: string, address: string): boolean {
+    const held = this.interfaceRelayServers.get(port) ?? [];
+    if (!held.includes(address)) return false;
+    const left = held.filter((each) => each !== address);
+    if (left.length > 0) this.interfaceRelayServers.set(port, left);
+    else this.interfaceRelayServers.delete(port);
+    this.apply();
+    return true;
+  }
+
+  trust(port: string | undefined, on: boolean): boolean {
+    if (port === undefined) this.trustsEveryInterface = on;
+    else if (on) this.trustedInterfaces.add(port);
+    else if (!this.trustedInterfaces.delete(port)) return false;
+    this.apply();
+    return true;
+  }
+
   isRelayServerSide(nameif: string): boolean { return this.relayServers.some((server) => server.nameif === nameif); }
 
   startClient(port: string, takesRoute: boolean): void {
@@ -158,10 +199,11 @@ export class AsaDhcp {
     const dhcp = this.fw.getDhcp();
     const server = dhcp.getServer();
     server.setPingTimeoutMs(this.everywhere.pingTimeout ?? DEFAULT_PING_TIMEOUT_MS);
+    dhcp.setRelayInformationTrust(this.trustsEveryInterface ? new Set(this.fw.interfaceNames()) : this.trustedInterfaces);
     for (const port of this.fw.interfaceNames()) {
       const nameif = this.fw.getZoneTable().zoneOf(port);
       const relaying = nameif !== undefined && this.relayed.has(nameif) && this.fw.failover().isActive();
-      dhcp.setRelay(port, relaying ? this.relayServers.map(({ address }) => address) : null);
+      dhcp.setRelay(port, relaying ? this.interfaceRelayServers.get(port) ?? this.relayServers.map(({ address }) => address) : null);
       dhcp.setRelayGateway(port, relaying && this.relayGateways.has(nameif));
       const pool = nameif === undefined ? undefined : this.pools.get(nameif);
       if (nameif === undefined || pool?.range === undefined) dhcp.removeScope(port);
@@ -172,12 +214,19 @@ export class AsaDhcp {
   private applyPool(port: string, nameif: string, pool: AsaDhcpPool, range: { first: string; last: string }): void {
     const own = this.specific.get(nameif);
     const pick = <K extends 'dns' | 'wins' | 'domain' | 'lease'>(key: K): AsaDhcpSettings[K] => own?.[key] ?? this.everywhere[key];
-    const learned = this.learnedFrom(own?.autoConfig ?? this.everywhere.autoConfig);
+    const learned = this.learnedFrom((own?.autoConfig ?? this.everywhere.autoConfig)?.client);
+    const domain = pick('domain') ?? learned?.domainName ?? '';
+    const leaseTimeSec = pick('lease') ?? DEFAULT_LEASE_SECONDS;
+    const updates = own?.updateDns ?? this.everywhere.updateDns;
     const local = this.localAddress(nameif);
     this.fw.getDhcp().upsertScope({
       id: port, enabled: pool.enabled && this.fw.failover().isActive(), iface: port, defaultGateway: local?.ip ?? '0.0.0.0', netmask: local?.mask ?? '0.0.0.0',
       dnsServers: pick('dns') ?? learned?.dnsServers ?? [], winsServers: pick('wins') ?? learned?.netbiosServers ?? [],
-      domain: pick('domain') ?? learned?.domainName ?? '', leaseTimeSec: pick('lease') ?? DEFAULT_LEASE_SECONDS,
+      domain, leaseTimeSec,
+      ddns: updates === undefined ? undefined : {
+        enabled: true, override: updates.override, ttl: nameLifetime(leaseTimeSec), auth: 'disable', keyName: '', key: '',
+        records: updates.both ? ['A', 'PTR'] : ['PTR'], domain: () => domain || this.fw.dnsDomain(), nameServer: () => this.fw.reachableDnsServers()[0],
+      },
       ranges: [{ startIp: range.first, endIp: range.last }],
       options: [...new Map([...this.everywhere.options, ...own?.options ?? []]).values()].map(({ code, form, values }) => ({
         id: String(code), code, type: form === 'ascii' ? 'string' : form, value: form === 'ip' ? '' : values[0], ips: form === 'ip' ? values : [],
@@ -224,7 +273,7 @@ export class AsaDhcp {
   clearServer(): void {
     this.pools.clear();
     this.specific.clear();
-    Object.assign(this.everywhere, { dns: undefined, wins: undefined, domain: undefined, lease: undefined, pingTimeout: undefined, autoConfig: undefined });
+    Object.assign(this.everywhere, { dns: undefined, wins: undefined, domain: undefined, lease: undefined, pingTimeout: undefined, autoConfig: undefined, updateDns: undefined });
     this.everywhere.options.clear();
     this.apply();
   }
@@ -233,6 +282,9 @@ export class AsaDhcp {
     this.relayed.clear();
     this.relayGateways.clear();
     this.relayServers.length = 0;
+    this.interfaceRelayServers.clear();
+    this.trustedInterfaces.clear();
+    this.trustsEveryInterface = false;
     this.relayTimeout = DEFAULT_RELAY_TIMEOUT_SECONDS;
     this.apply();
   }
@@ -259,6 +311,22 @@ export class AsaDhcp {
       ...[...this.relayed].map((nameif) => `dhcprelay enable ${nameif}`),
       ...[...this.relayGateways].map((nameif) => `dhcprelay setroute ${nameif}`),
       ...(this.relayTimeout === DEFAULT_RELAY_TIMEOUT_SECONDS ? [] : [`dhcprelay timeout ${this.relayTimeout}`]),
+      ...(this.trustsEveryInterface ? ['dhcprelay information trust-all'] : []),
     ];
+  }
+
+  interfaceLines(port: string): string[] {
+    return [
+      ...(this.interfaceRelayServers.get(port) ?? []).map((address) => ` dhcprelay server ${address}`),
+      ...(this.trustedInterfaces.has(port) ? [' dhcprelay information trusted'] : []),
+    ];
+  }
+
+  relayInterfaceLines(only?: string): string[] {
+    return this.fw.interfaceNames().filter((port) => only === undefined || port === only).flatMap((port) => {
+      const lines = this.interfaceLines(port);
+      const nameif = this.fw.getZoneTable().zoneOf(port);
+      return lines.length === 0 ? [] : [`interface ${port}`, ...(nameif === undefined ? [] : [` nameif ${nameif}`]), ...lines];
+    });
   }
 }

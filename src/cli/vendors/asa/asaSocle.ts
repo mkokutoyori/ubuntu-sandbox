@@ -15,6 +15,7 @@ import { asaNatFamily, type AsaNatHost } from './asaNatFamily';
 import { asaConnectionFamily, type AsaConnectionHost } from './asaConnectionFamily';
 import { asaTroubleshootingFamily, type AsaTroubleshootingHost } from './asaTroubleshootingFamily';
 import { asaDhcpFamily, type AsaDhcpHost } from './asaDhcpFamily';
+import { asaDynamicDnsFamily, type AsaDynamicDnsHost } from './asaDynamicDnsFamily';
 import { asaFailoverFamily, type AsaFailoverHost } from './asaFailoverFamily';
 import { asaAaaFamily, type AsaAaaHost } from './asaAaaFamily';
 import { asaTimeFamily, type AsaBannerHost, type AsaTimeHost } from './asaTimeFamily';
@@ -27,6 +28,7 @@ import { asaBgpListFamily, type AsaBgpListHost } from './asaBgpListFamily';
 import { asaKeyChainFamily, type AsaKeyChainHost } from './asaKeyChainFamily';
 import { asaBfdFamily, type AsaBfdHost } from './asaBfdFamily';
 import { asaOspf6Family, type AsaOspf6Host } from './asaOspf6Family';
+import { asaDhcp6Family, type AsaDhcp6Host } from './asaDhcp6Family';
 import { asaIpv6Family, type AsaIpv6Host } from './asaIpv6Family';
 import { asaFileFamily, type AsaFileHost } from './asaFileFamily';
 import { asaEventFamily, type AsaEventHost } from './asaEventFamily';
@@ -67,6 +69,7 @@ export interface AsaSocleHosts {
   readonly connections: () => AsaConnectionHost;
   readonly troubleshooting: () => AsaTroubleshootingHost;
   readonly dhcp: () => AsaDhcpHost;
+  readonly ddns: () => AsaDynamicDnsHost;
   readonly failover: () => AsaFailoverHost;
   readonly aaa: () => AsaAaaHost;
   readonly time: () => AsaTimeHost;
@@ -77,6 +80,7 @@ export interface AsaSocleHosts {
   readonly routeMaps: () => AsaRouteMapHost;
   readonly files: () => AsaFileHost;
   readonly ipv6: () => AsaIpv6Host;
+  readonly dhcp6: () => AsaDhcp6Host;
   readonly ospf6: () => AsaOspf6Host;
   readonly bfd: () => AsaBfdHost;
   readonly keyChains: () => AsaKeyChainHost;
@@ -127,6 +131,7 @@ export class AsaSocle {
     for (const spec of asaConnectionFamily(hosts.connections)) this.table.declare(spec);
     for (const spec of asaTroubleshootingFamily(hosts.troubleshooting)) this.table.declare(spec);
     for (const spec of asaDhcpFamily(hosts.dhcp)) this.table.declare(spec);
+    for (const spec of asaDynamicDnsFamily(hosts.ddns)) this.table.declare(spec);
     for (const spec of asaFailoverFamily(hosts.failover)) this.table.declare(spec);
     for (const spec of asaAaaFamily(hosts.aaa)) this.table.declare(spec);
     for (const spec of asaTimeFamily(hosts.time, hosts.banners)) this.table.declare(spec);
@@ -140,6 +145,7 @@ export class AsaSocle {
     for (const spec of asaBgpListFamily(hosts.bgpLists)) this.table.declare(spec);
     for (const spec of asaOspf6Family(hosts.ospf6)) this.table.declare(spec);
     for (const spec of asaIpv6Family(hosts.ipv6)) this.table.declare(spec);
+    for (const spec of asaDhcp6Family(hosts.dhcp6)) this.table.declare(spec);
     for (const spec of asaFileFamily(hosts.files)) this.table.declare(spec);
     for (const spec of asaEventFamily(hosts.events)) this.table.declare(spec);
     for (const spec of asaRouteMapFamily(hosts.routeMaps)) this.table.declare(spec);

@@ -46,26 +46,24 @@ function readFileOrReport(path: string, files: TlsFileReader, options: StreamTls
 function loadMaterial(options: StreamTlsOptions, files: TlsFileReader, clock: TlsClock): TlsMaterial | null {
   const { runtime, library } = options;
   let identity: ServerIdentity | null = null;
-  if (options.authMode !== 'anon') {
-    if (library === undefined && options.certFile === null) runtime.error('warning: certificate file is not set', RS_RET.CERT_MISSING);
-    if (library === undefined && options.keyFile === null) runtime.error('warning: key file is not set', RS_RET.CERTKEY_MISSING);
-    if (options.certFile !== null && options.keyFile !== null) {
-      const read = (path: string): string | null => (library === undefined ? readFileOrReport(path, files, options) : files.read(path));
-      const certText = read(options.certFile);
-      const keyText = read(options.keyFile);
-      if (certText === null || keyText === null) {
-        library?.unusableMaterial('identity');
-        return null;
-      }
-      const chain = pemToCertChain(certText);
-      const key: PkiPrivateKey | null = pemToPrivateKey(keyText);
-      if (chain.length === 0 || key === null || !privateKeyPairsWith(chain[0].publicKey, key)) {
-        if (library !== undefined) library.unusableMaterial('identity');
-        else runtime.error(`error adding our certificate. GnuTLS error -64, message: 'Error while reading file.', key: '${options.keyFile}', cert: '${options.certFile}'`, RS_RET.GNUTLS_ERR);
-        return null;
-      }
-      identity = { cert: chain[0], key, chain: chain.slice(1) };
+  if (library === undefined && options.certFile === null) runtime.error('warning: certificate file is not set', RS_RET.CERT_MISSING);
+  if (library === undefined && options.keyFile === null) runtime.error('warning: key file is not set', RS_RET.CERTKEY_MISSING);
+  if (options.certFile !== null && options.keyFile !== null) {
+    const read = (path: string): string | null => (library === undefined ? readFileOrReport(path, files, options) : files.read(path));
+    const certText = read(options.certFile);
+    const keyText = read(options.keyFile);
+    if (certText === null || keyText === null) {
+      library?.unusableMaterial('identity');
+      return null;
     }
+    const chain = pemToCertChain(certText);
+    const key: PkiPrivateKey | null = pemToPrivateKey(keyText);
+    if (chain.length === 0 || key === null || !privateKeyPairsWith(chain[0].publicKey, key)) {
+      if (library !== undefined) library.unusableMaterial('identity');
+      else runtime.error(`error adding our certificate. GnuTLS error -64, message: 'Error while reading file.', key: '${options.keyFile}', cert: '${options.certFile}'`, RS_RET.GNUTLS_ERR);
+      return null;
+    }
+    identity = { cert: chain[0], key, chain: chain.slice(1) };
   }
   const anchorTexts: string[] = [];
   if (options.caFile === null) {

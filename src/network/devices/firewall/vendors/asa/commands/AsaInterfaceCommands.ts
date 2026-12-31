@@ -70,6 +70,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
     if (name === undefined || this.fw.getVlanInterface(name) === undefined) return ASA_INVALID_INPUT;
     this.withdrawName(name);
     this.fw.failover().forgetAddress(name);
+    this.fw.dynamicDns().forgetInterface(name);
     this.fw.removeVlanInterface(name);
     if (this.selected === name) this.selected = undefined;
     return '';
@@ -134,9 +135,10 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
       return '';
     }
     const words = WordCursor.of(text);
-    const address = words.require((word) => (isValidIPv4(word) ? word : undefined));
+    const named = (word: string): string | undefined => { const held = this.fw.runningState().addressNamed(word); return isValidIPv4(held) ? held : undefined; };
+    const address = words.require(named);
     const mask = words.done() ? classfulMask(address) : words.require((word) => (isValidSubnetMask(word) ? word : undefined));
-    const standby = words.accept('standby') ? words.require((word) => (isValidIPv4(word) && word !== address && inSameSubnet(word, address, mask) ? word : undefined)) : undefined;
+    const standby = words.accept('standby') ? words.require((word) => { const other = named(word); return other !== undefined && other !== address && inSameSubnet(other, address, mask) ? other : undefined; }) : undefined;
     words.finish();
     if (networkAddress(address, mask) === address && mask !== '255.255.255.255' && mask !== '255.255.255.254') return ASA_INVALID_INPUT;
     this.fw.failover().setAddress(iface, { active: address, mask, standby });
@@ -149,7 +151,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
     const takesRoute = words.accept('setroute');
     words.finish();
     const nameif = this.fw.getZoneTable().zoneOf(iface);
-    if (this.fw.tunnelInterface(iface) || (nameif !== undefined && this.fw.dhcpService().isRelayServerSide(nameif))) return ASA_INVALID_INPUT;
+    if (this.fw.tunnelInterface(iface) || this.fw.dhcpService().interfaceRelayServers.has(iface) || (nameif !== undefined && this.fw.dhcpService().isRelayServerSide(nameif))) return ASA_INVALID_INPUT;
     this.fw.failover().forgetAddress(iface);
     this.fw.runningState().addressMethods.set(iface, 'DHCP');
     this.fw.dhcpService().startClient(iface, takesRoute);
@@ -179,6 +181,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
     if (this.fw.tunnelInterface(iface)) return this.siteToSite.shutdownTunnel(down);
     this.fw.setInterfaceUp(iface, !down);
     if (!down) this.fw.dhcpService().askForLease(iface);
+    if (!down) this.fw.dhcp6Service().attach(iface);
     return '';
   }
 
@@ -302,6 +305,6 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   }
 
   showNames(): string {
-    return [...this.fw.runningState().names].map(([name, address]) => `name ${address} ${name}`).join('\n');
+    return this.fw.runningState().nameLines().join('\n');
   }
 }

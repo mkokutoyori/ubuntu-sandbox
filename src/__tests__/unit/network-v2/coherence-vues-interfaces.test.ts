@@ -1279,6 +1279,7 @@ describe('Linux — les adresses IPv6 sont les mêmes dans les vues qui les port
     const pc = linuxConfigure();
     expect(await vue(pc as unknown as Cli, 'ip -6 addr show eth0')).toBe('');
     await suite(pc as unknown as Cli, ['echo admin | sudo -S ip -6 addr add 2001:db8::10/64 dev eth0']);
+    new Cable('lien').connect(pc.getPorts()[0], new LinuxPC('linux-pc', 'pc2', 0, 0).getPorts()[0]);
     const v6 = await vue(pc as unknown as Cli, 'ip -6 addr show eth0');
     const v4 = await vue(pc as unknown as Cli, 'ip addr show eth0');
     for (const view of [v6, v4]) {

@@ -1,12 +1,14 @@
 import { ciscoAsaPbkdf2, isCiscoAsaPbkdf2, verifyCiscoAsaPbkdf2 } from '@/crypto/passwords';
 import type { AsaAdministrationHost } from '@/cli/vendors/asa/asaAdministrationFamily';
-import { isValidIPv4 } from '@/network/core/ip';
+import { isValidIPv4, isValidSubnetMask } from '@/network/core/ip';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_ACCOUNT_SERVICE_TYPES, ASA_CONSOLES, type AsaAaaMethod, type AsaCommandForm, type AsaCommandPrivilege, type AsaConsole } from '../AsaRunningState';
 import { ASA_INVALID_INPUT, ASA_LOCAL_DATABASE_EMPTIED, ASA_LOCAL_DATABASE_EMPTY } from '../AsaMessages';
 import type { AaaProtocol } from '../aaa/AaaGroups';
 import { WordCursor } from '../acl/WordCursor';
+import { methodWords } from '../vpn/AsaVpnConfiguration';
+import { userAttributeLines } from '../vpn/AsaGroupPolicies';
 import type { AsaSession } from './AsaSession';
 
 export const ASA_PASSWORD_MIN = 3;
@@ -15,9 +17,9 @@ const LOCKOUT_SEC = 600;
 const UNTYPEABLE_SECRET = '\u0000';
 const PRIVILEGE_MODES = ['exec', 'configure'];
 
-const levelIn = (word: string, highest = 15): number | undefined => (/^\d+$/.test(word) && Number(word) <= highest ? Number(word) : undefined);
+const HOST_NAME = /^[A-Za-z_-][A-Za-z0-9_-]{0,62}$/;
 
-const methodWords = ({ group, local }: AsaAaaMethod): string => [...(group === undefined ? [] : [group]), ...(local ? ['LOCAL'] : [])].join(' ');
+const levelIn = (word: string, highest = 15): number | undefined => (/^\d+$/.test(word) && Number(word) <= highest ? Number(word) : undefined);
 
 export function acceptableAsaPassword(password: string): boolean {
   return password.length >= ASA_PASSWORD_MIN && password.length <= PASSWORD_MAX && !/[\s?]/.test(password);
@@ -36,7 +38,9 @@ export function matchesAsaPassword(stored: string, typed: string): boolean {
 export class AsaAdministration implements AsaAdministrationHost {
   private selectedAccount?: string;
 
-  constructor(private readonly fw: AsaFirewall, private readonly session: AsaSession, private readonly enterMode: (mode: string) => void) {}
+  constructor(private readonly fw: AsaFirewall, private readonly session: AsaSession, private readonly enterMode: (mode: string, user?: string) => void) {}
+
+  private get vpnAttributes() { return this.fw.siteToSite().configuration.userAttributes; }
 
   private get state() { return this.fw.runningState(); }
 
@@ -54,6 +58,7 @@ export class AsaAdministration implements AsaAdministrationHost {
     if (!present) {
       if (!this.state.accounts.delete(name)) return ASA_INVALID_INPUT;
       this.fw.removeAdminAccount(name);
+      this.vpnAttributes.delete(name);
       return this.state.accounts.size === 0 && [...this.state.authentication.values()].some((method) => method.local) ? ASA_LOCAL_DATABASE_EMPTIED : '';
     }
     const known = this.state.accounts.get(name);
@@ -82,9 +87,13 @@ export class AsaAdministration implements AsaAdministrationHost {
     words.finish();
     const account = this.state.accounts.get(name);
     if (account === undefined) return ASA_INVALID_INPUT;
-    if (!present) { this.state.accounts.set(name, { ...account, serviceType: undefined }); return ''; }
+    if (!present) {
+      this.state.accounts.set(name, { ...account, serviceType: undefined });
+      this.vpnAttributes.delete(name);
+      return '';
+    }
     this.selectedAccount = name;
-    this.enterMode('config-username');
+    this.enterMode('config-username', name);
     return '';
   }
 
@@ -209,13 +218,21 @@ export class AsaAdministration implements AsaAdministrationHost {
     const address = words.require((word) => (isValidIPv4(word) ? word : undefined));
     if (!present) {
       const named = words.done() ? [...this.state.names].find(([, held]) => held === address)?.[0] : words.take();
+      if (named !== undefined) this.state.nameDescriptions.delete(named);
       return named !== undefined && this.state.names.delete(named) ? '' : ASA_INVALID_INPUT;
     }
-    const name = words.take();
+    if (isValidSubnetMask(address)) return ASA_INVALID_INPUT;
+    const name = words.require((word) => (HOST_NAME.test(word) ? word : undefined));
+    const description = words.accept('description') ? words.rest() : '';
     words.finish();
+    for (const [held, at] of [...this.state.names]) if (at === address && held !== name) { this.state.names.delete(held); this.state.nameDescriptions.delete(held); }
     this.state.names.set(name, address);
+    if (description === '') this.state.nameDescriptions.delete(name);
+    else this.state.nameDescriptions.set(name, description);
     return '';
   }
+
+  showNamed(on: boolean): string { this.state.namesShown = on; return ''; }
 
   lines(): { readonly early: readonly string[]; readonly late: readonly string[] } {
     const { state } = this;
@@ -236,7 +253,10 @@ export class AsaAdministration implements AsaAdministrationHost {
   accountLines(): readonly string[] {
     return [
       ...[...this.state.accounts.values()].map((account) => `username ${account.name}${account.secret !== null ? ` password ${account.secret} pbkdf2` : account.nopassword ? ' nopassword' : ''} privilege ${account.privilege}`),
-      ...[...this.state.accounts.values()].flatMap((account) => (account.serviceType === undefined ? [] : [`username ${account.name} attributes`, ` service-type ${account.serviceType}`])),
+      ...[...this.state.accounts.values()].flatMap(({ name, serviceType }) => {
+        const attributes = [...userAttributeLines(this.vpnAttributes.get(name) ?? {}), ...(serviceType === undefined ? [] : [` service-type ${serviceType}`])];
+        return attributes.length === 0 ? [] : [`username ${name} attributes`, ...attributes];
+      }),
       ...this.state.commandPrivileges.map((row) => `privilege ${row.form === null ? '' : `${row.form === 'configure' ? 'cmd' : row.form} `}level ${row.level}${row.mode === null ? '' : ` mode ${row.mode}`} command ${row.command}`),
     ];
   }

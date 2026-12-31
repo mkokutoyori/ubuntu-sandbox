@@ -942,6 +942,7 @@ export class IPSecEngine implements IProtocolEngine {
   private readonly mapClientPolicies = new Map<string, MapClientPolicy>();
   private configMethod: IkeConfigMethod | null = null;
   private readonly negotiatedEntries = new Map<string, CryptoMapEntry>();
+  private readonly assignedAddresses = new Map<string, string>();
   private readonly configRequests = new Map<string, IkeConfigRequest>();
   private readonly configReplies = new Map<string, IkeConfigReply>();
 
@@ -4098,6 +4099,7 @@ export class IPSecEngine implements IProtocolEngine {
 
     if (inner && !this.acceptsEcnOnDecap(outerPkt, inner, sa)) return null;
     if (isDummyPacket(inner)) return null;
+    if (sa.checksSource === true && !selectorsCover(mirrorSelectors(sa.trafficSelectors), inner)) { sa.recvErrors++; return null; }
     if (sa.validatesIcmpErrors === true && !reportsProtectedPacket(sa, inner)) { sa.recvErrors++; return null; }
 
     if (this.debugIpsec) {
@@ -4362,7 +4364,7 @@ export class IPSecEngine implements IProtocolEngine {
       lifetime: p.lifetime, lifetimeKB: p.lifetimeKB,
       mode: p.mode, trafficSelectors: p.trafficSelectors,
       statefulFragCheck: p.mode === 'Tunnel' && (p.trafficSelectors.srcPort !== 0 || p.trafficSelectors.dstPort !== 0),
-      dfBitPolicy: p.entry?.dfBit ?? this.resolveDfBit(p.outIface), validatesIcmpErrors: p.entry?.validatesIcmpErrors, dscpEcnConfig: defaultDscpEcnConfig(),
+      dfBitPolicy: p.entry?.dfBit ?? this.resolveDfBit(p.outIface), validatesIcmpErrors: p.entry?.validatesIcmpErrors, checksSource: p.entry?.narrowsToAssigned, dscpEcnConfig: defaultDscpEcnConfig(),
       idleTimeSec: p.idleTimeSec ?? this.idleTimeGlobalSec ?? undefined, lastActivityMs: now,
       pathMTU,
       ipMTU: largestInnerLength(pathMTU, {
@@ -4937,6 +4939,8 @@ export class IPSecEngine implements IProtocolEngine {
       return;
     }
     this.dbgIsakmp(`ISAKMP:(1001): beginning Quick Mode exchange, M-ID of ${randomSPI()}`);
+    const assigned = pending.entry.offersAssignedSource === true ? this.configReplies.get(srcIp)?.address : undefined;
+    if (assigned !== undefined) pending.offer.trafficSelectors = { ...pending.offer.trafficSelectors, srcAddress: assigned, srcWildcard: '' };
     this.sendExchange(srcIp, {
       header: this.initiatorHeader(pending, randomSPI()), kind: 'quick', number: 1, natTraversalPort: pending.natT,
       offer: this.childOffer(pending, true),
@@ -5489,7 +5493,7 @@ export class IPSecEngine implements IProtocolEngine {
     session.ownPsk = keys?.signing;
     session.psk = signs ? CERTIFICATE_KEY_SEED : (keys === null ? theirKey : sharedKeySeed(keys.verifying, keys.signing));
     if (!signs && (!theirKey || !offer.pskProof || this.ikePskProof(theirKey) !== offer.pskProof)) return 'PSK mismatch';
-    if (peerEntry?.requireXauth === true && offer.configRequest?.identity === undefined) return 'AUTHENTICATION_FAILED';
+    if (offer.version === 1 && peerEntry?.requireXauth === true && offer.configRequest?.identity === undefined) return 'AUTHENTICATION_FAILED';
     if (isV2 && this.ikev2ProfileOf(peerEntry)?.authLocal === EAP_METHOD) return 'AUTHENTICATION_FAILED';
     if (usingEap ? !(isV2 && this.servesEap(peerEntry)) : isV2 && this.servesOnlyEap(peerEntry)) return 'AUTHENTICATION_FAILED';
     return null;
@@ -5511,7 +5515,6 @@ export class IPSecEngine implements IProtocolEngine {
     if (own === null && !keys?.signing) return 'PSK mismatch';
     session.ownPsk = own === null ? keys?.signing : undefined;
     session.psk = proofSeed(shown === undefined ? keys?.verifying : undefined, own === null ? keys?.signing : undefined);
-    if (entry.requireXauth === true && offer.configRequest?.identity === undefined) return 'AUTHENTICATION_FAILED';
     return null;
   }
 
@@ -5573,17 +5576,22 @@ export class IPSecEngine implements IProtocolEngine {
     const request = session.offer.configRequest;
     if (request === undefined && (session.eapUser === undefined || this.programmedByIos(session.peerEntry))) return undefined;
     const trusted: IkeConfigRequest = session.eapUser === undefined && request !== undefined
-      ? { wantAddress: request.wantAddress, identity: request.identity, credential: request.credential }
-      : { wantAddress: request?.wantAddress ?? false, identity: session.eapUser, authenticatedBy: 'eap' };
+      ? { wantAddress: request.wantAddress, identity: request.identity, credential: request.credential, peerIdentity: session.offer.identity, version: session.offer.version }
+      : { wantAddress: request?.wantAddress ?? false, identity: session.eapUser, authenticatedBy: 'eap', peerIdentity: session.offer.identity, version: session.offer.version };
     return this.configMethod
       ? this.configMethod(srcIp, trusted, session.peerEntry)
       : this.ezvpn.answer(srcIp, session.offer.identity, trusted);
   }
 
   private whenConfigured(srcIp: string, session: ResponderNegotiation, complete: (verdict: IkeConfigReply | string | undefined) => void): void {
+    const settle = (verdict: IkeConfigReply | string | undefined): void => {
+      if (typeof verdict === 'object') this.assignedAddresses.set(srcIp, verdict.address);
+      else this.assignedAddresses.delete(srcIp);
+      complete(verdict);
+    };
     const verdict = this.configurationVerdict(srcIp, session);
-    if (verdict instanceof Promise) void verdict.then(complete, () => complete('CONFIG_METHOD_FAILED'));
-    else complete(verdict);
+    if (verdict instanceof Promise) void verdict.then(settle, () => settle('CONFIG_METHOD_FAILED'));
+    else settle(verdict);
   }
 
   private answerTransaction(srcIp: string, session: ResponderNegotiation, msg: IkeExchangeMessage): void {
@@ -5834,7 +5842,7 @@ export class IPSecEngine implements IProtocolEngine {
         keyExchange = exchange.payload;
       }
     }
-    const selectors = this.narrowForEntry(offer.trafficSelectors, entry);
+    const selectors = this.narrowForEntry(offer.trafficSelectors, entry, srcIp);
     if (selectors === null || (context.version === 1 && !sameProposal(offer.trafficSelectors, selectors))) return 'TS_UNACCEPTABLE';
     const lifetimeSec = Math.min(offer.lifetimeSec ?? this.globalSALifetimeSeconds, entry?.saLifetimeSeconds ?? this.globalSALifetimeSeconds);
     const lifetimeKB = smallerVolume(offer.lifetimeKB ?? this.globalSALifetimeKB, entry?.saLifetimeKilobytes ?? this.globalSALifetimeKB);
@@ -5859,21 +5867,23 @@ export class IPSecEngine implements IProtocolEngine {
 
   private entryForChild(context: IkeContext, offer: IkeOfferPart, srcIp: string): CryptoMapEntry | undefined {
     const negotiated = context.entry;
-    if (negotiated === undefined || this.servesChild(offer, negotiated, context.version)) return negotiated;
+    if (negotiated === undefined || this.servesChild(offer, negotiated, context.version, srcIp)) return negotiated;
     const sameMap = [...this.cryptoMaps.values()].find((map) => [...map.staticEntries.values()].includes(negotiated.derivedFrom ?? negotiated));
     return this.entriesForPeer(context.identity, srcIp)
       .filter((entry) => sameMap === undefined || entry.peers.includes(srcIp) || [...sameMap.staticEntries.values()].includes(entry))
-      .find((entry) => (entry.ikeVersion ?? context.version) === context.version && this.servesChild(offer, entry, context.version))
+      .find((entry) => (entry.ikeVersion ?? context.version) === context.version && this.servesChild(offer, entry, context.version, srcIp))
       ?? negotiated;
   }
 
-  private servesChild(offer: IkeOfferPart, entry: CryptoMapEntry, version: IkeVersion): boolean {
-    if (this.narrowForEntry(offer.trafficSelectors, entry) === null) return false;
+  private servesChild(offer: IkeOfferPart, entry: CryptoMapEntry, version: IkeVersion, srcIp: string): boolean {
+    if (this.narrowForEntry(offer.trafficSelectors, entry, srcIp) === null) return false;
     if (entry.seq !== DYNAMIC_ENTRY_SEQUENCE) return true;
     return this.transformSetsOf(entry, version).some((mine) => (offer.transforms ?? []).some((theirs) => this.transformSetsCompatible(mine, theirs)));
   }
 
-  private narrowForEntry(proposed: SATrafficSelector | undefined, entry: CryptoMapEntry | undefined): SATrafficSelector | null {
+  private narrowForEntry(proposed: SATrafficSelector | undefined, entry: CryptoMapEntry | undefined, srcIp: string): SATrafficSelector | null {
+    const assigned = this.assignedAddresses.get(srcIp);
+    if (entry?.narrowsToAssigned === true) return assigned === undefined ? null : narrowSelectors(proposed, { ...defaultTrafficSelectors(), dstAddress: assigned });
     for (const local of this.allSelectorsForEntry(entry)) {
       const narrowed = narrowSelectors(proposed, local);
       if (narrowed !== null) return narrowed;
@@ -5962,9 +5972,11 @@ export class IPSecEngine implements IProtocolEngine {
     }));
   }
 
+  isAwaitingPeer(peerIP: string): boolean { return this.deferredIke.has(peerIP); }
+
   bringUpClientTunnel(peerIP: string, entry: CryptoMapEntry, egressIface: string): boolean | Promise<boolean> {
     const up = this.negotiateTunnel(peerIP, entry, egressIface);
-    return !up && this.deferredIke.has(peerIP) ? this.awaitIke(peerIP) : up;
+    return !up && this.isAwaitingPeer(peerIP) ? this.awaitIke(peerIP) : up;
   }
 
   installManagedCryptoMap(mapName: string, entries: CryptoMapEntry[]): void {
@@ -6390,7 +6402,7 @@ export class IPSecEngine implements IProtocolEngine {
         if (version !== undefined && spoken !== version) continue;
         const entry = this.entryNegotiatedWith(peer);
         views.push({
-          ...common(sa, entry), version: spoken, state: sa.status, initiator: sa.role === 'initiator',
+          ...common(sa, entry), version: spoken, aggressive: sa.exchangeMode === 'aggressive', state: sa.status, initiator: sa.role === 'initiator',
           established: sa.status === 'QM_IDLE' || sa.status === 'AM_ACTIVE',
           encryption: sa.encryption, integrity: sa.hash, dhGroup: sa.group,
           authentication: this.isakmpAuthentication(sa, entry), liveness: !sa.dpdEnabled ? null : sa.dpd === undefined ? this.livenessView() : livenessViewOf(sa.dpd),
@@ -6402,7 +6414,7 @@ export class IPSecEngine implements IProtocolEngine {
       for (const [peer, sa] of this.ikev2SADB) {
         const entry = this.entryNegotiatedWith(peer);
         views.push({
-          ...common(sa, entry), version: 2, state: sa.status, initiator: sa.role === 'Initiator', established: sa.status === 'READY',
+          ...common(sa, entry), version: 2, aggressive: false, state: sa.status, initiator: sa.role === 'Initiator', established: sa.status === 'READY',
           encryption: sa.encryptionUsed, integrity: sa.integrityUsed, prf: sa.prfUsed, dhGroup: sa.dhGroupUsed,
           authentication: this.certAuthOf(entry, 2) ? 'rsa-sig' : 'pre-share', eap: this.ikeContexts.get(peer)?.eap,
           liveness: sa.dpd ? livenessViewOf(sa.dpd) : null,

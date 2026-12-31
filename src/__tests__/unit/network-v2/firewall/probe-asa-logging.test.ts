@@ -272,7 +272,7 @@ describe('the configuration and the views', () => {
     for (const line of [
       'logging host outside 203.0.113.10 tcp format emblem', 'logging host outside 203.0.113.10 udp/1000', 'logging host dmz 203.0.113.10', 'logging buffered nowhere',
       'logging buffer-size 1000', 'logging facility 24', 'logging class weather buffered 3', 'logging device-id string a&b', 'logging message 12 level 3',
-      'logging ftp-bufferwrap', 'logging host outside 203.0.113.10 tcp secure', 'logging queue 9000',
+      'logging host outside 203.0.113.10 udp secure', 'logging queue 9000',
     ]) expect(await type(fw, line), line).toMatch(REFUSED);
     expect(await type(fw, 'show running-config logging')).toBe('');
   });

@@ -70,6 +70,12 @@ export class FirewallEigrp {
     else if (previous.routerId !== undefined) this.routerIdInForce = highestAddress(this.deps.ports());
     engine.configure({ routerId: this.routerIdInForce, autoSummary: config.autoSummary, distances: config.distance });
     engine.setDefaultRouteExchange(config.defaultInformation);
+    engine.setRouteFilters((config.distributions ?? []).map(({ direction, iface, source, filter }) => ({
+      direction, iface, source: source as EigrpExternalProtocol | undefined,
+      permits: (network, prefixLength) => filter.permits(network, SubnetMask.fromCIDR(prefixLength).toString()),
+    })));
+    engine.setSummaries(new Map(config.interfaces.filter((entry) => (entry.summaries ?? []).length > 0).map((entry) => [entry.name, entry.summaries!])));
+    if (JSON.stringify(engine.getStub()) !== JSON.stringify(config.stub ?? null)) engine.setStub(config.stub ?? null);
     for (const held of [...engine.getConfig().networks]) {
       if (!config.networks.some((entry) => entry.prefix === held.network && wildcardOf(entry.mask) === held.wildcard)) {
         engine.removeNetwork(held.network, held.wildcard);
@@ -77,6 +83,9 @@ export class FirewallEigrp {
     }
     engine.leaveInactiveInterfaces();
     for (const network of config.networks) engine.addNetwork({ network: network.prefix, wildcard: wildcardOf(network.mask) });
+    const stated = new Map<string, string[]>();
+    for (const { iface, address } of config.staticNeighbors ?? []) stated.set(iface, [...stated.get(iface) ?? [], address]);
+    engine.setStaticNeighbors(stated);
     for (const port of this.deps.ports()) {
       const passive = config.passiveInterfaces.includes(port.name);
       if (engine.getConfig().passive.has(port.name) !== passive) engine.setPassive(port.name, passive);

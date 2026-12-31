@@ -11,6 +11,7 @@ export interface AsaLoggingHost {
   addressOf(nameif: string): string | undefined;
   isStandby(): boolean;
   saveBuffer(): void;
+  mail(recipients: readonly string[], line: string): void;
   send(host: AsaLogHost, severity: Severity, line: string): boolean;
 }
 
@@ -70,7 +71,9 @@ export class AsaLogging extends LoggingConfig {
     if (reaches('buffered')) this.keep({ ts: this.machine!.utcMs(), severity, tag: 'asa', text, mnemonic: id, rendu: local });
     if (reaches('asdm')) this.keepForAsdm(local);
     if (reaches('history')) this.machine!.trap(level, id, text);
-    reaches('mail');
+    const recipients = this.settings.mailedTo(id, level);
+    if (!reaches('mail') && recipients.length > 0) this.counters.set('mail', this.messagesLogged('mail') + 1);
+    this.machine!.mail(recipients, local);
     if (this.settings.hosts.length > 0 && reaches('trap')) for (const host of this.settings.hosts) this.transmit(host, id, level, text);
   }
 
@@ -128,7 +131,7 @@ export class AsaLogging extends LoggingConfig {
 
   private keep(line: SavedLogLine): void {
     this.sequence++;
-    const full = this.settings.wrapsToFlash && this.size() + line.rendu.length + 1 > this.settings.bufferBytes;
+    const full = (this.settings.wrapsToFlash || this.settings.wrapsToFtp) && this.size() + line.rendu.length + 1 > this.settings.bufferBytes;
     if (full && this.sequence - this.lines.length > this.savedThrough) this.machine?.saveBuffer();
     this.lines.push(line);
     this.fitBuffer();

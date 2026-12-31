@@ -23,6 +23,7 @@ export const ASA_VOCABULARY: Readonly<Record<AsaMode, readonly string[]>> = Obje
   'config-router-rip': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-router-bgp': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-router-bgp-af': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-router-bgp-af6': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-time-range': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-dns-server-group': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-cmap': Object.freeze(['end', 'exit', 'logout', 'quit']),
@@ -51,6 +52,9 @@ export const ASA_VOCABULARY: Readonly<Record<AsaMode, readonly string[]>> = Obje
   'config-router-ospf6': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-keychain': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-keychain-key': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-bfd': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-dhcpv6': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-ddns-method': Object.freeze(['end', 'exit', 'logout', 'quit']),
 });
 
 export const ASA_COMMAND_HELP: Readonly<Record<string, string>> = Object.freeze({

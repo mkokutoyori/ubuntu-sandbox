@@ -1,7 +1,8 @@
 import { IPv6Address, type NDPRouterAdvertisement } from '@/network/core/types';
 import type { AsaFirewall } from '../AsaFirewall';
+import { addressWithin } from '../dhcp/AsaDhcp6';
 
-export interface AsaIpv6Address { readonly address: string; readonly length: number; readonly eui64: boolean }
+export interface AsaIpv6Address { readonly address: string; readonly length: number; readonly eui64: boolean; readonly prefixName?: string }
 
 export interface AsaAdvertisedPrefix {
   readonly prefix: string;
@@ -71,7 +72,11 @@ export class AsaIpv6 {
     return fresh;
   }
 
-  addressOn(port: string, { address, length, eui64 }: AsaIpv6Address): IPv6Address {
+  addressOn(port: string, { address, length, eui64, prefixName }: AsaIpv6Address): IPv6Address | undefined {
+    if (prefixName !== undefined) {
+      const delegated = this.fw.dhcp6Service().delegatedPrefix(prefixName);
+      return delegated === undefined ? undefined : addressWithin(delegated, address);
+    }
     const typed = new IPv6Address(address);
     if (!eui64) return typed;
     const own = IPv6Address.fromMAC(this.fw.getPort(port)!.getMAC()).getHextets().slice(4);
@@ -86,14 +91,28 @@ export class AsaIpv6 {
     settings.defaultRouter = undefined;
     this.fw.removeIpv6StaticRoute(autoconfiguredRoute(name));
     this.apply(name);
+    this.watch();
     if (mode !== undefined) this.fw.getIpv6().dataPlane().solicitRouters(name);
+  }
+
+  followsRouter(name: string): boolean { return this.interfaces.get(name)?.autoconfig?.startsWith('default') === true || this.fw.dhcp6Service().takesDefault(name); }
+
+  private trusts(name: string, gateway: string): boolean {
+    return this.interfaces.get(name)?.autoconfig !== 'default trust dhcp' || this.fw.dhcp6Service().takesDefault(name) || this.fw.dhcp6Service().lease('address', name)?.serverAddress === gateway;
+  }
+
+  reviewDefaultRouter(name: string): void {
+    if (!this.followsRouter(name)) {
+      this.on(name).defaultRouter = undefined;
+      this.fw.removeIpv6StaticRoute(autoconfiguredRoute(name));
+    }
     this.watch();
   }
 
   private stopWatching?: () => void;
 
   private watch(): void {
-    if ([...this.interfaces.values()].some(({ autoconfig }) => autoconfig !== undefined)) { this.stopWatching ??= this.fw.every(EXPIRY_CHECK_MS, () => this.expire()); return; }
+    if ([...this.interfaces].some(([port, { autoconfig }]) => autoconfig !== undefined || this.followsRouter(port))) { this.stopWatching ??= this.fw.every(EXPIRY_CHECK_MS, () => this.expire()); return; }
     this.stopWatching?.();
     this.stopWatching = undefined;
   }
@@ -115,9 +134,15 @@ export class AsaIpv6 {
     else this.fw.applyIpv6StaticRoute({ id: autoconfiguredRoute(name), destination: '::', prefixLength: 0, gateway, iface: name, distance: 1, priority: 0, enabled: true });
   }
 
-  advertised(name: string, router: IPv6Address, { options, routerLifetime }: NDPRouterAdvertisement): void {
+  advertised(name: string, router: IPv6Address, advertisement: NDPRouterAdvertisement): void {
     const settings = this.interfaces.get(name);
-    if (settings?.autoconfig === undefined) return;
+    if (settings === undefined) return;
+    if (settings.autoconfig !== undefined) this.learnPrefixes(name, settings, advertisement);
+    const gateway = router.withScopeId(null).toString();
+    if (this.followsRouter(name) && this.trusts(name, gateway)) this.followRouter(name, settings, gateway, advertisement.routerLifetime);
+  }
+
+  private learnPrefixes(name: string, settings: AsaIpv6Interface, { options }: NDPRouterAdvertisement): void {
     let fresh = false;
     for (const option of options) {
       if (option.optionType !== 'prefix-info' || !option.autonomous || option.prefixLength !== SLAAC_LENGTH || option.prefix.isLinkLocal()) continue;
@@ -127,7 +152,6 @@ export class AsaIpv6 {
       else settings.learned.set(key, { prefix: key, length: option.prefixLength, untilMs: this.fw.now() + option.validLifetime * 1000 });
     }
     if (fresh) this.apply(name);
-    if (settings.autoconfig === 'default trust ignore') this.followRouter(name, settings, router.withScopeId(null).toString(), routerLifetime);
   }
 
   addressesOf(name: string): readonly AsaIpv6Address[] {
@@ -142,29 +166,35 @@ export class AsaIpv6 {
     const engine = this.fw.getIpv6().dataPlane();
     port.disableIPv6();
     engine.setRoutingTable(engine.getRoutingTableInternal().filter((route) => route.type !== 'connected' || route.iface !== name));
-    if (settings === undefined || !settings.active()) {
+    if (settings === undefined || !(settings.active() || this.fw.dhcp6Service().engaged(name))) {
       engine.configureRA(name, { enabled: false, suppressAll: true });
       this.fw.setIpv6AllowAccess(name, []);
       return;
     }
     port.enableIPv6();
     if (settings.linkLocal !== undefined) port.configureIPv6(new IPv6Address(settings.linkLocal), 64);
-    for (const typed of this.addressesOf(name)) this.fw.configureIpv6Interface(name, this.addressOn(name, typed).toString(), typed.length);
+    const resolved = this.addressesOf(name).flatMap((typed) => {
+      const address = this.addressOn(name, typed);
+      const lease = typed.prefixName === undefined ? undefined : this.fw.dhcp6Service().delegatedPrefix(typed.prefixName)?.lease;
+      return address === undefined ? [] : [{ address, length: typed.length, learned: settings.learned.has(typed.address) && !settings.addresses.includes(typed), valid: lease?.validLifetime ?? IPV6_ND_DEFAULTS.validSec, preferred: lease?.preferredLifetime ?? IPV6_ND_DEFAULTS.preferredSec }];
+    });
+    for (const { address, length } of resolved) this.fw.configureIpv6Interface(name, address.toString(), length);
     this.fw.setIpv6AllowAccess(name, ['ping']);
-    const advertised = settings.addresses.map((typed) => ({ prefix: this.addressOn(name, typed).getNetworkPrefix(typed.length), prefixLength: typed.length }))
+    const advertised = resolved.filter(({ learned }) => !learned).map(({ address, length, valid, preferred }) => ({ prefix: address.getNetworkPrefix(length), prefixLength: length, validLifetime: valid, preferredLifetime: preferred }))
       .filter(({ prefix, prefixLength }) => !settings.prefixes.some((held) => held.length === prefixLength && sameNetwork6(held.prefix, prefix.toString(), prefixLength)));
     engine.configureRA(name, {
       enabled: !settings.suppressesRa, suppressAll: settings.suppressesRa, interval: settings.raIntervalMs, routerLifetime: settings.raLifetimeSec, managedFlag: settings.managed, otherConfigFlag: settings.other,
       declaredPrefixesOnly: true,
       prefixes: [
-        ...advertised.map((each) => ({ ...each, onLink: true, autonomous: true, validLifetime: IPV6_ND_DEFAULTS.validSec, preferredLifetime: IPV6_ND_DEFAULTS.preferredSec })),
+        ...advertised.map((each) => ({ ...each, onLink: true, autonomous: true })),
         ...settings.prefixes.filter(({ noAdvertise }) => !noAdvertise).map((held) => ({
           prefix: new IPv6Address(held.prefix), prefixLength: held.length, onLink: !held.offLink, autonomous: !held.noAutoconfig, validLifetime: held.validSec, preferredLifetime: held.preferredSec,
         })),
       ],
     });
     if (!settings.suppressesRa) engine.advertiseOnInterface(name);
-    this.fw.getRouting().getOspf6().refreshInterfaces();
+    this.fw.getRouting().refreshOspf6Interfaces();
+    this.fw.dhcp6Service().attach(name);
   }
 
   addRoute(route: AsaIpv6Route): boolean {
