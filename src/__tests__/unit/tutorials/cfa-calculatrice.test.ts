@@ -291,7 +291,7 @@ describe('the interest curves of chapter 3', () => {
       rowsOf(plan: Plan): readonly YearRow[];
       doubling(plan: Plan): { readonly rule: number; readonly exact: number };
       keysFor(plan: Plan): string;
-      ticks(highest: number, wanted: number): readonly number[];
+      ticks(highest: number, wanted: number, lowest?: number): readonly number[];
     };
   };
   const last = (plan: Plan) => curves.rowsOf(plan).at(-1)!;
@@ -333,6 +333,68 @@ describe('the interest curves of chapter 3', () => {
     expect(curves.ticks(738.9, 5)).toEqual([0, 200, 400, 600]);
     expect(curves.ticks(40, 8)).toEqual([0, 5, 10, 15, 20, 25, 30, 35, 40]);
     expect(curves.ticks(1, 8).at(-1)).toBeCloseTo(1, 9);
+    expect(curves.ticks(60, 5, -100)).toEqual([-100, -50, 0, 50]);
+  });
+});
+
+interface FlowPlan { readonly amounts: readonly number[]; readonly rate: number }
+
+describe('the dated flows of chapters 5 and 43', () => {
+  const { FlowPlans: flows } = runInThisContext(`(() => { ${script('engine')}\n${script('flows')}\nreturn { FlowPlans }; })()`) as {
+    FlowPlans: {
+      readonly EXAMPLES: readonly (FlowPlan & { readonly title: string })[];
+      netValue(amounts: readonly number[], rate: number): number;
+      rowsOf(plan: FlowPlan): readonly { readonly today: number }[];
+      returnsOf(amounts: readonly number[]): readonly number[];
+      keysFor(plan: FlowPlan): string;
+    };
+  };
+  const [project, factory, mine] = flows.EXAMPLES;
+  const printed = (number: number, decimals = 2) => number.toFixed(decimals).replace('.', ',').replace('-', '−');
+  const rounded = (amounts: readonly number[]) => flows.returnsOf(amounts).map((rate) => Number(rate.toFixed(2)));
+
+  it('gives the project of chapter 5: its value and its rate of return', () => {
+    expect(chapterText(5)).toContain(`**${printed(flows.netValue(project.amounts, project.rate))}**`);
+    expect(chapterText(5)).toContain(`**${printed(flows.returnsOf(project.amounts)[0])} %**`);
+  });
+
+  it('gives the table of the factory line by line, its total and its rate of return', () => {
+    const chapter = chapterText(43);
+    flows.rowsOf(factory).forEach(({ today }, year) => {
+      expect(chapter).toContain(`| ${year} | ${printed(factory.amounts[year], 1)} | ${printed(today)} |`);
+    });
+    expect(chapter).toContain(`**${printed(flows.netValue(factory.amounts, factory.rate))}** |`);
+    expect(chapter).toContain(`**${printed(flows.returnsOf(factory.amounts)[0])} %**`);
+  });
+
+  it('finds the two rates of the mine, and the values the chapter prints around them', () => {
+    expect(rounded(mine.amounts)).toEqual([10, 40]);
+    for (const rate of [0, 20, 30, 50]) {
+      const net = flows.netValue(mine.amounts, rate);
+      expect(chapterText(43)).toContain(`${rate}% : NPV = ${net > 0 ? '+' : ''}${net.toFixed(3)}`);
+    }
+  });
+
+  it('finds a rate below zero, at zero or very high, and none when no rate cancels the total', () => {
+    expect(rounded([-100, 50, 40])[0]).toBeLessThan(0);
+    expect(flows.returnsOf([-100, 100])[0]).toBeCloseTo(0, 6);
+    expect(rounded([-1, 6])).toEqual([500]);
+    expect(rounded([100, 50])).toEqual([]);
+    expect(rounded([10, -10, 10])).toEqual([]);
+    expect(rounded([0, 0, 0])).toEqual([]);
+  });
+
+  it('adds up the discounted rows to the net value', () => {
+    for (const plan of [project, factory, mine, { rate: 0, amounts: [-5, 0, 7] }]) {
+      const total = flows.rowsOf(plan).reduce((sum, { today }) => sum + today, 0);
+      expect(total).toBeCloseTo(flows.netValue(plan.amounts, plan.rate), 9);
+    }
+  });
+
+  it('shows keys that give the same value, then the same rate, on the calculator', () => {
+    const plans = [project, factory, mine, { rate: 7.5, amounts: [-1234.56, 0, 300, -20, 0, 0, 900, 1, 2, 3, 400] }, { rate: 0, amounts: [0, 12] }];
+    for (const plan of plans) expect(value(flows.keysFor(plan))).toBeCloseTo(flows.netValue(plan.amounts, plan.rate), 6);
+    for (const plan of [project, factory]) expect(value(`${flows.keysFor(plan)} IRR CPT`)).toBeCloseTo(flows.returnsOf(plan.amounts)[0], 6);
   });
 });
 

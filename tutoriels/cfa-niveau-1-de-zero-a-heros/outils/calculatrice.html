@@ -112,6 +112,13 @@ kbd { background: var(--chip); border: 1px solid var(--line); border-radius: 5px
 .figures .amount { font-weight: 600; }
 .figures td { white-space: nowrap; }
 .line-key { display: inline-block; width: 16px; height: 3px; border-radius: 2px; margin-right: 8px; vertical-align: middle; }
+.chart .zero { stroke: var(--muted); stroke-width: 1; }
+.chart .crossing { fill: var(--panel); stroke: var(--text); stroke-width: 2; }
+.chart .crossing-name { fill: var(--text); font-weight: 600; stroke: var(--panel); stroke-width: 4; paint-order: stroke; }
+.figures tr.read { background: var(--chip); }
+.figures input { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; width: 6.5em; text-align: right; }
+.figures [aria-invalid="true"], .fields [aria-invalid="true"] { border-color: var(--bad); }
+.figures tfoot th, .figures tfoot td { font-weight: 600; }
 .scroll { max-height: 320px; overflow: auto; }
 @media (max-width: 350px) {
   .second { font-size: .62rem; }
@@ -122,6 +129,8 @@ kbd { background: var(--chip); border: 1px solid var(--line); border-radius: 5px
   .fields label > :first-child { grid-column: 1 / -1; }
   .figures th, .figures td { padding-left: 6px; }
   .line-key { width: 10px; margin-right: 5px; }
+  .figures .wide { display: none; }
+  .figures input { width: 5em; }
 }
 @media (max-width: 760px) {
   header { padding: 12px 14px 4px; align-items: center; }
@@ -1306,7 +1315,7 @@ const CalculatorEngine = (() => {
     });
   }
 
-  return Object.assign(CalculatorEngine, { KEY_ROWS, SECOND_OF, keysOf });
+  return Object.assign(CalculatorEngine, { KEY_ROWS, SECOND_OF, keysOf, presentValue });
 })();
 </script>
 <script id="exercises">
@@ -1480,14 +1489,69 @@ const InterestCurves = (() => {
     return `2nd CLR_TVM ${years * perYear} N ${periodRate} I/Y ${amount} +/− PV 0 PMT CPT FV`.replace(/\./g, ',');
   }
 
-  function ticks(highest, wanted) {
-    const rough = highest / wanted;
+  function ticks(highest, wanted, lowest = 0) {
+    const rough = (highest - lowest) / wanted;
     const power = 10 ** Math.floor(Math.log10(rough));
     const step = [1, 2, 5, 10].map((factor) => factor * power).find((size) => size >= rough * 0.999999);
-    return Array.from({ length: Math.floor(highest / step + 1e-9) + 1 }, (_, index) => index * step);
+    const first = Math.ceil(lowest / step - 1e-9);
+    return Array.from({ length: Math.floor(highest / step + 1e-9) - first + 1 }, (_, index) => (first + index) * step);
   }
 
   return { LIMITS, PER_YEAR, EXAMPLES, rowsOf, doubling, keysFor, ticks };
+})();
+</script>
+<script id="flows">
+const FlowPlans = (() => {
+  'use strict';
+  const LIMITS = { rate: [0, 50], amount: 1000000, years: 10 };
+  const SEARCH = { from: -99, to: 1000, step: 0.1 };
+  const EXAMPLES = [
+    { title: 'Le projet du chapitre 5', rate: 10, amounts: [-100, 30, 50, 60] },
+    { title: 'L\'usine de Merisier', rate: 9, amounts: [-10, 2, 3, 3.5, 3.5, 3] },
+    { title: 'La mine aux deux IRR', rate: 9, amounts: [-10, 25, -15.4] },
+  ];
+
+  function netValue(amounts, rate) {
+    const [initial, ...later] = amounts;
+    return CalculatorEngine.presentValue({ initial, groups: later.map((amount) => ({ amount, count: 1 })) }, rate / 100);
+  }
+
+  function rowsOf({ amounts, rate }) {
+    return amounts.map((amount, year) => {
+      const divisor = (1 + rate / 100) ** year;
+      return { year, amount, divisor, today: amount / divisor };
+    });
+  }
+
+  function returnsOf(amounts) {
+    const sign = (rate) => Math.sign(netValue(amounts, rate));
+    const found = [];
+    const count = Math.round((SEARCH.to - SEARCH.from) / SEARCH.step);
+    let low = SEARCH.from + SEARCH.step / 2;
+    let before = sign(low);
+    for (let index = 1; index < count; index++) {
+      const high = SEARCH.from + SEARCH.step * (index + 0.5);
+      const after = sign(high);
+      if (before * after < 0) {
+        let [left, right] = [low, high];
+        for (let turn = 0; turn < 50; turn++) {
+          const middle = (left + right) / 2;
+          if (sign(middle) === before) left = middle;
+          else right = middle;
+        }
+        found.push((left + right) / 2);
+      }
+      [low, before] = [high, after];
+    }
+    return found;
+  }
+
+  function keysFor({ amounts, rate }) {
+    const typed = (amount) => `${Math.abs(amount)}${amount < 0 ? ' +/−' : ''} ENTER`;
+    return `CF 2nd CLR_WORK ${amounts.map(typed).join(' ↓ ↓ ').replace('↓ ↓', '↓')} NPV ${rate} ENTER ↓ CPT`.replace(/\./g, ',');
+  }
+
+  return { LIMITS, EXAMPLES, netValue, rowsOf, returnsOf, keysFor };
 })();
 </script>
 <script id="view">
@@ -1907,19 +1971,40 @@ const InterestCurves = (() => {
   const yearsText = (count) => `${count} an${count > 1 ? 's' : ''}`;
   let interestPlan = { ...InterestCurves.EXAMPLES[0] };
 
+  const HEIGHT = 260;
+  const blankChart = byId('drawing').content.firstElementChild;
+  const setAll = (node, attributes) => Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, value));
+
+  function shape(tag, attributes, text) {
+    const node = document.createElementNS(blankChart.namespaceURI, tag);
+    setAll(node, attributes);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  const field = (name, control, shown) => element('label', {}, [element('span', { textContent: name }), control, shown]);
+  const heads = (names) => element('thead', {}, [element('tr', {}, names.map((name) => element('th', { attributes: { scope: 'col' } }, [name].flat())))]);
+  const lineKey = (id) => element('span', { className: 'line-key', attributes: { style: `background: var(--${id})`, 'aria-hidden': 'true' } });
+  const keySteps = (sequence) => sequence.split(' ').map((token) => element('li', { textContent: token.replace('_', ' ') }));
+
+  function scaleLines(values, labels, { left, right, y }) {
+    return values.flatMap((value, index) => [
+      shape('line', { class: 'grid', x1: left, x2: right, y1: y(value), y2: y(value) }),
+      shape('text', { x: left - 8, y: y(value) + 4, 'text-anchor': 'end' }, labels[index]),
+    ]);
+  }
+
+  const scaleLabels = (values) => {
+    const step = values.length > 1 ? values[1] - values[0] : 1;
+    return values.map((value) => french(value, Math.min(4, Math.max(0, -Math.floor(Math.log10(step) + 1e-9)))));
+  };
+  const labelRoom = (labels) => 14 + 7 * Math.max(...labels.map((label) => label.length));
+
   function mountInterest(root) {
     const { LIMITS, PER_YEAR, EXAMPLES, rowsOf, doubling, keysFor, ticks } = InterestCurves;
-    const HEIGHT = 260;
-    const chart = byId('drawing').content.firstElementChild.cloneNode(true);
+    const chart = blankChart.cloneNode(true);
     let readYear = null;
     let place = null;
-
-    function shape(tag, attributes, text) {
-      const node = document.createElementNS(chart.namespaceURI, tag);
-      Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, value));
-      if (text !== undefined) node.textContent = text;
-      return node;
-    }
 
     const bounded = (type, name, step) => element('input', { type, step, min: LIMITS[name][0], max: LIMITS[name][1] });
     const amount = bounded('number', 'amount', 'any');
@@ -1928,7 +2013,6 @@ const InterestCurves = (() => {
     const perYear = element('select', {}, PER_YEAR.map((count) => element('option', { value: String(count), textContent: PAYMENT_NAMES[count] })));
     const rateText = element('output');
     const yearsShown = element('output');
-    const field = (name, control, shown) => element('label', {}, [element('span', { textContent: name }), control, shown]);
 
     const caption = element('caption');
     const summaryBody = element('tbody');
@@ -1936,8 +2020,6 @@ const InterestCurves = (() => {
     const double = element('p');
     const keys = element('ol', { className: 'steps' });
     const yearBody = element('tbody');
-    const heads = (names) => element('thead', {}, [element('tr', {}, names.map((name) => element('th', { textContent: name, attributes: { scope: 'col' } })))]);
-    const lineKey = (id) => element('span', { className: 'line-key', attributes: { style: `background: var(--${id})`, 'aria-hidden': 'true' } });
 
     function showYear() {
       const rows = rowsOf(interestPlan);
@@ -1966,8 +2048,8 @@ const InterestCurves = (() => {
       const rows = rowsOf(interestPlan);
       const highest = Math.max(...rows.map((row) => row.continuous));
       const amounts = ticks(highest, 5);
-      const labels = amounts.map((value) => french(value, amounts[1] < 1 ? 1 : 0));
-      const left = 14 + 7 * Math.max(...labels.map((label) => label.length));
+      const labels = scaleLabels(amounts);
+      const left = labelRoom(labels);
       const [right, top, bottom] = [width - 14, 22, HEIGHT - 40];
       place = {
         top, bottom, left, right,
@@ -1979,10 +2061,7 @@ const InterestCurves = (() => {
       chart.replaceChildren(
         shape('text', { x: 0, y: 11 }, 'Euros'),
         shape('text', { x: right, y: HEIGHT - 4, 'text-anchor': 'end' }, 'Années'),
-        ...amounts.flatMap((value, index) => [
-          shape('line', { class: 'grid', x1: left, x2: right, y1: place.y(value), y2: place.y(value) }),
-          shape('text', { x: left - 8, y: place.y(value) + 4, 'text-anchor': 'end' }, labels[index]),
-        ]),
+        ...scaleLines(amounts, labels, place),
         ...steps.map((year) => shape('text', { x: place.x(year), y: bottom + 18, 'text-anchor': 'middle' }, String(year))),
         ...[...CURVES].reverse().map(({ id }) => shape('polyline', {
           class: 'curve', style: `stroke: var(--${id})`, points: rows.map((row) => `${place.x(row.year)},${place.y(row[id])}`).join(' '),
@@ -1999,7 +2078,7 @@ const InterestCurves = (() => {
         + `La courbe continue est la limite\u00a0: versés à chaque instant, les intérêts ajouteraient ${euros(last.continuous - last.compound)}, et jamais davantage.`;
       const { rule, exact } = doubling(interestPlan);
       double.textContent = `Avec les intérêts composés, la somme double en ${french(exact, 1)}\u00a0ans. La règle de 72 donne 72 ÷ ${french(percent, percent % 1 ? 1 : 0)} = ${french(rule, 1)}\u00a0ans.`;
-      keys.replaceChildren(...keysFor(interestPlan).split(' ').map((token) => element('li', { textContent: token.replace('_', ' ')})));
+      keys.replaceChildren(...keySteps(keysFor(interestPlan)));
       yearBody.replaceChildren(...rowsOf(interestPlan).map((row) => element('tr', {}, [
         element('th', { textContent: String(row.year), attributes: { scope: 'row' } }), ...CURVES.map(({ id }) => element('td', { textContent: euros(row[id]) })),
       ])));
@@ -2055,7 +2134,7 @@ const InterestCurves = (() => {
       readYear = Math.min(interestPlan.years, Math.max(0, target));
       showYear();
     });
-    Object.entries({ role: 'slider', tabindex: '0', 'aria-label': 'Année lue sur la courbe', 'aria-valuemin': '0' }).forEach(([name, value]) => chart.setAttribute(name, value));
+    setAll(chart, { role: 'slider', tabindex: '0', 'aria-label': 'Année lue sur la courbe', 'aria-valuemin': '0' });
 
     amount.value = String(interestPlan.amount);
     root.replaceChildren(
@@ -2092,9 +2171,262 @@ const InterestCurves = (() => {
     return () => watcher.disconnect();
   }
 
+  let flowPlan = FlowPlans.EXAMPLES[0];
+  const signed = (value) => `${Math.abs(value) < 0.005 ? '' : value > 0 ? '+' : '−'}${french(Math.abs(value), 2)}`;
+  const percent = (value) => `${french(value, 2).replace('-', '−')}\u00a0%`;
+  const listed = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} et ${items.at(-1)}` : items.join(''));
+
+  function barPath(x, width, from, to) {
+    const height = Math.abs(to - from);
+    const round = Math.min(4, width / 2, height);
+    const inner = to + (to < from ? round : -round);
+    return `M${x},${from}V${inner}Q${x},${to} ${x + round},${to}H${x + width - round}Q${x + width},${to} ${x + width},${inner}V${from}Z`;
+  }
+
+  function mountFlows(root) {
+    const { LIMITS, EXAMPLES, netValue, rowsOf, returnsOf, keysFor } = FlowPlans;
+    const { ticks } = InterestCurves;
+    const timeline = blankChart.cloneNode(true);
+    const curve = blankChart.cloneNode(true);
+    const yearName = (year) => (year === 0 ? "Aujourd'hui" : `Année ${year}`);
+    let place = null;
+    let returns = [];
+
+    const rate = element('input', { type: 'range', min: LIMITS.rate[0], max: LIMITS.rate[1], step: '0.5' });
+    const rateText = element('output');
+    const body = element('tbody');
+    const total = element('td', { className: 'amount' });
+    const verdict = element('p', { attributes: { 'aria-live': 'polite' } });
+    const plain = element('p');
+    const crossings = element('p');
+    const keys = element('ol', { className: 'steps' });
+    const returnKeys = element('p', { className: 'note' });
+    const longer = element('button', { type: 'button', textContent: 'Ajouter une année' });
+    const shorter = element('button', { type: 'button', textContent: 'Retirer la dernière' });
+
+    function readRow(year) {
+      [...body.rows].forEach((row, index) => row.classList.toggle('read', index === year));
+    }
+
+    function drawTimeline() {
+      const width = Math.round(timeline.getBoundingClientRect().width);
+      if (!width) return;
+      const rows = rowsOf(flowPlan);
+      const highest = Math.max(0, ...flowPlan.amounts);
+      const lowest = Math.min(0, ...flowPlan.amounts);
+      const span = highest - lowest || 1;
+      const amounts = ticks(highest || (lowest ? 0 : 1), 5, lowest);
+      const labels = scaleLabels(amounts);
+      const [left, right, top, bottom] = [labelRoom(labels), width - 4, 12, HEIGHT - 40];
+      const y = (value) => bottom - ((bottom - top) * (value - lowest)) / span;
+      const band = (right - left) / rows.length;
+      const thick = Math.min(24, band * 0.36);
+      timeline.setAttribute('viewBox', `0 0 ${width} ${HEIGHT}`);
+      timeline.replaceChildren(
+        ...scaleLines(amounts, labels, { left, right, y }),
+        shape('line', { class: 'zero', x1: left, x2: right, y1: y(0), y2: y(0) }),
+        ...rows.flatMap(({ year, amount, today }) => {
+          const middle = left + band * (year + 0.5);
+          const hit = shape('rect', { x: middle - band / 2, y: 0, width: band, height: HEIGHT, fill: 'transparent' });
+          hit.addEventListener('pointerenter', () => readRow(year));
+          hit.addEventListener('pointerleave', () => readRow(null));
+          return [
+            ...(amount ? [
+              shape('path', { d: barPath(middle - thick - 1, thick, y(0), y(amount)), style: 'fill: var(--simple)' }),
+              shape('path', { d: barPath(middle + 1, thick, y(0), y(today)), style: 'fill: var(--compound)' }),
+            ] : []),
+            shape('text', { x: middle, y: bottom + 18, 'text-anchor': 'middle' }, String(year)),
+            hit,
+          ];
+        }),
+        shape('text', { x: right, y: HEIGHT - 4, 'text-anchor': 'end' }, 'Années'),
+      );
+    }
+
+    function crossingMark(value) {
+      const [x, y] = [place.x(value), place.y(0)];
+      const falling = netValue(flowPlan.amounts, value - 0.1) > 0;
+      const room = returns.length > 1 ? 65 : 95;
+      const after = falling ? x + room < place.right : x - room < place.left;
+      return [
+        shape('circle', { class: 'crossing', cx: x, cy: y, r: 5 }),
+        shape('text', {
+          class: 'crossing-name', x: x + (after ? 9 : -9), y: y + (after === falling ? -9 : 18), 'text-anchor': after ? 'start' : 'end',
+        }, returns.length > 1 ? percent(value) : `IRR ${percent(value)}`),
+      ];
+    }
+
+    function drawCurve() {
+      const width = Math.round(curve.getBoundingClientRect().width);
+      if (!width) return;
+      const [from, to] = LIMITS.rate;
+      const points = Array.from({ length: (to - from) * 2 + 1 }, (_, index) => {
+        const value = from + index / 2;
+        return [value, netValue(flowPlan.amounts, value)];
+      });
+      const values = points.map(([, value]) => value);
+      const reach = Math.max(...values.map(Math.abs)) || 1;
+      const highest = Math.max(reach * 0.12, ...values);
+      const lowest = Math.min(-reach * 0.12, ...values);
+      const amounts = ticks(highest, 5, lowest);
+      const labels = scaleLabels(amounts);
+      const [left, right, top, bottom] = [labelRoom(labels), width - 18, 22, HEIGHT - 40];
+      place = {
+        left, right,
+        x: (value) => left + ((right - left) * (value - from)) / (to - from),
+        y: (value) => bottom - ((bottom - top) * (value - lowest)) / (highest - lowest),
+      };
+      const net = netValue(flowPlan.amounts, flowPlan.rate);
+      const cursor = place.x(flowPlan.rate);
+      curve.setAttribute('viewBox', `0 0 ${width} ${HEIGHT}`);
+      curve.replaceChildren(
+        shape('text', { x: 0, y: 11 }, 'NPV'),
+        shape('text', { x: right, y: HEIGHT - 4, 'text-anchor': 'end' }, 'Taux exigé'),
+        ...scaleLines(amounts, labels, place),
+        shape('line', { class: 'zero', x1: left, x2: right, y1: place.y(0), y2: place.y(0) }),
+        ...ticks(to, 5).map((value) => shape('text', { x: place.x(value), y: bottom + 18, 'text-anchor': 'middle' }, `${value}\u00a0%`)),
+        shape('polyline', { class: 'curve', style: 'stroke: var(--compound)', points: points.map(([value, npv]) => `${place.x(value)},${place.y(npv)}`).join(' ') }),
+        shape('line', { class: 'cursor', x1: cursor, x2: cursor, y1: top, y2: bottom }),
+        ...returns.filter((value) => value >= from && value <= to).flatMap(crossingMark),
+        shape('circle', { class: 'dot', cx: cursor, cy: place.y(net), r: 5, style: 'fill: var(--compound)' }),
+      );
+      curve.setAttribute('aria-valuenow', flowPlan.rate);
+      curve.setAttribute('aria-valuetext', `${french(flowPlan.rate, 1)} % : NPV ${signed(net)}`);
+    }
+
+    function explain() {
+      const { amounts, rate: asked } = flowPlan;
+      const net = netValue(amounts, asked);
+      const sum = amounts.reduce((left, right) => left + right, 0);
+      const mixed = amounts.some((amount) => amount > 0) && amounts.some((amount) => amount < 0);
+      const at = `À ${french(asked, 1)}\u00a0%, la NPV vaut ${signed(net)}`;
+      if (Math.abs(net) < 0.005) verdict.textContent = `${at}\u00a0: le projet rapporte exactement le taux exigé.`;
+      else verdict.textContent = net > 0 ? `${at}. Elle est positive\u00a0: on accepte.` : `${at}. Elle est négative\u00a0: on refuse.`;
+      plain.textContent = `Additionner les sommes telles quelles donnerait ${signed(sum)}, mais elles n'ont pas la même date\u00a0: ce total ne veut rien dire.`;
+      if (!mixed) crossings.textContent = "Il faut au moins une dépense et une recette pour qu'il existe un taux de rendement interne (IRR).";
+      else if (returns.length === 0) crossings.textContent = "Aucun taux ne rend la NPV nulle\u00a0: ce projet n'a pas d'IRR.";
+      else if (returns.length === 1) crossings.textContent = `Le taux de rendement interne (IRR) est de ${percent(returns[0])}\u00a0: c'est le taux qui rend la NPV nulle.`;
+      else crossings.textContent = `La NPV est nulle à ${listed(returns.map(percent))}\u00a0: il y a plusieurs IRR, et aucun n'a de sens. On décide avec la NPV.`;
+      keys.replaceChildren(...keySteps(keysFor(flowPlan)));
+      returnKeys.textContent = returns.length === 1 ? 'Puis IRR et CPT pour le taux de rendement interne.' : '';
+    }
+
+    function refresh() {
+      const { amounts, rate: asked } = flowPlan;
+      rate.value = String(asked);
+      rateText.textContent = `${french(asked, 1)} %`;
+      rowsOf(flowPlan).forEach(({ divisor, today }, year) => {
+        const [, , divided, now] = body.rows[year].cells;
+        divided.textContent = french(divisor, 4);
+        now.textContent = signed(today);
+      });
+      total.textContent = signed(netValue(amounts, asked));
+      longer.disabled = amounts.length > LIMITS.years;
+      shorter.disabled = amounts.length <= 2;
+      timeline.setAttribute('aria-label', `Frise des sommes\u00a0: ${amounts.map((amount, year) => `${yearName(year).toLowerCase()} ${signed(amount)}`).join(', ')}`);
+      explain();
+      drawTimeline();
+      drawCurve();
+    }
+
+    function amountInput(amount, year) {
+      const input = element('input', {
+        type: 'number', step: '0.01', min: -LIMITS.amount, max: LIMITS.amount, value: String(amount), attributes: { 'aria-label': `Somme, ${yearName(year).toLowerCase()}` },
+      });
+      input.addEventListener('input', () => {
+        const valid = input.value !== '' && input.checkValidity();
+        input.setAttribute('aria-invalid', String(!valid));
+        if (valid) changeAmounts(flowPlan.amounts.with(year, Number(input.value)));
+      });
+      input.addEventListener('change', () => {
+        input.value = String(flowPlan.amounts[year]);
+        input.removeAttribute('aria-invalid');
+      });
+      return input;
+    }
+
+    function changeAmounts(amounts) {
+      flowPlan = { ...flowPlan, amounts };
+      returns = returnsOf(amounts);
+      refresh();
+    }
+
+    function rebuild(plan) {
+      flowPlan = plan;
+      body.replaceChildren(...plan.amounts.map((amount, year) => element('tr', {}, [
+        element('th', { textContent: yearName(year), attributes: { scope: 'row' } }),
+        element('td', {}, [amountInput(amount, year)]), element('td', { className: 'wide' }), element('td', { className: 'amount' }),
+      ])));
+      changeAmounts(plan.amounts);
+    }
+
+    function askRate(value) {
+      const [from, to] = LIMITS.rate;
+      flowPlan = { ...flowPlan, rate: Math.min(to, Math.max(from, Math.round(value * 2) / 2)) };
+      refresh();
+    }
+
+    rate.addEventListener('input', () => askRate(Number(rate.value)));
+    longer.addEventListener('click', () => rebuild({ ...flowPlan, amounts: [...flowPlan.amounts, 0] }));
+    shorter.addEventListener('click', () => rebuild({ ...flowPlan, amounts: flowPlan.amounts.slice(0, -1) }));
+
+    function follow(event) {
+      if (!place || (event.type === 'pointermove' && event.buttons === 0)) return;
+      const share = (event.clientX - curve.getBoundingClientRect().left - place.left) / (place.right - place.left);
+      askRate(LIMITS.rate[0] + share * (LIMITS.rate[1] - LIMITS.rate[0]));
+    }
+    curve.addEventListener('pointerdown', follow);
+    curve.addEventListener('pointermove', follow);
+    curve.addEventListener('keydown', (event) => {
+      const { rate: asked } = flowPlan;
+      const target = { ArrowLeft: asked - 0.5, ArrowDown: asked - 0.5, ArrowRight: asked + 0.5, ArrowUp: asked + 0.5, Home: LIMITS.rate[0], End: LIMITS.rate[1] }[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      askRate(target);
+    });
+    setAll(timeline, { role: 'img' });
+    setAll(curve, { role: 'slider', tabindex: '0', 'aria-label': 'Taux exigé, sur la courbe de la NPV', 'aria-valuemin': LIMITS.rate[0], 'aria-valuemax': LIMITS.rate[1] });
+
+    const wideHead = heads(['Date', [lineKey('simple'), 'Somme'], 'Divisée par', [lineKey('compound'), "Valeur aujourd'hui"]]);
+    wideHead.rows[0].cells[2].className = 'wide';
+    root.replaceChildren(
+      element('h2', { textContent: "Ramener des sommes à aujourd'hui" }),
+      element('p', { className: 'note', textContent: 'Chapitres 5 et 43. Une dépense est négative, une recette positive. Faites varier le taux\u00a0: plus une somme est lointaine, plus elle fond.' }),
+      element('div', { className: 'actions' }, EXAMPLES.map((example) => {
+        const button = element('button', { type: 'button', textContent: example.title });
+        button.addEventListener('click', () => rebuild(example));
+        return button;
+      })),
+      element('div', { className: 'fields' }, [field('Taux exigé', rate, rateText)]),
+      timeline,
+      element('table', { className: 'figures' }, [
+        wideHead, body,
+        element('tfoot', {}, [element('tr', {}, [
+          element('th', { textContent: 'NPV', attributes: { scope: 'row' } }), element('td'), element('td', { className: 'wide' }), total,
+        ])]),
+      ]),
+      element('div', { className: 'actions' }, [longer, shorter]),
+      verdict, plain,
+      element('h3', { textContent: 'La NPV selon le taux exigé' }),
+      element('p', { className: 'note', textContent: 'Touchez la courbe, ou faites glisser, pour changer le taux.' }),
+      curve,
+      crossings,
+      element('h3', { textContent: 'La NPV, sur la calculatrice' }),
+      keys, returnKeys,
+    );
+    rebuild(flowPlan);
+    const watcher = new ResizeObserver(() => {
+      drawTimeline();
+      drawCurve();
+    });
+    watcher.observe(root);
+    return () => watcher.disconnect();
+  }
+
   const tools = [
     { id: 'exercises', title: 'Exercices du livre', mount: (root) => { mountExerciseList(root); return stopExercise; } },
     { id: 'interest', title: 'Intérêts', mount: mountInterest },
+    { id: 'flows', title: 'Flux et NPV', mount: mountFlows },
     { id: 'journal', title: 'Journal', mount: mountJournal },
     { id: 'shortcuts', title: 'Raccourcis clavier', mount: mountShortcuts },
   ];
