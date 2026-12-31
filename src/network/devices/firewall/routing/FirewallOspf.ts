@@ -2,8 +2,10 @@ import { deadTimeOf, ospfNeighborRole } from './ospfNeighborRole';
 import {
   CONTROL_PROCESSOR_SWITCH, SOFTWARE_RESTART, applyRestartSettings, gracefulRestartOf, restartsGracefully,
 } from './ospfRestart';
+import type { RoutePolicyApply } from '../../router/policy/RoutePolicy';
+import { aggregateExternalRoutes, coversIpv4Route, lowestMetric, type ExternalSummary } from '../../../ospf/ExternalSummary';
 import type {
-  OspfConfiguration, OspfDatabaseFacts, OspfInterfaceFacts, OspfInterfaceSettings, OspfLsaFacts,
+  OspfArea, OspfConfiguration, OspfDatabaseFacts, OspfInterfaceFacts, OspfInterfaceSettings, OspfLsaFacts,
   OspfNeighborFacts, OspfStatusAreaFacts, OspfStatusFacts,
 } from './DynamicRoutingTypes';
 import { OSPF_DEFAULTS } from './DynamicRoutingTypes';
@@ -13,7 +15,7 @@ import { ospfWireLength } from '../../../ospf/OspfWire';
 import { OSPFEngine, type RedistributedRoute } from '../../../ospf/OSPFEngine';
 import { electRouterId } from '../../../routing/RouterIdElection';
 import {
-  OSPF_DEFAULT_DEAD_INTERVAL, OSPF_DEFAULT_HELLO_INTERVAL, OSPF_DEFAULT_RETRANSMIT_INTERVAL, OSPF_DEFAULT_TRANSMIT_DELAY,
+  OSPF_VIRTUAL_LINK_TTL, OSPF_DEFAULT_DEAD_INTERVAL, OSPF_DEFAULT_HELLO_INTERVAL, OSPF_DEFAULT_RETRANSMIT_INTERVAL, OSPF_DEFAULT_TRANSMIT_DELAY,
   areasEqual, type ExternalLSA, type LSA, type OSPFAreaType, type OSPFNetworkType, type OSPFPacket, type OSPFRouteEntry,
   type RouterLSA, type SummaryLSA,
 } from '../../../ospf/types';
@@ -21,6 +23,7 @@ import { redistributableRoutes, routeOrigin, type RouteMapJudge } from './redist
 import type { FirewallRoutingDeps, LearnedRoute } from './FirewallRouting';
 
 const OSPF_DISTANCE = 110;
+const NSSA_DEFAULT_METRIC = 1;
 
 const isDefaultRoute = (route: { readonly network: string; readonly mask: string }): boolean =>
   route.network === '0.0.0.0' && route.mask === '0.0.0.0';
@@ -32,10 +35,11 @@ function authTypeOf(mode: string | undefined): number {
 }
 
 export interface FirewallOspfDeps extends Pick<FirewallRoutingDeps,
-  'deviceId' | 'bus' | 'ports' | 'selectedRoutes' | 'sendFrame' | 'resolvedMac' | 'ensureBfdSession'> {
+  'deviceId' | 'bus' | 'ports' | 'selectedRoutes' | 'sendFrame' | 'resolvedMac' | 'ensureBfdSession' | 'sendArpAware' | 'nextHopTowards'> {
   readonly processId: number;
   readonly judgeRoute: RouteMapJudge;
   readonly inboundFilterPermits: (name: string, network: string, mask: string) => boolean;
+  readonly prefixListPermits: (name: string, network: string, mask: string) => boolean;
   readonly routesOfProcess: (processId: number) => readonly LearnedRoute[];
   readonly routesChanged: () => void;
 }
@@ -45,6 +49,8 @@ export class FirewallOspf {
   private config: OspfConfiguration = OSPF_DEFAULTS;
   private redistributes = false;
   private routerIdInForce = '';
+  private readonly declaredLinks = new Map<string, string>();
+  private aggregated: ReadonlyMap<ExternalSummary, RedistributedRoute | null> = new Map();
 
   constructor(private readonly deps: FirewallOspfDeps) {}
 
@@ -71,15 +77,12 @@ export class FirewallOspf {
     const engine = new OSPFEngine(this.deps.processId);
     engine.setDeviceId(this.deps.deviceId);
     engine.setEventBus(this.deps.bus());
-    engine.setSendCallback((iface, packet, destIP) => { this.emit(iface, packet, destIP); });
+    engine.setSendCallback((iface, packet, destIP, virtualSource) => { this.emit(iface, packet, destIP, virtualSource); });
     engine.routingTableSync?.onRoutes(() => { this.deps.routesChanged(); });
     this.engine = engine;
     this.redistributes = false;
     this.applySettings(engine, config);
-    for (const area of config.areas) {
-      engine.setAreaType(area.id, engineAreaType(area.type));
-      engine.setAreaDefaultCost(area.id, area.defaultCost);
-    }
+    for (const area of config.areas) this.declareArea(engine, area.id, undefined, area);
     for (const network of config.networks) {
       engine.addNetwork(network.prefix, wildcardOf(network.mask), network.area);
     }
@@ -91,6 +94,7 @@ export class FirewallOspf {
   private applySettings(engine: OSPFEngine, config: OspfConfiguration): void {
     engine.setReferenceBandwidth(config.referenceBandwidthMbit);
     engine.setAbrRequiresBackbone(config.abrType === 'cisco' || config.abrType === 'ibm');
+    this.filterSummaries(engine);
     engine.setOpaqueCapability(restartsGracefully(config.restart));
     applyRestartSettings(engine, config.restart);
     if (config.spfThrottle !== undefined) {
@@ -103,10 +107,10 @@ export class FirewallOspf {
     this.applySettings(engine, config);
     const areaIds = new Set([...previous.areas, ...config.areas].map((area) => area.id));
     for (const id of areaIds) {
-      const area = config.areas.find((entry) => entry.id === id);
-      engine.changeAreaType(id, engineAreaType(area?.type ?? 'regular'));
-      engine.setAreaDefaultCost(id, area?.defaultCost);
+      const named = (areas: OspfConfiguration['areas']) => areas.find((entry) => entry.id === id);
+      this.declareArea(engine, id, named(previous.areas), named(config.areas));
     }
+    if (JSON.stringify(previous.areas) !== JSON.stringify(config.areas)) engine.scheduleSPF();
     for (const held of [...engine.getConfig().networks]) {
       if (!config.networks.some((network) => network.prefix === held.network
         && wildcardOf(network.mask) === held.wildcard && areasEqual(network.area, held.areaId))) {
@@ -119,6 +123,50 @@ export class FirewallOspf {
       if (!config.passiveInterfaces.includes(name)) engine.removePassiveInterface(name);
     }
     this.settleRouterId(engine, config);
+  }
+
+  private declareArea(engine: OSPFEngine, id: string, previous: OspfArea | undefined, area: OspfArea | undefined): void {
+    engine.changeAreaType(id, engineAreaType(area?.type ?? 'regular'));
+    engine.setAreaDefaultCost(id, area?.defaultCost);
+    if (area?.nssa !== undefined) {
+      const { noSummary, redistributes, originatesDefault } = area.nssa;
+      engine.configureNSSA(id, {
+        noSummary, redistributes, defaultInfoOriginate: originatesDefault !== undefined,
+        defaultMetric: originatesDefault?.metric ?? NSSA_DEFAULT_METRIC, defaultMetricType: originatesDefault?.metricType ?? 2,
+      });
+    }
+    for (const range of previous?.ranges ?? []) engine.removeAreaRange(id, range.prefix, range.mask);
+    for (const range of area?.ranges ?? []) engine.addAreaRange(id, range.prefix, range.mask, range.advertise);
+  }
+
+  private declareVirtualLinks(engine: OSPFEngine): void {
+    const wanted = new Map(this.config.areas.flatMap((area) => (area.virtualLinks ?? []).map((link) => [link.peer, { area: area.id, link }] as const)));
+    for (const [peer, held] of [...engine.getVirtualLinks()]) {
+      const asked = wanted.get(peer);
+      if (asked === undefined || !areasEqual(asked.area, held.transitAreaId) || this.declaredLinks.get(peer) !== JSON.stringify(asked.link)) engine.removeVirtualLink(peer);
+    }
+    for (const [peer, { area, link }] of wanted) {
+      const transit = [...engine.getConfig().areas.values()].find((candidate) => areasEqual(candidate.areaId, area));
+      if (engine.getVirtualLinks().has(peer) || transit?.type !== 'normal' || engine.interfacesInArea(area) === 0) continue;
+      this.declaredLinks.set(peer, JSON.stringify(link));
+      engine.addVirtualLink(transit.areaId, peer, {
+        helloInterval: link.helloIntervalSec, deadInterval: link.deadIntervalSec,
+        retransmitInterval: link.retransmitIntervalSec, transmitDelay: link.transmitDelaySec, ...authenticationOf(link),
+      });
+      engine.scheduleSPF();
+    }
+  }
+
+  private filterSummaries(engine: OSPFEngine): void {
+    const filters = this.config.areas.filter((area) => area.prefixFilters !== undefined);
+    engine.setSummaryFilter(filters.length === 0 ? null : (areaId, direction, route) => {
+      const name = filters.find((area) => areasEqual(area.id, areaId))?.prefixFilters?.[direction];
+      return name === undefined || this.deps.prefixListPermits(name, route.network, route.mask);
+    });
+  }
+
+  refreshPolicies(): void {
+    if (this.config.areas.some((area) => area.prefixFilters !== undefined)) this.engine?.scheduleSPF();
   }
 
   private settleRouterId(engine: OSPFEngine, config: OspfConfiguration): void {
@@ -192,7 +240,7 @@ export class FirewallOspf {
   }
 
   refreshRedistribution(): void {
-    const { redistribute, defaultInformation, defaultMetric, defaultRoute } = this.config;
+    const { redistribute, defaultInformation, defaultMetric, defaultRoute, summaries } = this.config;
     if (this.engine === null || (redistribute.length === 0 && defaultInformation === 'disable' && !this.redistributes)) return;
     this.redistributes = redistribute.length > 0 || defaultInformation !== 'disable';
 
@@ -203,16 +251,37 @@ export class FirewallOspf {
       .flatMap((route) => {
         const applied = entry.routeMap === undefined ? {} : this.deps.judgeRoute(entry.routeMap, route);
         if (applied === null) return [];
-        const metricType: 1 | 2 = applied.metricType === undefined ? entry.metricType : applied.metricType === 'type-1' ? 1 : 2;
         return [{
-          network: route.network, mask: route.mask, metric: applied.cost ?? (entry.metric || defaultMetric), metricType,
+          network: route.network, mask: route.mask, metric: applied.cost ?? (entry.metric || defaultMetric), metricType: metricTypeOf(applied) ?? entry.metricType,
           ...(entry.tag === undefined ? {} : { tag: entry.tag }),
         }];
       }));
-    if (defaultInformation === 'always' || (defaultInformation === 'enable' && this.knowsDefaultRoute())) {
-      chosen.push({ network: '0.0.0.0', mask: '0.0.0.0', metric: defaultRoute?.metric ?? defaultMetric, metricType: defaultRoute?.metricType ?? 2 });
+    const { routes: advertised, components } = aggregateExternalRoutes(chosen, summaries ?? [], { covers: coversIpv4Route, metricOf: lowestMetric });
+    this.aggregated = components;
+    const origination = defaultInformation === 'disable' ? null : this.judgeDefaultRoute(defaultInformation === 'always', defaultRoute?.routeMap);
+    if (origination !== null) {
+      advertised.push({
+        network: '0.0.0.0', mask: '0.0.0.0', metric: origination.cost ?? defaultRoute?.metric ?? defaultMetric,
+        metricType: metricTypeOf(origination) ?? defaultRoute?.metricType ?? 2,
+      });
     }
-    this.engine.replaceRedistributedRoutes(chosen);
+    this.engine.replaceRedistributedRoutes(advertised);
+  }
+
+  externalSummaries(): ReadonlyMap<ExternalSummary, RedistributedRoute | null> { return this.aggregated; }
+
+  private judgeDefaultRoute(always: boolean, routeMap: string | undefined): RoutePolicyApply | null {
+    if (routeMap === undefined) return always || this.knowsDefaultRoute() ? {} : null;
+    for (const route of this.deps.selectedRoutes()) {
+      const applied = routeOrigin(route) === 'ospf' ? null : this.deps.judgeRoute(routeMap, route);
+      if (applied !== null) return applied;
+    }
+    return null;
+  }
+
+  clearCounters(): void {
+    this.engine?.resetPacketStats();
+    for (const neighbor of this.engine?.getNeighbors() ?? []) neighbor.stateChanges = 0;
   }
 
   private knowsDefaultRoute(): boolean {
@@ -261,6 +330,7 @@ export class FirewallOspf {
       }
     }
     if (reweighed) engine.originateEverything();
+    this.declareVirtualLinks(engine);
   }
 
   neighbors(): readonly OspfNeighborFacts[] {
@@ -394,12 +464,19 @@ export class FirewallOspf {
     if (ospfIface && neighbor) this.engine.neighborEvent(ospfIface, neighbor, 'KillNbr');
   }
 
-  private emit(iface: string, packet: OSPFPacket, destIP: string): void {
+  private emit(iface: string, packet: OSPFPacket, destIP: string, virtualSource?: string): void {
     const port = this.deps.ports().find(entry => entry.name === iface);
     if (!port) return;
 
+    const crossesTransit = virtualSource !== undefined;
     const ipPacket = createIPv4Packet(
-      new IPAddress(port.ip), new IPAddress(destIP), IP_PROTO_OSPF, 1, packet, ospfWireLength(packet));
+      new IPAddress(virtualSource ?? port.ip), new IPAddress(destIP), IP_PROTO_OSPF, crossesTransit ? OSPF_VIRTUAL_LINK_TTL : 1, packet, ospfWireLength(packet));
+    const reachesStaticNeighbor = this.config.interfaces.some((entry) => entry.iface === iface && entry.staticNeighbors !== undefined);
+    if (crossesTransit || reachesStaticNeighbor) {
+      const hop = this.deps.nextHopTowards(destIP);
+      if (hop !== undefined) this.deps.sendArpAware(hop.iface, ipPacket, new IPAddress(hop.nextHop));
+      return;
+    }
 
     this.deps.sendFrame(iface, {
       srcMAC: port.mac,
@@ -437,15 +514,25 @@ function timersOf(settings: OspfInterfaceSettings | undefined) {
     deadInterval: settings?.deadIntervalSec ?? OSPF_DEFAULT_DEAD_INTERVAL,
     retransmitInterval: settings?.retransmitIntervalSec ?? OSPF_DEFAULT_RETRANSMIT_INTERVAL,
     transmitDelay: settings?.transmitDelaySec ?? OSPF_DEFAULT_TRANSMIT_DELAY,
+    mtu: settings?.mtu,
+    mtuIgnore: settings?.mtuIgnore,
+    helloMultiplier: settings?.helloMultiplier ?? 0,
+    withholdsLsas: settings?.withholdsLsas ?? false,
+    unicastNeighbors: settings?.staticNeighbors?.map((address) => ({ address, pollIntervalSec: 0 })),
   };
 }
 
-function authenticationOf(settings: OspfInterfaceSettings | undefined) {
+function metricTypeOf(applied: RoutePolicyApply): 1 | 2 | undefined {
+  return applied.metricType === undefined ? undefined : applied.metricType === 'type-1' ? 1 : 2;
+}
+
+function authenticationOf(settings: Pick<OspfInterfaceSettings, 'authentication' | 'authenticationKey' | 'md5Keys' | 'keyRing'> | undefined) {
   const authType = authTypeOf(settings?.authentication);
   return {
     authType,
     authKey: authType === 1 ? (settings?.authenticationKey ?? settings?.md5Keys[0]?.key ?? '') : undefined,
     md5Keys: new Map((settings?.md5Keys ?? []).map((entry) => [entry.id, entry.key] as const)),
+    keyRing: settings?.keyRing,
   };
 }
 

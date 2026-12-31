@@ -90,6 +90,11 @@ export interface OspfDestination {
   readonly mask: string;
 }
 
+export type OspfSummaryFilter = (areaId: string, direction: 'in' | 'out', route: OspfDestination) => boolean;
+
+export type OspfVirtualLinkOptions = Pick<OSPFInterfaceOptions,
+  'helloInterval' | 'deadInterval' | 'retransmitInterval' | 'transmitDelay' | 'authType' | 'authKey' | 'md5Keys' | 'keyRing'>;
+
 export interface OspfPath {
   readonly nextHop: string;
   readonly iface: string;
@@ -576,7 +581,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     const link = this.virtualLinkOn(iface);
     const egress = link ? this.virtualEgress(link)?.iface : iface;
     if (!egress) return;
-    for (const onTheWire of this.wireCopies(egress, packet)) {
+    for (const onTheWire of this.wireCopies(link?.iface ?? this.interfaces.get(egress), packet)) {
       this.incrementStat(onTheWire.packetType, 'tx');
       this.getBus().publish({
         topic: 'ospf.packet.outgoing',
@@ -587,7 +592,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     }
   }
 
-  protected wireCopies(_iface: string, packet: OSPFPacket): OSPFPacket[] {
+  protected wireCopies(_iface: OSPFInterface | undefined, packet: OSPFPacket): OSPFPacket[] {
     return [structuredClone(packet)];
   }
 
@@ -811,7 +816,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
    */
   addVirtualLink(
     transitAreaId: string, peerRouterId: string,
-    timers: Pick<OSPFInterfaceOptions, 'helloInterval' | 'deadInterval' | 'retransmitInterval' | 'transmitDelay'> = {},
+    timers: OspfVirtualLinkOptions = {},
   ): void {
     const area = this.config.areas.get(transitAreaId);
     if (!area) {
@@ -848,8 +853,10 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       waitTimer: null,
       neighbors: new Map(),
       passive: false,
-      authType: 0,
-      authKey: '',
+      authType: timers.authType ?? 0,
+      authKey: timers.authKey ?? '',
+      md5Keys: new Map(timers.md5Keys),
+      keyRing: timers.keyRing,
       mtu: 1500,
       propagationDelayMs: 0,
     };
@@ -1065,7 +1072,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
   protected descriptionOptions(areaId: string): number { return this.optionsFor(areaId); }
 
   private sendOnLink(iface: OSPFInterface, lsa: LSA): void {
-    if (!this.exchangesGrace()) return;
+    if (!this.exchangesGrace() || iface.withholdsLsas === true) return;
     lsa.checksum = this.checksumOf(lsa);
     if (this.floodOnInterface(iface, lsa, (neighbor) => this.takesGrace(neighbor))) return;
     if (iface.networkType === 'nbma' || this.isVirtual(iface)) return;
@@ -1163,8 +1170,11 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       authType: options?.authType ?? 0,
       authKey: options?.authKey ?? '',
       md5Keys: new Map(options?.md5Keys),
+      keyRing: options?.keyRing,
       mtu: options?.mtu ?? 1500,
       mtuIgnore: options?.mtuIgnore ?? false,
+      helloMultiplier: options?.helloMultiplier || undefined,
+      withholdsLsas: options?.withholdsLsas,
       unicastNeighbors: options?.unicastNeighbors,
       propagationDelayMs: options?.propagationDelayMs ?? 0,
     };
@@ -1211,10 +1221,13 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     iface.transmitDelay = options?.transmitDelay ?? iface.transmitDelay;
     iface.mtu = options?.mtu ?? iface.mtu;
     iface.mtuIgnore = options?.mtuIgnore ?? iface.mtuIgnore;
+    if (options !== undefined && 'unicastNeighbors' in options) iface.unicastNeighbors = options.unicastNeighbors;
+    if (options?.helloMultiplier !== undefined || options?.withholdsLsas !== undefined) this.tuneInterface(iface, options);
     iface.propagationDelayMs = options?.propagationDelayMs ?? iface.propagationDelayMs;
     iface.authType = options?.authType ?? iface.authType;
     iface.authKey = options?.authKey ?? iface.authKey;
     if (options?.md5Keys !== undefined) iface.md5Keys = new Map(options.md5Keys);
+    if (options?.authType !== undefined) iface.keyRing = options.keyRing;
     iface.passive = this.config.passiveInterfaces.has(iface.name);
     if (options?.cost !== undefined) {
       iface.cost = options.cost;
@@ -1345,8 +1358,32 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     return [...this.interfaces.values()].filter((iface) => areasEqual(iface.areaId, areaId)).length;
   }
 
+  setInterfaceTuning(name: string, tuning: Pick<OSPFInterfaceOptions, 'helloMultiplier' | 'withholdsLsas'>): void {
+    const iface = this.interfaces.get(name);
+    if (iface) this.tuneInterface(iface, tuning);
+  }
+
+  private tuneInterface(iface: OSPFInterface, tuning: Pick<OSPFInterfaceOptions, 'helloMultiplier' | 'withholdsLsas'>): void {
+    const multiplier = tuning.helloMultiplier || undefined;
+    if ('helloMultiplier' in tuning && multiplier !== iface.helloMultiplier) {
+      iface.helloMultiplier = multiplier;
+      if (iface.helloTimer) this.startHelloTimer(iface);
+    }
+    if (tuning.withholdsLsas === undefined || tuning.withholdsLsas === (iface.withholdsLsas ?? false)) return;
+    iface.withholdsLsas = tuning.withholdsLsas;
+    if (iface.state !== 'Down' && !iface.passive) this.restartInterface(iface);
+  }
+
+  helloPeriodMs(iface: OSPFInterface): number {
+    return iface.helloMultiplier === undefined ? iface.helloInterval * 1000 : Math.floor(1000 / iface.helloMultiplier);
+  }
+
+  protected announcedHelloInterval(iface: OSPFInterface): number {
+    return iface.helloMultiplier === undefined ? iface.helloInterval : 0;
+  }
+
   helloDueInMs(iface: OSPFInterface): number {
-    const period = iface.helloInterval * 1000;
+    const period = this.helloPeriodMs(iface);
     return iface.helloArmedAt === undefined ? 0 : period - ((this.now() - iface.helloArmedAt) % period);
   }
 
@@ -1422,6 +1459,11 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     return destination && transit
       ? { iface: transit.name, source: this.virtualSourceAddress(transit), destination }
       : null;
+  }
+
+  virtualLinkEgress(peerRouterId: string): string | null {
+    const link = this.virtualLinks.get(peerRouterId);
+    return link === undefined || this.transitVertex(link) === undefined ? null : this.virtualEgress(link)?.iface ?? null;
   }
 
   virtualPeerAt(destination: string): string | undefined {
@@ -1570,7 +1612,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     iface.helloArmedAt = this.now();
     iface.helloTimer = this.timers.setInterval(
       requestSend,
-      iface.helloInterval * 1000,
+      this.helloPeriodMs(iface),
     );
   }
 
@@ -1617,6 +1659,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     if (!iface) return;
     // passive-interface: hellos neither sent nor processed (IOS behaviour)
     if (iface.passive) return;
+    if (iface.networkType === 'point-to-point' && iface.unicastNeighbors?.some(({ address }) => address === srcIP) === false) return;
 
     // Validate hello parameters
     if (iface.networkType === 'broadcast' && 'networkMask' in hello && hello.networkMask !== iface.mask) {
@@ -1624,7 +1667,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       return;
     }
     if ((hello.options & this.areaTypeOptions) !== (this.optionsFor(iface.areaId) & this.areaTypeOptions)) return;
-    if (hello.helloInterval !== iface.helloInterval || hello.deadInterval !== iface.deadInterval) {
+    if ((iface.helloMultiplier === undefined && hello.helloInterval !== iface.helloInterval) || hello.deadInterval !== iface.deadInterval) {
       this.publierDiscordanceHello(ifaceName, iface, hello, srcIP);
       if (iface.neighbors.delete(hello.routerId)) this.scheduleSPF();
       return;
@@ -2779,6 +2822,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
   }
 
   protected databaseSummaryFor(iface: OSPFInterface): LSAHeader[] {
+    if (iface.withholdsLsas === true) return [];
     const grace = this.exchangesGrace() ? this.graceful.describedOn(iface).map((lsa) => this.extractHeader(lsa)) : [];
     const headers = [...grace, ...this.getLSDBHeaders(iface.areaId)];
     return this.isStubbed(iface.areaId) || this.isVirtual(iface)
@@ -2899,7 +2943,9 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     for (const [, iface] of this.interfaces) {
       areas.add(iface.areaId);
     }
-    if (this.config.abrRequiresBackbone && ![...areas].some((id) => isBackboneAreaId(id) && this.hasInterfaceInArea(id))) return false;
+    const linked = [...this.virtualLinks.values()].some(({ iface, peerRouterId }) => iface.neighbors.get(peerRouterId)?.state === 'Full');
+    if (linked) areas.add(this.backboneAreaId());
+    if (this.config.abrRequiresBackbone && !linked && ![...areas].some((id) => isBackboneAreaId(id) && this.hasInterfaceInArea(id))) return false;
     return areas.size > 1;
   }
 
@@ -2957,7 +3003,10 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     for (const areaId of usedAreaIds) {
       const area = this.config.areas.get(areaId);
       if (area?.type === 'nssa') {
-        if (area.nssaRedistributes === false) continue;
+        if (area.nssaRedistributes === false) {
+          this.flushExternalLSA(areaId, this.lsaTypes.nssaExternal, { network, mask });
+          continue;
+        }
         // NSSA area: originate Type 7 (area-scoped)
         this.originateNSSAExternalLSA(areaId, network, mask, metric, metricType, forwardingAddress, tag);
       } else if (!generatedType5) {
@@ -3014,7 +3063,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
 
   protected floodLSA(areaId: string, lsa: LSA, excludeIface: string | null): void {
     for (const iface of this.floodingInterfaces()) {
-      if (iface.name === excludeIface || iface.passive || !this.carriesScope(iface, areaId, lsa)) continue;
+      if (iface.name === excludeIface || iface.passive || iface.withholdsLsas === true || !this.carriesScope(iface, areaId, lsa)) continue;
       this.floodOnInterface(iface, lsa);
     }
   }
@@ -3251,6 +3300,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       //     from other areas (RFC 2328 §12.4.3: backbone routes propagated into non-backbone areas).
       const intraRoutes = routes.filter(r => {
         if (this.isDefault(r)) return false;
+        if (!this.summaryPasses(sourceAreaId, 'out', r)) return false;
         if (r.routeType === 'intra-area') return true;
         // Backbone inter-area routes (learned from other areas via Type 3 LSAs) should be
         // propagated into non-backbone areas — this is the backbone pass-through function.
@@ -3273,10 +3323,11 @@ export abstract class LinkStateEngine implements IProtocolEngine {
         const { individual, aggregates } = this.applyAreaRanges(sourceAreaId, intraRoutes);
 
         for (const route of individual) {
+          if (!this.summaryPasses(targetAreaId, 'in', route)) continue;
           summarize(targetAreaId, this.originateSummaryLSA(targetAreaId, route.network, route.mask, route.cost));
         }
         for (const [, agg] of aggregates) {
-          if (agg.advertise) {
+          if (agg.advertise && this.summaryPasses(targetAreaId, 'in', agg)) {
             summarize(targetAreaId, this.originateSummaryLSA(targetAreaId, agg.network, agg.mask, agg.metric));
           }
         }
@@ -3318,9 +3369,19 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       }
       if (area.nssaDefaultInfoOriginate) {
         this.originateNSSAExternalLSA(areaId, network, mask, area.nssaDefaultMetric ?? NSSA_DEFAULT_COST, area.nssaDefaultMetricType ?? 2);
+      } else if (!this.redistributedPrefixes.has(redistributedPrefixKey(network, mask))) {
+        this.flushExternalLSA(areaId, this.lsaTypes.nssaExternal, { network, mask });
       }
     }
     this.withdrawSummariesExcept(wanted);
+  }
+
+  private summaryFilter: OspfSummaryFilter | null = null;
+
+  setSummaryFilter(filter: OspfSummaryFilter | null): void { this.summaryFilter = filter; }
+
+  private summaryPasses(areaId: string, direction: 'in' | 'out', route: OspfDestination): boolean {
+    return this.summaryFilter === null || this.summaryFilter(areaId, direction, route);
   }
 
   protected isDefault(destination: OspfDestination): boolean {
@@ -3828,8 +3889,9 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     // RFC 2328 §8.2 — authentication check before any FSM processing.
     const rxIface = this.interfaces.get(ifaceName);
     if (rxIface?.state === 'Down') return;
-    if (rxIface) {
-      if (this.authenticationRejection(rxIface, packet) !== null) {
+    const authenticated = rxIface && (this.resolveVLIface(ifaceName, packet.routerId, packet.areaId) ?? rxIface);
+    if (rxIface && authenticated) {
+      if (this.authenticationRejection(authenticated, packet) !== null) {
         Logger.warn(this.deviceId ?? 'ospf', 'ospf:auth-fail',
           `OSPF packet type ${packet.packetType} from ${srcIP} dropped on ${ifaceName}: authentication mismatch`);
         return;
@@ -3855,7 +3917,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
         this.processLSAck(ifaceName, srcIP, packet as OSPFLSAckPacket);
         break;
     }
-    const sender = rxIface?.authType === 2 ? rxIface.neighbors.get(packet.routerId) : undefined;
+    const sender = authenticated?.authType === 2 ? authenticated.neighbors.get(packet.routerId) : undefined;
     if (sender) {
       sender.authSequence = packet.authSequence;
       sender.authKeyId = packet.authKeyId;

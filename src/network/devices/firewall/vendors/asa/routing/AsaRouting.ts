@@ -7,6 +7,7 @@ import { ripConfigurationOf, ripInterfaceLines, ripRouterLines } from './AsaRipS
 import { bgpConfigurationOf, bgpRouterLines } from './AsaBgpState';
 import type { AsaRunningRouters } from './redistributedSource';
 import { ospf6ConfigurationOf, type AsaOspf6Interface, type AsaOspf6Process } from './AsaOspf6State';
+import { AsaKeyChains } from './AsaKeyChains';
 import { AsaRouteMaps } from './AsaRouteMaps';
 import { AsaRoutingState } from './AsaRoutingState';
 
@@ -22,8 +23,10 @@ export class AsaRouting {
   readonly ospf6Interfaces = new Map<string, AsaOspf6Interface>();
   private appliedOspf6 = '';
   readonly routeMaps: AsaRouteMaps;
+  readonly keyChains: AsaKeyChains;
 
   constructor(private readonly fw: AsaFirewall) {
+    this.keyChains = new AsaKeyChains({ localMs: () => fw.localNow(), utcMs: () => fw.deviceClock().utcMs(fw.localNow()) });
     this.routeMaps = new AsaRouteMaps({
       addressPasses: (acl, address, mask) => fw.accessPolicy().admitsRoute(acl, address, mask),
       prefixLists: () => fw.getRouting().getPrefixLists(), nameOf: (port) => fw.getZoneTable().zoneOf(port),
@@ -33,6 +36,7 @@ export class AsaRouting {
   policiesChanged(): void {
     this.fw.accessPolicy().refresh();
     this.routeMaps.install(this.fw.getRouting().getRoutePolicies());
+    this.fw.getRouting().refreshOspfPolicies();
     this.refresh();
   }
 
@@ -44,8 +48,11 @@ export class AsaRouting {
   }
 
   applyOspf(process: AsaOspfProcess): string {
-    const ports = this.ports().map((named) => ({ ...named, area: this.areaOf(process, named.port) }));
-    return this.fw.getRouting().applyOspf(ospfConfigurationOf(process, ports, this.state.ospfInterfaces, this.running()), process.pid) ?? '';
+    const ports = this.ports().map((named) => {
+      const { ip, mask, mtu } = this.fw.getInterfaceTable().get(named.port) ?? {};
+      return { ...named, area: this.areaOf(process, named.port), ip, mask, mtu };
+    });
+    return this.fw.getRouting().applyOspf(ospfConfigurationOf(process, ports, this.state.ospfInterfaces, this.running(), this.keyChains), process.pid) ?? '';
   }
 
   private areaOf(process: AsaOspfProcess, port: string): string | undefined {

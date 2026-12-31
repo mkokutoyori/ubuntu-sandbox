@@ -1,4 +1,7 @@
-import { OSPF_DEFAULTS, type OspfConfiguration, type OspfInterfaceSettings } from '../../../routing/DynamicRoutingTypes';
+import { nssaWords, type NssaOptions } from '@/network/devices/shells/cisco/ciscoOspfText';
+import { inSameSubnet } from '@/network/core/ip';
+import type { AsaKeyChains } from './AsaKeyChains';
+import { OSPF_DEFAULTS, type OspfArea, type OspfConfiguration, type OspfInterfaceSettings, type RoutedPrefix } from '../../../routing/DynamicRoutingTypes';
 import {
   areasEqual, OSPF_DEFAULT_DEAD_INTERVAL, OSPF_DEFAULT_HELLO_INTERVAL, OSPF_DEFAULT_RETRANSMIT_INTERVAL, OSPF_DEFAULT_TRANSMIT_DELAY,
 } from '../../../../../ospf/types';
@@ -9,6 +12,8 @@ export const ASA_OSPF_DEFAULT_SPF = Object.freeze({ delaySec: 5, holdSec: 10 });
 export const ASA_OSPF_DEFAULT_ORIGINATED_METRIC = 10;
 const ASA_OSPF_REDISTRIBUTED_METRIC = 0;
 const DEAD_PER_HELLO = 4;
+const BACKBONE = '0';
+const FAST_HELLO_DEAD_INTERVAL = 1;
 
 export type AsaMetricType = 1 | 2;
 
@@ -40,10 +45,29 @@ export interface AsaOspfRedistribution extends AsaOspfMatchable {
   subnets?: boolean;
 }
 
+export interface AsaOspfRange extends RoutedPrefix {
+  readonly advertise: boolean;
+}
+
 export interface AsaOspfArea {
   authentication?: 'simple' | 'message-digest';
   stub?: 'stub' | 'stub no-summary';
+  nssa?: NssaOptions;
   defaultCost?: number;
+  ranges?: readonly AsaOspfRange[];
+  virtualLinks?: ReadonlyMap<string, AsaOspfAdjacency>;
+  filterIn?: string;
+  filterOut?: string;
+}
+
+export interface AsaOspfSummary extends RoutedPrefix {
+  readonly advertise: boolean;
+  readonly tag?: number;
+}
+
+export interface AsaOspfNeighbor {
+  readonly address: string;
+  readonly nameif?: string;
 }
 
 export interface AsaOspfNetwork {
@@ -56,6 +80,7 @@ export interface AsaOspfDefaultRoute {
   always?: boolean;
   metric?: number;
   metricType?: AsaMetricType;
+  routeMap?: string;
 }
 
 export class AsaOspfProcess {
@@ -63,6 +88,8 @@ export class AsaOspfProcess {
   readonly networks: AsaOspfNetwork[] = [];
   readonly areas = new Map<string, AsaOspfArea>();
   readonly redistribute = new Map<string, AsaOspfRedistribution>();
+  readonly summaries: AsaOspfSummary[] = [];
+  readonly neighbors: AsaOspfNeighbor[] = [];
   passiveByDefault = false;
   readonly passive = new Set<string>();
   readonly active = new Set<string>();
@@ -74,36 +101,54 @@ export class AsaOspfProcess {
   constructor(readonly pid: number) {}
 }
 
-export interface AsaOspfInterface {
-  cost?: number;
-  priority?: number;
+export type AsaOspfAuthentication = 'simple' | 'message-digest' | 'null' | 'key-chain';
+
+export interface AsaOspfAdjacency {
   helloSec?: number;
   deadSec?: number;
   retransmitSec?: number;
   transmitDelaySec?: number;
-  authentication?: 'simple' | 'message-digest' | 'null';
+  authentication?: AsaOspfAuthentication;
+  keyChain?: string;
   authenticationKey?: string;
   readonly digestKeys: Map<number, string>;
 }
+
+export interface AsaOspfInterface extends AsaOspfAdjacency {
+  cost?: number;
+  priority?: number;
+  helloMultiplier?: number;
+  mtuIgnore?: boolean;
+  withholdsLsas?: boolean;
+  pointToPointNonBroadcast?: boolean;
+}
+
+export type AsaOspfTuning = 'mtuIgnore' | 'withholdsLsas' | 'pointToPointNonBroadcast';
 
 export function helloIntervalOf(settings: AsaOspfInterface | undefined): number {
   return settings?.helloSec ?? OSPF_DEFAULT_HELLO_INTERVAL;
 }
 
 export function deadIntervalOf(settings: AsaOspfInterface | undefined): number {
+  if (settings?.helloMultiplier !== undefined) return FAST_HELLO_DEAD_INTERVAL;
   if (settings?.deadSec !== undefined) return settings.deadSec;
   return settings?.helloSec === undefined ? OSPF_DEFAULT_DEAD_INTERVAL : settings.helloSec * DEAD_PER_HELLO;
 }
 
-const ENGINE_AUTHENTICATION: Readonly<Record<NonNullable<AsaOspfInterface['authentication']>, string>> = {
-  simple: 'text', 'message-digest': 'message-digest', null: 'none',
+const ENGINE_AUTHENTICATION: Readonly<Record<AsaOspfAuthentication, string>> = {
+  simple: 'text', 'message-digest': 'message-digest', null: 'none', 'key-chain': 'message-digest',
 };
 
 export interface AsaNamedPort {
   readonly port: string;
   readonly nameif: string;
   readonly area?: string;
+  readonly mtu?: number;
+  readonly ip?: string;
+  readonly mask?: string;
 }
+
+const reaches = ({ ip, mask }: AsaNamedPort, address: string): boolean => ip !== undefined && mask !== undefined && inSameSubnet(address, ip, mask);
 
 export function passivePorts(
   process: Pick<AsaOspfProcess, 'passiveByDefault' | 'passive' | 'active'>, ports: readonly AsaNamedPort[],
@@ -112,10 +157,21 @@ export function passivePorts(
     .map(({ port }) => port);
 }
 
+function protectionOf(
+  process: AsaOspfProcess, area: string | undefined, settings: AsaOspfAdjacency | undefined, chains: AsaKeyChains,
+): Pick<OspfInterfaceSettings, 'authentication' | 'authenticationKey' | 'md5Keys' | 'keyRing'> {
+  const authentication = settings?.authentication ?? process.areas.get(areaKey(process, area ?? ''))?.authentication ?? 'null';
+  return {
+    authentication: ENGINE_AUTHENTICATION[authentication],
+    authenticationKey: settings?.authenticationKey ?? '',
+    md5Keys: [...(settings?.digestKeys ?? [])].map(([id, key]) => ({ id, key })),
+    ...(authentication === 'key-chain' ? { keyRing: chains.ring(settings?.keyChain ?? '') } : {}),
+  };
+}
+
 function interfaceSettings(
-  process: AsaOspfProcess, named: AsaNamedPort, settings: AsaOspfInterface | undefined,
+  process: AsaOspfProcess, named: AsaNamedPort, settings: AsaOspfInterface | undefined, chains: AsaKeyChains,
 ): OspfInterfaceSettings {
-  const authentication = settings?.authentication ?? process.areas.get(named.area ?? '')?.authentication ?? 'null';
   return {
     name: named.port,
     iface: named.port,
@@ -126,11 +182,35 @@ function interfaceSettings(
     retransmitIntervalSec: settings?.retransmitSec ?? OSPF_DEFAULT_RETRANSMIT_INTERVAL,
     transmitDelaySec: settings?.transmitDelaySec ?? OSPF_DEFAULT_TRANSMIT_DELAY,
     priority: settings?.priority ?? 1,
-    networkType: 'broadcast',
-    authentication: ENGINE_AUTHENTICATION[authentication],
-    authenticationKey: settings?.authenticationKey ?? '',
-    md5Keys: [...(settings?.digestKeys ?? [])].map(([id, key]) => ({ id, key })),
+    networkType: settings?.pointToPointNonBroadcast === true ? 'point-to-point' : 'broadcast',
+    ...protectionOf(process, named.area, settings, chains),
     bfd: 'disable',
+    mtu: named.mtu,
+    mtuIgnore: settings?.mtuIgnore === true,
+    helloMultiplier: settings?.helloMultiplier,
+    withholdsLsas: settings?.withholdsLsas === true,
+    ...(settings?.pointToPointNonBroadcast === true
+      ? { staticNeighbors: process.neighbors.filter(({ nameif, address }) => (nameif === undefined ? reaches(named, address) : nameif === named.nameif)).map(({ address }) => address) } : {}),
+  };
+}
+
+function engineArea(process: AsaOspfProcess, id: string, area: AsaOspfArea, chains: AsaKeyChains): OspfArea {
+  const { nssa } = area;
+  return {
+    id, defaultCost: area.defaultCost,
+    type: nssa !== undefined ? 'nssa' : area.stub === undefined ? 'regular' : { stub: 'stub', 'stub no-summary': 'totally-stubby' }[area.stub],
+    ...(nssa === undefined ? {} : {
+      nssa: {
+        noSummary: nssa.noSummary === true, redistributes: nssa.noRedistribution !== true,
+        ...(nssa.originatesDefault === true ? { originatesDefault: { metric: nssa.metric, metricType: nssa.metricType } } : {}),
+      },
+    }),
+    ranges: area.ranges,
+    virtualLinks: [...area.virtualLinks ?? []].map(([peer, link]) => ({
+      peer, helloIntervalSec: link.helloSec, deadIntervalSec: link.deadSec, retransmitIntervalSec: link.retransmitSec, transmitDelaySec: link.transmitDelaySec,
+      ...protectionOf(process, BACKBONE, link, chains),
+    })),
+    ...(area.filterIn === undefined && area.filterOut === undefined ? {} : { prefixFilters: { in: area.filterIn, out: area.filterOut } }),
   };
 }
 
@@ -140,7 +220,7 @@ export function areaKey(process: AsaOspfProcess, area: string): string {
 
 export function ospfConfigurationOf(
   process: AsaOspfProcess, ports: readonly AsaNamedPort[], settings: ReadonlyMap<string, AsaOspfInterface>,
-  running: AsaRunningRouters,
+  running: AsaRunningRouters, chains: AsaKeyChains,
 ): OspfConfiguration {
   return {
     ...OSPF_DEFAULTS,
@@ -150,15 +230,13 @@ export function ospfConfigurationOf(
     electsAmongNetworks: true,
     abrType: 'cisco',
     spfThrottle: process.spf,
-    areas: [...process.areas].map(([id, area]) => ({
-      id, defaultCost: area.defaultCost,
-      type: area.stub === undefined ? 'regular' : { stub: 'stub', 'stub no-summary': 'totally-stubby' }[area.stub],
-    })),
+    areas: [...process.areas].map(([id, area]) => engineArea(process, id, area, chains)),
+    summaries: process.summaries.map(({ prefix, mask, advertise, tag }) => ({ network: prefix, mask, advertise, tag })),
     networks: process.networks.map((entry) => ({ id: `${entry.network} ${entry.mask}`, prefix: entry.network, mask: entry.mask, area: areaKey(process, entry.area) })),
-    interfaces: ports.map((named) => interfaceSettings(process, named, settings.get(named.port))),
+    interfaces: ports.map((named) => interfaceSettings(process, named, settings.get(named.port), chains)),
     passiveInterfaces: passivePorts(process, ports),
     defaultInformation: process.defaultRoute === null ? 'disable' : process.defaultRoute.always === true ? 'always' : 'enable',
-    defaultRoute: { metric: process.defaultRoute?.metric ?? ASA_OSPF_DEFAULT_ORIGINATED_METRIC, metricType: process.defaultRoute?.metricType ?? 2 },
+    defaultRoute: { metric: process.defaultRoute?.metric ?? ASA_OSPF_DEFAULT_ORIGINATED_METRIC, metricType: process.defaultRoute?.metricType ?? 2, routeMap: process.defaultRoute?.routeMap },
     defaultMetric: ASA_OSPF_REDISTRIBUTED_METRIC,
     distance: { intraArea: process.distance['intra-area'], interArea: process.distance['inter-area'], external: process.distance.external },
     redistribute: [...process.redistribute].flatMap(([from, entry]) => redistributedSource(from, entry, running).map((source) => ({
@@ -178,8 +256,17 @@ export function ospfRouterLines(process: AsaOspfProcess): string[] {
     ...[...process.areas].flatMap(([id, area]) => [
       ...(area.authentication === undefined ? [] : [` area ${id} authentication${area.authentication === 'message-digest' ? ' message-digest' : ''}`]),
       ...(area.stub === undefined ? [] : [` area ${id} ${area.stub}`]),
+      ...(area.nssa === undefined ? [] : [[` area ${id} nssa`, ...nssaWords(area.nssa)].join(' ')]),
       ...(area.defaultCost === undefined ? [] : [` area ${id} default-cost ${area.defaultCost}`]),
+      ...(area.ranges ?? []).map((range) => ` area ${id} range ${range.prefix} ${range.mask}${range.advertise ? '' : ' not-advertise'}`),
+      ...[...area.virtualLinks ?? []].flatMap(([peer, link]) => virtualLinkLines(` area ${id} virtual-link ${peer}`, link)),
+      ...(['in', 'out'] as const).flatMap((direction) => {
+        const list = direction === 'in' ? area.filterIn : area.filterOut;
+        return list === undefined ? [] : [` area ${id} filter-list prefix ${list} ${direction}`];
+      }),
     ]),
+    ...process.neighbors.map(({ address, nameif }) => ` neighbor ${address}${nameif === undefined ? '' : ` interface ${nameif}`}`),
+    ...process.summaries.map((entry) => ` summary-address ${entry.prefix} ${entry.mask}${entry.advertise ? '' : ' not-advertise'}${entry.tag === undefined ? '' : ` tag ${entry.tag}`}`),
     ...passiveLines(process),
     ...(spf.delaySec === ASA_OSPF_DEFAULT_SPF.delaySec && spf.holdSec === ASA_OSPF_DEFAULT_SPF.holdSec ? [] : [` timers spf ${spf.delaySec} ${spf.holdSec}`]),
     ...(distances.length === 0 ? [] : [` distance ospf ${distances.join(' ')}`]),
@@ -195,8 +282,24 @@ export function ospfRouterLines(process: AsaOspfProcess): string[] {
       ' default-information originate', ...(defaultRoute.always === true ? ['always'] : []),
       ...(defaultRoute.metric === undefined ? [] : [`metric ${defaultRoute.metric}`]),
       ...(defaultRoute.metricType === undefined ? [] : [`metric-type ${defaultRoute.metricType}`]),
+      ...routeMapWords(defaultRoute),
     ].join(' ')]),
     '!',
+  ];
+}
+
+const authenticationWords = ({ authentication, keyChain }: AsaOspfAdjacency): string =>
+  `authentication${authentication === 'simple' ? '' : ` ${authentication}`}${authentication === 'key-chain' ? ` ${keyChain}` : ''}`;
+
+function virtualLinkLines(head: string, link: AsaOspfAdjacency): string[] {
+  const options = [
+    ...(link.authentication === undefined ? [] : [authenticationWords(link)]),
+    ...(link.helloSec === undefined ? [] : [`hello-interval ${link.helloSec}`]), ...(link.retransmitSec === undefined ? [] : [`retransmit-interval ${link.retransmitSec}`]),
+    ...(link.transmitDelaySec === undefined ? [] : [`transmit-delay ${link.transmitDelaySec}`]), ...(link.deadSec === undefined ? [] : [`dead-interval ${link.deadSec}`]),
+  ];
+  return [
+    [head, ...options].join(' '), ...(link.authenticationKey === undefined ? [] : [`${head} authentication-key ${link.authenticationKey}`]),
+    ...[...link.digestKeys].map(([id, key]) => `${head} message-digest-key ${id} md5 ${key}`),
   ];
 }
 
@@ -213,16 +316,19 @@ export function passiveLines(process: Pick<AsaOspfProcess, 'passiveByDefault' | 
 
 export function ospfInterfaceLines(settings: AsaOspfInterface | undefined): string[] {
   if (settings === undefined) return [];
-  const { authentication } = settings;
   return [
     ...(settings.cost === undefined ? [] : [` ospf cost ${settings.cost}`]),
     ...(settings.priority === undefined ? [] : [` ospf priority ${settings.priority}`]),
     ...(settings.helloSec === undefined ? [] : [` ospf hello-interval ${settings.helloSec}`]),
+    ...(settings.helloMultiplier === undefined ? [] : [` ospf dead-interval minimal hello-multiplier ${settings.helloMultiplier}`]),
     ...(settings.deadSec === undefined ? [] : [` ospf dead-interval ${settings.deadSec}`]),
     ...(settings.retransmitSec === undefined ? [] : [` ospf retransmit-interval ${settings.retransmitSec}`]),
     ...(settings.transmitDelaySec === undefined ? [] : [` ospf transmit-delay ${settings.transmitDelaySec}`]),
     ...(settings.authenticationKey === undefined ? [] : [` ospf authentication-key ${settings.authenticationKey}`]),
     ...[...settings.digestKeys].map(([id, key]) => ` ospf message-digest-key ${id} md5 ${key}`),
-    ...(authentication === undefined ? [] : [` ospf authentication${authentication === 'simple' ? '' : ` ${authentication}`}`]),
+    ...(settings.authentication === undefined ? [] : [` ospf ${authenticationWords(settings)}`]),
+    ...(settings.pointToPointNonBroadcast === true ? [' ospf network point-to-point non-broadcast'] : []),
+    ...(settings.mtuIgnore === true ? [' ospf mtu-ignore'] : []),
+    ...(settings.withholdsLsas === true ? [' ospf database-filter all out'] : []),
   ];
 }

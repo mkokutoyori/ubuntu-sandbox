@@ -1,3 +1,4 @@
+import { IPAddress, SubnetMask } from '../core/types';
 import type { RedistributedRoute } from './LinkStateEngine';
 
 export interface ExternalSummary {
@@ -12,6 +13,10 @@ export interface ExternalSummaryRules {
   covers(summary: ExternalSummary, route: RedistributedRoute): boolean;
   metricOf(components: readonly RedistributedRoute[], metricType: 1 | 2): number;
 }
+
+export const coversIpv4Route: ExternalSummaryRules['covers'] = (summary, route) =>
+  new SubnetMask(route.mask).toCIDR() >= new SubnetMask(summary.mask).toCIDR()
+  && new IPAddress(route.network).isInSameSubnet(new IPAddress(summary.network), new SubnetMask(summary.mask));
 
 export const highestMetric = (components: readonly RedistributedRoute[]): number => Math.max(...components.map((route) => route.metric));
 export const lowestMetric = (components: readonly RedistributedRoute[]): number => Math.min(...components.map((route) => route.metric));

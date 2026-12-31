@@ -1,12 +1,18 @@
 export type KeyAuthAlgo = 'md5' | 'sha-1' | 'sha-256' | 'hmac-sha-256';
 
+export interface KeyLifetime {
+  start: string;
+  end: string;
+  local?: boolean;
+}
+
 export interface KeyChainKey {
   id: number;
   cryptoAlgorithm?: string;
   keyString?: string;
   keyStringHidden?: 0 | 6 | 7;
-  acceptLifetime?: { start: string; end: string };
-  sendLifetime?: { start: string; end: string };
+  acceptLifetime?: KeyLifetime;
+  sendLifetime?: KeyLifetime;
   sendId?: number;
   recvId?: number;
 }
@@ -23,6 +29,12 @@ export function parseKeyInstant(text: string): number | null {
   const day = Number(monthFirst >= 0 ? second : first);
   if (monthIndex < 0 || !Number.isInteger(day)) return null;
   return Date.UTC(Number(year), monthIndex, day, Number(time[1]), Number(time[2]), Number(time[3]));
+}
+
+export function formatKeyInstant(at: number): string {
+  const date = new Date(at);
+  const month = MONTHS[date.getUTCMonth()];
+  return `${date.toISOString().slice(11, 19)} ${month[0].toUpperCase()}${month.slice(1)} ${date.getUTCDate()} ${date.getUTCFullYear()}`;
 }
 
 export function lifetimeBounds(lifetime: { start: string; end: string }): { from: number; until: number } | null {
