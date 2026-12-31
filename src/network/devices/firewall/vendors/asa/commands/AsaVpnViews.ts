@@ -171,7 +171,8 @@ export class AsaVpnViews {
       ...(scope.what === 'identity' ? [] : [
         `      local crypto endpt.: ${sa.localIP}/${port}, remote crypto endpt.: ${sa.peerIP}/${port}`,
         `      path mtu ${sa.pathMTU}, ipsec overhead ${overhead.largest}(${overhead.headers}), media mtu ${this.fw.getPort(view.interfaceName)?.getMTU() ?? 1500}`,
-        '      PMTU time remaining (sec): 0, DF policy: copy-df', '      ICMP error validation: disabled, TFC packets: disabled',
+        `      PMTU time remaining (sec): 0, DF policy: ${sa.dfBitPolicy}-df`,
+        `      ICMP error validation: ${sa.validatesIcmpErrors ? 'enabled' : 'disabled'}, TFC packets: ${this.fw.siteToSite().sendsDummies(sa.peerIP) ? 'enabled' : 'disabled'}`,
         `      current outbound spi: ${hex(sa.spiOut)}`, `      current inbound spi : ${hex(sa.spiIn)}`, '',
         ...half('inbound'), ...half('outbound'), '',
       ]),
@@ -238,7 +239,7 @@ export class AsaVpnViews {
   }
 
   private ikeTunnel({ ike, index, peer }: AsaVpnSession): string[] {
-    const { filter } = this.fw.siteToSite().configuration.policyServing(peer);
+    const { filter } = this.fw.siteToSite().configuration.policyOf(this.fw.siteToSite().groupOf(peer));
     const auth = ike.authentication === 'pre-share' ? 'preSharedKeys' : 'rsaCertificate';
     return [
       `IKEv${ike.version}:`, `  ${pair(['Tunnel ID', `${index}.1`])}`, `  ${pair(['UDP Src Port', ike.port], ['UDP Dst Port', ike.port])}`,

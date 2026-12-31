@@ -62,6 +62,11 @@ export function withRsaKeys(known: readonly CryptoRsaKey[], added: readonly Cryp
   return [...known.filter((key) => !replaced(key)), ...added];
 }
 
+export function rsaRecordOf({ label, exportable, generatedAtMs, privateKey }: ImportedKeyPair, usage: RsaKeyUsage = 'general'): CryptoRsaKey | null {
+  const key = privateKey.algorithm === 'rsa' ? materialToPrivateKey(privateKey.material) : null;
+  return key === null ? null : { label, modulus: key.n.toString(2).length, usage, generatedAtMs, exportable, material: privateKey.material };
+}
+
 const rsaFamily = (kind: RsaKeyUsage, usage: string, fileSuffix: string, titled: string): KeyFamily => ({
   usage,
   fileSuffix,
@@ -72,10 +77,10 @@ const rsaFamily = (kind: RsaKeyUsage, usage: string, fileSuffix: string, titled:
     const key = rsaKeyOf(hostname, record);
     return { exportable: record.exportable === true, privateKey: key && { algorithm: 'rsa', material: privateKeyToMaterial(key.privateKey) } };
   },
-  keep: ({ security }, { label, exportable, generatedAtMs, privateKey }) => {
-    const key = privateKey.algorithm === 'rsa' ? materialToPrivateKey(privateKey.material) : null;
-    if (key === null) return { error: '% The private key is not an RSA key' };
-    security.cryptoKeys = withRsaKeys(security.cryptoKeys, [{ label, modulus: key.n.toString(2).length, usage: kind, generatedAtMs, exportable, material: privateKey.material }]);
+  keep: ({ security }, imported) => {
+    const record = rsaRecordOf(imported, kind);
+    if (record === null) return { error: '% The private key is not an RSA key' };
+    security.cryptoKeys = withRsaKeys(security.cryptoKeys, [record]);
     return null;
   },
 });

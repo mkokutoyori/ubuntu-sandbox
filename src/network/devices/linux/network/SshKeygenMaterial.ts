@@ -297,6 +297,8 @@ export function keygenRsaPair(key: RsaPrivateKey, comment: string): KeygenPair |
   return pairFor({ algorithm: 'ssh-rsa', n: key.n, e: key.e, d: key.d, p, q, iqmp: modInverse(q, p), comment }, randomBytes);
 }
 
+export function keygenPairOf(key: SshPrivateKey): KeygenPair { return pairFor(key, randomBytes); }
+
 export function keygenPair(
   algorithm: string, comment: string, bits?: number, protection?: PrivateKeyProtection,
 ): KeygenPair {

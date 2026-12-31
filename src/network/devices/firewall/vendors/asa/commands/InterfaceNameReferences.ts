@@ -27,7 +27,7 @@ const NAME_POSITION: Readonly<Record<string, (words: readonly string[]) => numbe
   },
   dhcprelay: (words) => (words[1] === 'timeout' ? -1 : words.length - 1),
   dns: (words) => (words[1] === 'domain-lookup' ? 2 : -1),
-  crypto: (words) => (words[1] === 'map' && words[3] === 'interface' ? 4 : words[1].startsWith('ikev') && words[2] === 'enable' ? 3 : -1),
+  crypto: (words) => (words[1] === 'ipsec' && (words[2] === 'df-bit' || words[2] === 'fragmentation') ? 4 : words[1] === 'map' && words[3] === 'interface' ? 4 : words[1].startsWith('ikev') && words[2] === 'enable' ? 3 : -1),
   tunnel: (words) => (words[1] === 'source' && words[2] === 'interface' ? 3 : -1),
   logging: (words) => (words[1] === 'host' ? 2 : words[1] === 'device-id' && words[2] === 'ipaddress' ? 3 : -1),
   'passive-interface': () => 1,
