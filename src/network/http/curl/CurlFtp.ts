@@ -66,6 +66,7 @@ export async function performCurlFtp(
   host: CurlHost, url: CurlUrl, opts: CurlOptions, uploadBody: string | null, budget: DialPolicy,
 ): Promise<CurlOutcome> {
   const trace: string[] = [];
+  const transferType = opts.useAscii ? 'A' : 'I';
   const method = uploadBody !== null ? 'STOR' : 'RETR';
   const failure = (code: number, message: string, remoteIp = ''): CurlFailure => ({
     ok: false, code, message: `curl: (${code}) ${message}`,
@@ -175,7 +176,7 @@ export async function performCurlFtp(
     if (!target) return finish(failure(3, 'Uploading to a URL without a file name', address));
     const storeChannel = await passive();
     if (storeChannel) return finish(storeChannel);
-    client.sendCommand({ verb: 'TYPE', argument: 'I' });
+    client.sendCommand({ verb: 'TYPE', argument: transferType });
     const stored = client.storeFile(target, uploadBody);
     if (code(stored) >= 400 || stored === null) {
       return finish(failure(25, `Failed FTP upload: ${code(client.lastServerReply)}`, address));
@@ -197,8 +198,8 @@ export async function performCurlFtp(
 
   const retrieveChannel = await passive();
   if (retrieveChannel) return finish(retrieveChannel);
-  client.sendCommand({ verb: 'TYPE', argument: 'I' });
-  if (code(client.sendCommand({ verb: 'SIZE', argument: file })) === 550) {
+  client.sendCommand({ verb: 'TYPE', argument: transferType });
+  if (!opts.useAscii && code(client.sendCommand({ verb: 'SIZE', argument: file })) === 550) {
     return finish(failure(78, 'The file does not exist', address));
   }
   const retrieved = client.retrieveFile(file);

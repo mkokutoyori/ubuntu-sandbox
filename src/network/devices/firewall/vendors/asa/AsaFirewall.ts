@@ -48,6 +48,11 @@ import { AsaIpv6 } from './ipv6/AsaIpv6';
 import { AsaReachability } from './reachability/AsaReachability';
 import { AsaShell } from './AsaShell';
 import type { FirewallLogEvent, FirewallLogFacts } from '../../logging/SyslogCatalog';
+import { TlsClientSession } from '../../../../tls/TlsClientSession';
+import { tlsClientStream } from '../../../../tls/TlsClientStream';
+import type { SyslogStream, SyslogStreamOptions } from '../../../../syslog/SyslogAgent';
+import { AsaRemoteFiles } from './files/AsaRemoteFiles';
+import { AsaLogDelivery } from './logging/AsaLogDelivery';
 import { AsaLogging, SYSLOG_FACILITIES } from './logging/AsaLogging';
 import type { AsaLogHost } from './logging/AsaLoggingSettings';
 import { AsaTrafficLog } from './logging/AsaTrafficLog';
@@ -77,7 +82,7 @@ import { AsaFailover } from './failover/AsaFailover';
 import type { ReplicatedNeighbour } from './failover/FailoverMessages';
 import { serialNumberOf } from '../../ha/FirewallHa';
 import { AsaRouting } from './routing/AsaRouting';
-import { AsaRunningState, ASA_KEY_EXCHANGE_GROUPS, ASA_DEFAULT_DNS_GROUP } from './AsaRunningState';
+import { AsaRunningState, ASA_KEY_EXCHANGE_GROUPS, ASA_DEFAULT_DNS_GROUP, DNS_DEFAULT_RETRIES, DNS_DEFAULT_TIMEOUT } from './AsaRunningState';
 import { ciscoSshIdentification } from '../../../../protocols/ssh/serverIdentification';
 
 const portsLeftUp = (lines: readonly string[]): readonly string[] => lines.flatMap((line, at) => {
@@ -175,7 +180,8 @@ export class AsaFirewall extends Firewall {
       utcMs: () => this.getSystemClockMs(), localMs: () => this.localNow(), zoneName: () => this.clock.zoneName(this.now()), trap: (level, id, text) => { this.snmpServer.messageLogged(level, id, text); }, hostname: () => this.getName(),
       addressOf: (nameif) => { const port = this.portNamed(nameif); return port === undefined ? undefined : this.getInterfaceTable().get(port)?.ip; },
       isStandby: () => !this.failover().isActive(),
-      saveBuffer: () => { this.saveLogBuffer(undefined); },
+      saveBuffer: () => { this.logBufferFull(); },
+      mail: (recipients, line) => { this.logDelivery.mail(recipients, line); },
       send: (host, severity, line) => this.sendSyslog(host, severity, line),
     });
     this.setTrafficLogger(this.trafficLog);
@@ -320,12 +326,33 @@ export class AsaFirewall extends Firewall {
     return true;
   }
 
+  private remoteFileClient?: AsaRemoteFiles;
+
+  remoteFiles(): AsaRemoteFiles { return (this.remoteFileClient ??= new AsaRemoteFiles(this)); }
+
+  private readonly logDelivery = new AsaLogDelivery(this);
+
+  logDeliveries(): Promise<void> { return this.logDelivery.settled(); }
+
+  private logBufferFull(): void {
+    const logging = this.getLoggingConfig();
+    const text = this.savedLogText();
+    if (logging.settings.wrapsToFlash) this.saveLogBuffer(undefined);
+    if (!logging.settings.wrapsToFtp) return;
+    this.logDelivery.upload(this.savedLogName(), text);
+    logging.markSaved();
+  }
+
+  private savedLogName(): string { return `LOG-${new Date(this.localNow()).toISOString().slice(0, 19).replace('T', '-').replace(/:/g, '')}.TXT`; }
+
+  private savedLogText(): string { return `${this.getLoggingConfig().bufferedLines().join('\n')}\n`; }
+
   saveLogBuffer(typed: string | undefined): boolean {
     const logging = this.getLoggingConfig();
     const { files } = this.flash();
     const { flashAllocationKb, flashReserveKb } = logging.settings;
-    const name = typed ?? `LOG-${new Date(this.localNow()).toISOString().slice(0, 19).replace('T', '-').replace(/:/g, '')}.TXT`;
-    const text = `${logging.bufferedLines().join('\n')}\n`;
+    const name = typed ?? this.savedLogName();
+    const text = this.savedLogText();
     const size = fileTextByteLength(text);
     const saved = (): readonly { readonly name: string; readonly size: number }[] => files.list().filter((file) => this.savedLogs.has(file.name)).sort((a, b) => a.modified.getTime() - b.modified.getTime());
     const fits = (): boolean => files.freeBytes() - size >= flashReserveKb * 1024 && saved().reduce((sum, file) => sum + file.size, 0) + size <= flashAllocationKb * 1024;
@@ -488,8 +515,21 @@ export class AsaFirewall extends Firewall {
     agent.setEnabled(enabled);
     const facility = `local${settings.facility - SYSLOG_FACILITIES.lowest}` as SyslogFacilityName;
     for (const { ip } of agent.listServers()) if (!settings.hosts.some(({ address }) => address === ip)) agent.removeServer(ip);
-    for (const { address, port, transport } of settings.hosts) agent.addServer(address, { port, transport, facility, severityThreshold: 'debugging', delimiter: true });
+    for (const { address, port, transport, secure } of settings.hosts) agent.addServer(address, { port, transport, secure, facility, severityThreshold: 'debugging', delimiter: true });
     this.syslogOverTcp().forEach((address) => { agent.openConnection(address); });
+  }
+
+  override openTcpStream(ip: string, port: number, options: SyslogStreamOptions): SyslogStream | null {
+    const socket = this.getTcpStack().connect(ip, port, { onOpen: options.onOpen, onClose: options.onClose });
+    if (socket === null || options.secure !== true) return socket;
+    const peers = this.pki().peerVerifier();
+    const session = new TlsClientSession({ verifier: peers.verifier, allowUntrustedPeer: true });
+    const stream = socket.state === 'established' ? tlsClientStream(socket, session) : null;
+    if (stream === null || session.peerCertificate === null || peers.verifyPeer?.(session.peerCertificate, undefined, session.peerCertificateChain.slice(1)).ok !== true) {
+      socket.close();
+      return null;
+    }
+    return { send: (data) => { stream.write(String(data)); }, close: () => { stream.close(); }, get state() { return socket.state; } };
   }
 
   private syslogOverTcp(): readonly string[] {
@@ -560,6 +600,8 @@ export class AsaFirewall extends Firewall {
   private certificates?: AsaPki;
 
   pki(): AsaPki { return (this.certificates ??= new AsaPki(this)); }
+
+  protected override addressOfHost(name: string): Promise<string | null> { return super.addressOfHost(this.state.addressNamed(name)); }
 
   async addressBehind(name: string): Promise<IPAddress | null> {
     const address = await this.addressOfHost(name);
@@ -1025,14 +1067,20 @@ export class AsaFirewall extends Firewall {
     return this.getShell().tabComplete(input);
   }
 
-  applyDnsConfiguration(): void {
-    const group = this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP);
-    const reachable = (group?.servers ?? []).filter((server) => {
+  dnsDomain(): string { return this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP)?.domain ?? ''; }
+
+  reachableDnsServers(): readonly string[] {
+    return (this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP)?.servers ?? []).filter((server) => {
       const port = this.egressInterfaceOf(server);
       const nameif = port === undefined ? undefined : this.getZoneTable().zoneOf(port);
       return nameif !== undefined && this.state.dnsLookupInterfaces.has(nameif);
     });
-    this.getDnsClient().applySettings({ primary: reachable[0] ?? '', secondary: reachable[1] ?? '', domain: group?.domain ?? '' });
+  }
+
+  applyDnsConfiguration(): void {
+    const [primary = '', secondary = '', ...further] = this.reachableDnsServers();
+    const { retries = DNS_DEFAULT_RETRIES, timeout = DNS_DEFAULT_TIMEOUT } = this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP) ?? {};
+    this.getDnsClient().applySettings({ primary, secondary, further, domain: this.dnsDomain(), retries, timeoutMs: timeout * 1000 });
   }
 
   trackChanged(track: number, up: boolean): void {

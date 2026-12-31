@@ -12,7 +12,9 @@ import type { RouterCounters } from '../Router';
 import type { IEventBus } from '@/events/EventBus';
 import type { IScheduler } from '@/events/Scheduler';
 import { TimerSet } from '@/events/TimerSet';
+import { udpPayloadLength } from '../../layers/transport/UdpEgress';
 import { stampUdpChecksum } from '../../layers/transport/UdpChecksum';
+import type { TcpHost } from '../../tcp/TcpStack';
 import { routerSolicitationPacket } from '../../layers/internet/RouterSolicitation';
 import { selectIpv6SourceAddress } from '../../layers/internet/Ipv6Egress';
 import { ipv6PacketBytes } from '../../layers/internet/Ipv6Ingress';
@@ -129,7 +131,7 @@ export interface IPv6RouterContext {
    * answer is the router's business, so it settles its own awaiters.
    */
   onIcmpv6EchoReply?(payload: {
-    fromIp: string; toIp: string; id: number; seq: number; hopLimit: number;
+    fromIp: string; toIp: string; id: number; seq: number; hopLimit: number; dataSize?: number; data?: readonly number[];
   }): void;
   onIcmpv6EchoFailed?(payload: { fromIp: string; reason: string }): void;
   /**
@@ -740,10 +742,10 @@ export class IPv6DataPlane {
   /** Put one Echo Request on the wire; the caller awaits the reply. */
   sendEchoRequest(
     egress: IPv6EgressResolution, destIP: IPv6Address,
-    id: number, seq: number, dataSize: number, hopLimit?: number,
+    id: number, seq: number, dataSize: number, hopLimit?: number, data?: readonly number[],
   ): void {
     this.v6Counters.outRequests++;
-    const echo = createICMPv6EchoRequest(id, seq, dataSize);
+    const echo = createICMPv6EchoRequest(id, seq, dataSize, data);
     const pkt = createIPv6Packet(
       egress.sourceIP, destIP, IP_PROTO_ICMPV6,
       hopLimit ?? this.defaultHopLimit, echo, 8 + dataSize,
@@ -765,12 +767,13 @@ export class IPv6DataPlane {
 
   sendUdpDatagram(
     egress: IPv6EgressResolution, destIP: IPv6Address,
-    content: { readonly sourcePort: number; readonly destinationPort: number; readonly payload: Uint8Array | null },
+    content: { readonly sourcePort: number; readonly destinationPort: number; readonly payload: unknown; readonly payloadBytes?: number },
     hopLimit: number = this.defaultHopLimit,
   ): void {
     this.v6Counters.outRequests++;
     const source = egress.sourceIP.toString();
-    const datagram: UDPPacket = { type: 'udp', ...content, length: 8 + (content.payload?.length ?? 0), checksum: 0 };
+    const { sourcePort, destinationPort, payload, payloadBytes = 0 } = content;
+    const datagram: UDPPacket = { type: 'udp', sourcePort, destinationPort, payload, length: 8 + udpPayloadLength(payload, payloadBytes), checksum: 0 };
     const udp = stampUdpChecksum(datagram, source, destIP.toString());
     this.ctx.sendFrame(egress.iface, {
       srcMAC: egress.port.getMAC(),
@@ -823,7 +826,7 @@ export class IPv6DataPlane {
       toIp: ipv6.destinationIP.toString(),
       id: icmpv6.id ?? 0,
       seq: icmpv6.sequence ?? 0,
-      hopLimit: ipv6.hopLimit,
+      hopLimit: ipv6.hopLimit, dataSize: icmpv6.dataSize, data: icmpv6.data,
     });
   }
 
@@ -1272,6 +1275,20 @@ export class IPv6DataPlane {
       etherType: ETHERTYPE_IPV6,
       payload: errorPkt,
     });
+  }
+
+  tcpRoutes(): Required<Pick<TcpHost, 'resolveRoute6' | 'localAddress6' | 'sendIpv6FrameNdpAware'>> {
+    return {
+      resolveRoute6: (target) => {
+        const path = this.resolvePath(new IPv6Address(target));
+        return path === null ? null : { iface: path.iface, nextHopIp: path.nextHopIP.toString() };
+      },
+      localAddress6: (iface, remote) => {
+        const port = this.ctx.getPorts().get(iface);
+        return (port && selectIpv6SourceAddress(port, new IPv6Address(remote))?.withScopeId(null).toString()) ?? null;
+      },
+      sendIpv6FrameNdpAware: (iface, packet, nextHop) => { this.sendFrameNdpAware(iface, packet, nextHop); },
+    };
   }
 
   sendFrameNdpAware(iface: string, pkt: IPv6Packet, nextHopIP: IPv6Address): void {

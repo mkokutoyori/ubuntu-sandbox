@@ -5,7 +5,7 @@ import type { DHCPClientState } from '@/network/dhcp/types';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { MACAddress } from '../../../../../core/types';
 import type { AsaFirewall } from '../AsaFirewall';
-import { ASA_INVALID_INPUT, ASA_NO_RELAY_SERVER } from '../AsaMessages';
+import { ASA_INCOMPLETE, ASA_INVALID_INPUT, ASA_NO_RELAY_SERVER } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';
 import type { AsaDhcp, AsaDhcpOption, AsaDhcpRole, AsaDhcpSettings } from '../dhcp/AsaDhcp';
 
@@ -53,6 +53,12 @@ const SETTINGS: ReadonlyMap<string, Setting> = new Map(Object.entries<Setting>({
   domain: value('domain', (word) => (/^[\w.-]{1,255}$/.test(word) ? word : undefined)),
   lease: value('lease', within(300, 1048575)),
   ping_timeout: value('pingTimeout', within(10, 10000)),
+  update: (of, words, present) => {
+    words.expect('dns');
+    const both = words.accept('both');
+    const override = words.accept('override');
+    of.updateDns = present ? { both, override } : undefined;
+  },
   option: (of, words, present) => {
     const code = words.require(within(0, 255));
     if (RESERVED_OPTIONS.includes(code)) words.refuse();
@@ -72,7 +78,7 @@ function optionTyped(code: number, words: WordCursor): AsaDhcpOption {
 }
 
 export class AsaDhcpCommands implements AsaDhcpHost {
-  constructor(private readonly fw: AsaFirewall) {}
+  constructor(private readonly fw: AsaFirewall, private readonly selectedPort: () => string) {}
 
   private get dhcp(): AsaDhcp { return this.fw.dhcpService(); }
 
@@ -148,11 +154,13 @@ export class AsaDhcpCommands implements AsaDhcpHost {
 
   private autoConfig(words: WordCursor, present: boolean): string {
     const client = this.nameif(words);
+    const vpnClientWins = words.accept('vpnclient-wins-override');
+    if (vpnClientWins && words.done()) return ASA_INCOMPLETE;
     const nameif = words.accept('interface') ? this.nameif(words) : undefined;
     words.finish();
     const of = this.dhcp.settingsFor(nameif);
-    if (!present && of.autoConfig !== client) return ASA_INVALID_INPUT;
-    of.autoConfig = present ? client : undefined;
+    if (!present && of.autoConfig?.client !== client) return ASA_INVALID_INPUT;
+    of.autoConfig = present ? { client, vpnClientWins } : undefined;
     this.dhcp.apply();
     return '';
   }
@@ -166,6 +174,12 @@ export class AsaDhcpCommands implements AsaDhcpHost {
       return '';
     }
     if (words.accept('server')) return this.relayServer(words, present);
+    if (words.accept('information')) {
+      words.expect('trust-all');
+      words.finish();
+      this.dhcp.trust(undefined, present);
+      return '';
+    }
     if (words.accept('setroute')) {
       const nameif = this.nameif(words);
       words.finish();
@@ -177,8 +191,22 @@ export class AsaDhcpCommands implements AsaDhcpHost {
     words.expect('enable');
     const nameif = this.nameif(words);
     words.finish();
-    if (present && this.dhcp.relayServers.length === 0) return ASA_NO_RELAY_SERVER;
+    if (present && !this.dhcp.hasRelayServer()) return ASA_NO_RELAY_SERVER;
     return this.dhcp.relay(nameif, present) ? '' : ASA_INVALID_INPUT;
+  }
+
+  interfaceRelay(text: string | undefined, present: boolean): string {
+    const words = WordCursor.of(text);
+    const port = this.selectedPort();
+    if (words.accept('information')) {
+      words.expect('trusted');
+      words.finish();
+      return this.dhcp.trust(port, present) ? '' : ASA_INVALID_INPUT;
+    }
+    words.expect('server');
+    const address = words.require(ipv4);
+    words.finish();
+    return (present ? this.dhcp.addInterfaceRelayServer(port, address) : this.dhcp.removeInterfaceRelayServer(port, address)) ? '' : ASA_INVALID_INPUT;
   }
 
   private relayServer(words: WordCursor, present: boolean): string {

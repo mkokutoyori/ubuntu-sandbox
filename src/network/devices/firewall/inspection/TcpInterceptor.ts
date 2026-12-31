@@ -1,4 +1,4 @@
-import { IP_PROTO_TCP, type IPv4Packet } from '../../../core/types';
+import { IP_PROTO_TCP, type IPv4Packet, type IPv6Packet } from '../../../core/types';
 import type { TcpStack, TcpListener, TcpSocket } from '../../../tcp/TcpStack';
 
 export interface TcpInterceptorHooks {
@@ -22,7 +22,7 @@ export function upstreamLegOf(translated: IPv4Packet): UpstreamLeg {
   };
 }
 
-export function answersProxiedConnection(tcp: TcpStack, packet: IPv4Packet): boolean {
+export function answersProxiedConnection(tcp: TcpStack, packet: IPv4Packet | IPv6Packet): boolean {
   const segment = segmentOf(packet);
   if (segment?.sourcePort === undefined || segment.destinationPort === undefined) return false;
   return tcp.holdsConnection(packet.destinationIP.toString(), segment.destinationPort, packet.sourceIP.toString(), segment.sourcePort);
@@ -34,8 +34,8 @@ interface TcpSegmentView {
   readonly destinationPort?: number;
 }
 
-function segmentOf(packet: IPv4Packet): TcpSegmentView | null {
-  if (packet.protocol !== IP_PROTO_TCP) return null;
+function segmentOf(packet: IPv4Packet | IPv6Packet): TcpSegmentView | null {
+  if ((packet.type === 'ipv6' ? packet.nextHeader : packet.protocol) !== IP_PROTO_TCP) return null;
   const segment = packet.payload as TcpSegmentView | undefined;
   return segment?.type === 'tcp' ? segment : null;
 }

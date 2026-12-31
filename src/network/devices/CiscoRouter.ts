@@ -7,6 +7,7 @@
  *   - Boot sequence: Cisco IOS bootstrap
  */
 
+import { getGlobalConfig } from './router/config/CiscoGlobalConfig';
 import type { SecretVault } from '../core/secrets/SecretVault';
 import type { IkeCertAuthConfig, IkePeerVerifier } from '../ipsec/IkeCertAuthConfig';
 import type { EapResponder, EapResponderRequest } from '../ipsec/Ikev2Eap';
@@ -126,6 +127,10 @@ interface IkeVerifierConfig {
 
 export class CiscoRouter extends Router {
   private readonly bgpBfdSessions = new Map<string, string>();
+
+  protected override trustsRelayInformation(iface: string): boolean {
+    return getGlobalConfig(this).dhcpRelayInfoTrustAll || this.getPort(iface)?.isDhcpRelayInfoTrusted() === true;
+  }
 
   override convergeDynamicRouting(): void {
     super.convergeDynamicRouting();

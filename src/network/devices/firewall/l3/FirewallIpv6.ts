@@ -40,7 +40,7 @@ export interface FirewallIpv6Deps {
   scheduler(): IScheduler;
   managementAllows(iface: string, service: string): boolean;
   onEchoReply(payload: {
-    fromIp: string; toIp: string; id: number; seq: number; hopLimit: number;
+    fromIp: string; toIp: string; id: number; seq: number; hopLimit: number; dataSize?: number; data?: readonly number[];
   }): void;
   onEchoFailed?(payload: { fromIp: string; reason: string }): void;
   transitDecision(probe: PolicyProbe): PolicyDecision;
@@ -57,6 +57,7 @@ export interface FirewallIpv6Deps {
   dhcpv6RelayTo?(iface: string): readonly Dhcpv6RelayDestination[];
   dhcpv6RelayBindings?(): Dhcpv6RelayBindings | undefined;
   deliverUdp?(iface: string, packet: IPv6Packet, udp: UDPPacket): boolean;
+  deliverTcp?(iface: string, packet: IPv6Packet): void;
   deliverOspfv3?(iface: string, packet: IPv6Packet): void;
   nat64Forward?(ingress: string, packet: IPv6Packet): boolean;
   nat66Ingress?(packet: IPv6Packet, ingress: string): IPv6Packet;
@@ -148,6 +149,7 @@ export class FirewallIpv6 {
       ipv6FilterPermits: (iface, direction, packet, ingress) =>
         this.permits(iface, direction, packet, ingress),
       deliverUdp6: (iface, packet, udp) => this.deps.deliverUdp?.(iface, packet, udp) ?? false,
+      deliverTcp6: (iface, packet) => { this.deps.deliverTcp?.(iface, packet); },
       deliverOspfv3: (iface, packet) => { this.deps.deliverOspfv3?.(iface, packet); },
       nat64Forward: (ingress, packet) => this.deps.nat64Forward?.(ingress, packet) ?? false,
       translateIngress6: (inPort, packet) => this.deps.nat66Ingress?.(packet, inPort) ?? packet,

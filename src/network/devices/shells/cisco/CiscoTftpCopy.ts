@@ -45,6 +45,8 @@ const COPY_MAX_RETRIES = 2;
 export interface TftpUrl {
   readonly host: string;
   readonly file: string;
+  readonly address?: string;
+  readonly port?: number;
 }
 
 /**
@@ -75,7 +77,7 @@ function erreurTftp(url: TftpUrl, raison: string): string {
  * durée serait inventée — et une mesure fausse vaut moins que son
  * absence.
  */
-function traceTransfert(octets: number): string {
+export function traceTransfert(octets: number): string {
   const blocs = Math.max(1, Math.ceil(octets / 512));
   return '!'.repeat(Math.min(blocs, 50));
 }
@@ -85,11 +87,11 @@ export async function tftpSend(
 ): Promise<{ bytes: number } | { error: string }> {
   if (!url.file) return { error: erreurTftp(url, 'No such file or directory') };
   let adresse: IPAddress;
-  try { adresse = new IPAddress(url.host); }
+  try { adresse = new IPAddress(url.address ?? url.host); }
   catch { return { error: erreurTftp(url, 'Unknown host') }; }
 
   const wire = wireStringOfFileText(contenu);
-  const client = new TftpClientSession(endpoint, adresse, undefined, COPY_TIMEOUT_MS, COPY_MAX_RETRIES);
+  const client = new TftpClientSession(endpoint, adresse, url.port, COPY_TIMEOUT_MS, COPY_MAX_RETRIES);
   const res = await client.put(url.file, wire);
   return res.ok ? { bytes: wire.length } : { error: erreurTftp(url, res.error ?? 'Timed out') };
 }
@@ -114,10 +116,10 @@ export async function tftpGet(
 ): Promise<{ texte: string; trace: string } | { erreur: string }> {
   if (!url.file) return { erreur: erreurTftp(url, 'No such file or directory') };
   let adresse: IPAddress;
-  try { adresse = new IPAddress(url.host); }
+  try { adresse = new IPAddress(url.address ?? url.host); }
   catch { return { erreur: erreurTftp(url, 'Unknown host') }; }
 
-  const client = new TftpClientSession(endpoint, adresse, undefined, COPY_TIMEOUT_MS, COPY_MAX_RETRIES);
+  const client = new TftpClientSession(endpoint, adresse, url.port, COPY_TIMEOUT_MS, COPY_MAX_RETRIES);
   const res = await client.get(url.file);
   if (!res.ok || res.content === undefined) {
     return { erreur: erreurTftp(url, res.error ?? 'Timed out') };

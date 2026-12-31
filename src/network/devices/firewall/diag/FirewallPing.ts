@@ -3,6 +3,18 @@ import { buildEchoRequest, echoReplyOf, ECHO_DATA_BYTES } from '../../../icmp/Ic
 import { isValidIPv4 } from '../../../core/ip';
 import type { PingOptions } from './PingOptions';
 
+export interface EchoSettings {
+  readonly source?: string;
+  readonly dataSize: number;
+  readonly data?: readonly number[];
+  readonly validate?: boolean;
+}
+
+export function sameEcho(sent: EchoSettings | undefined, received: { readonly dataSize?: number; readonly data?: readonly number[] }): boolean {
+  if (sent?.validate !== true) return true;
+  return received.dataSize === sent.dataSize && (sent.data ?? []).every((octet, at) => received.data?.[at] === octet);
+}
+
 export interface FirewallPingEgress {
   readonly iface: string;
   readonly gateway: string | undefined;
@@ -39,7 +51,7 @@ export function hostAddressOf(target: string, deps: Pick<FirewallPingDeps, 'reso
 
 export const PING_DEFAULT_COUNT = 5;
 
-interface Attente { answered: boolean; ttl: number }
+interface Attente { answered: boolean; ttl: number; readonly sent?: EchoSettings }
 
 export class FirewallPing {
   private readonly pending = new Map<string, Attente>();
@@ -51,7 +63,7 @@ export class FirewallPing {
     const icmp = echoReplyOf(packet);
     if (!icmp) return false;
     const attente = this.pending.get(`${icmp.id}:${icmp.sequence}`);
-    if (!attente) return false;
+    if (!attente || !sameEcho(attente.sent, icmp)) return false;
     attente.answered = true;
     attente.ttl = packet.ttl;
     this.deps.onReply({
@@ -61,29 +73,29 @@ export class FirewallPing {
     return true;
   }
 
-  begin(target: string): PingRun | PingRefusal {
+  begin(target: string, asked?: EchoSettings): PingRun | PingRefusal {
     const address = hostAddressOf(target, this.deps);
     if (address === null) return { refusal: 'Unable to resolve hostname.' };
     const egress = this.deps.resolve(address);
     if (!egress) return { refusal: PING_NO_ROUTE };
 
     const settings = this.deps.options?.().current();
-    const dataBytes = settings?.dataSize ?? ECHO_DATA_BYTES;
-    const source = settings && settings.sourceAddress !== 'auto'
-      ? settings.sourceAddress : egress.source;
+    const dataBytes = asked?.dataSize ?? settings?.dataSize ?? ECHO_DATA_BYTES;
+    const source = asked?.source ?? (settings && settings.sourceAddress !== 'auto'
+      ? settings.sourceAddress : egress.source);
     const identifier = this.nextIdentifier++;
     const answered: Attente[] = [];
 
     return {
       header: `PING ${target} (${address}): ${dataBytes} data bytes`,
       step: (sequence: number) => {
-        const attente: Attente = { answered: false, ttl: 0 };
+        const attente: Attente = { answered: false, ttl: 0, sent: asked };
         answered.push(attente);
         const cle = `${identifier}:${sequence}`;
         this.pending.set(cle, attente);
         this.deps.send(
           egress.iface,
-          buildEchoRequest(source, address, identifier, sequence),
+          buildEchoRequest(source, address, identifier, sequence, dataBytes, undefined, asked?.data),
           egress.gateway);
         this.pending.delete(cle);
         if (!attente.answered) return null;
