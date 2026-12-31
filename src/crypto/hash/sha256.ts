@@ -1,8 +1,5 @@
 /**
  * SHA-256 (FIPS 180-4) — a faithful, dependency-free implementation.
- *
- * Pure signed 32-bit integer arithmetic (`| 0`), so it behaves identically in
- * every JS engine. Operates on `Uint8Array` end to end.
  */
 
 import { utf8ToBytes, bytesToHex } from '../encoding';

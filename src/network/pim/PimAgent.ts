@@ -181,11 +181,6 @@ export class PimAgent {
     }
   }
 
-  /**
-   * Longest-match RP lookup across both sources. A more specific group
-   * range always wins whatever its origin; on an equal mask the learned
-   * entry wins, unless the static one overrides it.
-   */
   resolveRpForGroup(group: string): string | null {
     return this.resolveRpEntryForGroup(group)?.rpAddress ?? null;
   }
