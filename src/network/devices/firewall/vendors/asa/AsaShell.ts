@@ -88,7 +88,7 @@ export type AsaMode = 'exec' | 'privileged' | 'config' | 'config-if' | 'config-s
 
 const TYPED_SECRETS = [
   /\b(password|passwd|pre-shared-key|(?:failover|authentication) key|authentication-key(?: \d+ (?:md5|sha1|sha256|sha512|cmac))?|md5)(?: [078])? \S+/,
-  /^(key)(?: [08])? \S+/, /^(snmp-server community)(?: [08])? \S+/, /^(snmp-server host .* community)(?: [08])? \S+/, /^(snmp-server user .* auth \S+) \S+(?= |$)/, /^(snmp-server user .* priv aes \d+) \S+/, /^(aaa-server \S+ (?:\(\S+\) )?host \S+) (?!timeout )\S+/,
+  /^(key)(?: [08])? \S+/, /^(logging ftp-server \S+ \S+ \S+)(?: [08])? \S+/, /^(snmp-server community)(?: [08])? \S+/, /^(snmp-server host .* community)(?: [08])? \S+/, /^(snmp-server user .* auth \S+) \S+(?= |$)/, /^(snmp-server user .* priv aes \d+) \S+/, /^(aaa-server \S+ (?:\(\S+\) )?host \S+) (?!timeout )\S+/,
 ];
 const LONGEST_HISTORY = 20;
 const REFUSED = /^(ERROR|%)/;

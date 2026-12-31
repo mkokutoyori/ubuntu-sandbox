@@ -1,0 +1,64 @@
+import { fileTextOfWireString, wireStringOfFileText } from '@/crypto/encoding';
+import { isValidIPv4 } from '@/network/core/ip';
+import { parseCurlArgs } from '@/network/http/curl/CurlArgs';
+import type { CurlHost } from '@/network/http/curl/CurlHost';
+import { parseCurlUrl, performCurlRequest, startOperation, type CurlOutcome } from '@/network/http/curl/CurlTransfer';
+import { performCurlFtp } from '@/network/http/curl/CurlFtp';
+import type { AsaFirewall } from '../AsaFirewall';
+
+export interface UrlCredentials { readonly user: string; readonly password: string }
+
+export interface UrlExchange {
+  readonly url: string;
+  readonly credentials?: UrlCredentials;
+  readonly activeMode?: boolean;
+  readonly body?: string;
+}
+
+export type UrlResult = { readonly content: string } | { readonly failure: string };
+
+const ABSENT = 'No such file or directory';
+const DENIED = 'Permission denied';
+const FAILURES: Readonly<Record<number, string>> = Object.freeze({ 6: 'Unknown host', 7: 'Connection refused', 9: ABSENT, 19: ABSENT, 25: DENIED, 28: 'Timed out', 60: 'Certificate validation failed', 67: DENIED, 78: ABSENT });
+const HTTP_FAILURES: Readonly<Record<number, string>> = Object.freeze({ 401: DENIED, 403: DENIED, 404: ABSENT });
+const OTHER_FAILURE = 'Undefined error';
+const FIRST_HTTP_ERROR = 400;
+const BODY_FILE = 'body';
+
+const failureOf = (outcome: CurlOutcome, scheme: string): string | undefined => {
+  if (outcome.ok === false) return FAILURES[outcome.code] ?? OTHER_FAILURE;
+  if (scheme === 'ftp' || outcome.statusCode < FIRST_HTTP_ERROR) return undefined;
+  return HTTP_FAILURES[outcome.statusCode] ?? OTHER_FAILURE;
+};
+
+export class AsaUrlTransfer {
+  constructor(private readonly fw: AsaFirewall) {}
+
+  async exchange({ url, credentials, activeMode = false, body }: UrlExchange): Promise<UrlResult> {
+    const address = parseCurlUrl(url);
+    const options = parseCurlArgs([
+      '-H', 'User-Agent:', ...(credentials === undefined ? [] : ['-u', `${credentials.user}:${credentials.password}`]),
+      ...(activeMode ? ['-P', '-'] : []), ...(body === undefined ? [] : ['-T', BODY_FILE]), url,
+    ]);
+    if (address.ok === false || options.ok === false) return { failure: ABSENT };
+    const host = this.host(body);
+    const outcome = address.url.scheme === 'ftp'
+      ? await performCurlFtp(host, address.url, options.options, body === undefined ? null : wireStringOfFileText(body), startOperation(host, options.options))
+      : await performCurlRequest(host, address.url, options.options);
+    const failure = failureOf(outcome, address.url.scheme);
+    return failure !== undefined || outcome.ok === false ? { failure: failure ?? OTHER_FAILURE } : { content: fileTextOfWireString(outcome.body) };
+  }
+
+  private host(body: string | undefined): CurlHost {
+    const { fw } = this;
+    return {
+      resolveHostname: async (name) => (isValidIPv4(name) ? name : (await fw.addressBehind(name))?.toString() ?? null),
+      tcpStack: () => fw.getTcpStack(),
+      interfaceAddress: (nameif) => fw.getInterfaceTable().get(fw.portNamed(nameif) ?? '')?.ip ?? null,
+      ownsAddress: (address) => fw.getInterfaceTable().owningInterface(address) !== undefined,
+      trustAnchors: () => fw.pki().peerVerifier().trustAnchors,
+      readFile: (path) => (path === BODY_FILE ? body ?? null : null),
+      writeFile: () => false,
+    };
+  }
+}

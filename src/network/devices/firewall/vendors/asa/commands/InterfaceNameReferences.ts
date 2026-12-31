@@ -30,6 +30,7 @@ const NAME_POSITION: Readonly<Record<string, (words: readonly string[]) => numbe
   crypto: (words) => (words[1] === 'ipsec' && (words[2] === 'df-bit' || words[2] === 'fragmentation') ? 4 : words[1] === 'map' && words[3] === 'interface' ? 4 : words[1].startsWith('ikev') && words[2] === 'enable' ? 3 : -1),
   tunnel: (words) => (words[1] === 'source' && words[2] === 'interface' ? 3 : -1),
   logging: (words) => (words[1] === 'host' ? 2 : words[1] === 'device-id' && words[2] === 'ipaddress' ? 3 : -1),
+  'smtp-server': (words) => (words.length === 3 || words.length === 5 ? 1 : -1),
   'passive-interface': () => 1,
   neighbor: (words) => (words[2] === 'interface' ? 3 : -1),
   no: (words) => (words[1] === 'passive-interface' ? 2 : -1),

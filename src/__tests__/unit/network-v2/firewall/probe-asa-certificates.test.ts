@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { AsaFirewall } from '@/network/devices/firewall/vendors/asa/AsaFirewall';
 import { AsaShell } from '@/network/devices/firewall/vendors/asa/AsaShell';
 import type { Equipment } from '@/network/equipment/Equipment';
-import type { CommandInteractionPlan } from '@/shell/interaction/CommandInteraction';
+import { answered } from '../../../support/interactionPlan';
 import { exportTopology, importTopology } from '@/store/topologySerializer';
 import { IKEV1, reaches, resetLab } from '../../../support/asaTunnelLab';
 import { certificateLab as lab, enrolled, OUTSIDE, TRUSTPOINT, type, withCertificates } from '../../../support/asaCertificateLab';
@@ -17,21 +17,6 @@ import { certificateLab as lab, enrolled, OUTSIDE, TRUSTPOINT, type, withCertifi
 beforeEach(resetLab);
 
 const REFUSED = /ERROR: %/;
-
-async function answered(plan: CommandInteractionPlan | null, ...answers: string[]): Promise<string[]> {
-  const said: string[] = [];
-  const values = new Map<string, string>();
-  const steps = plan!.steps;
-  for (let at = 0; at < steps.length; at++) {
-    const step = steps[at];
-    if (step.kind === 'output') said.push(...step.lines);
-    else if (step.kind === 'text') { said.push(step.prompt); values.set(step.storeAs, answers.shift()!); }
-    else if (step.kind === 'collect') { values.set(step.storeAs, answers.shift()!); }
-    else if (step.kind === 'run') await step.run({ values, output: (text: string) => { said.push(text); } } as never);
-    else if (step.kind === 'branch') { const to = step.to(values); if (to !== null) at = steps.findIndex((each) => each.kind === 'label' && each.name === to); }
-  }
-  return said;
-}
 
 describe('trustpoints of the ASA', () => {
   it('enrolls with a certificate server over the wire', async () => {

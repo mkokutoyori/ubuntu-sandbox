@@ -1,5 +1,6 @@
 import { AsaIcmpRules } from './AsaIcmpRules';
 import { AsaBanners } from './AsaBanners';
+import type { SmtpServer } from './logging/AsaLoggingSettings';
 import type { AsaNatRule } from './nat/AsaNatRules';
 
 export type AsaManagementService = 'ssh' | 'telnet';
@@ -98,6 +99,8 @@ export class AsaRunningState {
   loginPassword: string | null = null;
   startupConfiguration: string | null = null;
   readonly denyFlow: { 'alert-interval'?: number; 'deny-flow-max'?: number } = {};
+  smtpServers: readonly SmtpServer[] = [];
+  ftpPassive = true;
   readonly names = new Map<string, string>();
   readonly addressMethods = new Map<string, 'manual' | 'CONFIG' | 'DHCP'>();
   readonly forcedSpeeds = new Map<string, number>();

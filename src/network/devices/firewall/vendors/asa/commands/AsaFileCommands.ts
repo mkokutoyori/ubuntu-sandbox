@@ -47,6 +47,8 @@ export class AsaFileCommands implements AsaFileHost {
     return this.flash.renderDirectory(path, recursive);
   }
 
+  passiveTransfers(on: boolean): string { this.fw.runningState().ftpPassive = on; return ''; }
+
   showFlash(): string { return this.flash.renderFlash(); }
 
   pwd(): string { return `disk0:/${this.directory === '' ? '' : `${this.directory}/`}`; }

@@ -5,6 +5,7 @@ import { ASA_ENABLED_MODES } from './asaModes';
 
 export interface AsaFileHost {
   dir(text: string | undefined): string;
+  passiveTransfers(on: boolean): string;
   showFlash(): string;
   pwd(): string;
   cd(text: string | undefined): string;
@@ -35,6 +36,7 @@ export function asaFileFamily(host: () => AsaFileHost): CommandSpec[] {
     file('delete', '/noconfirm, /recursive and the file', 'Delete a file', (text) => host().remove(text)),
     file('rename', 'File and its new name', 'Rename a file', (text) => host().rename(text)),
     file('more', 'File to display', 'Display the contents of a file', (text) => host().more(text)),
+    asaSpec('ftp-mode-passive', ['ftp', 'mode', 'passive'], 'Set the FTP client to passive mode', ['config'], () => host().passiveTransfers(true), () => host().passiveTransfers(false)),
     asaSpec('file-copy', ['copy', rest('text', 'Source and destination', SOURCES)], 'Copy from one file to another', ASA_ENABLED_MODES, ({ text }) => host().copy(text ?? '')),
   ];
 }

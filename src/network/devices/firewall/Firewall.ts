@@ -297,7 +297,7 @@ import { DOS_DETECTION_WINDOW_MS, type AnomalyAction, type DosFinding } from './
 import { dosFinding, dosTrafficOfIpv4, type DosTraffic } from './dos/DosGate';
 import { LoggingConfig, type Severity } from '../inspection/config/LoggingConfig';
 import { localOriginatedSessions } from './session/LocalOriginatedSessions';
-import { SyslogAgent } from '../../syslog/SyslogAgent';
+import { SyslogAgent, type SyslogStream, type SyslogStreamOptions } from '../../syslog/SyslogAgent';
 import { DeferredLogRelay } from './logging/DeferredLogRelay';
 import { SyslogCollectorTable } from './logging/SyslogCollectors';
 import { projectLoggingOntoSyslogAgent } from '../../syslog/loggingProjection';
@@ -460,6 +460,7 @@ export class Firewall extends Equipment {
     dhcpv6Server: () => this.dhcp6.getServer(),
     dhcpv6PoolFor: (iface) => this.dhcp6.poolOfInterface(iface),
     deliverUdp: (iface, packet, udp) => this.bfdClaims(iface, packet.sourceIP.withScopeId(null).toString(), udp) || this.dnsServer.handleUdp(iface, packet, udp),
+    deliverTcp: (iface, packet) => { if (answersProxiedConnection(this.tcp, packet)) this.tcp.handleIp6(iface, packet.sourceIP, packet); },
     deliverOspfv3: (iface, packet) => { if (this.runsRoutingDaemons()) this.l3.routingForInterface(iface).getOspf6().receive(iface, packet); },
     nat64Forward: (ingress, packet) => this.nat64.forward6(ingress, packet) || this.nat46.forward6(ingress, packet),
     nat66Ingress: (packet) => this.nat66.ingress(packet),
@@ -890,6 +891,7 @@ export class Firewall extends Equipment {
       sendArpAware: (p, packet, nextHop) =>
         this.sendIpv4FrameArpAware(p, packet, nextHop),
       sendUdpDatagram: (request) => this.sendUdpDatagram(request),
+      tcpRoutes6: this.ipv6.dataPlane().tcpRoutes(),
       sourceAddressFor: (destination) => this.sourceAddressFor(destination),
       resolveRoute: (target, source) => {
         const egress = this.localEgress(target, { source });
@@ -1291,7 +1293,10 @@ export class Firewall extends Equipment {
 
   localAddressToward(address: string): string | undefined { return this.resolveEgress(address)?.source; }
 
-  egressInterfaceOf(address: string): string | undefined { return this.routedEgress(address, this.activeVdom)?.iface; }
+  egressInterfaceOf(address: string): string | undefined {
+    if (isValidIPv6(address)) return this.ipv6.dataPlane().resolveEgress(new IPv6Address(address))?.iface;
+    return this.routedEgress(address, this.activeVdom)?.iface;
+  }
 
   runTelnet(target: string, rawPort: string | undefined): string {
     const port = rawPort === undefined ? 23 : Number(rawPort);
@@ -1495,10 +1500,8 @@ export class Firewall extends Equipment {
       packet.sourceIP, udp.destinationPort, udp.sourcePort, udp.payload);
   }
 
-  openTcpStream(
-    ip: string, port: number, opts: { onOpen?: () => void; onClose?: () => void },
-  ): TcpSocket | null {
-    return this.tcp.connect(ip, port, opts);
+  openTcpStream(ip: string, port: number, { onOpen, onClose }: SyslogStreamOptions): SyslogStream | null {
+    return this.tcp.connect(ip, port, { onOpen, onClose });
   }
 
   async tcpConnect(destination: string, port: number): Promise<TcpSocket | null> {
@@ -1523,11 +1526,15 @@ export class Firewall extends Equipment {
   });
 
   private replyDnsOverIpv6(to: string, port: number, payload: Uint8Array): void {
-    const destination = new IPv6Address(to);
+    this.sendUdpDatagram6(new IPv6Address(to), port, DNS_PORT, payload);
+  }
+
+  sendUdpDatagram6(destination: IPv6Address, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes?: number): boolean {
     const plane = this.ipv6.dataPlane();
     const egress = plane.resolveEgress(destination);
-    if (egress === null) return;
-    plane.sendUdpDatagram(egress, destination, { sourcePort: DNS_PORT, destinationPort: port, payload });
+    if (egress === null) return false;
+    plane.sendUdpDatagram(egress, destination, { sourcePort, destinationPort, payload, payloadBytes });
+    return true;
   }
 
   setDns64(settings: FirewallDns64Settings | undefined, vdom?: string): void {
