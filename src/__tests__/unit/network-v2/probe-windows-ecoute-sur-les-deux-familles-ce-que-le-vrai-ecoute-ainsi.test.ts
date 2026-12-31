@@ -16,7 +16,8 @@
  * `TCP [::]:5985 ... LISTENING 4` ; Microsoft Q&A « OpenSSH on Windows does not work » : `0.0.0.0:22` et `[::]:22` au
  * meme PID. Pour Linux, `systemd` v249 (`resolved-llmnr.c`, `resolved-mdns.c`) : une socket `AF_INET` et une socket
  * `AF_INET6` (`IPV6_V6ONLY`) liees au joker, port 5355 et 5353. NON sources, donc laissees comme elles sont : RDP (3389),
- * LDAP, Kerberos, NTP, DNS, DHCP (le vrai en tient sans doute aussi une ligne IPv6 ; aucun transcript atteint).
+ * LDAP, Kerberos (le vrai en tient sans doute aussi une ligne IPv6 ; aucun transcript atteint). NTP et DNS tiennent les
+ * deux familles et DHCPv6 la seule IPv6, voir `probe-udp-socket-hears-only-its-family`.
  *
  * Ce qui est construit : `WindowsListenerDeclaration.families`, `TcpStack.wildcardAddressOf` / `IPV4_ONLY` /
  * `DUAL_STACK`, `EndHost.udpBind({ families })` qui pose une ligne par famille et defait les lignes deja posees quand
@@ -234,9 +235,10 @@ describe('UDP: the name responders hold one socket per family', () => {
     }
   });
 
-  it('netstat -p udpv6 lists those two rows and Get-NetUDPEndpoint the :: ones', async () => {
+  it('netstat -p udpv6 lists those two rows beside the time service and Get-NetUDPEndpoint the :: ones', async () => {
     const { windows, powershell } = await lab();
-    expect((await rowsOf(windows, '-ano -p udpv6')).map((row) => row.local).sort()).toEqual(['[::]:5353', '[::]:5355']);
+    const services = (await rowsOf(windows, '-ano -p udpv6')).map((row) => row.local).filter((local) => Number(local.split(':').pop()) < 49152);
+    expect(services.sort()).toEqual(['[::]:123', '[::]:5353', '[::]:5355']);
     const table = await powershell('Get-NetUDPEndpoint -LocalPort 5355 | Format-Table LocalAddress,LocalPort');
     expect(table.split('\n').filter((line) => /5355/.test(line)).map((line) => line.trim().split(/\s+/)[0]).sort())
       .toEqual(['0.0.0.0', '::']);

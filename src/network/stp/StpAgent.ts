@@ -632,13 +632,21 @@ export class StpAgent extends ReactiveAgentBase implements StpInstanceAgent {
     }
   }
 
-  setVlanPriority(vlan: number, priority: number): void {
+  setPriorityOfVlans(vlans: Iterable<number>, priority: number): void {
     if (priority < 0 || priority > 61440) return;
-    this.vlanPriority.set(vlan, Math.floor(priority / 4096) * 4096);
-    if (vlan === 1) { this.setBridgePriority(priority); return; }
-    const instance = this.instanceForVlan(vlan);
-    instance.runElection();
-    this.emitBpduOnAllPorts(instance.vlanId);
+    const stepped = Math.floor(priority / 4096) * 4096;
+    this.ensurePortInstances();
+    const elected = new Set<number>();
+    for (const vlan of vlans) {
+      this.vlanPriority.set(vlan, stepped);
+      if (vlan === 1) { this.setBridgePriority(priority); continue; }
+      const key = this.instanceKeyForVlan(vlan);
+      const instance = this.instances.get(key);
+      if (instance === undefined || elected.has(key)) continue;
+      elected.add(key);
+      instance.runElection();
+      this.emitBpduOnAllPorts(key);
+    }
   }
   getVlanPriority(vlan: number): number {
     return this.vlanPriority.get(vlan) ?? this.config.bridgePriority;
@@ -836,9 +844,6 @@ export class StpAgent extends ReactiveAgentBase implements StpInstanceAgent {
     out.push(`spanning-tree mode ${
       this.config.mode === 'mstp' ? 'mst'
         : this.config.mode === 'rstp' ? 'rapid-pvst' : 'pvst'}`);
-    if (this.config.bridgePriority !== 32768) {
-      out.push(`spanning-tree vlan 1 priority ${this.config.bridgePriority}`);
-    }
     if (this.config.helloSec !== 2) {
       out.push(`spanning-tree vlan 1 hello-time ${this.config.helloSec}`);
     }
@@ -859,9 +864,8 @@ export class StpAgent extends ReactiveAgentBase implements StpInstanceAgent {
     }
     if (this.config.backboneFast) out.push('spanning-tree backbonefast');
     if (this.pathcostMethod === 'long') out.push('spanning-tree pathcost method long');
-    for (const vlan of this.configuredVlans()) {
-      const prio = this.vlanPriority.get(vlan);
-      if (prio !== undefined) out.push(`spanning-tree vlan ${vlan} priority ${prio}`);
+    out.push(...this.priorityLines());
+    for (const vlan of this.vlansWithTimers()) {
       const hello = this.vlanHello.get(vlan);
       if (hello !== undefined) out.push(`spanning-tree vlan ${vlan} hello-time ${hello}`);
       const maxAge = this.vlanMaxAge.get(vlan);
@@ -873,10 +877,21 @@ export class StpAgent extends ReactiveAgentBase implements StpInstanceAgent {
     return out;
   }
 
-  private configuredVlans(): number[] {
+  private priorityLines(): string[] {
+    const vlansByPriority = new Map<number, number[]>();
+    const hold = (vlan: number, priority: number): void => {
+      const vlans = vlansByPriority.get(priority);
+      if (vlans === undefined) vlansByPriority.set(priority, [vlan]); else vlans.push(vlan);
+    };
+    if (this.config.bridgePriority !== 32768) hold(1, this.config.bridgePriority);
+    for (const [vlan, priority] of this.vlanPriority) if (vlan !== 1) hold(vlan, priority);
+    return [...vlansByPriority].sort(([a], [b]) => a - b)
+      .map(([priority, vlans]) => `spanning-tree vlan ${compactVlanList(vlans)} priority ${priority}`);
+  }
+
+  private vlansWithTimers(): number[] {
     const vlans = new Set<number>([
-      ...this.vlanPriority.keys(), ...this.vlanHello.keys(),
-      ...this.vlanMaxAge.keys(), ...this.vlanForwardDelay.keys(),
+      ...this.vlanHello.keys(), ...this.vlanMaxAge.keys(), ...this.vlanForwardDelay.keys(),
     ]);
     vlans.delete(1);
     return [...vlans].sort((a, b) => a - b);

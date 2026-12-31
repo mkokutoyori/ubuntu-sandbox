@@ -1,6 +1,9 @@
-import { IPAddress } from '../../core/types';
+import type { IPAddress, IPv6Address } from '../../core/types';
 import { PortNumber } from '../../core/ports/PortNumber';
-import type { SnmpClientSession } from '../SnmpClientSession';
+import type { DialAddress } from '../../tcp/dial';
+import type { IpFamily } from '../../tcp/TcpStack';
+import { parseEndpoint, readPeerHost, scopedAddress, transportTarget } from '../Endpoint';
+import type { SnmpClientSession, SnmpClientSocket } from '../SnmpClientSession';
 import type { SnmpExchange, SnmpQuery, SnmpQueryPdu } from '../SnmpManager';
 import { SNMP_ERROR_STATUS, UDP_PORT_SNMP, type SnmpErrorStatus, type SnmpVarBinding } from '../types';
 import type { UsmFault } from '../v3/UsmEngine';
@@ -8,7 +11,8 @@ import type { NetSnmpSessionOptions } from './NetSnmpArguments';
 
 export interface NetSnmpHost {
   resolveHostname(name: string): Promise<IPAddress | null>;
-  openSession(processName: string): SnmpClientSession | null;
+  resolveHostname6(name: string): Promise<IPv6Address | null>;
+  openSession(processName: string, socket: SnmpClientSocket): SnmpClientSession | null;
   homeDirectory(): string;
   uptimeTicks(): number;
   localAddress(): IPAddress | null;
@@ -40,40 +44,30 @@ export function errorStatusText(status: SnmpErrorStatus): string {
   return ERROR_STATUS_TEXT[SNMP_ERROR_STATUS[status]] ?? 'Unknown Error';
 }
 
-type PeerAddress =
-  | { readonly kind: 'udp'; readonly host: string; readonly port: PortNumber }
+export type PeerAddress =
+  | { readonly kind: 'udp'; readonly families: readonly IpFamily[]; readonly host: string; readonly iface: string | null; readonly port: PortNumber }
   | { readonly kind: 'unreadable' }
   | { readonly kind: 'refused'; readonly reason: string };
 
-const OTHER_TRANSPORT_DOMAINS = new Set([
-  'tcp', 'udp6', 'tcp6', 'udpv6', 'tcpv6', 'udpipv6', 'tcpipv6', 'unix', 'ipx',
-  'aal5pvc', 'pvc', 'tls', 'dtls', 'dtlsudp', 'tlstcp', 'ssh', 'callback', 'alias',
-]);
-
 export function parsePeer(peername: string, defaultPort: number = UDP_PORT_SNMP): PeerAddress {
-  let address = peername;
-  const domain = /^([A-Za-z0-9]+):/.exec(peername)?.[1]?.toLowerCase();
-  if (domain === 'udp' || domain === 'udpv4' || domain === 'udpipv4') {
-    address = peername.slice(domain.length + 1);
-  } else if (domain !== undefined && OTHER_TRANSPORT_DOMAINS.has(domain)) {
-    return { kind: 'refused', reason: `the ${domain} transport domain is not simulated (SNMP travels over UDP/IPv4 here)` };
-  }
-  if (address.startsWith('[')) {
-    return { kind: 'refused', reason: 'SNMP over IPv6 is not simulated (the agents listen on IPv4 only)' };
-  }
-  const colon = address.lastIndexOf(':');
-  if (colon === -1) return address === '' ? { kind: 'unreadable' } : { kind: 'udp', host: address, port: PortNumber.of(defaultPort) };
-  const port = PortNumber.tryParse(address.slice(colon + 1));
-  const host = address.slice(0, colon);
-  if (!port || host === '' || host.includes(':')) return { kind: 'unreadable' };
-  return { kind: 'udp', host, port };
+  const target = transportTarget(peername);
+  if (target.kind === 'other') return { kind: 'refused', reason: `the ${target.domain} transport domain is not simulated (SNMP travels over UDP here)` };
+  const endpoint = peername === '' ? null : parseEndpoint(target.endpoint);
+  const port = endpoint === null ? null : PortNumber.tryParse(String(endpoint.port ?? defaultPort));
+  if (endpoint === null || port === null) return { kind: 'unreadable' };
+  return { kind: 'udp', families: target.families, host: endpoint.address, iface: endpoint.iface, port };
 }
-
 
 export interface PeerConnection {
   readonly session: SnmpClientSession;
-  readonly server: IPAddress;
+  readonly server: DialAddress;
   readonly port: PortNumber;
+}
+
+async function peerAddressIn(host: NetSnmpHost, text: string, family: IpFamily): Promise<DialAddress | null> {
+  const read = readPeerHost(text, family);
+  if (read.kind !== 'name') return read.kind === 'address' ? read.address : null;
+  return family === 'ipv6' ? scopedAddress(await host.resolveHostname6(read.name), read.scope) : host.resolveHostname(read.name);
 }
 
 export async function connectPeer(
@@ -86,13 +80,17 @@ export async function connectPeer(
     say.error(`${application}: ${peer.reason}`);
     return null;
   }
-  const server = peer.kind === 'udp' ? await host.resolveHostname(peer.host) : null;
-  const session = server && peer.kind === 'udp' ? host.openSession(application) : null;
-  if (!server || !session || peer.kind !== 'udp') {
-    say.log(`${where.hostDiagnostic ?? application}: Unknown host (${peername})`);
-    return null;
+  if (peer.kind === 'udp') {
+    for (const family of peer.families) {
+      const server = await peerAddressIn(host, peer.host, family);
+      if (server === null) continue;
+      const session = host.openSession(application, { family, iface: peer.iface });
+      if (session !== null) return { session, server, port: peer.port };
+      if (peer.iface !== null) say.log(`Binding socket to interface ${peer.iface} failed: No such device`);
+    }
   }
-  return { session, server, port: peer.port };
+  say.log(`${where.hostDiagnostic ?? application}: Unknown host (${peername})`);
+  return null;
 }
 
 export function exchangeWith(

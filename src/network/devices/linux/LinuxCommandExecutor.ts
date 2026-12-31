@@ -72,7 +72,7 @@ import { runAulast } from './audit/tools/AulastTool';
 import { runAulastlog } from './audit/tools/AulastlogTool';
 import { auditLoginHost, auditToolHost } from './audit/tools/LinuxAuditToolHost';
 
-import { VirtualFileSystem, type INode } from './VirtualFileSystem';
+import { LAST_CONSOLE, VirtualFileSystem, type INode } from './VirtualFileSystem';
 import { firstConfiguredIp } from '@/network/protocols/ssh/sessionLiveness';
 import type { ITerminalIO } from '@/network/protocols/ssh/session/TerminalSshInteractionHandler';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
@@ -312,6 +312,7 @@ import {
 import { FSTAB_PATH, renderFstab } from './fs/FstabFile';
 import { mountIsNetwork } from './fs/NetworkMount';
 import { unitNameFromPath } from './systemd/UnitName';
+import { expandUnitPatterns, runExpandedCommand, withStartWarning, type UnitCommand } from './systemd/systemctl/UnitPatterns';
 import { installedVersionIn } from './packages/PackageState';
 import { systemdVersionText } from './systemd/SystemdVersion';
 import { planSystemdCat, streamPreamble, systemdCatHelp, SYSTEMD_CAT_VALUED_OPTIONS, type JournalStreamRequest, type SystemdCatPlan } from './commands/system/SystemdCat';
@@ -390,7 +391,7 @@ import { runProfileModeTool, type ProfileModeHost, type ProfileModeVerb } from '
 import { serviceInvocation, serviceStatusAll, type ServiceWrapperHost } from './service/ServiceWrapper';
 import { RcLinks, defaultLevels, initScriptPath } from './service/RcLinks';
 import { isSynchronizedVerb, synchronizeSysvScripts } from './systemd/SysvCompat';
-import { verbFirst, writesOnStandardError } from './systemd/SystemctlArguments';
+import { operandsAfterVerb, verbFirst, writesOnStandardError } from './systemd/SystemctlArguments';
 import { cmdTop, runTop, cmdKill, cmdPidof, cmdPgrep, cmdPkill, cmdKillall, cmdSystemctl, runSystemctlJobs, parseSignalArg, type SysCtlResult } from './LinuxProcessCommands';
 import { getoptDiagnostic, shortOptions, type LongOption } from './commands/Getopt';
 import {
@@ -540,7 +541,7 @@ import { setOomScoreAdjust, oomScoreOf } from './process/tools/SchedulingCalls';
 import type { ProcessToolHost, ToolOutcome } from './process/tools/ProcessTool';
 import { runStty, type SttyErrno, type SttyHost } from './tty/Stty';
 import { runTput } from './tty/Tput';
-import { CONSOLE_TERMINAL, FIRST_PSEUDO_TERMINAL, TtyDevice } from './tty/TtyDevice';
+import { CONSOLE_DEVICE, CONSOLE_TERMINAL, FIRST_PSEUDO_TERMINAL, TtyDevice } from './tty/TtyDevice';
 import { DEFAULT_WINDOW_SIZE, type LinuxShellSession, type WindowSize } from './shell/LinuxShellSession';
 import { NameServiceSwitch } from './nss/NameServiceSwitch';
 import type { INssSource } from './nss/INssSource';
@@ -1752,6 +1753,7 @@ export class LinuxCommandExecutor {
     this.userMgr = new LinuxUserManager(this.vfs);
     this.userMgr.setClock(this.wallNow);
     this.exposeDisks();
+    this.giveConsolesToTheirGroup();
     // Project the lastlog registry onto the canonical /var/log/lastlog file
     // so the filesystem view stays coherent with the in-memory registry.
     this.lastlog.bindUidResolver((user) => this.userMgr.getUser(user)?.uid);
@@ -2050,6 +2052,7 @@ export class LinuxCommandExecutor {
     const user = this.isServer ? 'root' : 'user';
     const uid = this.isServer ? 0 : 1000;
     const parentPid = this.isServer ? this.logInAtTheConsole(uid) : INIT_PID;
+    if (!this.isServer) this.vfs.chown(CONSOLE_DEVICE, uid);
     const shell = this.processMgr.spawn({
       command: this.isServer ? '-bash' : 'bash',
       comm: 'bash',
@@ -2105,8 +2108,8 @@ export class LinuxCommandExecutor {
   private giveConsoleTo(uid: number): void {
     const definitions = this.vfs.readFile('/etc/login.defs');
     const group = this.userMgr.resolveGid(loginDefsValue(definitions, 'TTYGROUP') ?? 'tty');
-    this.vfs.chown(`/dev/${CONSOLE_TERMINAL}`, uid, group);
-    this.vfs.chmod(`/dev/${CONSOLE_TERMINAL}`, Number.parseInt(loginDefsValue(definitions, 'TTYPERM') ?? '0600', 8));
+    this.vfs.chown(CONSOLE_DEVICE, uid, group);
+    this.vfs.chmod(CONSOLE_DEVICE, Number.parseInt(loginDefsValue(definitions, 'TTYPERM') ?? '0600', 8));
   }
 
   private powerSupply: PowerSupply | null = null;
@@ -5981,7 +5984,8 @@ export class LinuxCommandExecutor {
       if (command === 'loginctl') return this.polkitQuestionsRaisedBy(() => this.runLoginctl(args));
       if (command !== 'systemctl') return this.polkitQuestionsRaisedBy(() => rehearse(command, args));
       if (args.includes('--no-ask-password')) return [];
-      return this.systemctlQuestions(verbFirst(args));
+      const asked = this.unitCommand(args);
+      return asked.matched ? this.systemctlQuestions(asked.args) : [];
     });
     if (questions.length === 0) return null;
     const keeps = this.powerCommandHost().inActiveLocalSession;
@@ -6051,7 +6055,7 @@ export class LinuxCommandExecutor {
   private withSysvScripts(args: readonly string[], run: (args: string[]) => SysCtlResult): SysCtlResult {
     const [verb = ''] = args;
     if (!isSynchronizedVerb(verb, this.environmentOfCommand()) || args.includes('--user') || args.includes('--global')) return run([...args]);
-    const operands = args.slice(1).filter((word) => !word.startsWith('-'));
+    const operands = operandsAfterVerb(args);
     const quiet = args.includes('--quiet') || args.includes('-q');
     const sysv = synchronizeSysvScripts(verb, operands, quiet, {
       hasNativeUnit: (id) => !([null, 'generated'] as (string | null)[]).includes(this.serviceMgr.unitFileState(id)),
@@ -6078,7 +6082,7 @@ export class LinuxCommandExecutor {
   private systemctl(args: string[], onTerminal: boolean, palette: SystemdPalette): SysCtlResult {
     const restartsAuditd = args[0] === 'restart' && (args[1] ?? '').replace(/\.service$/, '') === 'auditd';
     if (restartsAuditd) this.auditRules.deleteAll();
-    const out = this.runSystemctl(args, () => cmdSystemctl(args, this.serviceMgr, palette.normal !== '', (unitId, notBefore) => this.unitJournal(unitId, notBefore, 10, 'short', onTerminal, palette)));
+    const out = this.runSystemctl(args, () => cmdSystemctl(args, this.serviceMgr, palette.normal !== '', (unitId, notBefore, lines, mode) => this.unitJournal(unitId, notBefore, lines, mode, onTerminal, palette)));
     const warning = restartsAuditd && out.exitCode === 0 ? this.auditdRulesetWarning() : '';
     return warning ? { output: warning, exitCode: 0 } : out;
   }
@@ -7664,21 +7668,26 @@ export class LinuxCommandExecutor {
       : networked.then(finished);
   }
 
+  private unitCommand(args: readonly string[]): UnitCommand {
+    return expandUnitPatterns(verbFirst(args), () => this.serviceMgr.list());
+  }
+
   private systemctlWaitsFor(command: string, args: readonly string[]): boolean {
     if (command !== 'systemctl' || args.includes('--no-block')) return false;
-    const operands = args.filter((word) => !word.startsWith('-'));
-    return (/^(start|stop|restart|reload)$/.test(operands[0] ?? '') || (args.includes('--now') && /^(enable|disable)$/.test(operands[0] ?? '')))
-      && operands.slice(1).some((unit) => this.serviceMgr.runsOwnPrograms(unit));
+    const words = this.unitCommand(args).args;
+    return (/^(start|stop|restart|reload)$/.test(words[0] ?? '') || (args.includes('--now') && /^(enable|disable)$/.test(words[0] ?? '')))
+      && operandsAfterVerb(words).some((unit) => this.serviceMgr.runsOwnPrograms(unit));
   }
 
   private async systemctlPatiently(args: string[], piped: boolean): Promise<{ output: string; exitCode: number; stderr?: string }> {
     const refused = this.dispatchFromInterpreter(['systemctl', '--version'], this._cmdEnv, false, piped, undefined);
     if (refused.exitCode !== 0) return refused;
-    const ordered = verbFirst(args);
+    const command = this.unitCommand(args);
+    const ordered = command.args;
     let natives: string[] = [];
     const sysv = this.withSysvScripts(ordered, (rest) => { natives = rest; return { output: '', exitCode: 0 }; });
     if (natives.length === 0) return sysv;
-    const synchronized = (result: SysCtlResult): SysCtlResult => ({
+    const synchronized = (result: SysCtlResult): SysCtlResult => withStartWarning(command, !piped, {
       ...result, stderr: [sysv.stderr ?? '', result.stderr ?? ''].filter((text) => text !== '').join('\n'),
     });
     const { allowed, answer } = this.managerAuthorization(natives);
@@ -9272,6 +9281,14 @@ export class LinuxCommandExecutor {
     for (const name of this.hardware.storage.flatMap((disk) => [disk.name, ...disk.partitions.map((partition) => partition.name)])) {
       const number = blockDeviceNumber(name);
       if (number !== null) this.vfs.createDevice(`/dev/${name}`, 'blockdev', number.major, number.minor, 0o660, 0, diskGid);
+    }
+  }
+
+  private giveConsolesToTheirGroup(): void {
+    const group = this.userMgr.resolveGid('tty');
+    for (let console = 0; console <= LAST_CONSOLE; console++) {
+      this.vfs.chown(`/dev/tty${console}`, 0, group);
+      this.vfs.chmod(`/dev/tty${console}`, 0o620);
     }
   }
 
@@ -11218,11 +11235,12 @@ export class LinuxCommandExecutor {
       case 'systemctl': {
         const powerVerb = parseSystemctlPowerVerb(args);
         if (powerVerb !== null) return asDispatch(runSystemctlPower(powerVerb, this.powerCommandHost()));
-        const editing = parseUnitEditArguments(args);
+        const command = this.unitCommand(args);
+        const editing = command.matched ? parseUnitEditArguments(command.args) : null;
         if (editing !== null) return this.runUnitEditor(editing);
-        return this.withSysvScripts(verbFirst(args), (native) => this.asManagerClient(native, (allowed) => (allowed[0] === 'import-environment'
+        return runExpandedCommand(command, this.systemdPalette(outputPiped).normal !== '', (words) => this.withSysvScripts(words, (native) => this.asManagerClient(native, (allowed) => (allowed[0] === 'import-environment'
           ? this.importManagerEnvironment(allowed.slice(1).filter((word) => !word.startsWith('-')))
-          : asDiagnostic(allowed[0], this.systemctl(allowed, !c.isPiped, this.systemdPalette(outputPiped))))));
+          : asDiagnostic(allowed[0], this.systemctl(allowed, !c.isPiped, this.systemdPalette(outputPiped)))))));
       }
       case 'service': {
         if (args.length === 1 && args[0] === '--status-all') {

@@ -8,6 +8,9 @@ export interface AsaSnmpHostCommands {
   text(which: 'contact' | 'location', value: string | undefined): string;
   listenPort(port: string | undefined): string;
   host(text: string, present: boolean): string;
+  hostGroup(text: string, present: boolean): string;
+  userList(text: string, present: boolean): string;
+  clearUserLists(): string;
   group(text: string, present: boolean): string;
   user(text: string, present: boolean): string;
   traps(text: string | undefined, present: boolean): string;
@@ -40,6 +43,8 @@ export function asaSnmpFamily(host: () => AsaSnmpHostCommands): CommandSpec[] {
       ({ text }) => host().text(which, text ?? ''), () => host().text(which, undefined))),
     asaSpec('snmp-listen-port', ['snmp-server', 'listen-port', number('port', 'Port of the requests', [1, 65535])], 'Set the listening port', ['config'], ({ port }) => host().listenPort(port), () => host().listenPort(undefined)),
     listed('snmp-host', 'host', 'Interface, address, then poll or trap, community, version and udp-port', 'Specify the management station', (text, present) => host().host(text, present)),
+    listed('snmp-host-group', 'host-group', 'Interface, network object, then poll or trap, community, version and udp-port', 'Specify the management stations of a network object', (text, present) => host().hostGroup(text, present)),
+    listed('snmp-user-list', 'user-list', 'Name of the list, then username and the user', 'Configure an SNMP user list', (text, present) => host().userList(text, present)),
     listed('snmp-group', 'group', 'Name, then v3 and auth, noauth or priv', 'Configure an SNMP group', (text, present) => host().group(text, present)),
     listed('snmp-user', 'user', 'Name, group, then v3, auth and priv', 'Configure an SNMP user', (text, present) => host().user(text, present)),
     view('show-snmp-engineid', 'engineid', 'Display the SNMP engine ID', () => host().showEngineId()),
@@ -47,6 +52,7 @@ export function asaSnmpFamily(host: () => AsaSnmpHostCommands): CommandSpec[] {
     view('show-snmp-host', 'host', 'Display the SNMP hosts', () => host().showHosts()),
     view('show-snmp-statistics', 'statistics', 'Display the SNMP server statistics', () => host().showStatistics()),
     asaSpec('show-snmp-user', ['show', 'snmp-server', 'user', word('name', 'Name of the user', true)], 'Display the SNMP users', ASA_ENABLED_MODES, ({ name }) => host().showUsers(name)),
+    asaSpec('clear-snmp-user-list', ['clear', 'snmp-server', 'user-list'], 'Clear the SNMP user lists', ['privileged'], () => host().clearUserLists()),
     asaSpec('clear-snmp-statistics', ['clear', 'snmp-server', 'statistics'], 'Clear the SNMP server statistics', ['privileged'], () => host().clearStatistics()),
   ];
 }

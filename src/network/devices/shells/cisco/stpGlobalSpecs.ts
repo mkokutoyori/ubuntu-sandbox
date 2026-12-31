@@ -6,7 +6,7 @@ import { UPLINKFAST_RATE_RANGE } from '../../../stp/types';
 
 export interface StpGlobalAgent {
   setBridgePriority(priority: number): void;
-  setVlanPriority(vlan: number, priority: number): void;
+  setPriorityOfVlans(vlans: Iterable<number>, priority: number): void;
   setVlanHelloSec(vlan: number, seconds: number): void;
   setVlanMaxAgeSec(vlan: number, seconds: number): void;
   setVlanForwardDelaySec(vlan: number, seconds: number): void;
@@ -106,10 +106,14 @@ function withPriority(apply: (priority: number) => void) {
   };
 }
 
-function eachVlan(raw: string, apply: (vlan: number) => void): string {
+function namedVlans(raw: string): Set<number> {
   const vlans = parseVlanList(raw);
   if (vlans === null) throw new CliInvalidInput({ token: raw });
-  for (const vlan of vlans) apply(vlan);
+  return vlans;
+}
+
+function eachVlan(raw: string, apply: (vlan: number) => void): string {
+  for (const vlan of namedVlans(raw)) apply(vlan);
   return '';
 }
 
@@ -225,11 +229,8 @@ export function stpGlobalSpecs(ctx: () => StpGlobalHost): CommandSpec[] {
       description: 'Set the bridge priority for the spanning tree',
       modes: MODES, minPrivilege: 15,
       run: (_session, args) => {
-        let refus = '';
-        eachVlan(args.vlans, (vlan) => {
-          refus = withPriority((p) => agent().setVlanPriority(vlan, p))(args.priority);
-        });
-        return refus;
+        const vlans = namedVlans(args.vlans);
+        return withPriority((p) => agent().setPriorityOfVlans(vlans, p))(args.priority);
       },
     },
     timer('hello-time', (a, vlan, value) => a.setVlanHelloSec(vlan, value)),
@@ -240,8 +241,10 @@ export function stpGlobalSpecs(ctx: () => StpGlobalHost): CommandSpec[] {
       path: ['spanning-tree', 'vlan', VLAN_RANGE, 'root', ROOT_ROLE],
       description: 'Configure switch as root',
       modes: MODES, minPrivilege: 15,
-      run: (_session, args) => eachVlan(args.vlans, (vlan) =>
-        agent().setVlanPriority(vlan, args.role === 'primary' ? 24576 : 28672)),
+      run: (_session, args) => {
+        agent().setPriorityOfVlans(namedVlans(args.vlans), args.role === 'primary' ? 24576 : 28672);
+        return '';
+      },
     },
     {
       id: 'spanning-tree-backbonefast',

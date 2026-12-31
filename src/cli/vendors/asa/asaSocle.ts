@@ -11,6 +11,7 @@ import { isArgumentSpec } from '../../ArgumentTypes';
 import { asaInterfaceFamily, type AsaInterfaceHost } from './asaInterfaceFamily';
 import { asaRoutingFamily, type AsaRoutingHosts } from './asaRoutingFamily';
 import { asaServicePolicyFamily, type AsaServicePolicyHost } from './asaServicePolicyFamily';
+import { asaInspectPolicyFamily, type AsaInspectPolicyHost } from './asaInspectPolicyFamily';
 import { asaNatFamily, type AsaNatHost } from './asaNatFamily';
 import { asaConnectionFamily, type AsaConnectionHost } from './asaConnectionFamily';
 import { asaTroubleshootingFamily, type AsaTroubleshootingHost } from './asaTroubleshootingFamily';
@@ -27,6 +28,7 @@ import { asaPkiFamily, type AsaPkiHost } from './asaPkiFamily';
 import { asaThreatFamily, type AsaThreatHost } from './asaThreatFamily';
 import { asaBgpListFamily, type AsaBgpListHost } from './asaBgpListFamily';
 import { asaKeyChainFamily, type AsaKeyChainHost } from './asaKeyChainFamily';
+import { asaMaintenanceFamily, type AsaMaintenanceHost } from './asaMaintenanceFamily';
 import { asaGuardFamily, type AsaGuardHost } from './asaGuardFamily';
 import { asaBfdFamily, type AsaBfdHost } from './asaBfdFamily';
 import { asaOspf6Family, type AsaOspf6Host } from './asaOspf6Family';
@@ -67,6 +69,7 @@ export interface AsaSocleHosts {
   readonly configuration: () => AsaConfigurationHost;
   readonly routing: () => AsaRoutingHosts;
   readonly servicePolicies: () => AsaServicePolicyHost;
+  readonly inspectPolicies: () => AsaInspectPolicyHost;
   readonly translations: () => AsaNatHost;
   readonly connections: () => AsaConnectionHost;
   readonly troubleshooting: () => AsaTroubleshootingHost;
@@ -86,6 +89,7 @@ export interface AsaSocleHosts {
   readonly ospf6: () => AsaOspf6Host;
   readonly bfd: () => AsaBfdHost;
   readonly guards: () => AsaGuardHost;
+  readonly maintenance: () => AsaMaintenanceHost;
   readonly keyChains: () => AsaKeyChainHost;
   readonly bgpLists: () => AsaBgpListHost;
   readonly threat: () => AsaThreatHost;
@@ -131,6 +135,7 @@ export class AsaSocle {
     for (const spec of asaAdministrationFamily(hosts.administration)) this.table.declare(spec);
     for (const spec of asaInterfaceFamily(hosts.interfaces)) this.table.declare(spec);
     for (const spec of asaServicePolicyFamily(hosts.servicePolicies)) this.table.declare(spec);
+    for (const spec of asaInspectPolicyFamily(hosts.inspectPolicies)) this.table.declare(spec);
     for (const spec of asaNatFamily(hosts.translations)) this.table.declare(spec);
     for (const spec of asaConnectionFamily(hosts.connections)) this.table.declare(spec);
     for (const spec of asaTroubleshootingFamily(hosts.troubleshooting)) this.table.declare(spec);
@@ -147,6 +152,7 @@ export class AsaSocle {
     for (const spec of asaThreatFamily(hosts.threat)) this.table.declare(spec);
     for (const spec of asaBfdFamily(hosts.bfd)) this.table.declare(spec);
     for (const spec of asaGuardFamily(hosts.guards)) this.table.declare(spec);
+    for (const spec of asaMaintenanceFamily(hosts.maintenance)) this.table.declare(spec);
     for (const spec of asaKeyChainFamily(hosts.keyChains)) this.table.declare(spec);
     for (const spec of asaBgpListFamily(hosts.bgpLists)) this.table.declare(spec);
     for (const spec of asaOspf6Family(hosts.ospf6)) this.table.declare(spec);

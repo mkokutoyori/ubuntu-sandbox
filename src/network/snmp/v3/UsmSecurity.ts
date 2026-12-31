@@ -1,6 +1,6 @@
 import { AES_BLOCK_SIZE, createAesDecryptor, createAesEncryptor } from '@/crypto/cipher/aes';
 import { createModeTransform, type Direction } from '@/crypto/cipher/blockModes';
-import { DES_BLOCK_SIZE, desCbcDecrypt, desCbcEncrypt } from '@/crypto/cipher/des';
+import { DES_BLOCK_SIZE, desCbcDecrypt, desCbcEncrypt, tripleDesCbcDecrypt, tripleDesCbcEncrypt } from '@/crypto/cipher/des';
 import { concatBytes, equalBytes } from '@/crypto/encoding';
 import { hmac } from '@/crypto/mac/hmac';
 import { systemRandom } from '@/crypto/random';
@@ -10,7 +10,17 @@ import {
 } from './SnmpV3Message';
 
 const SALT_LENGTH = 8;
-const DES_KEY_LENGTH = 8;
+
+interface BlockPrivacy {
+  readonly keyLength: number;
+  encrypt(key: Uint8Array, iv: Uint8Array, data: Uint8Array): Uint8Array;
+  decrypt(key: Uint8Array, iv: Uint8Array, data: Uint8Array): Uint8Array;
+}
+
+const BLOCK_PRIVACY: Partial<Readonly<Record<UsmPrivProtocol, BlockPrivacy>>> = Object.freeze({
+  des: { keyLength: 8, encrypt: desCbcEncrypt, decrypt: desCbcDecrypt },
+  '3des': { keyLength: 24, encrypt: tripleDesCbcEncrypt, decrypt: tripleDesCbcDecrypt },
+});
 
 export interface EngineClock {
   readonly boots: number;
@@ -36,22 +46,24 @@ function aesCfb(direction: Direction, key: Uint8Array, clock: EngineClock, salt:
   return createModeTransform('cfb', primitive, direction, concatBytes([bigEndian32(clock.boots), bigEndian32(clock.time), salt])).update(data);
 }
 
-function desVector(key: Uint8Array, salt: Uint8Array): Uint8Array {
-  return salt.map((octet, index) => octet ^ key[DES_KEY_LENGTH + index]);
+function initialVector(cipher: BlockPrivacy, key: Uint8Array, salt: Uint8Array): Uint8Array {
+  return salt.map((octet, index) => octet ^ key[cipher.keyLength + index]);
 }
 
 function encrypt(protocol: UsmPrivProtocol, key: Uint8Array, clock: EngineClock, salt: Uint8Array, plain: Uint8Array): Uint8Array {
-  if (protocol !== 'des') return aesCfb('encrypt', key, clock, salt, plain);
+  const cipher = BLOCK_PRIVACY[protocol];
+  if (cipher === undefined) return aesCfb('encrypt', key, clock, salt, plain);
   const padded = new Uint8Array(Math.ceil(plain.length / DES_BLOCK_SIZE) * DES_BLOCK_SIZE);
   padded.set(plain);
-  return desCbcEncrypt(key.slice(0, DES_KEY_LENGTH), desVector(key, salt), padded);
+  return cipher.encrypt(key.slice(0, cipher.keyLength), initialVector(cipher, key, salt), padded);
 }
 
 function decrypt(protocol: UsmPrivProtocol, key: Uint8Array, clock: EngineClock, salt: Uint8Array, data: Uint8Array): Uint8Array | null {
   if (salt.length !== SALT_LENGTH) return null;
-  if (protocol !== 'des') return aesCfb('decrypt', key, clock, salt, data);
+  const cipher = BLOCK_PRIVACY[protocol];
+  if (cipher === undefined) return aesCfb('decrypt', key, clock, salt, data);
   if (data.length === 0 || data.length % DES_BLOCK_SIZE !== 0) return null;
-  return desCbcDecrypt(key.slice(0, DES_KEY_LENGTH), desVector(key, salt), data);
+  return cipher.decrypt(key.slice(0, cipher.keyLength), initialVector(cipher, key, salt), data);
 }
 
 function digestOf(message: SnmpV3Message, keys: UsmLocalizedKeys): Uint8Array | null {

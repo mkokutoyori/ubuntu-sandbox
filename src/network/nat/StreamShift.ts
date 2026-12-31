@@ -16,16 +16,16 @@ export class StreamShift {
   }
 
   carry(segment: TcpSegment, direction: StreamSide): TcpSegment {
-    const sequence = wrap(segment.sequence + this.before(direction, segment.sequence));
+    const sequence = this.shifted(direction, segment.sequence);
     const acknowledgement = segment.flags.ack ? this.original(direction === 'c2s' ? 's2c' : 'c2s', segment.acknowledgement) : segment.acknowledgement;
     return sequence === segment.sequence && acknowledgement === segment.acknowledgement ? segment : { ...segment, sequence, acknowledgement };
   }
 
-  private before(direction: StreamSide, sequence: number): number {
-    return this.shifts[direction].reduce((total, shift) => (seqLt(sequence, shift.end) ? total : total + shift.delta), 0);
+  shifted(direction: StreamSide, sequence: number): number {
+    return wrap(this.shifts[direction].reduce((total, shift) => (seqLt(sequence, shift.end) ? total : total + shift.delta), sequence));
   }
 
-  private original(direction: StreamSide, acknowledgement: number): number {
+  original(direction: StreamSide, acknowledgement: number): number {
     let total = 0;
     for (const shift of this.shifts[direction]) {
       if (seqLt(acknowledgement, wrap(shift.end + total + shift.delta))) break;

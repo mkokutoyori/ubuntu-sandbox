@@ -1,34 +1,37 @@
-import { IPAddress, type UDPPacket } from '../core/types';
+import { IPv6Address, type UDPPacket } from '../core/types';
+import type { DialAddress } from '../tcp/dial';
+import type { IpFamily } from '../tcp/TcpStack';
+import { parseEndpoint, readEndpointHost, scopedAddress, transportTarget } from './Endpoint';
+
+export interface ListenEndpoint {
+  readonly address: DialAddress;
+  readonly iface: string | null;
+  readonly port: number;
+}
 
 export interface ListenSpec {
   readonly text: string;
-  readonly address: string;
-  readonly port: number;
-}
-
-export interface Endpoint {
-  readonly address: string;
-  readonly port: number;
+  readonly candidates: readonly ListenEndpoint[];
 }
 
 export interface ListenPlatform {
-  udpBind(address: string, port: number, listener: (datagram: ListenDatagram) => void): boolean;
-  udpClose(address: string, port: number): void;
-  isLocalAddress(address: IPAddress): boolean;
-  resolveHost(name: string): IPAddress | null;
+  udpBind(endpoint: ListenEndpoint, listener: (datagram: ListenDatagram) => void): boolean;
+  udpClose(endpoint: ListenEndpoint): void;
+  isLocalAddress(address: DialAddress): boolean;
+  hasInterface(name: string): boolean;
+  resolveHost(name: string, family: IpFamily): DialAddress | null;
 }
 
 export interface ListenDatagram {
   readonly inPort: string;
   readonly udp: UDPPacket;
-  readonly sourceIP: IPAddress;
+  readonly sourceIP: DialAddress;
   readonly sourcePort: number;
-  readonly destinationIP: IPAddress;
+  readonly destinationIP: DialAddress;
   readonly payload: unknown;
 }
 
 const PRIVILEGED_PORT_LIMIT = 1024;
-const UNSUPPORTED_TRANSPORT = /^(udp6|tcp|tcp6|unix|udpipv6|tcpipv6|ipx|aal5pvc|dtlsudp|tlstcp|ssh):|^\//i;
 
 function failure(text: string, errno: string): string {
   return `couldn't open ${text} -- errno ${errno}`;
@@ -37,36 +40,56 @@ function failure(text: string, errno: string): string {
 export const EACCES = (text: string): string => failure(text, '13 ("Permission denied")');
 export const EADDRINUSE = (text: string): string => failure(text, '98 ("Address already in use")');
 export const EADDRNOTAVAIL = (text: string): string => failure(text, '99 ("Cannot assign requested address")');
+export const EINVAL = (text: string): string => failure(text, '22 ("Invalid argument")');
 export const EPROTONOSUPPORT = (text: string): string => failure(text, '93 ("Protocol not supported")');
+export const ENODEV = (text: string, iface: string): string =>
+  `Binding socket to interface ${iface} failed: No such device\n${failure(text, '19 ("No such device")')}`;
 
-export function parseListenSpec(text: string, defaultPort: number, resolve: (name: string) => IPAddress | null): ListenSpec | { error: string } {
-  if (UNSUPPORTED_TRANSPORT.test(text)) return { error: EPROTONOSUPPORT(text) };
-  const endpoint = text.replace(/^(udp|udpipv4):/i, '');
-  if (/^\d+$/.test(endpoint)) return { text, address: '0.0.0.0', port: Number(endpoint) };
-  const colon = endpoint.lastIndexOf(':');
-  const hostText = colon < 0 ? endpoint : endpoint.slice(0, colon);
-  const port = colon < 0 ? defaultPort : Number(endpoint.slice(colon + 1));
-  const address = IPAddress.tryParse(hostText) ?? resolve(hostText);
-  if (address === null || !Number.isInteger(port)) return { error: EPROTONOSUPPORT(text) };
-  return { text, address: address.toString(), port };
+export function parseListenSpec(
+  text: string, defaultPort: number, resolve: (name: string, family: IpFamily) => DialAddress | null,
+): ListenSpec | { error: string } {
+  const target = transportTarget(text);
+  const endpoint = target.kind === 'udp' ? parseEndpoint(target.endpoint) : null;
+  if (target.kind !== 'udp' || endpoint === null) return { error: EPROTONOSUPPORT(text) };
+  const candidates = target.families.flatMap((family) => {
+    const host = readEndpointHost(endpoint.address, family);
+    const address = host.kind === 'address' ? host.address : host.kind === 'name' ? scopedAddress(resolve(host.name, family), host.scope) : null;
+    return address === null ? [] : [{ address, iface: endpoint.iface, port: endpoint.port ?? defaultPort }];
+  });
+  return candidates.length === 0 ? { error: EPROTONOSUPPORT(text) } : { text, candidates };
+}
+
+function openEndpoint(
+  text: string, endpoint: ListenEndpoint, callerUid: number, platform: ListenPlatform, deliver: (port: number, datagram: ListenDatagram) => void,
+): string | null {
+  const { address, iface, port } = endpoint;
+  if (iface !== null && !platform.hasInterface(iface)) return ENODEV(text, iface);
+  if (address instanceof IPv6Address && address.isLinkLocal() && !platform.hasInterface(iface ?? address.getScopeId() ?? '')) return EINVAL(text);
+  if (callerUid !== 0 && port < PRIVILEGED_PORT_LIMIT) return EACCES(text);
+  if (!address.isUnspecified() && !platform.isLocalAddress(address)) return EADDRNOTAVAIL(text);
+  return platform.udpBind(endpoint, (datagram) => deliver(port, datagram)) ? null : EADDRINUSE(text);
 }
 
 export function openListeners(
   texts: readonly string[], defaultPort: number, callerUid: number, platform: ListenPlatform,
   deliver: (port: number, datagram: ListenDatagram) => void,
-): { endpoints: Endpoint[] } | { error: string; endpoints: Endpoint[] } {
-  const endpoints: Endpoint[] = [];
-  const fail = (error: string): { error: string; endpoints: Endpoint[] } => {
-    for (const endpoint of endpoints) platform.udpClose(endpoint.address, endpoint.port);
+): { endpoints: ListenEndpoint[] } | { error: string; endpoints: ListenEndpoint[] } {
+  const endpoints: ListenEndpoint[] = [];
+  const fail = (error: string): { error: string; endpoints: ListenEndpoint[] } => {
+    for (const endpoint of endpoints) platform.udpClose(endpoint);
     return { error, endpoints: [] };
   };
   for (const text of texts) {
-    const spec = parseListenSpec(text, defaultPort, (name) => platform.resolveHost(name));
+    const spec = parseListenSpec(text, defaultPort, (name, family) => platform.resolveHost(name, family));
     if ('error' in spec) return fail(spec.error);
-    if (callerUid !== 0 && spec.port < PRIVILEGED_PORT_LIMIT) return fail(EACCES(spec.text));
-    if (spec.address !== '0.0.0.0' && !platform.isLocalAddress(new IPAddress(spec.address))) return fail(EADDRNOTAVAIL(spec.text));
-    if (!platform.udpBind(spec.address, spec.port, (datagram) => deliver(spec.port, datagram))) return fail(EADDRINUSE(spec.text));
-    endpoints.push({ address: spec.address, port: spec.port });
+    const failures: string[] = [];
+    const opened = spec.candidates.find((endpoint) => {
+      const error = openEndpoint(spec.text, endpoint, callerUid, platform, deliver);
+      if (error !== null) failures.push(error);
+      return error === null;
+    });
+    if (opened === undefined) return fail(failures[failures.length - 1]);
+    endpoints.push(opened);
   }
   return { endpoints };
 }

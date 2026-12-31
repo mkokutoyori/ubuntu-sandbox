@@ -124,7 +124,7 @@ describe('what is announced and accepted', () => {
       { left: ['access-list SITE standard permit 172.30.0.0 255.255.0.0', 'route-map IF permit 10', 'match ip address SITE', 'exit'] });
     expect(await learnt(right)).not.toContain('0.0.0.0 0.0.0.0');
     await play(left, 'route inside 172.30.0.0 255.255.0.0 192.168.1.10');
-    await lab.pass(10);
+    await lab.pass(35);
     expect(await learnt(right)).toMatch(/^B\* +0\.0\.0\.0 0\.0\.0\.0 \[20\/0\] via 10\.0\.0\.1/m);
     await change(left, 'no neighbor 10.0.0.2 default-originate');
     expect(await learnt(right)).not.toContain('0.0.0.0 0.0.0.0');

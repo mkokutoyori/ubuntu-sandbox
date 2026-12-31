@@ -48,7 +48,7 @@ import { translateDnsAddresses } from '../../inspection/DnsInspection';
 import { tftpExpectedTransfer } from '../../session/TftpSessionHelper';
 import type { ExpectedFlow, ExpectedFlowTable } from '../../session/ExpectedFlowTable';
 import {
-  admitConnection, dnsBytes, faultFoundByInspection, inspects, needsReturnPermission, settleExchange, type FlowTreatment, type FlowTreatmentReader, type TreatedFlow,
+  admitConnection, dnsBytes, examineStream, faultFoundByInspection, inspects, needsReturnPermission, settleExchange, type FlowTreatment, type FlowTreatmentReader, type TreatedFlow,
 } from '../../session/FlowTreatment';
 import type { TunnelArrival } from '../../vpn/IpsecDataPlane';
 import {
@@ -676,10 +676,10 @@ function observeSessionHelpers(
 }
 
 function carryRewrittenPayload(
-  context: PacketContext, session: FirewallSession, direction: FlowDirection, rewritten: string | undefined,
+  context: PacketContext, session: FirewallSession, direction: FlowDirection, rewritten: unknown,
 ): void {
   const packet = ipv4(context);
-  if (!packet || session.translation === undefined) return;
+  if (!packet) return;
   if (packet.protocol === IP_PROTO_TCP) {
     if (rewritten === undefined && session.streamShift === undefined) return;
     const segment = packet.payload as TcpSegment;
@@ -865,6 +865,14 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
         vdom(services, context).sessions.setTimeout(found.session, machine.timeoutSec);
       }
 
+      const ruling = examineStream(found.session, found.direction, packet);
+      if (ruling !== undefined && ruling.kind !== 'pass') {
+        if (ruling.kind === 'close') vdom(services, context).sessions.close(found.session, ruling.resets ? 'appliance-reset' : 'policy-change');
+        return deny(context, 'session-lookup', 'inspection-failed');
+      }
+      const replaced = ruling?.kind === 'pass' && ruling.rewritten ? ruling.payload : undefined;
+      const examined = replaced === undefined ? packet : { ...packet, payload: { ...packet.payload as TcpSegment, payload: replaced } };
+
       vdom(services, context).sessions.recordTraffic(found.session, found.direction, packet.totalLength);
       trackProgress(vdom(services, context).sessions, found.session, found.direction, packet);
 
@@ -879,7 +887,7 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
         if (inspected.kind === 'drop') return inspected;
       }
 
-      const rewritten = observeSessionHelpers(services, context, found.session, found.direction, packet);
+      const rewritten = observeSessionHelpers(services, context, found.session, found.direction, examined) ?? replaced;
       translateForSession(services, context, found.session, found.direction);
       carryRewrittenPayload(context, found.session, found.direction, rewritten);
       translateDnsReply(services, context, found.session, found.direction);
@@ -1587,6 +1595,7 @@ function sessionInstallStage(services: FirewallServices): PipelineStage {
         vdom(services, context).sessions.close(session, 'policy-change');
         return deny(context, 'session-install', 'inspection-failed');
       }
+      if (!context.simulated) examineStream(session, 'c2s', originalIpv4(context) ?? packet);
       settleExchange(vdom(services, context).sessions, session, 'c2s', packet);
       return proceed(context, 'session-install', String(session.id));
     },

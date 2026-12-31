@@ -3,6 +3,15 @@ import { u16 } from './WireBytes';
 
 const HEXTET_MASK = 0xffffn;
 const IPV6_HEXTETS = 8;
+const ALL_ONES = (1n << 128n) - 1n;
+
+export function hostMask128(mask: bigint): bigint {
+  return ALL_ONES ^ mask;
+}
+
+export function prefixMask128(length: number): bigint {
+  return hostMask128((1n << BigInt(128 - length)) - 1n);
+}
 
 export function ipv6ToBigInt(address: IPv6Address): bigint {
   return address.getHextets()

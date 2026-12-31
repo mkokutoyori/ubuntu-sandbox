@@ -113,16 +113,20 @@ export function disableOspfv3OnInterface(router: Router, ifName: string): void {
   router._getOSPFIntegration().clearV3InterfaceArea(ifName);
 }
 
-const IPSEC_KEY_DIGITS = { md5: 32, sha1: 40 } as const;
+export const IPSEC_KEY_DIGITS = { md5: 32, sha1: 40 } as const;
 
-export function ospfv3Association(spi: string, algorithm: string, keyWords: string): Ospfv3Authentication {
+export function ipsecHexKey(keyWords: string, digits: readonly number[]): string {
   const words = keyWords.trim().split(/\s+/);
   const encrypted = words.length > 1 && words[0] === '7';
   const typed = words[words.length - 1];
   const key = encrypted ? decryptType7(typed) ?? '' : typed;
+  if (!digits.includes(key.length) || !/^[0-9a-fA-F]+$/.test(key)) throw new CliInvalidInput({ token: typed });
+  return key.toLowerCase();
+}
+
+export function ospfv3Association(spi: string, algorithm: string, keyWords: string): Ospfv3Authentication {
   const kind = algorithm.toLowerCase() === 'sha1' ? 'sha1' : 'md5';
-  if (!new RegExp(`^[0-9a-fA-F]{${IPSEC_KEY_DIGITS[kind]}}$`).test(key)) throw new CliInvalidInput({ token: typed });
-  return { spi: Number(spi), algorithm: kind, key: key.toLowerCase() };
+  return { spi: Number(spi), algorithm: kind, key: ipsecHexKey(keyWords, [IPSEC_KEY_DIGITS[kind]]) };
 }
 
 // ─── Config Mode: "router ospf <id>" ─────────────────────────────────
@@ -185,6 +189,7 @@ export function buildConfigRouterOSPFCommands(trie: CommandTrie, ctx: CiscoShell
       holdMs: parseInt(args[1], 10),
       maxMs: parseInt(args[2], 10),
     };
+    ctx.r()._ospfAutoConverge?.();
     return '';
   });
 

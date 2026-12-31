@@ -150,7 +150,7 @@ export class HuaweiRouter extends Router {
       resolveRoute: (ip: string) => this.resolveRouteForHost(ip),
       nextHopTowards: (address: string) => {
         const route = this.resolveRouteForHost(address);
-        return route === null ? undefined : { iface: route.iface, nextHop: route.nextHopIp };
+        return route === null ? undefined : { iface: route.iface, nextHop: route.nextHopIp, distance: route.distance, metric: route.metric };
       },
       emitMulticast: (iface: string, packet: IPv4Packet) => { this.emitMulticast(iface, packet); },
       sendIpv4FrameArpAware: (p: string, ipPkt: IPv4Packet, nextHopIP: IPAddress) =>

@@ -2,15 +2,11 @@ export const MEASURED = ['Xlates', 'Connections', 'TCP Conns', 'UDP Conns', 'URL
 export type Measured = typeof MEASURED[number];
 export const DEFAULT_PERFMON_SEC = 120;
 
-export interface PortTotals { readonly framesIn: number; readonly bytesIn: number; readonly framesOut: number; readonly bytesOut: number }
-
 export class AsaPerformance {
   intervalSec = DEFAULT_PERFMON_SEC;
   verbose = false;
   private readonly totals = new Map<Measured, number>();
   private readonly recent: { readonly what: Measured; readonly atMs: number }[] = [];
-  private readonly baselines = new Map<string, PortTotals>();
-  private baselineMs?: number;
 
   constructor(private readonly now: () => number, private readonly startedMs: () => number) {}
 
@@ -30,20 +26,5 @@ export class AsaPerformance {
     const upSec = Math.max(1, (this.now() - this.startedMs()) / 1000);
     const perSecond = (count: number, seconds: number): string => `${Math.floor(count / seconds)}/s`;
     return ['PERFMON STATS:    Current      Average', ...MEASURED.map((what) => `${what.padEnd(16)}${perSecond(this.recent.filter((each) => each.what === what).length, this.intervalSec).padStart(8)}${perSecond(this.totals.get(what) ?? 0, upSec).padStart(13)}`)];
-  }
-
-  sinceBaseline(port: string, totals: PortTotals): PortTotals {
-    const base = this.baselines.get(port);
-    return base === undefined ? totals : {
-      framesIn: totals.framesIn - base.framesIn, bytesIn: totals.bytesIn - base.bytesIn, framesOut: totals.framesOut - base.framesOut, bytesOut: totals.bytesOut - base.bytesOut,
-    };
-  }
-
-  secondsMeasured(): number { return Math.max(0.001, (this.now() - (this.baselineMs ?? this.startedMs())) / 1000); }
-
-  restartTraffic(ports: ReadonlyMap<string, PortTotals>): void {
-    this.baselineMs = this.now();
-    this.baselines.clear();
-    for (const [name, totals] of ports) this.baselines.set(name, { ...totals });
   }
 }

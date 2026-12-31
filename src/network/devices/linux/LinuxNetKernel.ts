@@ -31,7 +31,7 @@ import type { TcpStack } from '../../tcp/TcpStack';
 import type { TcpdumpDeps } from './network/tcpdump/TcpdumpRunner';
 import type { TcpreplayDeps } from './network/tcpreplay/TcpreplayRunner';
 import type { IScheduler } from '@/events/Scheduler';
-import type { SnmpClientSession } from '@/network/snmp/SnmpClientSession';
+import type { SnmpClientSession, SnmpClientSocket } from '@/network/snmp/SnmpClientSession';
 
 export interface TracerouteProbe {
   /** True if this probe got a response (Time Exceeded, echo-reply, Port Unreachable, …). */
@@ -244,7 +244,7 @@ export interface LinuxNetKernel {
     options?: { sourceIp?: IPAddress; ttl?: number },
   ): boolean;
 
-  openSnmpSession(processName: string): SnmpClientSession | null;
+  openSnmpSession(processName: string, socket: SnmpClientSocket): SnmpClientSession | null;
 
   /**
    * Synchronous TCP handshake probe used by nc / nmap-style service

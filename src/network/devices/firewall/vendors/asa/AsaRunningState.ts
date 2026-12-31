@@ -1,4 +1,5 @@
 import { AsaHousekeeping } from './utilities/AsaHousekeeping';
+import { AsaPasswordPolicy } from './accounts/AsaPasswordPolicy';
 import type { DefaultTftpServer } from './files/AsaFileUrl';
 import { AsaIcmpRules } from './AsaIcmpRules';
 import { AsaBanners } from './AsaBanners';
@@ -51,6 +52,8 @@ export interface AsaAccount {
   readonly nopassword: boolean;
   readonly privilege: number;
   readonly serviceType?: AsaAccountServiceType;
+  readonly history?: readonly string[];
+  readonly changedAt?: number;
 }
 
 export interface AsaAaaMethod { readonly group?: string; readonly local: boolean }
@@ -117,6 +120,7 @@ export class AsaRunningState {
   maxFailedLogins: number | null = null;
   readonly commandPrivileges: AsaCommandPrivilege[] = [];
   readonly accounts = new Map<string, AsaAccount>();
+  readonly passwordPolicy = new AsaPasswordPolicy();
   readonly enablePasswords = new Map<number, string>();
   loginPassword: string | null = null;
   startupConfiguration: string | null = null;

@@ -41,7 +41,7 @@ export function encodeReply(r: SmtpReply): string {
   if (lines.length === 1) return `${code} ${lines[0]}${CRLF}`;
   const [first, ...rest] = lines;
   const last = rest.pop()!;
-  const middle = rest.map((line) => `${line}${CRLF}`).join('');
+  const middle = rest.map((line) => `${code}-${line}${CRLF}`).join('');
   return `${code}-${first}${CRLF}${middle}${code} ${last}${CRLF}`;
 }
 
@@ -79,13 +79,11 @@ export function decodeReply(raw: string): SmtpReply | null {
   const collected: string[] = [m[3]];
   if (m[2] === ' ') return finalizeReply(code, collected);
 
-  for (let i = 1; i < lines.length; i++) {
-    const finalMatch = new RegExp(`^${m[1]} (.*)$`).exec(lines[i]);
-    if (finalMatch) {
-      collected.push(finalMatch[1]);
-      return finalizeReply(code, collected);
-    }
-    collected.push(lines[i]);
+  for (const line of lines.slice(1)) {
+    const next = /^(\d{3})(?:([ -])(.*))?$/.exec(line);
+    if (!next || next[1] !== m[1]) return null;
+    collected.push(next[3] ?? '');
+    if (next[2] !== '-') return finalizeReply(code, collected);
   }
   return null;
 }

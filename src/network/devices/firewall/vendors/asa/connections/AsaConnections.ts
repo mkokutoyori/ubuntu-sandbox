@@ -132,6 +132,8 @@ export class AsaConnections {
   private level(port: string): number { return this.fw.securityLevelOf(port) ?? 0; }
 }
 
+export const connectionSocket = ({ nameif, address, port }: AsaConnectionEnd): string => `${nameif}:${address}/${port}`;
+
 function shownEnd({ nameif, address, port, mapped }: AsaConnectionEnd): string {
   return `${nameif} ${address}${mapped === undefined ? '' : `(${mapped})`}:${port}`;
 }

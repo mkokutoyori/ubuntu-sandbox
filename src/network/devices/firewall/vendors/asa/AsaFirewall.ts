@@ -1,4 +1,6 @@
 import type { FirewallSession } from '../../session/SessionTable';
+import { AsaConnections, connectionSocket, type AsaConnectionEnd } from './connections/AsaConnections';
+import type { InspectedEnd, InspectedEnds } from './mpf/inspection/InspectorContext';
 import type { FlowDirection } from '../../session/TcpStateMachine';
 import type { TreatedFlow } from '../../session/FlowTreatment';
 import type { IScheduler } from '@/events/Scheduler';
@@ -6,7 +8,7 @@ import { logFactsOf } from '../../logging/logFacts';
 import type { PacketContext } from '../../pipeline/PacketContext';
 import { AsaDropCounters } from './asp/AsaDropCounters';
 import { AsaCaptures } from './capture/AsaCaptures';
-import { IPAddress, MACAddress, IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet, type IPv6Address, type IPv6Packet, type NDPRouterAdvertisement, type UDPPacket } from '../../../../core/types';
+import { IPAddress, IPv6Address, IP_PROTO_ICMP, IP_PROTO_UDP, MACAddress, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet, type IPv6Packet, type NDPRouterAdvertisement, type UDPPacket } from '../../../../core/types';
 import { certificateMapPermits } from '@/network/devices/router/pki/CertificateMap';
 import type { SshHostKey, SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
 import { Firewall, type FirewallOptions, type ReplayRejection } from '../../Firewall';
@@ -22,7 +24,7 @@ import { AsaVpn } from './vpn/AsaVpn';
 import { peerAddress } from '@/network/ipsec/IPSecEngine';
 import { AsaVpnSessions } from './vpn/AsaVpnSessions';
 import { ASA_PROFILE } from './AsaProfile';
-import { matchesAsaPassword } from './commands/AsaAdministration';
+import { matchesAsaPassword } from './accounts/AsaSecrets';
 import type { ManagementDialect } from '../../mgmt/FirewallCliServer';
 import type { PolicyRouteTable } from '../../l3/PolicyRouteTable';
 import { AsaPolicyRoutes } from './routing/AsaPolicyRoutes';
@@ -75,16 +77,21 @@ import type { FirewallSnmpIdentity } from '../../mgmt/FirewallSnmp';
 import { AsaSnmp } from './snmp/AsaSnmp';
 import { asaSnmpIdentity } from './snmp/AsaSnmpObjects';
 import { AsaBfd } from './bfd/AsaBfd';
+import { AsaLocalHosts } from './connections/AsaLocalHosts';
+import { AsaTrafficWindow } from './connections/AsaTrafficWindow';
+import type { TimerHandle } from '@/events/Scheduler';
 import { asaProtocolName } from './acl/AsaLiterals';
 import { AsaPacketGuards, isTcp, TIMEWAIT_HOLD_SEC } from './guards/AsaPacketGuards';
 import { INGRESS_INTERFACE_DEFAULTS } from '../../l3/IngressInterfaceOptions';
 import type { BfdAgent } from '@/network/bfd/BfdAgent';
 import type { BgpConfiguration } from '../../routing/DynamicRoutingTypes';
 import { AsaDhcp } from './dhcp/AsaDhcp';
+import type { IpsecTunnelReplica } from '../../../../ipsec/IPSecEngine';
 import { AsaDynamicDns } from './ddns/AsaDynamicDns';
 import { AsaDhcp6 } from './dhcp/AsaDhcp6';
 import type { Dhcpv6RelayBindings, Dhcpv6RelayDestination } from '@/network/dhcpv6/Dhcpv6RelayBindings';
 import { AsaFailover } from './failover/AsaFailover';
+import type { ReplicatedNeighbour } from './failover/FailoverMessages';
 import { serialNumberOf } from '../../ha/FirewallHa';
 import { AsaRouting } from './routing/AsaRouting';
 import { AsaRunningState, ASA_KEY_EXCHANGE_GROUPS, ASA_DEFAULT_DNS_GROUP, DNS_DEFAULT_RETRIES, DNS_DEFAULT_TIMEOUT } from './AsaRunningState';
@@ -139,7 +146,15 @@ export class AsaFirewall extends Firewall {
     (acl, flow, addressesOnly) => this.accessRules.classifies(acl, flow, addressesOnly),
     (port) => this.getZoneTable().zoneOf(port),
     () => this.now(),
+    { endsOf: (session) => this.inspectedEndsOf(session), log: (id, text) => this.logNumbered(id, text) },
   );
+
+  private inspectedEndsOf(session: FirewallSession): InspectedEnds {
+    const { initiator, responder, outer, inner } = new AsaConnections(this).of(session);
+    const seen = (end: AsaConnectionEnd): InspectedEnd => ({ address: end.address, socket: connectionSocket(end) });
+    return { client: seen(initiator), server: seen(responder), outer: outer.address, inner: inner.address };
+  }
+
 
   private readonly vpn = new AsaVpn({
     engine: () => this.getIpsecEngine(),
@@ -408,13 +423,52 @@ export class AsaFirewall extends Firewall {
   }
 
   roleChanged(active: boolean): void {
-    if (active) this.resumeRouting();
-    else {
+    if (active) {
+      this.getIpsecEngine().takeOver();
+      this.resumeRouting();
+    } else {
       this.suspendRouting();
-      this.getIpsecEngine().clearAllSAs();
+      this.getIpsecEngine().standBy();
+      this.tunnelSessions.forget();
+      this.tunnelsReported.clear();
     }
+    this.vpn.followSecurityAssociations();
     this.dhcpConfiguration.apply();
     this.dynamicNames.settle();
+  }
+
+  learnedNeighbours(family: 4 | 6): readonly (ReplicatedNeighbour & { readonly learnedAt: number })[] {
+    if (family === 4) {
+      return this.getArpService().entries().filter(({ entry }) => entry.type === 'dynamic')
+        .map(({ address, entry }) => ({ port: entry.iface, address, mac: entry.mac.toString(), learnedAt: entry.timestamp, ageMs: 0, isRouter: false }));
+    }
+    return [...this.getIpv6().dataPlane().getNeighborCache()].filter(([, { state }]) => state !== 'permanent' && state !== 'incomplete')
+      .map(([address, entry]) => ({ port: entry.iface, address, mac: entry.mac.toString(), learnedAt: 0, ageMs: 0, isRouter: entry.isRouter }));
+  }
+
+  adoptNeighbours(family: 4 | 6, learned: readonly ReplicatedNeighbour[], gone: readonly string[]): void {
+    const engine = this.getIpv6().dataPlane();
+    for (const key of gone) {
+      const [port, address] = key.split('|');
+      if (family === 4) this.getArpService().forget(address, port);
+      else engine.forgetNeighbor(address);
+    }
+    for (const { port, address, mac, ageMs, isRouter } of learned) {
+      if (family === 4) this.getArpService().adopt(address, new MACAddress(mac), port, ageMs);
+      else if (this.getPort(port)?.hasIPv6Address(new IPv6Address(address)) !== true) engine.adoptNeighbor(address, new MACAddress(mac), port, isRouter);
+    }
+  }
+
+  adoptTunnel(replica: IpsecTunnelReplica): void {
+    this.getIpsecEngine().adoptReplica(replica);
+    this.tunnelSessions.opened(replica.peer, replica.context?.version ?? 1);
+    this.vpn.followSecurityAssociations();
+  }
+
+  loseTunnel(peer: string): void {
+    this.getIpsecEngine().withdrawReplica(peer);
+    this.tunnelSessions.closed(peer, 'lost');
+    this.vpn.followSecurityAssociations();
   }
 
   logFailover(id: string, text: string): void {
@@ -594,9 +648,9 @@ export class AsaFirewall extends Firewall {
 
   sendRouted(request: Ipv4SendRequest): boolean { return this.sendLocalIpv4(request); }
 
-  nextHopTowards(address: string): { readonly iface: string; readonly nextHop: string; readonly distance: number } | undefined {
+  nextHopTowards(address: string): { readonly iface: string; readonly nextHop: string; readonly distance: number; readonly metric: number } | undefined {
     const found = this.getVdom().routes.resolveNextHop(address);
-    return found === undefined ? undefined : { iface: found.iface, nextHop: found.nextHop, distance: found.route.distance };
+    return found === undefined ? undefined : { iface: found.iface, nextHop: found.nextHop, distance: found.route.distance, metric: found.route.metric ?? 0 };
   }
 
   admitsMulticast(ingress: string, egress: string, packet: IPv4Packet): boolean {
@@ -672,23 +726,6 @@ export class AsaFirewall extends Firewall {
   private consolePrinter?: (line: string) => void;
 
   printOnConsole(sink: ((line: string) => void) | undefined): void { this.consolePrinter = sink; }
-
-  private pendingReload?: { readonly atMs: number; readonly stop: () => void };
-
-  scheduledReload(): number | undefined { return this.pendingReload?.atMs; }
-
-  scheduleReload(atMs: number): void {
-    this.cancelReload();
-    const stop = this.every(1000, () => { if (this.getSystemClockMs() >= atMs) { this.cancelReload(); this.rebootNow(); } });
-    this.pendingReload = { atMs, stop };
-  }
-
-  cancelReload(): boolean {
-    const held = this.pendingReload;
-    held?.stop();
-    this.pendingReload = undefined;
-    return held !== undefined;
-  }
 
   protected override policyMatched(rule: SecurityRule): void {
     const line = this.accessPolicy().compiler.lineOf(rule.id);
@@ -951,11 +988,13 @@ export class AsaFirewall extends Firewall {
   }
 
   override powerOff(): void {
-    this.cancelReload();
     this.stopPerformance?.();
     this.measures = undefined;
     this.logins.clear();
     super.powerOff();
+    this.cancelReload();
+    this.localHosts.clear();
+    this.trafficSince.clear();
     this.failover().powerLost();
   }
 
@@ -1013,6 +1052,27 @@ export class AsaFirewall extends Firewall {
     return open.length >= housekeeping.quota('aggregate') || open.filter((each) => each.transport === transport).length >= housekeeping.quota(transport)
       || open.filter((each) => each.username === user).length >= housekeeping.quota('user');
   }
+
+  readonly localHosts = new AsaLocalHosts();
+  readonly trafficSince = new AsaTrafficWindow();
+  private plannedReload?: { readonly timer: TimerHandle; readonly at: number };
+
+  reloadIn(delayMs: number): void {
+    this.cancelReload();
+    this.plannedReload = { at: this.now() + delayMs, timer: this.getScheduler().setTimeout(() => { this.plannedReload = undefined; this.rebootNow(); }, delayMs) };
+  }
+
+  cancelReload(): boolean {
+    const { plannedReload } = this;
+    if (plannedReload === undefined) return false;
+    this.getScheduler().clear(plannedReload.timer);
+    this.plannedReload = undefined;
+    return true;
+  }
+
+  reloadPlannedAt(): number | undefined { return this.plannedReload?.at; }
+
+  localClockMs(): number { return this.localNow(); }
 
   bannerLines(...kinds: AsaBannerKind[]): string[] {
     return this.state.banners.shown(kinds, this.getName(), this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP)?.domain ?? '');
@@ -1096,7 +1156,11 @@ export class AsaFirewall extends Firewall {
   }
 
   protected override servesSnmpTo(iface: string, packet: IPv4Packet): boolean {
-    return this.snmpServer.serves(this.getZoneTable().zoneOf(iface), packet.sourceIP.toString());
+    return this.snmpServer.serves(iface, packet.sourceIP);
+  }
+
+  protected override servesSnmp6To(iface: string, packet: IPv6Packet): boolean {
+    return this.snmpServer.serves(iface, packet.sourceIP);
   }
 
   refreshSnmpAccess(nameifs: ReadonlySet<string>): void {
@@ -1150,7 +1214,7 @@ export class AsaFirewall extends Firewall {
 
   protected override managementRunningConfig(): string {
     const shell = new AsaShell(this);
-    shell.openAtPrivilegedExec();
+    shell.openUnrecordedAtPrivilegedExec();
     return shell.execute('more system:running-config');
   }
 

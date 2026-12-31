@@ -53,6 +53,7 @@ import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY, NEW_CRONTAB_HELP } f
 import { addStatOverride } from './linux/packages/StatOverrideDatabase';
 import { ORACLE_CREATED_DIRECTORY_MODE } from '@/database/oracle/storage/OracleFileModes';
 import { DPKG_STATUS_PATH } from './linux/packages/PackageState';
+import { haveFirstBootFiles } from './linux/tmpfiles/FirstBootFiles';
 import { openFactoryPackageDatabase } from './linux/packages/FactoryPackageDatabase';
 import { aptConfirmationPrompt, aptHostOf } from './linux/packages/AptUpgrade';
 import { provisionUpdateNotifierState } from './linux/packages/UpdateNotifierState';
@@ -117,12 +118,13 @@ import { ProcessUsage } from './linux/process/ProcessUsage';
 import { LinuxRsyslogDaemon, RSYSLOG_BINARY_MODULES, RSYSLOG_MODULE_DIRECTORY, UNCLEAN_CONFIG_ABORT_TEXT, runFailedText } from './linux/syslog/LinuxRsyslogDaemon';
 import { LinuxRsyslogHost } from './linux/syslog/LinuxRsyslogHost';
 import { ClockTimers } from './linux/syslog/ClockTimers';
-import { forwardAddressOf, reverseNameOf } from './linux/network/ReverseName';
+import { reverseNameOf } from './linux/network/ReverseName';
 import { LinuxSnmptrapdService, SNMPTRAPD_PROCESS_NAME } from './linux/snmp/LinuxSnmptrapdService';
 import { seedMacchangerLists } from './linux/net/MacchangerData';
 import { seedWireGuardTools } from '../wireguard/WireGuardFiles';
 import { LinuxSnmpdService, SNMPD_PROCESS_NAME } from './linux/snmp/LinuxSnmpdService';
-import type { ListenDatagram } from '../snmp/ListenAddress';
+import type { ListenDatagram, ListenEndpoint, ListenPlatform } from '../snmp/ListenAddress';
+import type { DaemonNames } from './linux/snmp/DaemonConfigHost';
 import { cmdUname } from './linux/system/SystemInfo';
 import { kernelHostname } from './linux/KernelHostname';
 import { readResolverIP } from './linux/commands/dns/resolverIP';
@@ -151,7 +153,9 @@ import {
 } from './linux/http/nginx/NginxFiles';
 import { NGINX_MIME_TYPES, NGINX_MIME_TYPES_PATH } from './linux/http/nginx/NginxMimeTypes';
 import type { NssHostEntry, NssStatus } from './linux/nss/types';
-import type { TcpStack } from '../tcp/TcpStack';
+import { DUAL_STACK, ipFamilyOf, type IpFamily, type TcpStack } from '../tcp/TcpStack';
+import { parseDialAddress, type DialAddress } from '../tcp/dial';
+import { scopedToLink } from '../snmp/Endpoint';
 import type { TcpEcnPolicy } from '../tcp/TcpEcn';
 import type { TcpOptionPolicy } from '../tcp/TcpStack';
 import type { TcpRetryPolicy } from '../tcp/TcpRetryPolicy';
@@ -204,6 +208,7 @@ import {
   type ICMPv6Packet,
   icmpTypeNumber,
   icmpv6TypeNumber,
+  addressTextWithoutScope,
 } from '../core/types';
 
 // Linux kernel / userspace
@@ -376,7 +381,7 @@ import type { PolkitDecision } from './linux/polkit/Polkit';
 import { buildLinuxInteractionPlan } from './linux/interaction/LinuxInteractionPlanner';
 import type { PamDialogue } from './linux/pam/PamDialogue';
 import type { CommandInteractionPlan, InteractionPlanContext } from '@/shell/interaction/CommandInteraction';
-import { SnmpClientSession, type SnmpClientHost } from '@/network/snmp/SnmpClientSession';
+import { SnmpClientSession, type SnmpClientHost, type SnmpClientSocket } from '@/network/snmp/SnmpClientSession';
 import type { SshKeygenTerminal } from '@/network/protocols/ssh/SshKeygenCommand';
 import { SSHD_LISTEN_BACKLOG } from './linux/ports/ListenBacklogs';
 import { SystemTrustStore } from './linux/pki/SystemTrustStore';
@@ -1382,7 +1387,16 @@ export abstract class LinuxMachine extends EndHost
     });
     this.executor.captureBootImage();
     this.executor.recordShippedFiles();
+    this.passFirstBoot();
     this.publishNetworkdState();
+  }
+
+  private passFirstBoot(): void {
+    const { executor } = this;
+    haveFirstBootFiles(executor.shippedFiles, executor.vfs, () => executor.duringImageBuild(() => {
+      for (const unit of ['systemd-tmpfiles-setup', 'systemd-user-sessions']) executor.execute(executor.serviceMgr.status(unit)?.execStart ?? '');
+      this.sessionTable.relistInUtmp();
+    }));
   }
 
   private startCharon(): void {
@@ -1531,13 +1545,13 @@ export abstract class LinuxMachine extends EndHost
     const bound = [
       this.udpBind(RADCLIENT_COA_SOURCE_PORT, (dgram) => {
         if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.coaClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
-      }, RADIUS_UTILS_SOCKET),
+      }, RADIUS_UTILS_SOCKET, { families: DUAL_STACK }),
       this.udpBind(RADCLIENT_ACCT_SOURCE_PORT, (dgram) => {
         if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.radacctClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
-      }, RADIUS_UTILS_SOCKET),
+      }, RADIUS_UTILS_SOCKET, { families: DUAL_STACK }),
       this.udpBind(RADTEST_SOURCE_PORT, (dgram) => {
         if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.radtestClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
-      }, RADIUS_UTILS_SOCKET),
+      }, RADIUS_UTILS_SOCKET, { families: DUAL_STACK }),
     ];
     return () => {
       for (const port of bound) if (port !== false) this.udpClose(port);
@@ -2846,16 +2860,7 @@ export abstract class LinuxMachine extends EndHost
       readFile: (path) => executor.readFile(path),
       writeFile: (path, text) => { executor.vfs.writeFile(path, text, 0, 0, 0o022); },
       appendFile: (path, text) => executor.vfs.writeFile(path, text, 0, 0, 0o022, true),
-      udpBind: (address, port, listener) => this.bindDaemonUdp(address, port, listener, SNMPD_PROCESS_NAME, pid()),
-      udpClose: (address, port) => {
-        if (address === '0.0.0.0') this.udpClose(port, undefined, pid());
-        else this.udpCloseAddress(address, port);
-      },
-      isLocalAddress: (address) => this.isLocalAddress(address),
-      resolveHost: (name) => {
-        const found = forwardAddressOf(executor.nss, name);
-        return found === null ? null : IPAddress.tryParse(found);
-      },
+      ...this.snmpDaemonNetwork(SNMPD_PROCESS_NAME, pid),
       logSyslog: (priority, facility, text) => {
         executor.logMgr.logAt(`${facility}.${priorityNames[priority] ?? 'info'}`, SNMPD_PROCESS_NAME, text.replace(/\n$/, ''), pid());
       },
@@ -2870,6 +2875,7 @@ export abstract class LinuxMachine extends EndHost
         getSysDescr: () => cmdUname(['-snrvm'], kernelHostname(executor.vfs), executor.identity.kernel),
         getSysObjectId: () => '1.3.6.1.4.1.8072.3.2.10',
         sendUdpDatagram: (request) => this.sendUdpDatagram(request),
+        sendUdpDatagram6: (...datagram) => this.sendScopedUdpDatagram6(...datagram),
         ipCounters: () => ({ inReceives: this.getProtocolCounters().ipInReceives, outRequests: this.getProtocolCounters().ipOutRequests }),
       }),
       bus: () => this.getBus(),
@@ -2894,25 +2900,59 @@ export abstract class LinuxMachine extends EndHost
 
   snmptrapdService: LinuxSnmptrapdService | null = null;
 
-  private bindDaemonUdp(address: string, port: number, listener: (datagram: ListenDatagram) => void, processName: string, pid: number): boolean {
-    const deliver = ({ inPort, sourceIP, destinationIP, udp }: UdpDelivery): void => {
-      if (!(sourceIP instanceof IPAddress) || !(destinationIP instanceof IPAddress)) return;
-      listener({ inPort, udp, sourceIP, sourcePort: udp.sourcePort, destinationIP, payload: udp.payload });
+  private snmpDaemonNetwork(processName: string, pid: () => number): ListenPlatform & Pick<DaemonNames, 'addressesOf' | 'lookupFailure'> {
+    const addressesOf = (name: string, family: IpFamily): DialAddress[] => this.nssHostAddressesSync(name, family === 'ipv6' ? 10 : 2)
+      .map(parseDialAddress).filter((address) => address !== null);
+    return {
+      udpBind: (endpoint, listener) => this.bindDaemonUdp(endpoint, listener, processName, pid()),
+      udpClose: ({ address, port }) => {
+        if (address.isUnspecified()) this.udpClose(port, ipFamilyOf(address.toString()), pid());
+        else this.udpCloseAddress(addressTextWithoutScope(address), port);
+      },
+      isLocalAddress: (address) => (address instanceof IPv6Address ? this.isLocalAddress6(address) : this.isLocalAddress(address)),
+      hasInterface: (name) => this.ports.has(name),
+      resolveHost: (name, family) => addressesOf(name, family)[0] ?? null,
+      addressesOf,
+      lookupFailure: (name) => this.lookupFailure(name),
     };
-    if (address === '0.0.0.0') return this.udpBind(port, deliver, processName, { pid, uid: 0 }) !== false;
+  }
+
+  private bindDaemonUdp({ address, iface, port }: ListenEndpoint, listener: (datagram: ListenDatagram) => void, processName: string, pid: number): boolean {
+    const deliver = ({ inPort, sourceIP, destinationIP, udp }: UdpDelivery): void =>
+      listener({ inPort, udp, sourceIP: scopedToLink(sourceIP, inPort), sourcePort: udp.sourcePort, destinationIP, payload: udp.payload });
+    const boundDevice = iface ?? (address instanceof IPv6Address ? address.getScopeId() : null) ?? undefined;
+    if (address.isUnspecified()) {
+      return this.udpBind(port, deliver, processName, {
+        pid, uid: 0, families: [ipFamilyOf(address.toString())], boundDevice,
+      }) !== false;
+    }
     try {
-      this.udpBindAddress(address, port, deliver, processName, undefined, { pid, uid: 0 });
+      this.udpBindAddress(addressTextWithoutScope(address), port, deliver, processName, boundDevice, { pid, uid: 0 });
       return true;
     } catch {
       return false;
     }
   }
 
+  private sendScopedUdpDatagram6(
+    destination: IPv6Address, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes: number,
+    options: { sourceIp?: IPv6Address; iface?: string } = {},
+  ): boolean {
+    const iface = options.iface ?? destination.getScopeId();
+    return this.sendUdpDatagram6(destination.withScopeId(null), destinationPort, sourcePort, payload, payloadBytes,
+      { ...options, ...(iface === null ? {} : { iface }) });
+  }
+
   private snmpClientHost(): SnmpClientHost {
     return {
-      udpBind: (port, listener, name) => this.udpBind(port, listener, name),
+      udpBind: (port, listener, name, { family, iface }) => this.udpBind(port,
+        (delivery) => listener({ ...delivery, sourceIP: scopedToLink(delivery.sourceIP, delivery.inPort) }), name, {
+          families: [family], boundDevice: iface ?? undefined,
+        }),
       udpClose: (port) => this.udpClose(port),
+      hasInterface: (name) => this.ports.has(name),
       sendUdpDatagram: (request) => this.sendUdpDatagram(request),
+      sendUdpDatagram6: (...datagram) => this.sendScopedUdpDatagram6(...datagram),
       getScheduler: () => this.getScheduler(),
     };
   }
@@ -2926,14 +2966,9 @@ export abstract class LinuxMachine extends EndHost
       readFile: (path) => executor.readFile(path),
       writeFile: (path, text) => { executor.vfs.writeFile(path, text, 0, 0, 0o022); },
       appendFile: (path, text) => executor.vfs.writeFile(path, text, 0, 0, 0o022, true),
-      udpBind: (address, port, listener) => this.bindDaemonUdp(address, port, listener, SNMPTRAPD_PROCESS_NAME, pid()),
-      udpClose: (address, port) => {
-        if (address === '0.0.0.0') this.udpClose(port, undefined, pid());
-        else this.udpCloseAddress(address, port);
-      },
-      isLocalAddress: (address) => this.isLocalAddress(address),
-      forward: (destination, destinationPort, payload) => {
-        const session = SnmpClientSession.open(this.snmpClientHost(), SNMPTRAPD_PROCESS_NAME);
+      ...this.snmpDaemonNetwork(SNMPTRAPD_PROCESS_NAME, pid),
+      forward: (destination, destinationPort, payload, socket) => {
+        const session = SnmpClientSession.open(this.snmpClientHost(), SNMPTRAPD_PROCESS_NAME, socket);
         if (session === null) return false;
         try {
           return session.notify(destination, PortNumber.of(destinationPort), payload);
@@ -2941,18 +2976,18 @@ export abstract class LinuxMachine extends EndHost
           session.close();
         }
       },
-      send: (destination, destinationPort, source, sourcePort, payload) => this.sendUdpDatagram({
-        destination, destinationPort, source, sourcePort, payload, payloadBytes: 48 + payload.varBindings.length * 16,
-      }),
+      send: (destination, destinationPort, source, sourcePort, payload) => {
+        const payloadBytes = 48 + payload.varBindings.length * 16;
+        if (destination instanceof IPv6Address) {
+          return this.sendScopedUdpDatagram6(destination, destinationPort, sourcePort, payload, payloadBytes, source instanceof IPv6Address ? { sourceIp: source } : {});
+        }
+        return this.sendUdpDatagram({ destination, destinationPort, sourcePort, payload, payloadBytes, ...(source instanceof IPAddress ? { source } : {}) });
+      },
       logSyslog: (priority, facility, text) => {
         executor.logMgr.logAt(`${facility}.${priorityNames[priority] ?? 'info'}`, SNMPTRAPD_PROCESS_NAME, text.replace(/\n$/, ''), pid());
       },
       runCommand: (command, input) => executor.runDaemonCommand(pid(), command, input),
-      reverseName: (address) => reverseNameOf(executor.nss, address.toString()),
-      resolveHost: (name) => {
-        const found = forwardAddressOf(executor.nss, name);
-        return found === null ? null : IPAddress.tryParse(found);
-      },
+      reverseName: (address) => reverseNameOf(executor.nss, addressTextWithoutScope(address)),
       nowMs: () => executor.simulatedDate().getTime(),
       zone: () => executor.identity.getTimeZone(),
       home: () => executor.userMgr.getUser(executor.userMgr.currentUser)?.home ?? '/root',
@@ -3015,7 +3050,7 @@ export abstract class LinuxMachine extends EndHost
         if (this.ntpPortsBound.has(port)) return true;
         const bound = this.udpBind(port, ({ inPort, sourceIP, udp }) => {
           this.getNtpAgent().handleUdp(inPort, sourceIP as IPAddress, udp);
-        }, 'chronyd') !== false;
+        }, 'chronyd', { families: DUAL_STACK }) !== false;
         if (bound) this.ntpPortsBound.add(port);
         return bound;
       },
@@ -5140,7 +5175,7 @@ export abstract class LinuxMachine extends EndHost
     const bound = this.udpBind(requested, ({ sourceIP, udp }) => {
       if (!isUndecodedPayload(udp.payload)) return;
       device.receive({ ip: sourceIP.toString(), port: udp.sourcePort }, udp.payload.bytes);
-    }, `wg-${name}`, { pid: 0, uid: 0 });
+    }, `wg-${name}`, { pid: 0, uid: 0, families: DUAL_STACK });
     if (bound === false) {
       this.wireguardPorts.delete(name);
       return 'Address already in use';
@@ -6239,7 +6274,7 @@ export abstract class LinuxMachine extends EndHost
           ...(options.ttl === undefined ? {} : { ttl: options.ttl }),
         });
       },
-      openSnmpSession: (processName: string): SnmpClientSession | null => SnmpClientSession.open(this.snmpClientHost(), processName),
+      openSnmpSession: (processName: string, socket: SnmpClientSocket): SnmpClientSession | null => SnmpClientSession.open(this.snmpClientHost(), processName, socket),
       getResolvedService: () => this.getResolvedService(),
       publishResolvedState: () => this.publishResolvedState(),
       declareResolverLink: (iface, declaration) => this.declareResolverLink(iface, declaration),

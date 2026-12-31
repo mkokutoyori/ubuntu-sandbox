@@ -6,7 +6,7 @@ import { SHA384, SHA512 } from '@/crypto/hash/sha512';
 import { concatBytes, utf8ToBytes } from '@/crypto/encoding';
 
 export type UsmAuthProtocol = 'md5' | 'sha1' | 'sha224' | 'sha256' | 'sha384' | 'sha512';
-export type UsmPrivProtocol = 'des' | 'aes128' | 'aes192' | 'aes256' | 'aes192-cisco' | 'aes256-cisco';
+export type UsmPrivProtocol = 'des' | '3des' | 'aes128' | 'aes192' | 'aes256' | 'aes192-cisco' | 'aes256-cisco';
 
 export const USM_MIN_PASSPHRASE_LENGTH = 8;
 const EXPANDED_PASSPHRASE_LENGTH = 1_048_576;
@@ -26,7 +26,7 @@ const AUTH_PROFILES: Readonly<Record<UsmAuthProtocol, AuthProfile>> = Object.fre
 });
 
 const PRIVACY_KEY_LENGTH: Readonly<Record<UsmPrivProtocol, number>> = Object.freeze({
-  des: 16, aes128: 16, aes192: 24, aes256: 32, 'aes192-cisco': 24, 'aes256-cisco': 32,
+  des: 16, '3des': 32, aes128: 16, aes192: 24, aes256: 32, 'aes192-cisco': 24, 'aes256-cisco': 32,
 });
 
 export function authProfile(protocol: UsmAuthProtocol): AuthProfile {
@@ -37,7 +37,8 @@ const passphraseKeys = new Map<string, Uint8Array>();
 
 function digestOfRepeated(secret: Uint8Array, hash: HashAlgorithm): Uint8Array {
   const expanded = new Uint8Array(EXPANDED_PASSPHRASE_LENGTH);
-  for (let index = 0; index < expanded.length; index++) expanded[index] = secret[index % secret.length];
+  expanded.set(secret.subarray(0, expanded.length));
+  for (let filled = secret.length; filled > 0 && filled < expanded.length; filled *= 2) expanded.copyWithin(filled, 0, filled);
   return hash.digest(expanded);
 }
 
@@ -100,7 +101,7 @@ function deriveLocalizedKeys(credentials: UsmCredentials, engineId: Uint8Array):
   if (priv === undefined) return { auth: { protocol: auth.protocol, key: authKey } };
   const needed = PRIVACY_KEY_LENGTH[priv.protocol];
   const localized = localizeKey(auth.protocol, passphraseToKey(auth.protocol, priv.passphrase), engineId);
-  const extended = priv.protocol.endsWith('-cisco')
+  const extended = priv.protocol === '3des' || priv.protocol.endsWith('-cisco')
     ? extendByLocalizing(auth.protocol, localized, engineId, needed)
     : extendByHashing(auth.protocol, localized, needed);
   return {

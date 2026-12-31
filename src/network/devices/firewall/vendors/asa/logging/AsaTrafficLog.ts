@@ -5,7 +5,7 @@ import type { FirewallSession, SessionCloseReason } from '../../../session/Sessi
 import type { TrafficLogger } from '../../../Firewall';
 import { asaClock } from '../AsaClock';
 import type { AsaFirewall } from '../AsaFirewall';
-import { AsaConnections, type AsaConnection, type AsaConnectionEnd } from '../connections/AsaConnections';
+import { AsaConnections, connectionSocket, type AsaConnection, type AsaConnectionEnd } from '../connections/AsaConnections';
 import { xlateProtocolName } from '../nat/AsaXlates';
 
 interface MessagePair { readonly built: string; readonly torn: string }
@@ -17,7 +17,6 @@ const PORTED_MESSAGES: Readonly<Record<number, MessagePair>> = Object.freeze({
 const HANDSHAKE = ['syn-sent', 'syn-received'];
 const CLOSING = ['fin-wait-1', 'fin-wait-2', 'closing', 'close-wait', 'last-ack', 'time-wait'];
 
-const socket = ({ nameif, address, port }: AsaConnectionEnd): string => `${nameif}:${address}/${port}`;
 const mapped = ({ address, port, mapped: seen, mappedPort }: AsaConnectionEnd): string => `(${seen ?? address}/${mappedPort ?? port})`;
 
 export class AsaTrafficLog implements TrafficLogger {
@@ -31,6 +30,7 @@ export class AsaTrafficLog implements TrafficLogger {
     this.measure(session);
     this.fw.threats().statistics.opened(session);
     const connection = this.connections.of(session);
+    this.fw.localHosts.opened(connection);
     const way = connection.inbound ? 'inbound' : 'outbound';
     const icmp = this.icmpWords(session, connection);
     if (icmp !== undefined) { this.fw.logNumbered(ICMP_MESSAGES.built, `Built ${way} ICMP connection for ${icmp}`); return; }
@@ -38,7 +38,7 @@ export class AsaTrafficLog implements TrafficLogger {
     if (messages === undefined) return;
     const { outer, inner, protocol } = connection;
     this.fw.logNumbered(messages.built,
-      `Built ${way} ${xlateProtocolName(protocol)} connection ${session.id} for ${socket(outer)} ${mapped(outer)} to ${socket(inner)} ${mapped(inner)}`);
+      `Built ${way} ${xlateProtocolName(protocol)} connection ${session.id} for ${connectionSocket(outer)} ${mapped(outer)} to ${connectionSocket(inner)} ${mapped(inner)}`);
   }
 
   private measure({ c2s, translation }: FirewallSession): void {
@@ -51,6 +51,7 @@ export class AsaTrafficLog implements TrafficLogger {
 
   onSessionClosed(session: FirewallSession, reason: SessionCloseReason): void {
     const connection = this.connections.of(session);
+    this.fw.localHosts.closed(connection);
     this.fw.netflow().torn(session, reason, connection.inbound);
     this.fw.threats().closed(session, reason);
     this.fw.trafficAccess().closed(session);
@@ -60,8 +61,10 @@ export class AsaTrafficLog implements TrafficLogger {
     if (messages === undefined) return;
     const { outer, inner, protocol, upMs, bytes } = connection;
     const why = session.c2s.protocol === IP_PROTO_TCP ? this.reason(session, reason, connection.inbound) : '';
+    if (session.inspectedStream !== undefined && (reason === 'appliance-reset' || reason === 'policy-change')) this.fw.logNumbered('507003',
+      `tcp flow from ${connectionSocket(connection.initiator)} to ${connectionSocket(connection.responder)} terminated by inspection engine, reason - ${reason === 'appliance-reset' ? 'inspector reset unconditionally' : 'inspector disconnected, dropped packet'}.`);
     this.fw.logNumbered(messages.torn,
-      `Teardown ${xlateProtocolName(protocol)} connection ${session.id} for ${socket(outer)} to ${socket(inner)} duration ${asaClock(upMs / 1000)} bytes ${bytes}${why}`);
+      `Teardown ${xlateProtocolName(protocol)} connection ${session.id} for ${connectionSocket(outer)} to ${connectionSocket(inner)} duration ${asaClock(upMs / 1000)} bytes ${bytes}${why}`);
   }
 
   onDenied({ packet, ingressPort, egressPort, verdict }: PacketContext): void {
@@ -79,6 +82,7 @@ export class AsaTrafficLog implements TrafficLogger {
     if (reason === 'tcp-fin') return ' TCP FINs';
     if (reason === 'timeout') return ` ${HANDSHAKE.includes(tcpState ?? '') ? 'SYN Timeout' : CLOSING.includes(tcpState ?? '') ? 'FIN Timeout' : 'Conn-timeout'}`;
     if (reason === 'policy-change') return ' Flow closed by inspection';
+    if (reason === 'appliance-reset') return ' TCP Reset-APPLIANCE';
     if (reason !== 'tcp-rst' || progress.resetBy === undefined) return '';
     return ` TCP Reset-${(progress.resetBy === 'c2s') === inbound ? 'O' : 'I'}`;
   }

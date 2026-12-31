@@ -515,7 +515,7 @@ function ipv4FragmentBody(pkt: IPv4Packet, headerBytes: number): number[] {
   return fragmentSlice(key, pkt.fragmentOffset * 8, length);
 }
 
-function synthIpv4Bytes(pkt: IPv4Packet): number[] {
+export function synthIpv4Bytes(pkt: IPv4Packet): number[] {
   const optionBytes = encodeIPv4Options(pkt.options);
   const versionIhl = (4 << 4) | (pkt.ihl ?? 5);
   const total = pkt.totalLength ?? 20;

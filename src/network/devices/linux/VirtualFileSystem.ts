@@ -331,6 +331,8 @@ const namesAKernelParameter = (path: string): boolean => path.startsWith(KERNEL_
 
 export const namesADirectory = (path: string): boolean => /\/\.?$/.test(path);
 
+export const LAST_CONSOLE = 63;
+
 export class VirtualFileSystem {
   readonly locks = new FileLockTable();
   private nowMs: () => number = simulationNowMs;
@@ -674,7 +676,7 @@ export class VirtualFileSystem {
     this.createCharDev('/dev/pts/ptmx', 'ptmx', 5, 2);
     // The local console VT is a static device node present from boot,
     // unlike pty slaves which come and go with sessions.
-    for (let console = 0; console <= 63; console++) this.createCharDev(`/dev/tty${console}`, 'tty', 4, console);
+    for (let console = 0; console <= LAST_CONSOLE; console++) this.createCharDev(`/dev/tty${console}`, 'tty', 4, console);
 
     // Create essential system files
     this.createFileAt('/etc/hostname', 'localhost\n', 0o644, 0, 0);

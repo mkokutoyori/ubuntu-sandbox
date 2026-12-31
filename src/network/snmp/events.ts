@@ -21,6 +21,7 @@ export interface SnmpPacketReceivedPayload extends SnmpDeviceRef {
 }
 
 export interface SnmpRequestServedPayload extends SnmpDeviceRef {
+  portName: string;
   fromIp: string;
   pduType: SnmpPduType;
   requestId: number;

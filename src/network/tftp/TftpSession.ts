@@ -16,12 +16,14 @@ import {
   type TftpEndpoint, type TftpUdpDelivery,
   TFTP_PORT, TFTP_DEFAULT_BLKSIZE, TFTP_DEFAULT_TIMEOUT_SEC, TFTP_MAX_RETRIES, TFTP_ERROR_MESSAGES,
 } from './types';
+import { DUAL_STACK } from '@/network/tcp/TcpStack';
 import { encodeTftpPacket, decodeTftpPacket } from './codec';
 import { negotiateOptions } from './options';
 import { randomTftpTransferId } from './events';
 import { binaryStringToBytes as stringToBytes, bytesToBinaryString as bytesToString, concatBytes } from '@/crypto/encoding';
 
-
+const bindEveryFamily = (host: TftpEndpoint, port: number, handler: (delivery: TftpUdpDelivery) => void, owner: string): number | false =>
+  host.udpBind(port, handler, owner, { families: DUAL_STACK });
 
 function joinRoot(root: string, filename: string): string {
   const base = root.endsWith('/') ? root.slice(0, -1) : root;
@@ -103,7 +105,7 @@ export class TftpServer {
   }
 
   start(): void {
-    this.host.udpBind(TFTP_PORT, (delivery) => this.handleRequest(delivery), 'tftp');
+    bindEveryFamily(this.host, TFTP_PORT, (delivery) => this.handleRequest(delivery), 'tftp');
   }
 
   stop(): void {
@@ -164,7 +166,7 @@ export class TftpServer {
       io.send({ opcode: 'DATA', block: currentBlock, data: dataBytes.slice(start, start + blksize) });
     };
 
-    this.host.udpBind(localPort, (delivery) => {
+    bindEveryFamily(this.host, localPort, (delivery) => {
       if (delivery.sourceIP.toString() !== clientIP.toString() || delivery.udp.sourcePort !== clientPort) {
         this.rejectUnknownTid(delivery, localPort);
         return;
@@ -206,7 +208,7 @@ export class TftpServer {
       this.emitFailed(transferId, req.filename, 'wrq', 0, 'Transfer timed out.');
     });
 
-    this.host.udpBind(localPort, (delivery) => {
+    bindEveryFamily(this.host, localPort, (delivery) => {
       if (delivery.sourceIP.toString() !== clientIP.toString() || delivery.udp.sourcePort !== clientPort) {
         this.rejectUnknownTid(delivery, localPort);
         return;
@@ -269,7 +271,7 @@ export class TftpClientSession {
       });
       const finish = (result: TftpTransferResult): void => { io.close(); resolve(result); };
 
-      this.host.udpBind(localPort, (delivery) => {
+      bindEveryFamily(this.host, localPort, (delivery) => {
         if (!(delivery.udp.payload instanceof Uint8Array)) return;
         if (serverPort !== null && delivery.udp.sourcePort !== serverPort) return;
         const pkt = decodeTftpPacket(delivery.udp.payload);
@@ -321,7 +323,7 @@ export class TftpClientSession {
         io.send({ opcode: 'DATA', block, data: dataBytes.slice(start, start + blksize) });
       };
 
-      this.host.udpBind(localPort, (delivery) => {
+      bindEveryFamily(this.host, localPort, (delivery) => {
         if (!(delivery.udp.payload instanceof Uint8Array)) return;
         if (serverPort !== null && delivery.udp.sourcePort !== serverPort) return;
         const pkt = decodeTftpPacket(delivery.udp.payload);

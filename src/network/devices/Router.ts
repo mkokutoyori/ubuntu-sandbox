@@ -4015,7 +4015,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
    * PIM Joins. Drops silently (no PIM/no matching mroute/RPF failure) —
    * strictly no worse than the previous always-drop behavior.
    */
-  private forwardMulticast(inPort: string, ipPkt: IPv4Packet): void {
+  protected forwardMulticast(inPort: string, ipPkt: IPv4Packet): void {
     const pimAgent = this.getPimAgent();
     if (!pimAgent) return;
     const group = ipPkt.destinationIP.toString();
@@ -5101,11 +5101,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
    * `TcpHost`. Read-only: no packet mutation, same freshness refresh as
    * the data-path lookup in `forwardPacket`.
    */
-  resolveRouteForHost(destIp: string): { iface: string; nextHopIp: string } | null {
+  resolveRouteForHost(destIp: string): { iface: string; nextHopIp: string; distance: number; metric: number } | null {
     const dest = new IPAddress(destIp);
     const route = this.lookupRoute(dest);
     if (!route) return null;
-    return { iface: route.iface, nextHopIp: this.nextHopTarget(route.nextHop, dest).toString() };
+    return { iface: route.iface, nextHopIp: this.nextHopTarget(route.nextHop, dest).toString(), distance: route.ad, metric: route.metric };
   }
 
   /** Add a static ARP entry */

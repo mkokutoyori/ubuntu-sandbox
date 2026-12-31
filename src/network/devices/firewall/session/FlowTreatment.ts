@@ -1,6 +1,8 @@
 import { IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP, type ICMPPacket, type IPv4Packet, type UDPPacket } from '../../../core/types';
+import type { TcpSegment } from '../../../tcp/types';
 import { dnsMessageFault, dnsMessageId, type DnsInspectionSettings } from '../inspection/DnsInspection';
 import type { FirewallSession, SessionTable } from './SessionTable';
+import { InspectedStream, type SegmentRuling, type StreamInspection } from './StreamInspection';
 import type { FlowDirection } from './TcpStateMachine';
 
 export interface TreatedFlow {
@@ -18,6 +20,8 @@ export interface TreatedFlow {
 
 export interface FlowCounters { packets: number; drops: number }
 
+export interface InspectionCounters extends FlowCounters { resetDrops: number }
+
 export interface ConnectionLimits {
   readonly owner: object;
   readonly counters: FlowCounters;
@@ -29,7 +33,8 @@ export interface ConnectionLimits {
 }
 
 export interface FlowTreatment {
-  readonly inspections: ReadonlyMap<string, FlowCounters>;
+  readonly inspections: ReadonlyMap<string, InspectionCounters>;
+  readonly streams?: readonly StreamInspection[];
   readonly dns?: DnsInspectionSettings;
   readonly idleSec: number;
   readonly handshakeSec: number;
@@ -126,6 +131,15 @@ export function faultFoundByInspection(session: FirewallSession, direction: Flow
     if (fault !== undefined) counters.drops++;
   }
   return fault;
+}
+
+export function examineStream(session: FirewallSession, direction: FlowDirection, packet: IPv4Packet): SegmentRuling | undefined {
+  const streams = session.treatment?.streams ?? [];
+  const segment = packet.payload as TcpSegment | null | undefined;
+  if (streams.length === 0 || packet.protocol !== IP_PROTO_TCP || segment?.type !== 'tcp') return undefined;
+  session.inspectedStream ??= new InspectedStream(streams, session);
+  const acknowledged = session.streamShift?.original(direction === 'c2s' ? 's2c' : 'c2s', segment.acknowledgement) ?? segment.acknowledgement;
+  return session.inspectedStream.examine(direction, segment, acknowledged);
 }
 
 export function settleExchange(sessions: SessionTable, session: FirewallSession, direction: FlowDirection, packet: IPv4Packet): void {

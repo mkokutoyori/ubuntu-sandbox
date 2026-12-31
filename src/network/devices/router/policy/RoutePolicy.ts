@@ -39,6 +39,7 @@ export interface RoutePolicyMatch {
 export interface RoutePolicyApply {
   ipNextHop?: string;
   ipv6NextHop?: string;
+  nextHopIsPeer?: boolean;
   cost?: number;
   preference?: number;
   tag?: number;
