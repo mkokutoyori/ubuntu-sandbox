@@ -2,7 +2,7 @@
  * Probe — a router, a switch or a firewall reopened as it was goes on: its log is the one that was saved, and it sends no line of a boot nobody made.
  *
  * Measured on 67019a8a9 at the Import of the lab 04-fin-partie-4 of the Cisco book, a frozen moment: the six IOS devices wrote `%SYS-5-RESTART` and the
- * state of their interfaces after the lines of the lab, and sent them to the collector, 407 syslog frames of 2962 at that opening plus the ARP, the ESP
+ * state of their interfaces after the lines of the lab, and sent them to the collector, 407 syslog frames of 3592 at that opening plus the ARP, the ESP
  * and the unreachables they cause, 11 % of its duration. A Linux machine already waited for its saved logs (`awaitSavedFiles`) and Windows already told
  * the two openings apart (`restoreLogs`); IOS, VRP and FortiOS now do. The counters of `show logging`, and the number an IOS device writes at the head of
  * what it sends, go on from the save; a file that does not carry them is counted from its lines, which is what the book on syslog prints (11, then
