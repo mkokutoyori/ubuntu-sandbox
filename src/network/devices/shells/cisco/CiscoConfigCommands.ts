@@ -18,7 +18,7 @@ import { DEFAULT_KEEPALIVE_RETRIES } from '../../router/tunnel/storedTunnelSetti
 const MAX_KEEPALIVE_RETRIES = 255;
 import { CommandTrie, formatInvalidInput } from '../CommandTrie';
 import { resolveCiscoInterfaceName } from '../cli-utils';
-import { classfulMask as classfulMaskString } from '@/network/core/ip';
+import { classfulMask as classfulMaskString, networkAddress } from '@/network/core/ip';
 import { parseRateLimitRule } from '../../../qos/CarPolicer';
 import { CliInvalidInput, CliIncomplete } from '../cli/CliDiagnostic';
 import {
@@ -651,6 +651,13 @@ const KNOWN_ENCAPSULATIONS: ReadonlySet<string> = new Set([
   'dot1q', 'isl', 'ppp', 'hdlc', 'frame-relay', 'x25', 'lapb', 'sdlc', 'slip', 'atm-dxi',
 ]);
 
+function announceEigrpSummaries(ctx: CiscoShellContext, ifName: string): void {
+  const engine = ctx.r().getEIGRPEngine();
+  engine.setInterfaceSummaries(ifName, (ctx.r().getPort(ifName)?.getEigrpSummaries() ?? []).map((line) => line.trim().split(/\s+/))
+    .map(([, , , asn, network, mask]) => ({ asn: Number(asn), network: networkAddress(network, mask), mask })));
+  engine.converge();
+}
+
 function judgeEigrpIntervalTail(args: readonly string[]): void {
   if (args.length < 2) throw new CliIncomplete();
   for (const at of [0, 1]) {
@@ -981,6 +988,7 @@ export function buildConfigIfCommands(trie: CommandTrie, ctx: CiscoShellContext)
     const port = ctx.r().getPort(ifName);
     port?.addEigrpSummary(raw ?? `ip summary-address eigrp ${args.join(' ')}`);
     ctx.r().addSummaryDiscardRoute(new IPAddress(args[1]), new SubnetMask(args[2]));
+    announceEigrpSummaries(ctx, ifName);
     return '';
   });
   trie.registerGreedy('no ip summary-address eigrp', 'Remove an EIGRP summary', (args) => {
@@ -988,6 +996,7 @@ export function buildConfigIfCommands(trie: CommandTrie, ctx: CiscoShellContext)
     if (args.length < 3) return CISCO_ERRORS.INCOMPLETE;
     ctx.r().getPort(ifName)?.removeEigrpSummary((l) => l.split(/\s+/)[4] === args[1]);
     ctx.r().removeSummaryDiscardRoute(new IPAddress(args[1]), new SubnetMask(args[2]));
+    announceEigrpSummaries(ctx, ifName);
     return '';
   });
   trie.registerGreedy('ip bandwidth-percent eigrp', 'EIGRP bandwidth %', (args, raw) => {

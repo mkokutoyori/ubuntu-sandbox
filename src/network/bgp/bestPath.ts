@@ -16,6 +16,7 @@
  * SRP: pure comparison logic only — no engine/topology knowledge.
  */
 import type { RibRoute } from '../routing/types';
+import { compareIpv6Text } from '../core/Ipv6Arithmetic';
 import { BGP_ORIGINS, type BgpOrigin } from './attributes';
 
 export type { BgpOrigin };
@@ -46,6 +47,8 @@ export interface BgpPathCandidate {
   readonly receivedRank?: number;
 }
 
+export type BgpRankedPath = Omit<BgpPathCandidate, 'route'>;
+
 export interface BgpBestPathPolicy {
   readonly alwaysCompareMed?: boolean;
   readonly missingMedIsWorst?: boolean;
@@ -70,7 +73,7 @@ function compareIpStrings(a: string, b: string): number {
  * neighbouring AS (first AS of the path), per §9.1.2.2 c).
  */
 export function compareBgpPaths(
-  a: BgpPathCandidate, b: BgpPathCandidate, policy: BgpBestPathPolicy = {},
+  a: BgpRankedPath, b: BgpRankedPath, policy: BgpBestPathPolicy = {},
 ): number {
   if (a.weight !== b.weight) return b.weight - a.weight;
   if (a.localPref !== b.localPref) return b.localPref - a.localPref;
@@ -85,13 +88,13 @@ export function compareBgpPaths(
   }
   const sameNeighbouringAs = a.asPath[0] !== undefined
     && a.asPath[0] === b.asPath[0];
-  const medOf = (path: BgpPathCandidate): number => (policy.missingMedIsWorst === true && path.medIsSet === false ? WORST_MED : path.med);
+  const medOf = (path: BgpRankedPath): number => (policy.missingMedIsWorst === true && path.medIsSet === false ? WORST_MED : path.med);
   if ((sameNeighbouringAs || policy.alwaysCompareMed === true) && medOf(a) !== medOf(b)) return medOf(a) - medOf(b);
   if (a.isEbgp !== b.isEbgp) return a.isEbgp ? -1 : 1;
   if (policy.prefersOldestExternal === true && a.isEbgp && a.receivedRank !== b.receivedRank) return (a.receivedRank ?? 0) - (b.receivedRank ?? 0);
   const byRouterId = compareIpStrings(a.peerRouterId, b.peerRouterId);
   if (byRouterId !== 0) return byRouterId;
-  return compareIpStrings(a.peerIp, b.peerIp);
+  return a.peerIp.includes(':') && b.peerIp.includes(':') ? compareIpv6Text(a.peerIp, b.peerIp) : compareIpStrings(a.peerIp, b.peerIp);
 }
 
 /** The single best path among candidates (null for an empty set). */

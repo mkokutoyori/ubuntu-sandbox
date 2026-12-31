@@ -18,7 +18,7 @@ import { Switch } from '@/network/devices/Switch';
 import { IPAddress } from '@/network/core/types';
 import {
   formatCiscoPingSummary, ciscoPingMark, answerOr, isYes,
-  sweepSizes, EXTENDED_PING_PROMPTS as EP, defaultExtendedPingParams, estUneAdresseLitterale,
+  sweepSizes, pingSizeLabel, DEFAULT_PING_SWEEP, EXTENDED_PING_PROMPTS as EP, defaultExtendedPingParams, estUneAdresseLitterale,
   resolveTargetFamily, routeOptionsOf,
   type CiscoPingRow, type ExtendedPingParams,
 } from '@/network/devices/shells/cisco/ciscoPing';
@@ -846,9 +846,9 @@ export class CiscoTerminalSession extends CLITerminalSession {
     }
     if (isYes(get('sweep'))) {
       p.sweep = {
-        min: parseInt(answerOr(get('sweepMin'), '36'), 10) || 36,
-        max: parseInt(answerOr(get('sweepMax'), '18024'), 10) || 18024,
-        interval: parseInt(answerOr(get('sweepInterval'), '1'), 10) || 1,
+        min: parseInt(get('sweepMin'), 10) || DEFAULT_PING_SWEEP.min,
+        max: parseInt(get('sweepMax'), 10) || DEFAULT_PING_SWEEP.max,
+        interval: parseInt(get('sweepInterval'), 10) || DEFAULT_PING_SWEEP.interval,
       };
     }
     return p;
@@ -928,7 +928,7 @@ export class CiscoTerminalSession extends CLITerminalSession {
     }
     this.addLine(
       `Sending ${p.count * sizes.length}, ` +
-      `${p.sweep ? `[${p.sweep.min}..${p.sweep.max}]` : String(p.sizeBytes)}-byte ` +
+      `${pingSizeLabel(p.sizeBytes, p.sweep)}-byte ` +
       `ICMP Echos to ${p.target}, timeout is ${p.timeoutMs / 1000} seconds:`,
     );
     if (p.df) this.addLine('Packet sent with the DF bit set');

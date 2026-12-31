@@ -311,7 +311,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.threat().clear();
     this.multicast().clear();
     this.pki().clear();
-    this.fw.dynamicRouting().ospf6 = undefined;
+    this.fw.dynamicRouting().ospf6.clear();
+    this.fw.dynamicRouting().ospf6Interfaces.clear();
     this.fw.dynamicRouting().applyOspf6();
     this.fw.dhcp6Service().clear();
     this.fw.ipv6Settings().clear();

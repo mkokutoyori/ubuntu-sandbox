@@ -1,3 +1,4 @@
+import { IPv6Address } from '../../../core/types';
 import type { EthernetFrame, MACAddress } from '../../../core/types';
 import type { IEventBus } from '../../../../events/EventBus';
 import type { TcpSocket, TcpStack } from '../../../tcp/TcpStack';
@@ -70,7 +71,8 @@ export function buildL3Services(host: L3ServiceHost): L3Services {
     bgpListening = true;
     host.tcp().listen(BGP_PORT, {
       onAccept: (socket) => {
-        const owner = host.interfaces().owningInterface(socket.localIp);
+        const ipv6 = IPv6Address.tryParse(socket.localIp);
+        const owner = ipv6 === null ? host.interfaces().owningInterface(socket.localIp) : host.ipv6DataPlane().findInterfaceForIPv6(ipv6) ?? undefined;
         const accept = owner === undefined ? undefined : bgpAcceptors.get(host.vdomOfInterface(owner));
         if (accept) accept(socket); else socket.close();
       },

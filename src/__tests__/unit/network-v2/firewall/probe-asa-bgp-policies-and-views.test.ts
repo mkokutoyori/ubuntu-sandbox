@@ -6,7 +6,8 @@
  * `clear bgp ... soft|in|out`, `show bgp` of a prefix and `show bgp neighbors`.
  *
  * Authorities: Cisco Secure Firewall ASA Series Command Reference (the pages of
- * these commands), RFC 2385 (TCP MD5), RFC 2918 (route refresh), RFC 4271.
+ * these commands), RFC 2385 (TCP MD5, also put behind `neighbor ... password` of
+ * an IOS router, which was stored without effect), RFC 2918 (route refresh), RFC 4271.
  * `neighbor update-source` stays refused: the reference dates it from 9.18(2)
  * and this ASA is a 9.16.
  *
@@ -55,6 +56,14 @@ describe('sessions', () => {
     await change(left, 'no neighbor 10.0.0.2 password');
     await lab.pass(SETTLED);
     expect(await learnt(right)).toContain('192.168.1.0');
+  });
+
+  it('an IOS router signs with its neighbor password as well', async () => {
+    const remote = ['router bgp 65002', 'neighbor 10.0.0.1 remote-as 65001', 'neighbor 10.0.0.1 password s3cret', 'network 172.16.0.0 mask 255.255.255.0'];
+    const site = async (...extra: string[]) => learnt((await asaBesideRouter(family(65001, 'neighbor 10.0.0.2 remote-as 65002', ...extra), remote, [], SETTLED)).fw);
+    expect(await site()).toBe('');
+    expect(await site('neighbor 10.0.0.2 password other')).toBe('');
+    expect(await site('neighbor 10.0.0.2 password s3cret')).toContain('172.16.0.0');
   });
 
   it('an external peer that is not connected needs ebgp-multihop, and enough hops', async () => {
