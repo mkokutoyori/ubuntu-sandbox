@@ -131,9 +131,11 @@ describe('ASA HTTP inspection', () => {
     expect(await play(fw, 'show service-policy inspect http')).toMatch(/Inspect: http http_inspection_policy, packet \d+, drop 1, reset-drop 1\n {8}protocol violations\n {10}drop-connection, packet 0\n {8}class BlockURLsClass\n {10}reset log, packet 1\n {8}match request method delete\n {10}drop-connection log, packet 0/);
   });
 
-  it('drops silently with drop-connection, only for the method that matches', async () => {
+  it('drops silently with drop-connection, only for the method that matches; the segment sent again is reset by service resetoutbound', async () => {
     const { fw, pc } = await lab(...WEB);
     await accepted(fw, ...URL_BLOCK, ...APPLY('inspect http http_inspection_policy'));
+    expect(await get(pc, '', '-X DELETE')).toMatch(/reset by peer/i);
+    await accepted(fw, 'no service resetoutbound');
     expect(await get(pc, '', '-X DELETE')).toMatch(/timed out/i);
     expect(await play(fw, 'show logging')).toMatch(/415009: HTTP - matched match request method delete in policy-map http_inspection_policy, method matched - Dropping connection from inside/);
     expect(await get(pc, '')).toContain('HOME');
