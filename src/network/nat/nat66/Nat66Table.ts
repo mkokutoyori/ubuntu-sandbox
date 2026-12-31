@@ -26,6 +26,8 @@ export type Nat66SourceTranslation =
   | { readonly kind: 'pool'; readonly pool: Nat66Pool }
   | { readonly kind: 'prefix'; readonly mapping: Nptv6Mapping };
 
+export interface Nat66Endpoint { readonly address: bigint; readonly port?: number }
+
 interface Tuple {
   readonly source: bigint;
   readonly sourcePort: number;
@@ -138,11 +140,12 @@ export class Nat66Table {
     this.allocated.clear();
   }
 
-  ingress(packet: IPv6Packet): IPv6Packet {
+  ingress(packet: IPv6Packet, choose?: () => Nat66Endpoint | undefined): IPv6Packet {
     const tuple = tupleOf(packet);
     const known = this.ingressSessions.get(tupleKey(tuple));
     if (known !== undefined) { this.translated++; return rewritten(packet, known); }
-    const mapped = this.destinationMapping(packet, tuple);
+    const chosen = choose?.();
+    const mapped = chosen === undefined ? this.destinationMapping(packet, tuple) : { ...tuple, destination: chosen.address, destinationPort: chosen.port ?? tuple.destinationPort };
     if (mapped !== undefined) {
       this.ingressSessions.set(tupleKey(tuple), mapped);
       this.egressSessions.set(tupleKey(reversed(mapped)), reversed(tuple));

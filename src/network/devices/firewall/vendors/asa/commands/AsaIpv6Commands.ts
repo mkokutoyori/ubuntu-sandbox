@@ -54,8 +54,9 @@ export class AsaIpv6Commands implements AsaIpv6Host {
   enable(on: boolean): string { return this.change((settings) => { settings.enabled = on; }); }
 
   address(text: string | undefined, present: boolean): string {
-    if (text === undefined) return present ? ASA_INCOMPLETE : this.change((settings) => { settings.addresses.length = 0; settings.linkLocal = undefined; });
+    if (text === undefined) return present ? ASA_INCOMPLETE : this.change((settings) => { settings.addresses.length = 0; settings.linkLocal = undefined; settings.autoconfig = undefined; settings.learned.clear(); });
     const words = WordCursor.of(text);
+    if (words.accept('autoconfig')) return this.autoconfig(words, present);
     const typed = words.take();
     const prefix = prefixTyped(typed);
     if (prefix === undefined) {
@@ -82,6 +83,20 @@ export class AsaIpv6Commands implements AsaIpv6Host {
       else if (at < 0) addresses.push(wanted);
       return undefined;
     });
+  }
+
+  private autoconfig(words: WordCursor, present: boolean): string {
+    const port = this.selectedPort();
+    if (!present) {
+      words.rest();
+      if (this.ipv6.on(port).autoconfig === undefined) return ASA_INVALID_INPUT;
+      this.ipv6.setAutoconfig(port, undefined);
+      return '';
+    }
+    const trusts = words.accept('default') ? (words.expect('trust'), words.require((word) => (word === 'dhcp' || word === 'ignore' ? word : undefined))) : undefined;
+    words.finish();
+    this.ipv6.setAutoconfig(port, trusts === undefined ? 'addresses' : `default trust ${trusts}`);
+    return '';
   }
 
   private takenBy(address: IPv6Address, except: string): string | undefined {
@@ -181,6 +196,7 @@ export class AsaIpv6Commands implements AsaIpv6Host {
     const numbers: ReadonlyArray<readonly [AsaNdNumber, 'dadAttempts' | 'nsIntervalMs' | 'reachableMs' | 'raLifetimeSec']> = [['dad attempts', 'dadAttempts'], ['ns-interval', 'nsIntervalMs'], ['reachable-time', 'reachableMs'], ['ra-lifetime', 'raLifetimeSec']];
     return [
       ...(settings.linkLocal === undefined ? [] : [` ipv6 address ${settings.linkLocal} link-local`]),
+      ...(settings.autoconfig === undefined ? [] : [` ipv6 address autoconfig${settings.autoconfig === 'addresses' ? '' : ` ${settings.autoconfig}`}`]),
       ...settings.addresses.map(({ address, length, eui64 }) => ` ipv6 address ${address}/${length}${eui64 ? ' eui-64' : ''}`),
       ...(settings.enabled ? [' ipv6 enable'] : []),
       ...numbers.flatMap(([words, field]) => (settings[field] === IPV6_ND_DEFAULTS[field] ? [] : [` ipv6 nd ${words} ${settings[field]}`])),

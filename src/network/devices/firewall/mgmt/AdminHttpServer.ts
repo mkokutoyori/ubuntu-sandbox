@@ -35,7 +35,7 @@ export interface AdminHttpServerDeps {
   serverCertificate(): AdminServerCertificate | undefined;
   app(): AdminHttpApp | null;
   capturePort(): number | null;
-  capturedResponse(client: { ip: string; port: number }): HttpMessage | null;
+  capturedResponse(client: { ip: string; port: number }, request: HttpMessage): HttpMessage | Promise<HttpMessage> | null;
   servedAnywhere?(service: 'http' | 'https'): boolean;
 }
 
@@ -171,7 +171,7 @@ export class AdminHttpServer {
   private serve(
     request: HttpMessage, peer: AdminHttpPeer,
   ): HttpMessage | Promise<HttpMessage> {
-    const captured = this.deps.capturedResponse({ ip: peer.ip, port: peer.port });
+    const captured = this.deps.capturedResponse({ ip: peer.ip, port: peer.port }, request);
     if (captured !== null) return captured;
     if (!peer.secure && this.deps.httpsRedirect()) {
       return redirectResponse(httpsLocationFor(request, this.deps.ports().https));

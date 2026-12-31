@@ -1,4 +1,4 @@
-import { IPv6Address } from '@/network/core/types';
+import { IPv6Address, type NDPRouterAdvertisement } from '@/network/core/types';
 import type { AsaFirewall } from '../AsaFirewall';
 
 export interface AsaIpv6Address { readonly address: string; readonly length: number; readonly eui64: boolean }
@@ -13,11 +13,20 @@ export interface AsaAdvertisedPrefix {
   readonly noAdvertise: boolean;
 }
 
+interface LearnedPrefix { readonly prefix: string; readonly length: number; readonly untilMs: number }
+
+const SLAAC_LENGTH = 64;
+const EXPIRY_CHECK_MS = 1000;
+const autoconfiguredRoute = (port: string): string => `asa:autoconfig:${port}`;
+
 export const IPV6_ND_DEFAULTS: Readonly<Record<'dadAttempts' | 'nsIntervalMs' | 'reachableMs' | 'raIntervalMs' | 'raLifetimeSec' | 'validSec' | 'preferredSec', number>> = Object.freeze({ dadAttempts: 1, nsIntervalMs: 1000, reachableMs: 0, raIntervalMs: 200_000, raLifetimeSec: 1800, validSec: 2_592_000, preferredSec: 604_800 });
 
 export class AsaIpv6Interface {
   enabled = false;
   linkLocal?: string;
+  autoconfig?: 'addresses' | 'default trust dhcp' | 'default trust ignore';
+  readonly learned = new Map<string, LearnedPrefix>();
+  defaultRouter?: { readonly gateway: string; readonly untilMs: number };
   readonly addresses: AsaIpv6Address[] = [];
   suppressesRa = false;
   managed = false;
@@ -30,7 +39,7 @@ export class AsaIpv6Interface {
   raLifetimeSec = IPV6_ND_DEFAULTS.raLifetimeSec;
   readonly prefixes: AsaAdvertisedPrefix[] = [];
 
-  active(): boolean { return this.enabled || this.addresses.length > 0 || this.linkLocal !== undefined; }
+  active(): boolean { return this.enabled || this.addresses.length > 0 || this.linkLocal !== undefined || this.autoconfig !== undefined; }
 }
 
 export interface AsaIpv6Route { readonly nameif: string; readonly prefix: string; readonly length: number; readonly gateway: string; readonly distance: number }
@@ -70,6 +79,62 @@ export class AsaIpv6 {
     return new IPv6Address([...network, ...own]);
   }
 
+  setAutoconfig(name: string, mode: AsaIpv6Interface['autoconfig']): void {
+    const settings = this.on(name);
+    settings.autoconfig = mode;
+    settings.learned.clear();
+    settings.defaultRouter = undefined;
+    this.fw.removeIpv6StaticRoute(autoconfiguredRoute(name));
+    this.apply(name);
+    if (mode !== undefined) this.fw.getIpv6().dataPlane().solicitRouters(name);
+    this.watch();
+  }
+
+  private stopWatching?: () => void;
+
+  private watch(): void {
+    if ([...this.interfaces.values()].some(({ autoconfig }) => autoconfig !== undefined)) { this.stopWatching ??= this.fw.every(EXPIRY_CHECK_MS, () => this.expire()); return; }
+    this.stopWatching?.();
+    this.stopWatching = undefined;
+  }
+
+  private expire(): void {
+    const now = this.fw.now();
+    for (const [name, settings] of this.interfaces) {
+      const gone = [...settings.learned].filter(([, { untilMs }]) => untilMs <= now);
+      for (const [key] of gone) settings.learned.delete(key);
+      if (gone.length > 0) this.apply(name);
+      if (settings.defaultRouter !== undefined && settings.defaultRouter.untilMs <= now) this.followRouter(name, settings, settings.defaultRouter.gateway, 0);
+    }
+  }
+
+  private followRouter(name: string, settings: AsaIpv6Interface, gateway: string, lifetimeSec: number): void {
+    if (settings.defaultRouter !== undefined && settings.defaultRouter.gateway !== gateway) return;
+    settings.defaultRouter = lifetimeSec === 0 ? undefined : { gateway, untilMs: this.fw.now() + lifetimeSec * 1000 };
+    if (lifetimeSec === 0) this.fw.removeIpv6StaticRoute(autoconfiguredRoute(name));
+    else this.fw.applyIpv6StaticRoute({ id: autoconfiguredRoute(name), destination: '::', prefixLength: 0, gateway, iface: name, distance: 1, priority: 0, enabled: true });
+  }
+
+  advertised(name: string, router: IPv6Address, { options, routerLifetime }: NDPRouterAdvertisement): void {
+    const settings = this.interfaces.get(name);
+    if (settings?.autoconfig === undefined) return;
+    let fresh = false;
+    for (const option of options) {
+      if (option.optionType !== 'prefix-info' || !option.autonomous || option.prefixLength !== SLAAC_LENGTH || option.prefix.isLinkLocal()) continue;
+      const key = option.prefix.toString();
+      fresh ||= settings.learned.has(key) !== option.validLifetime > 0;
+      if (option.validLifetime === 0) settings.learned.delete(key);
+      else settings.learned.set(key, { prefix: key, length: option.prefixLength, untilMs: this.fw.now() + option.validLifetime * 1000 });
+    }
+    if (fresh) this.apply(name);
+    if (settings.autoconfig === 'default trust ignore') this.followRouter(name, settings, router.withScopeId(null).toString(), routerLifetime);
+  }
+
+  addressesOf(name: string): readonly AsaIpv6Address[] {
+    const settings = this.interfaces.get(name);
+    return settings === undefined ? [] : [...settings.addresses, ...[...settings.learned.values()].map(({ prefix, length }) => ({ address: prefix, length, eui64: true }))];
+  }
+
   apply(name: string): void {
     const port = this.fw.getPort(name);
     const settings = this.interfaces.get(name);
@@ -84,7 +149,7 @@ export class AsaIpv6 {
     }
     port.enableIPv6();
     if (settings.linkLocal !== undefined) port.configureIPv6(new IPv6Address(settings.linkLocal), 64);
-    for (const typed of settings.addresses) this.fw.configureIpv6Interface(name, this.addressOn(name, typed).toString(), typed.length);
+    for (const typed of this.addressesOf(name)) this.fw.configureIpv6Interface(name, this.addressOn(name, typed).toString(), typed.length);
     this.fw.setIpv6AllowAccess(name, ['ping']);
     const advertised = settings.addresses.map((typed) => ({ prefix: this.addressOn(name, typed).getNetworkPrefix(typed.length), prefixLength: typed.length }))
       .filter(({ prefix, prefixLength }) => !settings.prefixes.some((held) => held.length === prefixLength && sameNetwork6(held.prefix, prefix.toString(), prefixLength)));
@@ -131,6 +196,7 @@ export class AsaIpv6 {
     this.neighbors.length = 0;
     this.icmp.length = 0;
     for (const name of [...this.interfaces.keys()]) {
+      this.setAutoconfig(name, undefined);
       this.interfaces.delete(name);
       this.apply(name);
     }
