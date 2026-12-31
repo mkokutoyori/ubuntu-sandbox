@@ -1016,14 +1016,20 @@ export class AsaFirewall extends Firewall {
     return this.getShell().tabComplete(input);
   }
 
-  applyDnsConfiguration(): void {
-    const group = this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP);
-    const reachable = (group?.servers ?? []).filter((server) => {
+  dnsDomain(): string { return this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP)?.domain ?? ''; }
+
+  reachableDnsServers(): readonly string[] {
+    return (this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP)?.servers ?? []).filter((server) => {
       const port = this.egressInterfaceOf(server);
       const nameif = port === undefined ? undefined : this.getZoneTable().zoneOf(port);
       return nameif !== undefined && this.state.dnsLookupInterfaces.has(nameif);
     });
-    this.getDnsClient().applySettings({ primary: reachable[0] ?? '', secondary: reachable[1] ?? '', further: reachable.slice(2), domain: group?.domain ?? '', retries: group?.retries ?? DNS_DEFAULT_RETRIES, timeoutMs: (group?.timeout ?? DNS_DEFAULT_TIMEOUT) * 1000 });
+  }
+
+  applyDnsConfiguration(): void {
+    const [primary = '', secondary = '', ...further] = this.reachableDnsServers();
+    const { retries = DNS_DEFAULT_RETRIES, timeout = DNS_DEFAULT_TIMEOUT } = this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP) ?? {};
+    this.getDnsClient().applySettings({ primary, secondary, further, domain: this.dnsDomain(), retries, timeoutMs: timeout * 1000 });
   }
 
   trackChanged(track: number, up: boolean): void {

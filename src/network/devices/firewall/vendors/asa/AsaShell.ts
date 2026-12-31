@@ -177,7 +177,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
       whenResolved: (names, run) => this.afterResolving(names, run),
       username: () => this.session.username,
     });
-    this.dhcp = new AsaDhcpCommands(fw);
+    this.dhcp = new AsaDhcpCommands(fw, () => this.interfaces.selectedRoutedPort());
     this.failover = new AsaFailoverCommands(fw);
     this.logging = new AsaLoggingCommands(fw);
     this.time = new AsaTimeCommands(fw);

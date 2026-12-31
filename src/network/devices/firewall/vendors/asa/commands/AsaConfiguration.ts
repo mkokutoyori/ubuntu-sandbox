@@ -82,7 +82,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       }
       if (keeping) kept.push(line);
     }
-    return kept;
+    return words[0]?.toLowerCase() === 'dhcprelay' && words.length === 1 ? [...kept, ...this.fw.dhcpService().relayInterfaceLines()] : kept;
   }
 
   lines(): string[] {
@@ -191,6 +191,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
         dhcp.clientTakesRoute(name) !== undefined ? ` ip address dhcp${dhcp.clientTakesRoute(name) ? ' setroute' : ''}`
           : shared !== undefined ? ` ip address ${shared.active} ${shared.mask}${shared.standby === undefined ? '' : ` standby ${shared.standby}`}`
           : info?.ip && info.mask ? ` ip address ${info.ip} ${info.mask}` : ' no ip address',
+        ...dhcp.interfaceLines(name),
         ...this.fw.dynamicRouting().interfaceLines(name),
         ...this.routeMaps().interfaceLines(name),
         ...this.ipv6().interfaceLines(name),

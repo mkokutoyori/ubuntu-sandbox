@@ -11,7 +11,8 @@ import { AsaShell } from '@/network/devices/firewall/vendors/asa/AsaShell';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { Cable } from '@/network/hardware/Cable';
 import { NO_NETEM } from '@/network/hardware/Netem';
-import { MACAddress, resetCounters, type ICMPPacket, type IPv4Packet, type TCPPacket, type UDPPacket } from '@/network/core/types';
+import { MACAddress, resetCounters, type ICMPPacket, type IPv4Packet, type UDPPacket } from '@/network/core/types';
+import type { TcpSegment } from '@/network/tcp/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { answeredOn } from '../../../support/interactionPlan';
 import { restoreProductionDefaults } from '../../../support/productionDefaults';
@@ -102,7 +103,7 @@ describe('ping', () => {
     await type(fw, 'ping tcp 203.0.113.10 22 repeat 1');
     const answer = await type(fw, 'ping tcp 203.0.113.10 22 repeat 2 source 203.0.113.1 4321');
     expect(answer).toMatch(/^Type escape sequence to abort\.\nSending 2 TCP SYN requests to 203\.0\.113\.10 port 22\nfrom 203\.0\.113\.1 starting port 4321, timeout is 2 seconds:\n!!\n/);
-    const ports = sent.map((packet) => packet.payload as TCPPacket).filter((segment) => segment.type === 'tcp' && segment.flags.syn).map(({ sourcePort }) => sourcePort);
+    const ports = sent.map((packet) => packet.payload as TcpSegment).filter((segment) => segment.type === 'tcp' && segment.flags.syn).map(({ sourcePort }) => sourcePort);
     expect(ports.slice(-2)).toEqual([4321, 4322]);
     fw.getTcpStack().connect('203.0.113.10', 22, { localPort: (await import('@/network/core/ports/PortNumber')).PortNumber.of(5000) });
     expect(await type(fw, 'ping tcp 203.0.113.10 22 repeat 1 source 203.0.113.1 5000')).toContain('Source port 5000 in use! Using port 5001 instead.\nSending 1 TCP SYN');
