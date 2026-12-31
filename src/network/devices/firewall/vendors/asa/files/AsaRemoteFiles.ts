@@ -1,3 +1,4 @@
+import { IPAddress } from '@/network/core/types';
 import type { TftpEndpoint } from '@/network/tftp/types';
 import { tftpGet, tftpSend } from '@/network/devices/shells/cisco/CiscoTftpCopy';
 import { wireStringOfFileText } from '@/crypto/encoding';
@@ -33,7 +34,7 @@ export class AsaRemoteFiles {
       allocateEphemeralPort: () => endpoint.allocateEphemeralPort(),
       udpBind: (port, handler, owner) => endpoint.udpBind(port, handler, owner),
       udpClose: (port) => endpoint.udpClose(port),
-      sendUdpDatagramTo: (destination, destinationPort, sourcePort, payload) => this.fw.sendUdpDatagram({ destination, destinationPort, sourcePort, payload, payloadBytes: payload.length, iface }),
+      sendUdpDatagramTo: (destination, destinationPort, sourcePort, payload) => this.fw.sendUdpDatagram({ destination: new IPAddress(String(destination)), destinationPort, sourcePort, payload, payloadBytes: payload.length, iface }),
     } as TftpEndpoint;
   }
 

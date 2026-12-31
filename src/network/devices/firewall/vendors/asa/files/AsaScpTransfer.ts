@@ -7,6 +7,7 @@ import type { SshError } from '@/network/protocols/ssh/Result';
 import { runScpClient } from '@/network/protocols/ssh/scp/ScpClientCommand';
 import { RouterSftpFileSystem } from '@/network/protocols/ssh/sftp/RouterSftpFileSystem';
 import { dialTcp, parseDialAddress } from '@/network/tcp/dial';
+import type { TcpDialFailure, TcpStream } from '@/network/tcp/types';
 import type { TcpStack } from '@/network/tcp/TcpStack';
 import { fileNameOf, type RemoteFile } from './AsaFileUrl';
 
@@ -34,7 +35,7 @@ export class AsaScpTransfer {
     return connectWireSsh(
       { vfs: this.keys, user: '', uid: 0, gid: 0, home: '' },
       { host: file.host, user: file.user ?? '', port: file.port ?? SSH_PORT, password, identities: [], identitiesOnly: true, strict },
-      async (_host, port) => (destination === null ? null : dialTcp(tcp, destination, PortNumber.of(port))),
+      async (_host, port) => (destination === null ? null : await dialTcp(tcp, destination, PortNumber.of(port)) as unknown as TcpStream | TcpDialFailure),
     );
   }
 
