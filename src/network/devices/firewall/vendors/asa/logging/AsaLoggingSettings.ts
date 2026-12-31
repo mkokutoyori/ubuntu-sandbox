@@ -24,6 +24,13 @@ export interface MessageRateLimit { readonly count: number; readonly seconds: nu
 export type DeviceIdSource =
   | { readonly kind: 'hostname' } | { readonly kind: 'string'; readonly text: string } | { readonly kind: 'ipaddress'; readonly nameif: string };
 
+export const MOST_RECIPIENTS = 5;
+export const DEFAULT_RECIPIENT_LEVEL = 3;
+
+export interface MailRecipient { readonly address: string; readonly level: number }
+export interface LogFtpServer { readonly host: string; readonly path: string; readonly user: string; readonly password: string }
+export interface SmtpServer { readonly nameif?: string; readonly host: string }
+
 export interface AsaLogHost {
   readonly nameif: string;
   readonly address: string;
@@ -31,11 +38,12 @@ export interface AsaLogHost {
   readonly port: number;
   readonly emblem: boolean;
   readonly timestamp?: TimestampFormat;
+  readonly secure: boolean;
 }
 
-export function hostWords({ nameif, address, transport, port, emblem, timestamp }: AsaLogHost): string {
+export function hostWords({ nameif, address, transport, port, emblem, timestamp, secure }: AsaLogHost): string {
   const socket = transport === 'udp' && port === SYSLOG_PORTS.udp ? '' : ` ${PROTOCOL_NUMBERS[transport]}/${port}`;
-  return `${nameif} ${address}${socket}${emblem ? ' format emblem' : ''}${timestamp === undefined ? '' : ` timestamp ${timestamp}`}`;
+  return `${nameif} ${address}${socket}${emblem ? ' format emblem' : ''}${timestamp === undefined ? '' : ` timestamp ${timestamp}`}${secure ? ' secure' : ''}`;
 }
 
 export class AsaLoggingSettings {
@@ -49,6 +57,10 @@ export class AsaLoggingSettings {
   queue = DEFAULT_QUEUE;
   bufferBytes = DEFAULT_BUFFER_BYTES;
   wrapsToFlash = false;
+  wrapsToFtp = false;
+  ftpServer?: LogFtpServer;
+  fromAddress?: string;
+  readonly recipients: MailRecipient[] = [];
   flashAllocationKb = DEFAULT_FLASH_ALLOCATION_KB;
   flashReserveKb = DEFAULT_FLASH_RESERVE_KB;
   asdmEntries = DEFAULT_ASDM_ENTRIES;
@@ -61,13 +73,26 @@ export class AsaLoggingSettings {
   readonly hosts: AsaLogHost[] = [];
 
   accepts(destination: LogDestination, id: string, level: number): boolean {
-    for (const [name, levels] of this.classes) {
-      const highest = levels.get(destination);
-      if (highest !== undefined && belongsToClass(id, name)) return level <= highest;
-    }
+    const highest = this.classLevel(destination, id);
+    if (highest !== undefined) return level <= highest;
     const filter = this.destinations.get(destination);
     if (filter === undefined) return false;
     return 'level' in filter ? level <= filter.level : this.listed(filter.list, id, level);
+  }
+
+  private classLevel(destination: LogDestination, id: string): number | undefined {
+    for (const [name, levels] of this.classes) {
+      const highest = levels.get(destination);
+      if (highest !== undefined && belongsToClass(id, name)) return highest;
+    }
+    return undefined;
+  }
+
+  mailedTo(id: string, level: number): string[] {
+    const filter = this.destinations.get('mail');
+    const overridden = filter !== undefined && 'level' in filter && this.classLevel('mail', id) === undefined;
+    if (!overridden && !this.accepts('mail', id, level)) return [];
+    return this.recipients.filter((recipient) => level <= recipient.level).map(({ address }) => address);
   }
 
   private listed(name: string, id: string, level: number): boolean {
@@ -110,10 +135,14 @@ export class AsaLoggingSettings {
       ...flag(this.flashAllocationKb !== DEFAULT_FLASH_ALLOCATION_KB, `flash-maximum-allocation ${this.flashAllocationKb}`),
       ...flag(this.asdmEntries !== DEFAULT_ASDM_ENTRIES, `asdm-buffer-size ${this.asdmEntries}`),
       ...LOG_DESTINATIONS.flatMap((name) => { const chosen = this.destinations.get(name); return chosen === undefined ? [] : [`logging ${name} ${filter(chosen)}`]; }),
+      ...flag(this.fromAddress !== undefined, `from-address ${this.fromAddress}`),
+      ...this.recipients.map(({ address, level }) => `logging recipient-address ${address} level ${nameOf(level)}`),
       ...flag(this.facility !== DEFAULT_FACILITY, `facility ${this.facility}`),
       ...flag(this.queue !== DEFAULT_QUEUE, `queue ${this.queue}`),
       ...(this.deviceId === undefined ? [] : [`logging device-id ${deviceIdWords(this.deviceId)}`]),
       ...this.hosts.map((host) => `logging host ${hostWords(host)}`),
+      ...flag(this.wrapsToFtp, 'ftp-bufferwrap'),
+      ...(this.ftpServer === undefined ? [] : [`logging ftp-server ${this.ftpServer.host} ${this.ftpServer.path} ${this.ftpServer.user} ${this.ftpServer.password}`]),
       ...flag(this.debugTrace, 'debug-trace'),
       ...flag(this.permitHostdown, 'permit-hostdown'),
       ...(this.hidesUsernames ? [] : ['no logging hide username']),

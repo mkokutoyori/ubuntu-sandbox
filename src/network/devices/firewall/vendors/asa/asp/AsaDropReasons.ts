@@ -19,6 +19,7 @@ const BY_VERDICT: Partial<Readonly<Record<VerdictReason, AsaDropReason>>> = Obje
   'invalid-tcp-flags': reason('bad-tcp-flags', 'Bad TCP flags'),
   'tcp-state-violation': reason('tcp-3whs-failed', 'TCP failed 3 way handshake'),
   'session-table-full': reason('unable-to-create-flow', 'Flow denied due to resource limitation'),
+  'rate-exceeded': reason('rate-exceeded', 'QoS rate exceeded'),
   'connection-limit': reason('conn-limit', 'Connection limit reached'),
   'nat-port-exhausted': NAT_FAILED, 'nat-no-rule': NAT_FAILED,
   'nat-reverse-path': reason('nat-rpf-failed', 'NAT reverse path failed'),

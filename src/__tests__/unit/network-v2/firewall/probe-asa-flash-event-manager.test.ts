@@ -47,7 +47,7 @@ beforeEach(() => {
 describe('the flash', () => {
   it('copies the configuration, reads it back and lists it', async () => {
     const fw = await box('name 10.1.1.1 srv');
-    expect(await type(fw, 'copy running-config disk0:/backup.cfg')).toMatch(/^\n\d+ bytes copied in /);
+    expect(await type(fw, 'copy running-config disk0:/backup.cfg')).toMatch(/^\nCryptochecksum: (?:[0-9a-f]{8} ?){4}\n\n\d+ bytes copied in /);
     expect(await type(fw, 'more backup.cfg')).toContain('name 10.1.1.1 srv');
     expect(await type(fw, 'dir')).toMatch(/^Directory of disk0:\/\n\n[\s\S]*\n\d+ +-rwx {2}\d+ +10:00:\d\d Jan 01 2030 {2}backup\.cfg\n\n1 file\(s\) total size: \d+ bytes\n\d+ bytes total \(\d+ bytes free\/\d+% free\)$/);
     expect(await type(fw, 'show flash:')).toMatch(/^-#- --length-- -----date\/time------ path\n +\d+ \d+ +Jan 01 2030 10:00:\d\d backup\.cfg/);

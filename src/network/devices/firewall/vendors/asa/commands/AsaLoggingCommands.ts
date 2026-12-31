@@ -1,12 +1,13 @@
 import type { AsaLoggingHostCommands } from '@/cli/vendors/asa/asaLoggingFamily';
-import { isValidIPv4 } from '@/network/core/ip';
+import { isValidIPv4, isValidIPv6 } from '@/network/core/ip';
+import { IPv6Address } from '@/network/core/types';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INVALID_INPUT } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';
 import { SYSLOG_FACILITIES } from '../logging/AsaLogging';
 import {
-  DEFAULT_ASDM_ENTRIES, DEFAULT_BUFFER_BYTES, DEFAULT_FACILITY, DEFAULT_FLASH_ALLOCATION_KB, DEFAULT_FLASH_RESERVE_KB, DEFAULT_QUEUE, everything, LOG_DESTINATIONS, SYSLOG_PORTS,
-  type AsaLogHost, type DeviceIdSource, type LogDestination, type LogFilter, type MessageList, type MessageOverride, type MessageRange, type MessageRateLimit, type TimestampFormat,
+  DEFAULT_ASDM_ENTRIES, DEFAULT_BUFFER_BYTES, DEFAULT_FACILITY, DEFAULT_FLASH_ALLOCATION_KB, DEFAULT_FLASH_RESERVE_KB, DEFAULT_QUEUE, DEFAULT_RECIPIENT_LEVEL, everything, LOG_DESTINATIONS, MOST_RECIPIENTS, SYSLOG_PORTS,
+  type AsaLogHost, type DeviceIdSource, type LogDestination, type LogFilter, type LogFtpServer, type MessageList, type MessageOverride, type MessageRange, type MessageRateLimit, type SmtpServer, type TimestampFormat,
 } from '../logging/AsaLoggingSettings';
 import { AsaLoggingViews } from '../logging/AsaLoggingViews';
 import { levelTyped, NETFLOW_REDUNDANT, SYSLOG_CLASSES } from '../logging/AsaSyslogMessages';
@@ -19,6 +20,9 @@ const FLASH_KB = [4, 2147483647] as const;
 const ASDM_SIZE = [100, 512] as const;
 const LONGEST_COUNT = 2147483647;
 const DEVICE_NAME = /^[^\s&'"<>?]{1,32}$/;
+const MAIL_ADDRESS = /^[^\s@]+@[^\s@]+$/;
+const FTP_PASSWORD = /^(?!\d$)\S{1,64}$/;
+const MOST_SMTP_SERVERS = 2;
 const COUNTERS: Readonly<Record<string, readonly LogDestination[]>> = Object.freeze({
   all: LOG_DESTINATIONS, console: ['console'], monitor: ['monitor'], buffer: ['buffered'], trap: ['trap'], asdm: ['asdm'], mail: ['mail'],
 });
@@ -26,6 +30,8 @@ const COUNTERS: Readonly<Record<string, readonly LogDestination[]>> = Object.fre
 const integer = (least: number, most: number) => (word: string): number | undefined => (
   /^\d{1,10}$/.test(word) && Number(word) >= least && Number(word) <= most ? Number(word) : undefined);
 const messageId = (word: string): string | undefined => (/^[1-9]\d{5}$/.test(word) ? word : undefined);
+const mailAddress = (word: string): string | undefined => (MAIL_ADDRESS.test(word) ? word : undefined);
+const collector = (word: string): string | undefined => (isValidIPv4(word) ? word : isValidIPv6(word) ? new IPv6Address(word).toString() : undefined);
 const oneOf = <const T extends string>(values: readonly T[]) => (word: string): T | undefined => values.find((value) => value === word);
 
 function socketTyped(word: string): Pick<AsaLogHost, 'transport' | 'port'> | undefined {
@@ -98,6 +104,13 @@ export class AsaLoggingCommands implements AsaLoggingHostCommands {
     ['queue', this.bounded([0, 8192], DEFAULT_QUEUE, (value) => { this.settings.queue = value; })],
     ['buffer-size', this.bounded(BUFFER_SIZE, DEFAULT_BUFFER_BYTES, (value) => { this.settings.bufferBytes = value; this.log.fitBuffer(); })],
     ['flash-bufferwrap', this.flag((on) => { this.settings.wrapsToFlash = on; })],
+    ['ftp-bufferwrap', this.flag((on) => { this.settings.wrapsToFtp = on; })],
+    ['ftp-server', (words, present) => this.ftpServer(words, present)],
+    ['from-address', (words, present) => {
+      const typed = present || !words.done() ? words.require(mailAddress) : undefined;
+      return () => { this.settings.fromAddress = present ? typed : undefined; };
+    }],
+    ['recipient-address', (words, present) => this.recipient(words, present)],
     ['flash-maximum-allocation', this.bounded(FLASH_KB, DEFAULT_FLASH_ALLOCATION_KB, (value) => { this.settings.flashAllocationKb = value; })],
     ['flash-minimum-free', this.bounded(FLASH_KB, DEFAULT_FLASH_RESERVE_KB, (value) => { this.settings.flashReserveKb = value; })],
     ['asdm-buffer-size', this.bounded(ASDM_SIZE, DEFAULT_ASDM_ENTRIES, (value) => { this.settings.asdmEntries = value; this.log.fitAsdm(); })],
@@ -216,19 +229,61 @@ export class AsaLoggingCommands implements AsaLoggingHostCommands {
 
   private readonly nameif = (word: string): string | undefined => (this.fw.portNamed(word) === undefined ? undefined : word);
 
+  private ftpServer(words: WordCursor, present: boolean): Commit {
+    if (!present && words.done()) return () => { this.settings.ftpServer = undefined; };
+    const [host, path, user] = [words.take(), words.take(), words.take()];
+    if (words.after(1) !== undefined) words.expect('0');
+    const server: LogFtpServer = { host, path, user, password: words.require((word) => (FTP_PASSWORD.test(word) ? word : undefined)) };
+    return () => { this.settings.ftpServer = present ? server : undefined; };
+  }
+
+  private recipient(words: WordCursor, present: boolean): Commit {
+    const address = words.require(mailAddress);
+    const level = words.accept('level') ? words.require(levelTyped) : DEFAULT_RECIPIENT_LEVEL;
+    const { recipients } = this.settings;
+    const at = recipients.findIndex((known) => known.address === address);
+    if (present ? at < 0 && recipients.length >= MOST_RECIPIENTS : at < 0) words.refuse();
+    return () => {
+      if (!present) recipients.splice(at, 1);
+      else if (at >= 0) recipients[at] = { address, level };
+      else recipients.push({ address, level });
+    };
+  }
+
+  smtpServer(text: string | undefined, present: boolean): string {
+    const words = WordCursor.of(text);
+    const servers: SmtpServer[] = [];
+    if (!present) words.rest();
+    while (present && (servers.length === 0 || (!words.done() && servers.length < MOST_SMTP_SERVERS))) {
+      const nameif = words.after(1) === undefined ? undefined : this.nameif(words.peek()!);
+      if (nameif !== undefined) words.take();
+      servers.push({ ...(nameif === undefined ? {} : { nameif }), host: words.take() });
+    }
+    words.finish();
+    this.fw.runningState().smtpServers = servers;
+    return '';
+  }
+
+  smtpLines(): string[] {
+    const { smtpServers } = this.fw.runningState();
+    return smtpServers.length === 0 ? [] : [`smtp-server ${smtpServers.map(({ nameif, host }) => [nameif, host].filter(Boolean).join(' ')).join(' ')}`];
+  }
+
   private host(words: WordCursor, present: boolean): Commit {
     const nameif = words.require(this.nameif);
-    const address = words.require((word) => (isValidIPv4(word) ? word : undefined));
+    const address = words.require(collector);
     const socket = /^(tcp|udp|\d)/i.test(words.peek() ?? '') ? words.require(socketTyped) : { transport: 'udp' as const, port: SYSLOG_PORTS.udp };
     const emblem = socket.transport === 'udp' && words.accept('format');
     if (emblem) words.expect('emblem');
-    const timestamp = !words.accept('timestamp') ? undefined : words.done() ? 'legacy' : words.require(oneOf(['legacy', 'rfc5424']));
+    const timestamp = !words.accept('timestamp') ? undefined : words.done() ? 'legacy' : words.peek() === 'secure' ? 'legacy' : words.require(oneOf(['legacy', 'rfc5424']));
+    const secure = words.accept('secure');
+    if (secure && socket.transport !== 'tcp') words.refuse();
     const { hosts } = this.settings;
     const at = hosts.findIndex((host) => host.address === address);
     if (!present && at < 0) words.refuse();
     return () => {
       if (at >= 0) hosts.splice(at, 1);
-      if (present) hosts.push({ nameif, address, ...socket, emblem, ...(timestamp === undefined ? {} : { timestamp }) });
+      if (present) hosts.push({ nameif, address, ...socket, emblem, secure, ...(timestamp === undefined ? {} : { timestamp }) });
       else this.log.forgetHost(address);
     };
   }

@@ -21,17 +21,17 @@ beforeEach(() => {
 describe('BFD — pure helpers', () => {
   it('detectionTimeMs follows RFC 5880 formula', () => {
     const s = defaultSession('GigabitEthernet0/0', '10.0.0.2');
-    s.desiredMinTxUs = 1_000_000;
-    s.remoteMinRxUs = 1_000_000;
-    s.detectMultiplier = 3;
+    s.requiredMinRxUs = 1_000_000;
+    s.remoteMinTxUs = 1_000_000;
+    s.remoteDetectMultiplier = 3;
     expect(detectionTimeMs(s)).toBe(3000);
   });
 
-  it('detectionTimeMs honours the larger of local TX and remote RX', () => {
+  it('detectionTimeMs honours the larger of local RX and remote TX, and the remote multiplier', () => {
     const s = defaultSession('GigabitEthernet0/0', '10.0.0.2');
-    s.desiredMinTxUs = 100_000;
-    s.remoteMinRxUs = 500_000;
-    s.detectMultiplier = 5;
+    s.requiredMinRxUs = 100_000;
+    s.remoteMinTxUs = 500_000;
+    s.remoteDetectMultiplier = 5;
     expect(detectionTimeMs(s)).toBe(2500);
   });
 });

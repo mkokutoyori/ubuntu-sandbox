@@ -3,6 +3,7 @@ import { datagramOfIpv6 } from '../session/FlowProgress';
 import {
   IP_PROTO_ICMPV6,
   type EthernetFrame, type ICMPv6Type, IPv6Address, type IPv6Packet, type UDPPacket,
+  type NDPRouterAdvertisement,
 } from '../../../core/types';
 import type { PolicyProbe } from '../policy/PolicyProbe';
 import type { LocalInTraffic, LocalInVerdict } from '../policy/LocalInPolicy';
@@ -19,6 +20,7 @@ const IPV6_HEADER_LENGTH = 40;
 import type { IEventBus } from '@/events/EventBus';
 import type { IScheduler } from '@/events/Scheduler';
 import type { DHCPv6Server } from '../../../dhcpv6/DHCPv6Server';
+import type { Dhcpv6RelayBindings, Dhcpv6RelayDestination } from '../../../dhcpv6/Dhcpv6RelayBindings';
 import {
   IPv6DataPlane, NAT64_RETURN_INGRESS, type IPv6RouterContext, type Ipv6Counters,
 } from '../../router/IPv6DataPlane';
@@ -38,7 +40,7 @@ export interface FirewallIpv6Deps {
   scheduler(): IScheduler;
   managementAllows(iface: string, service: string): boolean;
   onEchoReply(payload: {
-    fromIp: string; toIp: string; id: number; seq: number; hopLimit: number;
+    fromIp: string; toIp: string; id: number; seq: number; hopLimit: number; dataSize?: number; data?: readonly number[];
   }): void;
   onEchoFailed?(payload: { fromIp: string; reason: string }): void;
   transitDecision(probe: PolicyProbe): PolicyDecision;
@@ -52,10 +54,15 @@ export interface FirewallIpv6Deps {
   sessions(iface: string): SessionTable;
   dhcpv6Server(): DHCPv6Server;
   dhcpv6PoolFor(iface: string): string | undefined;
+  dhcpv6RelayTo?(iface: string): readonly Dhcpv6RelayDestination[];
+  dhcpv6RelayBindings?(): Dhcpv6RelayBindings | undefined;
   deliverUdp?(iface: string, packet: IPv6Packet, udp: UDPPacket): boolean;
+  deliverTcp?(iface: string, packet: IPv6Packet): void;
   deliverOspfv3?(iface: string, packet: IPv6Packet): void;
   nat64Forward?(ingress: string, packet: IPv6Packet): boolean;
-  nat66Ingress?(packet: IPv6Packet): IPv6Packet;
+  nat66Ingress?(packet: IPv6Packet, ingress: string): IPv6Packet;
+  proxiesNeighbor?(iface: string, target: IPv6Address): boolean;
+  onRouterAdvertisement?(iface: string, router: IPv6Address, advertisement: NDPRouterAdvertisement): void;
   nat66Egress?(probe: PolicyProbe, packet: IPv6Packet): IPv6Packet;
   observeForwarded?(packet: IPv6Packet): void;
 }
@@ -135,15 +142,19 @@ export class FirewallIpv6 {
       advertisesWithoutConfig: () => false,
       getDhcpv6Server: () => this.deps.dhcpv6Server(),
       getDhcpv6ServerPool: (iface) => this.deps.dhcpv6PoolFor(iface),
-      getDhcpv6RelayDestinations: () => [],
+      getDhcpv6RelayDestinations: (iface) => this.deps.dhcpv6RelayTo?.(iface) ?? [],
+      dhcpv6RelayBindings: () => this.deps.dhcpv6RelayBindings?.(),
       onIcmpv6EchoReply: (payload) => { this.deps.onEchoReply(payload); },
       onIcmpv6EchoFailed: (payload) => { this.deps.onEchoFailed?.(payload); },
       ipv6FilterPermits: (iface, direction, packet, ingress) =>
         this.permits(iface, direction, packet, ingress),
       deliverUdp6: (iface, packet, udp) => this.deps.deliverUdp?.(iface, packet, udp) ?? false,
+      deliverTcp6: (iface, packet) => { this.deps.deliverTcp?.(iface, packet); },
       deliverOspfv3: (iface, packet) => { this.deps.deliverOspfv3?.(iface, packet); },
       nat64Forward: (ingress, packet) => this.deps.nat64Forward?.(ingress, packet) ?? false,
-      translateIngress6: (_inPort, packet) => this.deps.nat66Ingress?.(packet) ?? packet,
+      translateIngress6: (inPort, packet) => this.deps.nat66Ingress?.(packet, inPort) ?? packet,
+      onRouterAdvertisement: (iface, router, advertisement) => { this.deps.onRouterAdvertisement?.(iface, router, advertisement); },
+      proxiesNeighbor: (iface, target) => this.deps.proxiesNeighbor?.(iface, target) === true,
       translateEgress6: (egress, inPort, packet) => (inPort === NAT64_RETURN_INGRESS
         ? packet : this.deps.nat66Egress?.(probeOf(egress, packet, inPort), packet) ?? packet),
     };
@@ -163,9 +174,10 @@ export class FirewallIpv6 {
   }
 
   admitTranslated(
-    ingress: string, packet: IPv6Packet, leg: { readonly policyEgress: string; readonly sessionEgress: string; readonly natRuleId: string },
+    ingress: string, packet: IPv6Packet, leg: { readonly policyEgress: string; readonly sessionEgress: string; readonly natRuleId: string; readonly policyDestination?: string },
   ): AdmittedFlow | null {
-    const probe = { ...probeOf(leg.policyEgress, packet, ingress), nat64: true, destinationNatRuleId: leg.natRuleId };
+    const crossing = probeOf(leg.policyEgress, packet, ingress);
+    const probe = leg.policyDestination === undefined ? { ...crossing, nat64: true, destinationNatRuleId: leg.natRuleId } : { ...crossing, destIP: leg.policyDestination };
     return this.admit(packet, probe, leg.sessionEgress);
   }
 

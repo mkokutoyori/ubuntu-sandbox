@@ -48,7 +48,8 @@ export type VerdictReason =
   | 'dos-anomaly'
   | 'banned-source'
   | 'reverse-path-failed'
-  | 'shaper-exceeded';
+  | 'shaper-exceeded'
+  | 'rate-exceeded';
 
 export type VerdictAction = 'accept' | 'deny' | 'drop' | 'reset' | 'reject';
 
