@@ -87,7 +87,7 @@ beforeEach(() => {
   resetExchangeOrganizations();
 });
 
-type Protocol = 'TCP' | 'UDP';
+type Protocol = 'TCP' | 'UDP' | 'UDP6';
 type Endpoint = readonly [Protocol, number];
 
 interface Lab {
@@ -106,7 +106,9 @@ async function lab(): Promise<Lab> {
   windows.setCurrentUser('Administrator');
   new Cable('c1').connect(linux.getPort('eth0')!, windows.getPort('eth0')!);
   await linux.executeCommand('sudo ifconfig eth0 10.0.0.3');
+  await linux.executeCommand('sudo ip -6 addr add fd00::1/64 dev eth0');
   await windows.executeCommand('netsh interface ip set address "Ethernet0" static 10.0.0.7 255.255.255.0');
+  await windows.executeCommand('netsh interface ipv6 add address "Ethernet0" fd00::7/64');
   await windows.executeCommand('netsh advfirewall set allprofiles state off');
   const tcp: Lab['tcp'] = async (port) => {
     let opened = false;
@@ -115,12 +117,13 @@ async function lab(): Promise<Lab> {
     if (opened) socket.close();
     return opened ? 'open' : 'refused';
   };
-  const udp: Lab['udp'] = async (port) =>
-    (await linux.executeCommand(`nc -zvu -w 1 10.0.0.7 ${port}`)).includes('succeeded') ? 'answers' : 'unreachable';
+  const probed = async (address: string, port: number) =>
+    (await linux.executeCommand(`nc -zvu -w 1 ${address} ${port}`)).includes('succeeded') ? 'answers' : 'unreachable';
+  const udp: Lab['udp'] = (port) => probed('10.0.0.7', port);
   return {
     linux, windows, tcp, udp,
     reach: async ([protocol, port]) =>
-      (protocol === 'TCP' ? await tcp(port) === 'open' : await udp(port) === 'answers') ? 'reachable' : 'unreachable',
+      (protocol === 'TCP' ? await tcp(port) === 'open' : await probed(protocol === 'UDP6' ? 'fd00::7' : '10.0.0.7', port) === 'answers') ? 'reachable' : 'unreachable',
   };
 }
 
@@ -130,7 +133,7 @@ const run = async (windows: WindowsServer, line: string) => (await PowerShellSub
 async function rowPid(windows: WindowsServer, [protocol, port]: Endpoint): Promise<number | null> {
   const pattern = protocol === 'TCP'
     ? new RegExp(`^\\s*TCP\\s+0\\.0\\.0\\.0:${port}\\s+0\\.0\\.0\\.0:0\\s+LISTENING\\s+(\\d+)\\s*$`)
-    : new RegExp(`^\\s*UDP\\s+0\\.0\\.0\\.0:${port}\\s+\\*:\\*\\s+(\\d+)\\s*$`);
+    : new RegExp(`^\\s*UDP\\s+${protocol === 'UDP6' ? '\\[::\\]' : '0\\.0\\.0\\.0'}:${port}\\s+\\*:\\*\\s+(\\d+)\\s*$`);
   for (const line of (await windows.executeCommand('netstat -ano')).split('\n')) {
     const match = pattern.exec(line);
     if (match) return Number(match[1]);
@@ -165,7 +168,7 @@ interface RoleCase {
 
 const ROLES: readonly RoleCase[] = [
   { feature: 'DNS', service: 'DNS', endpoints: [['TCP', 53], ['UDP', 53]] },
-  { feature: 'DHCP', service: 'DHCPServer', endpoints: [['UDP', 67], ['UDP', 547], ['TCP', 647]] },
+  { feature: 'DHCP', service: 'DHCPServer', endpoints: [['UDP', 67], ['UDP6', 547], ['TCP', 647]] },
   { feature: 'NPAS', service: 'IAS', endpoints: [['UDP', 1812], ['UDP', 1813]] },
   { feature: 'Web-Server', service: 'W3SVC', endpoints: [['TCP', 80]] },
 ];
