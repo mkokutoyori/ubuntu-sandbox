@@ -97,6 +97,7 @@ kbd { background: var(--chip); border: 1px solid var(--line); border-radius: 5px
 .fields label { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) 5em; gap: 10px; align-items: center; }
 .fields input, .fields select { font: inherit; color: inherit; accent-color: var(--accent); width: 100%; min-width: 0; margin: 0; }
 .fields input[type="number"], .fields select { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+.fields label[hidden] { display: none; }
 .fields output { text-align: right; white-space: nowrap; }
 .chart { display: block; width: 100%; height: 260px; touch-action: pan-y; cursor: crosshair; }
 .chart text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -114,6 +115,7 @@ kbd { background: var(--chip); border: 1px solid var(--line); border-radius: 5px
 .line-key { display: inline-block; width: 16px; height: 3px; border-radius: 2px; margin-right: 8px; vertical-align: middle; }
 .chart .zero { stroke: var(--muted); stroke-width: 1; }
 .chart .crossing { fill: var(--panel); stroke: var(--text); stroke-width: 2; }
+.chart .pivot { fill: var(--text); }
 .chart .crossing-name { fill: var(--text); font-weight: 600; stroke: var(--panel); stroke-width: 4; paint-order: stroke; }
 .figures tr.read { background: var(--chip); }
 .figures input { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; width: 6.5em; text-align: right; }
@@ -123,6 +125,9 @@ kbd { background: var(--chip); border: 1px solid var(--line); border-radius: 5px
 @media (max-width: 350px) {
   .second { font-size: .62rem; }
   .key.long { font-size: .74rem; }
+}
+@media (min-width: 761px) {
+  .menu { flex-wrap: wrap; }
 }
 @media (max-width: 480px) {
   .fields label { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
@@ -1554,6 +1559,133 @@ const FlowPlans = (() => {
   return { LIMITS, EXAMPLES, netValue, rowsOf, returnsOf, keysFor };
 })();
 </script>
+<script id="bond">
+const BondPlans = (() => {
+  'use strict';
+  const { netValue, rowsOf } = FlowPlans;
+  const PAR = 100;
+  const LIMITS = { coupon: [0, 15], years: [1, 30], yield: [0, 15] };
+  const EXAMPLES = [
+    { title: '5 ans, un point de hausse', coupon: 6, years: 5, from: 6, to: 7 },
+    { title: '20 ans, un point de hausse', coupon: 6, years: 20, from: 6, to: 7 },
+    { title: '5 ans, deux points de hausse', coupon: 6, years: 5, from: 6, to: 8 },
+  ];
+
+  const paymentsOf = ({ coupon, years }) => Array.from({ length: years + 1 }, (_, year) => (year && coupon) + (year === years ? PAR : 0));
+  const priceAt = (bond, rate) => netValue(paymentsOf(bond), rate);
+
+  function sharesOf(bond) {
+    const price = priceAt(bond, bond.from);
+    return rowsOf({ amounts: paymentsOf(bond), rate: bond.from }).slice(1).map(({ year, today }) => ({ year, today, weight: today / price }));
+  }
+
+  function measuresOf(bond) {
+    const shares = sharesOf(bond);
+    const growth = 1 + bond.from / 100;
+    const macaulay = shares.reduce((sum, { year, weight }) => sum + year * weight, 0);
+    const convexity = shares.reduce((sum, { year, weight }) => sum + year * (year + 1) * weight, 0) / growth ** 2;
+    return { macaulay, modified: macaulay / growth, convexity };
+  }
+
+  function movesOf(bond) {
+    const before = priceAt(bond, bond.from);
+    const { modified, convexity } = measuresOf(bond);
+    const shift = (bond.to - bond.from) / 100;
+    const straight = -modified * shift;
+    const moved = (change) => ({ price: before * (1 + change), percent: change * 100 });
+    return {
+      before,
+      exact: moved(priceAt(bond, bond.to) / before - 1),
+      duration: moved(straight),
+      curved: moved(straight + (convexity * shift ** 2) / 2),
+    };
+  }
+
+  function sideOfPar({ coupon }, rate) {
+    if (coupon === rate) return 'par';
+    return coupon > rate ? 'premium' : 'discount';
+  }
+
+  const keysFor = ({ coupon, years, to }) => `2nd CLR_TVM ${years} N ${to} I/Y ${coupon} PMT ${PAR} FV CPT PV`.replace(/\./g, ',');
+
+  return { LIMITS, EXAMPLES, priceAt, sharesOf, measuresOf, movesOf, sideOfPar, keysFor };
+})();
+</script>
+<script id="options">
+const OptionPlans = (() => {
+  'use strict';
+  const LIMITS = { price: [0, 50], spot: [1, 50], strike: [5, 45], premium: [0.1, 15], months: [0, 36], rate: [0, 15], volatility: [0, 80] };
+  const POSITIONS = [
+    { id: 'long-call', name: 'Acheter un call', kind: 'call', options: 1, shares: 0 },
+    { id: 'short-call', name: 'Vendre un call', kind: 'call', options: -1, shares: 0 },
+    { id: 'long-put', name: 'Acheter un put', kind: 'put', options: 1, shares: 0 },
+    { id: 'short-put', name: 'Vendre un put', kind: 'put', options: -1, shares: 0 },
+    { id: 'protective-put', name: 'Put protecteur : action + put', kind: 'put', options: 1, shares: 1 },
+    { id: 'covered-call', name: 'Call couvert : action − call', kind: 'call', options: -1, shares: 1 },
+  ];
+  const TRADES = [
+    { title: 'Le call du chapitre 72', position: 'long-call', bought: 24, strike: 25, premium: 1.5, final: 30 },
+    { title: 'Le put du chapitre 72', position: 'long-put', bought: 24, strike: 25, premium: 2, final: 20 },
+    { title: 'Se protéger d\'une baisse', position: 'protective-put', bought: 24, strike: 25, premium: 2.5, final: 15 },
+  ];
+  const QUOTES = [
+    { title: 'L\'option du chapitre 77', spot: 24, strike: 25, months: 12, rate: 3, volatility: 25, kind: 'call' },
+    { title: 'Volatilité doublée', spot: 24, strike: 25, months: 12, rate: 3, volatility: 50, kind: 'call' },
+    { title: 'Le put sur une action à 1 €', spot: 1, strike: 25, months: 12, rate: 3, volatility: 25, kind: 'put' },
+  ];
+
+  const positionOf = ({ position }) => POSITIONS.find(({ id }) => id === position);
+  const exercise = (kind, price, strike) => Math.max(0, kind === 'call' ? price - strike : strike - price);
+
+  function outcomeAt(trade, price) {
+    const { kind, options, shares } = positionOf(trade);
+    const value = options * exercise(kind, price, trade.strike);
+    const share = shares * (price - trade.bought);
+    return { value, share, profit: value + share - options * trade.premium };
+  }
+
+  function boundsOf(trade) {
+    const { kind, options, shares } = positionOf(trade);
+    const { strike } = trade;
+    const [atZero, atStrike] = [0, strike].map((price) => outcomeAt(trade, price).profit);
+    const slopes = [shares - (kind === 'put' ? options : 0), shares + (kind === 'call' ? options : 0)];
+    const crossings = slopes.map((slope) => (slope ? strike - atStrike / slope : NaN));
+    const breakEven = [crossings[0] >= 0 && crossings[0] <= strike ? crossings[0] : NaN, crossings[1] >= strike ? crossings[1] : NaN].find(Number.isFinite);
+    return {
+      breakEven,
+      gain: slopes[1] > 0 ? Infinity : Math.max(atZero, atStrike),
+      loss: slopes[1] < 0 ? -Infinity : Math.min(atZero, atStrike),
+    };
+  }
+
+  function normal(value) {
+    const share = 1 / (1 + 0.2316419 * Math.abs(value));
+    const series = [1.330274429, -1.821255978, 1.781477937, -0.356563782, 0.31938153].reduce((sum, factor) => (sum + factor) * share, 0);
+    const tail = (Math.exp(-(value ** 2) / 2) / Math.sqrt(2 * Math.PI)) * series;
+    return value > 0 ? 1 - tail : tail;
+  }
+
+  function quote({ spot, strike, months, rate, volatility }) {
+    const years = months / 12;
+    const placed = strike / (1 + rate / 100) ** years;
+    const spread = (volatility / 100) * Math.sqrt(years);
+    let call = Math.max(0, spot - placed);
+    if (spread > 0 && spot > 0) {
+      const reach = Math.log(spot / placed) / spread + spread / 2;
+      call = Math.max(call, spot * normal(reach) - placed * normal(reach - spread));
+    }
+    return { placed, call, put: Math.max(0, call + placed - spot) };
+  }
+
+  function splitOf(plan, kind) {
+    const price = quote(plan)[kind];
+    const now = exercise(kind, plan.spot, plan.strike);
+    return { price, exercise: now, time: price - now };
+  }
+
+  return { LIMITS, POSITIONS, TRADES, QUOTES, positionOf, exercise, outcomeAt, boundsOf, quote, splitOf };
+})();
+</script>
 <script id="view">
 (() => {
   'use strict';
@@ -2140,15 +2272,11 @@ const FlowPlans = (() => {
     root.replaceChildren(
       element('h2', { textContent: 'Trois façons de faire grandir une somme' }),
       element('p', { className: 'note', textContent: 'Chapitre 3. Changez un réglage, puis passez sur la courbe pour lire une année.' }),
-      element('div', { className: 'actions' }, EXAMPLES.map((example) => {
-        const button = element('button', { type: 'button', textContent: example.title });
-        button.addEventListener('click', () => {
-          amount.value = String(example.amount);
-          amount.removeAttribute('aria-invalid');
-          change(example);
-        });
-        return button;
-      })),
+      exampleButtons(EXAMPLES, (example) => {
+        amount.value = String(example.amount);
+        amount.removeAttribute('aria-invalid');
+        change(example);
+      }),
       element('div', { className: 'fields' }, [
         field('Somme placée', amount, element('output', { textContent: 'euros' })),
         field('Taux par an', rate, rateText), field('Durée', years, yearsShown),
@@ -2172,7 +2300,7 @@ const FlowPlans = (() => {
   }
 
   let flowPlan = FlowPlans.EXAMPLES[0];
-  const signed = (value) => `${Math.abs(value) < 0.005 ? '' : value > 0 ? '+' : '−'}${french(Math.abs(value), 2)}`;
+  const signed = (value, digits = 2) => `${Math.abs(value) < 0.5 * 10 ** -digits ? '' : value > 0 ? '+' : '−'}${french(Math.abs(value), digits)}`;
   const percent = (value) => `${french(value, 2).replace('-', '−')}\u00a0%`;
   const listed = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} et ${items.at(-1)}` : items.join(''));
 
@@ -2181,6 +2309,76 @@ const FlowPlans = (() => {
     const round = Math.min(4, width / 2, height);
     const inner = to + (to < from ? round : -round);
     return `M${x},${from}V${inner}Q${x},${to} ${x + round},${to}H${x + width - round}Q${x + width},${to} ${x + width},${inner}V${from}Z`;
+  }
+
+  function slideAlong(chart, { range: [from, to], place, current, change }) {
+    const ask = (value) => change(Math.min(to, Math.max(from, Math.round(value * 2) / 2)));
+    function follow(event) {
+      if (!place() || (event.type === 'pointermove' && event.buttons === 0)) return;
+      const { left, right } = place();
+      ask(from + ((event.clientX - chart.getBoundingClientRect().left - left) / (right - left)) * (to - from));
+    }
+    chart.addEventListener('pointerdown', follow);
+    chart.addEventListener('pointermove', follow);
+    chart.addEventListener('keydown', (event) => {
+      const rate = current();
+      const target = { ArrowLeft: rate - 0.5, ArrowDown: rate - 0.5, ArrowRight: rate + 0.5, ArrowUp: rate + 0.5, Home: from, End: to }[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      ask(target);
+    });
+    setAll(chart, { role: 'slider', tabindex: '0', 'aria-valuemin': from, 'aria-valuemax': to });
+  }
+
+  function sliders(specs, current, change) {
+    return specs.map(({ part, name, range: [min, max], step, show }) => {
+      const input = element('input', { type: 'range', min, max, step });
+      const output = element('output');
+      input.addEventListener('input', () => change({ [part]: Number(input.value) }));
+      return {
+        part,
+        label: field(name, input, output),
+        write: () => {
+          input.value = String(current()[part]);
+          output.textContent = show(current()[part]);
+        },
+      };
+    });
+  }
+
+  function plotFrame(chart, { range: [from, to], lowest, highest, up, across, unit = '' }) {
+    const { ticks } = InterestCurves;
+    const width = Math.round(chart.getBoundingClientRect().width);
+    if (!width) return null;
+    const amounts = ticks(highest, 5, lowest);
+    const labels = scaleLabels(amounts);
+    const [left, right, top, bottom] = [labelRoom(labels), width - 18, 22, HEIGHT - 40];
+    const place = {
+      left, right, top, bottom,
+      x: (value) => left + ((right - left) * (value - from)) / (to - from),
+      y: (value) => bottom - ((bottom - top) * (value - lowest)) / (highest - lowest),
+    };
+    chart.setAttribute('viewBox', `0 0 ${width} ${HEIGHT}`);
+    chart.replaceChildren(
+      shape('text', { x: 0, y: 11 }, up),
+      shape('text', { x: right, y: HEIGHT - 4, 'text-anchor': 'end' }, across),
+      ...scaleLines(amounts, labels, place),
+      ...ticks(to, 5).map((value) => shape('text', { x: place.x(value), y: bottom + 18, 'text-anchor': 'middle' }, `${value}${unit}`)),
+    );
+    return place;
+  }
+
+  const curveLine = (place, id, pairs) => shape('polyline', { class: 'curve', style: `stroke: var(--${id})`, points: pairs.map(([x, y]) => `${place.x(x)},${place.y(y)}`).join(' ') });
+  const curveDot = (place, id, x, y) => shape('circle', { class: 'dot', cx: place.x(x), cy: place.y(y), r: 5, style: `fill: var(--${id})` });
+  const cursorLine = (place, x) => shape('line', { class: 'cursor', x1: place.x(x), x2: place.x(x), y1: place.top, y2: place.bottom });
+  const zeroLine = (place) => shape('line', { class: 'zero', x1: place.left, x2: place.right, y1: place.y(0), y2: place.y(0) });
+
+  function exampleButtons(examples, choose) {
+    return element('div', { className: 'actions' }, examples.map((example) => {
+      const button = element('button', { type: 'button', textContent: example.title });
+      button.addEventListener('click', () => choose(example));
+      return button;
+    }));
   }
 
   function mountFlows(root) {
@@ -2257,8 +2455,6 @@ const FlowPlans = (() => {
     }
 
     function drawCurve() {
-      const width = Math.round(curve.getBoundingClientRect().width);
-      if (!width) return;
       const [from, to] = LIMITS.rate;
       const points = Array.from({ length: (to - from) * 2 + 1 }, (_, index) => {
         const value = from + index / 2;
@@ -2266,29 +2462,17 @@ const FlowPlans = (() => {
       });
       const values = points.map(([, value]) => value);
       const reach = Math.max(...values.map(Math.abs)) || 1;
-      const highest = Math.max(reach * 0.12, ...values);
-      const lowest = Math.min(-reach * 0.12, ...values);
-      const amounts = ticks(highest, 5, lowest);
-      const labels = scaleLabels(amounts);
-      const [left, right, top, bottom] = [labelRoom(labels), width - 18, 22, HEIGHT - 40];
-      place = {
-        left, right,
-        x: (value) => left + ((right - left) * (value - from)) / (to - from),
-        y: (value) => bottom - ((bottom - top) * (value - lowest)) / (highest - lowest),
-      };
+      place = plotFrame(curve, {
+        range: LIMITS.rate, lowest: Math.min(-reach * 0.12, ...values), highest: Math.max(reach * 0.12, ...values), up: 'NPV', across: 'Taux exigé', unit: '\u00a0%',
+      });
+      if (!place) return;
       const net = netValue(flowPlan.amounts, flowPlan.rate);
-      const cursor = place.x(flowPlan.rate);
-      curve.setAttribute('viewBox', `0 0 ${width} ${HEIGHT}`);
-      curve.replaceChildren(
-        shape('text', { x: 0, y: 11 }, 'NPV'),
-        shape('text', { x: right, y: HEIGHT - 4, 'text-anchor': 'end' }, 'Taux exigé'),
-        ...scaleLines(amounts, labels, place),
-        shape('line', { class: 'zero', x1: left, x2: right, y1: place.y(0), y2: place.y(0) }),
-        ...ticks(to, 5).map((value) => shape('text', { x: place.x(value), y: bottom + 18, 'text-anchor': 'middle' }, `${value}\u00a0%`)),
-        shape('polyline', { class: 'curve', style: 'stroke: var(--compound)', points: points.map(([value, npv]) => `${place.x(value)},${place.y(npv)}`).join(' ') }),
-        shape('line', { class: 'cursor', x1: cursor, x2: cursor, y1: top, y2: bottom }),
+      curve.append(
+        zeroLine(place),
+        curveLine(place, 'compound', points),
+        cursorLine(place, flowPlan.rate),
         ...returns.filter((value) => value >= from && value <= to).flatMap(crossingMark),
-        shape('circle', { class: 'dot', cx: cursor, cy: place.y(net), r: 5, style: 'fill: var(--compound)' }),
+        curveDot(place, 'compound', flowPlan.rate, net),
       );
       curve.setAttribute('aria-valuenow', flowPlan.rate);
       curve.setAttribute('aria-valuetext', `${french(flowPlan.rate, 1)} % : NPV ${signed(net)}`);
@@ -2361,8 +2545,7 @@ const FlowPlans = (() => {
     }
 
     function askRate(value) {
-      const [from, to] = LIMITS.rate;
-      flowPlan = { ...flowPlan, rate: Math.min(to, Math.max(from, Math.round(value * 2) / 2)) };
+      flowPlan = { ...flowPlan, rate: value };
       refresh();
     }
 
@@ -2370,33 +2553,16 @@ const FlowPlans = (() => {
     longer.addEventListener('click', () => rebuild({ ...flowPlan, amounts: [...flowPlan.amounts, 0] }));
     shorter.addEventListener('click', () => rebuild({ ...flowPlan, amounts: flowPlan.amounts.slice(0, -1) }));
 
-    function follow(event) {
-      if (!place || (event.type === 'pointermove' && event.buttons === 0)) return;
-      const share = (event.clientX - curve.getBoundingClientRect().left - place.left) / (place.right - place.left);
-      askRate(LIMITS.rate[0] + share * (LIMITS.rate[1] - LIMITS.rate[0]));
-    }
-    curve.addEventListener('pointerdown', follow);
-    curve.addEventListener('pointermove', follow);
-    curve.addEventListener('keydown', (event) => {
-      const { rate: asked } = flowPlan;
-      const target = { ArrowLeft: asked - 0.5, ArrowDown: asked - 0.5, ArrowRight: asked + 0.5, ArrowUp: asked + 0.5, Home: LIMITS.rate[0], End: LIMITS.rate[1] }[event.key];
-      if (target === undefined) return;
-      event.preventDefault();
-      askRate(target);
-    });
+    slideAlong(curve, { range: LIMITS.rate, place: () => place, current: () => flowPlan.rate, change: askRate });
     setAll(timeline, { role: 'img' });
-    setAll(curve, { role: 'slider', tabindex: '0', 'aria-label': 'Taux exigé, sur la courbe de la NPV', 'aria-valuemin': LIMITS.rate[0], 'aria-valuemax': LIMITS.rate[1] });
+    curve.setAttribute('aria-label', 'Taux exigé, sur la courbe de la NPV');
 
     const wideHead = heads(['Date', [lineKey('simple'), 'Somme'], 'Divisée par', [lineKey('compound'), "Valeur aujourd'hui"]]);
     wideHead.rows[0].cells[2].className = 'wide';
     root.replaceChildren(
       element('h2', { textContent: "Ramener des sommes à aujourd'hui" }),
       element('p', { className: 'note', textContent: 'Chapitres 5 et 43. Une dépense est négative, une recette positive. Faites varier le taux\u00a0: plus une somme est lointaine, plus elle fond.' }),
-      element('div', { className: 'actions' }, EXAMPLES.map((example) => {
-        const button = element('button', { type: 'button', textContent: example.title });
-        button.addEventListener('click', () => rebuild(example));
-        return button;
-      })),
+      exampleButtons(EXAMPLES, rebuild),
       element('div', { className: 'fields' }, [field('Taux exigé', rate, rateText)]),
       timeline,
       element('table', { className: 'figures' }, [
@@ -2423,10 +2589,359 @@ const FlowPlans = (() => {
     return () => watcher.disconnect();
   }
 
+  let bondPlan = BondPlans.EXAMPLES[0];
+
+  function mountBond(root) {
+    const { LIMITS, EXAMPLES, priceAt, sharesOf, measuresOf, movesOf, sideOfPar, keysFor } = BondPlans;
+    const { ticks } = InterestCurves;
+    const curve = blankChart.cloneNode(true);
+    const balance = blankChart.cloneNode(true);
+    const SIDES = {
+      par: "Elle est au pair\u00a0: son coupon est égal au rendement exigé.",
+      premium: 'Elle est au-dessus du pair\u00a0: son coupon est plus généreux que le rendement exigé.',
+      discount: 'Elle est sous le pair\u00a0: son coupon est plus petit que le rendement exigé.',
+    };
+    const ROWS = [
+      { id: 'exact', name: [lineKey('simple'), 'Calcul exact'] },
+      { id: 'duration', name: [lineKey('compound'), 'Duration seule'] },
+      { id: 'curved', name: ['Duration et convexité'] },
+    ];
+    let place = null;
+
+    const controls = sliders([
+      { part: 'coupon', name: 'Coupon', range: LIMITS.coupon, step: '0.5', show: (value) => french(value, 1) },
+      { part: 'years', name: 'Échéance', range: LIMITS.years, step: '1', show: yearsText },
+      { part: 'from', name: 'Rendement', range: LIMITS.yield, step: '0.5', show: (value) => `${french(value, 1)} %` },
+      { part: 'to', name: 'Il passe à', range: LIMITS.yield, step: '0.5', show: (value) => `${french(value, 1)} %` },
+    ], () => bondPlan, change);
+    const caption = element('caption');
+    const body = element('tbody');
+    const side = element('p', { attributes: { 'aria-live': 'polite' } });
+    const gap = element('p');
+    const middle = element('p');
+    const sensitivity = element('p');
+    const keys = element('ol', { className: 'steps' });
+
+    function drawCurve() {
+      const [from, to] = LIMITS.yield;
+      const points = Array.from({ length: (to - from) * 4 + 1 }, (_, index) => [from + index / 4, priceAt(bondPlan, from + index / 4)]);
+      const [highest, lowest] = [points[0][1], points.at(-1)[1]];
+      place = plotFrame(curve, { range: LIMITS.yield, lowest, highest, up: 'Prix', across: 'Rendement exigé', unit: '\u00a0%' });
+      if (!place) return;
+      const { before, exact, duration } = movesOf(bondPlan);
+      const slope = (-measuresOf(bondPlan).modified * before) / 100;
+      const straight = (value) => before + slope * (value - bondPlan.from);
+      const ends = [Math.max(from, bondPlan.from + (highest - before) / slope), Math.min(to, bondPlan.from + (lowest - before) / slope)];
+      curve.append(
+        curveLine(place, 'compound', ends.map((value) => [value, straight(value)])),
+        curveLine(place, 'simple', points),
+        cursorLine(place, bondPlan.to),
+        shape('circle', { class: 'crossing', cx: place.x(bondPlan.from), cy: place.y(before), r: 5 }),
+        ...(duration.price >= lowest && duration.price <= highest ? [curveDot(place, 'compound', bondPlan.to, duration.price)] : []),
+        curveDot(place, 'simple', bondPlan.to, exact.price),
+      );
+      curve.setAttribute('aria-valuenow', bondPlan.to);
+      curve.setAttribute('aria-valuetext', `${french(bondPlan.to, 1)} % : prix ${french(exact.price, 3)}`);
+    }
+
+    function drawBalance() {
+      const width = Math.round(balance.getBoundingClientRect().width);
+      if (!width) return;
+      const shares = sharesOf(bondPlan);
+      const { macaulay } = measuresOf(bondPlan);
+      const highest = Math.max(...shares.map(({ today }) => today));
+      const amounts = ticks(highest, 5);
+      const labels = scaleLabels(amounts);
+      const [left, right, top, bottom] = [labelRoom(labels), width - 4, 22, HEIGHT - 62];
+      const y = (value) => bottom - ((bottom - top) * value) / highest;
+      const band = (right - left) / shares.length;
+      const x = (year) => left + band * (year - 0.5);
+      const thick = Math.min(24, band * 0.7);
+      const every = Math.ceil(shares.length / (width < 420 ? 6 : 10));
+      const pivot = x(macaulay);
+      const anchor = pivot > right - 70 ? 'end' : pivot < left + 70 ? 'start' : 'middle';
+      balance.setAttribute('viewBox', `0 0 ${width} ${HEIGHT}`);
+      balance.setAttribute('aria-label', `Valeur d'aujourd'hui de chaque paiement, en équilibre sur ${french(macaulay, 2)} ans`);
+      balance.replaceChildren(
+        shape('text', { x: 0, y: 11 }, "Valeur aujourd'hui"),
+        ...scaleLines(amounts, labels, { left, right, y }),
+        shape('line', { class: 'zero', x1: left, x2: right, y1: bottom, y2: bottom }),
+        ...shares.flatMap(({ year, today, weight }) => [
+          ...(today ? [shape('path', { d: barPath(x(year) - thick / 2, thick, bottom, y(today)), style: 'fill: var(--simple)' })] : []),
+          ...(year % every === 0 || shares.length === 1 ? [shape('text', { x: x(year), y: HEIGHT - 26, 'text-anchor': 'middle' }, String(year))] : []),
+          hoverArea(x(year) - band / 2, band, `Année ${year}\u00a0: ${french(today, 3)}, soit ${percent(weight * 100)} du prix`),
+        ]),
+        shape('path', { class: 'pivot', d: `M${pivot},${bottom + 2}l9,15h-18Z` }),
+        shape('text', { class: 'crossing-name', x: pivot, y: HEIGHT - 6, 'text-anchor': anchor }, `Duration ${french(macaulay, 2)} ans`),
+      );
+    }
+
+    function hoverArea(x, width, text) {
+      const area = shape('rect', { x, y: 0, width, height: HEIGHT, fill: 'transparent' });
+      area.addEventListener('pointerenter', () => { shareRead.textContent = text; });
+      area.addEventListener('pointerleave', () => { shareRead.textContent = SHARE_HINT; });
+      return area;
+    }
+
+    const SHARE_HINT = 'Passez sur une barre pour lire ce que pèse chaque paiement.';
+    const shareRead = element('p', { className: 'note', textContent: SHARE_HINT });
+
+    function explain() {
+      const { from, to } = bondPlan;
+      const moves = movesOf(bondPlan);
+      const { macaulay, modified, convexity } = measuresOf(bondPlan);
+      caption.textContent = `Prix à ${french(to, 1)}\u00a0% (départ\u00a0: ${french(moves.before, 3)} à ${french(from, 1)}\u00a0%)`;
+      body.replaceChildren(...ROWS.map(({ id, name }) => element('tr', {}, [
+        element('th', { attributes: { scope: 'row' } }, name.map((part) => part.cloneNode?.(true) ?? part)),
+        element('td', { className: 'amount', textContent: french(moves[id].price, 3) }),
+        element('td', { textContent: `${signed(moves[id].percent, 3)}\u00a0%` }),
+      ])));
+      side.textContent = `À ${french(to, 1)}\u00a0%, l'obligation vaut ${french(moves.exact.price, 3)}. ${SIDES[sideOfPar(bondPlan, to)]}`;
+      if (from === to) gap.textContent = 'Le rendement ne change pas\u00a0: déplacez-le pour voir le prix bouger.';
+      else gap.textContent = `La duration seule suit la droite. Elle ${to > from ? 'exagère la perte' : 'sous-estime le gain'} de ${french(Math.abs(moves.exact.percent - moves.duration.percent), 3)} point, car le vrai prix suit une courbe creuse. La convexité corrige presque tout l'écart quand le mouvement reste petit.`;
+      middle.textContent = `La duration de Macaulay est de ${french(macaulay, 3)} ans\u00a0: c'est la date moyenne des paiements, chacun comptant selon sa valeur d'aujourd'hui.`;
+      sensitivity.textContent = `La duration modifiée est de ${french(modified, 3)}\u00a0: si le rendement monte de 1 point, le prix baisse d'environ ${french(modified, 1)}\u00a0%. La convexité est de ${french(convexity, 2)}.`;
+      keys.replaceChildren(...keySteps(keysFor(bondPlan)));
+    }
+
+    function redraw() {
+      drawCurve();
+      drawBalance();
+    }
+
+    function change(part) {
+      bondPlan = { ...bondPlan, ...part };
+      controls.forEach(({ write }) => write());
+      explain();
+      redraw();
+    }
+
+    slideAlong(curve, { range: LIMITS.yield, place: () => place, current: () => bondPlan.to, change: (to) => change({ to }) });
+    curve.setAttribute('aria-label', 'Nouveau rendement, sur la courbe du prix');
+    balance.setAttribute('role', 'img');
+    root.replaceChildren(
+      element('h2', { textContent: "Le prix d'une obligation" }),
+      element('p', { className: 'note', textContent: 'Chapitres 61, 64 et 65. Nominal de 100, un coupon par an. Touchez la courbe, ou faites glisser, pour changer le rendement.' }),
+      exampleButtons(EXAMPLES, change),
+      element('div', { className: 'fields' }, controls.map(({ label }) => label)),
+      curve,
+      element('table', { className: 'figures' }, [caption, heads(['Méthode', 'Prix', 'Variation']), body]),
+      side, gap,
+      element('h3', { textContent: 'La balançoire des paiements' }),
+      shareRead, balance, middle, sensitivity,
+      element('h3', { textContent: 'Le nouveau prix, sur la calculatrice' }),
+      keys,
+      element('p', { className: 'note', textContent: "L'appareil affiche un nombre négatif\u00a0: c'est ce que vous payez." }),
+    );
+    change({});
+    const watcher = new ResizeObserver(redraw);
+    watcher.observe(root);
+    return () => watcher.disconnect();
+  }
+
+  let tradePlan = OptionPlans.TRADES[0];
+  let quotePlan = OptionPlans.QUOTES[0];
+  const signedEuros = (value) => `${signed(value)}\u00a0€`;
+  const oneEuro = (value) => `${french(value, value % 1 ? 2 : 0)}\u00a0€`;
+  const chooser = (choices, choose) => {
+    const select = element('select', {}, choices.map(({ id, name }) => element('option', { value: id, textContent: name })));
+    select.addEventListener('change', () => choose(select.value));
+    return select;
+  };
+
+  function tradeSection() {
+    const { LIMITS, POSITIONS, TRADES, positionOf, exercise, outcomeAt, boundsOf } = OptionPlans;
+    const chart = blankChart.cloneNode(true);
+    let place = null;
+    const position = chooser(POSITIONS, (id) => change({ position: id }));
+    const controls = sliders([
+      { part: 'bought', name: "Action achetée à", range: LIMITS.spot, step: '1', show: oneEuro },
+      { part: 'strike', name: "Prix d'exercice", range: LIMITS.strike, step: '1', show: oneEuro },
+      { part: 'premium', name: 'Prime', range: LIMITS.premium, step: '0.1', show: (value) => euros(value) },
+      { part: 'final', name: "L'action finit à", range: LIMITS.price, step: '0.5', show: oneEuro },
+    ], () => tradePlan, change);
+    const caption = element('caption');
+    const body = element('tbody');
+    const story = element('p', { attributes: { 'aria-live': 'polite' } });
+    const limits = element('p');
+    const limit = (value) => (Number.isFinite(value) ? euros(Math.abs(value)) : 'sans limite');
+    const compared = (price) => {
+      const { value, share } = outcomeAt(tradePlan, price);
+      return positionOf(tradePlan).shares ? share : value;
+    };
+
+    function draw() {
+      const { final, strike } = tradePlan;
+      const [from, to] = LIMITS.price;
+      const corners = [from, strike, to];
+      const heights = corners.flatMap((price) => [outcomeAt(tradePlan, price).profit, compared(price)]);
+      place = plotFrame(chart, {
+        range: LIMITS.price, lowest: Math.min(-1, ...heights), highest: Math.max(1, ...heights), up: "Gain ou perte, à l'échéance", across: "Cours final de l'action",
+      });
+      if (!place) return;
+      const { breakEven } = boundsOf(tradePlan);
+      const { profit } = outcomeAt(tradePlan, final);
+      chart.append(
+        zeroLine(place),
+        curveLine(place, 'compound', corners.map((price) => [price, compared(price)])),
+        curveLine(place, 'simple', corners.map((price) => [price, outcomeAt(tradePlan, price).profit])),
+        cursorLine(place, final),
+        ...(breakEven <= to ? [shape('circle', { class: 'crossing', cx: place.x(breakEven), cy: place.y(0), r: 5 })] : []),
+        curveDot(place, 'compound', final, compared(final)),
+        curveDot(place, 'simple', final, profit),
+      );
+      chart.setAttribute('aria-valuenow', final);
+      chart.setAttribute('aria-valuetext', `Cours final ${oneEuro(final)} : profit ${signedEuros(profit)}`);
+    }
+
+    function explain() {
+      const { final, strike, premium } = tradePlan;
+      const { kind, options, shares } = positionOf(tradePlan);
+      const { profit } = outcomeAt(tradePlan, final);
+      const { breakEven, gain, loss } = boundsOf(tradePlan);
+      caption.textContent = `Si l'action finit à ${oneEuro(final)}`;
+      body.replaceChildren(...[
+        ['simple', shares ? 'Profit de la position' : 'Profit, prime comprise', profit],
+        ['compound', shares ? "Profit de l'action seule" : "Valeur de l'option, sans la prime", compared(final)],
+      ].map(([id, name, value]) => element('tr', {}, [
+        element('th', { attributes: { scope: 'row' } }, [lineKey(id), name]), element('td', { className: 'amount', textContent: signedEuros(value) }),
+      ])));
+      const used = exercise(kind, final, strike) > 0;
+      const act = kind === 'call' ? `d'acheter ${oneEuro(strike)}` : `de vendre ${oneEuro(strike)}`;
+      story.textContent = `${used ? `Le ${kind} permet ${act} ce qui en vaut ${oneEuro(final)}\u00a0: il est exercé` : `Le ${kind} ne sert à rien\u00a0: son propriétaire l'abandonne`}. `
+        + (options > 0 ? `Vous aviez payé la prime de ${euros(premium)}.` : `Vous aviez reçu la prime de ${euros(premium)}${used ? ", mais vous devez vous exécuter" : ', et vous la gardez'}.`);
+      const point = breakEven === undefined ? 'Aucun point mort.' : `Point mort\u00a0: ${euros(breakEven)}.`;
+      limits.textContent = `${point} ${gain > 0 ? `Gain maximal\u00a0: ${limit(gain)}` : 'Aucun gain possible'}. ${loss < 0 ? `Perte maximale\u00a0: ${limit(loss)}` : 'Aucune perte possible'}.`;
+    }
+
+    function change(part) {
+      tradePlan = { ...tradePlan, ...part };
+      position.value = tradePlan.position;
+      controls.forEach(({ part: name, label, write }) => {
+        write();
+        if (name === 'bought') label.hidden = positionOf(tradePlan).shares === 0;
+      });
+      explain();
+      draw();
+    }
+
+    slideAlong(chart, { range: LIMITS.price, place: () => place, current: () => tradePlan.final, change: (final) => change({ final }) });
+    chart.setAttribute('aria-label', "Cours final de l'action, sur la courbe du profit");
+    return {
+      nodes: [
+        element('h2', { textContent: "Ce que l'on gagne à l'échéance" }),
+        element('p', { className: 'note', textContent: "Chapitres 72 et 77. Touchez la courbe, ou faites glisser, pour choisir le cours final. Le rond vide marque le point mort." }),
+        exampleButtons(TRADES, change),
+        element('div', { className: 'fields' }, [field('Position', position, element('span')), ...controls.map(({ label }) => label)]),
+        chart,
+        element('table', { className: 'figures' }, [caption, body]),
+        story, limits,
+      ],
+      start: () => change({}),
+      draw,
+    };
+  }
+
+  function quoteSection() {
+    const { LIMITS, QUOTES, exercise, quote, splitOf } = OptionPlans;
+    const KINDS = [{ id: 'call', name: "Call : droit d'acheter" }, { id: 'put', name: 'Put : droit de vendre' }];
+    const chart = blankChart.cloneNode(true);
+    let place = null;
+    const kind = chooser(KINDS, (id) => change({ kind: id }));
+    const controls = sliders([
+      { part: 'spot', name: "Cours de l'action", range: LIMITS.spot, step: '0.5', show: oneEuro },
+      { part: 'strike', name: "Prix d'exercice", range: LIMITS.strike, step: '1', show: oneEuro },
+      { part: 'months', name: 'Temps restant', range: LIMITS.months, step: '1', show: (value) => `${value} mois` },
+      { part: 'volatility', name: 'Volatilité', range: LIMITS.volatility, step: '5', show: (value) => `${value} %` },
+      { part: 'rate', name: 'Taux sans risque', range: LIMITS.rate, step: '0.5', show: (value) => `${french(value, 1)} %` },
+    ], () => quotePlan, change);
+    const body = element('tbody');
+    const state = element('p', { attributes: { 'aria-live': 'polite' } });
+    const parity = element('p');
+
+    function draw() {
+      const [from, to] = LIMITS.price;
+      const { kind: shown, spot, strike } = quotePlan;
+      const points = Array.from({ length: (to - from) * 2 + 1 }, (_, index) => [index / 2, quote({ ...quotePlan, spot: index / 2 })[shown]]);
+      const corners = [from, strike, to].map((price) => [price, exercise(shown, price, strike)]);
+      const highest = Math.max(...[...points, ...corners].map(([, price]) => price));
+      place = plotFrame(chart, { range: LIMITS.price, lowest: 0, highest, up: `Prix du ${shown}`, across: "Cours de l'action aujourd'hui" });
+      if (!place) return;
+      const { price, exercise: now } = splitOf(quotePlan, shown);
+      chart.append(
+        zeroLine(place),
+        curveLine(place, 'compound', corners),
+        curveLine(place, 'simple', points),
+        cursorLine(place, spot),
+        curveDot(place, 'compound', spot, now),
+        curveDot(place, 'simple', spot, price),
+      );
+      chart.setAttribute('aria-valuenow', spot);
+      chart.setAttribute('aria-valuetext', `Cours ${oneEuro(spot)} : ${shown} à ${euros(price)}`);
+    }
+
+    function explain() {
+      const { kind: shown, spot, strike, months } = quotePlan;
+      const [call, put] = ['call', 'put'].map((name) => splitOf(quotePlan, name));
+      const { placed } = quote(quotePlan);
+      body.replaceChildren(...[
+        [[lineKey('simple'), 'Prix'], 'price'], [[lineKey('compound'), "Valeur d'exercice"], 'exercise'], [['Valeur temps'], 'time'],
+      ].map(([name, part]) => element('tr', {}, [
+        element('th', { attributes: { scope: 'row' } }, name),
+        ...[call, put].map((split) => element('td', { className: part === 'price' ? 'amount' : '', textContent: `${french(split[part], 2).replace(/^-(0,00)$/, '$1').replace('-', '−')}\u00a0€` })),
+      ])));
+      const chosen = shown === 'call' ? call : put;
+      const where = spot === strike ? 'à la monnaie' : chosen.exercise > 0 ? 'dans la monnaie' : 'hors de la monnaie';
+      const time = months === 0
+        ? "C'est le dernier jour\u00a0: il ne reste que la valeur d'exercice."
+        : chosen.time < -0.005
+          ? "Sa valeur temps est négative\u00a0: l'option européenne ne s'exerce qu'à l'échéance, et attendre cet argent coûte. C'est l'exception du chapitre 76."
+          : `L'écart entre les deux courbes est la valeur temps, ici ${euros(Math.max(0, chosen.time))}\u00a0: elle paie la possibilité que le cours bouge dans le bon sens.`;
+      state.textContent = `Le ${shown} est ${where}. ${time}`;
+      parity.textContent = `Parité put-call\u00a0: action + put = ${euros(spot + put.price)}, call + placement de ${euros(placed)} = ${euros(call.price + placed)}. Les deux côtés restent égaux, quels que soient les réglages.`;
+    }
+
+    function change(part) {
+      quotePlan = { ...quotePlan, ...part };
+      kind.value = quotePlan.kind;
+      controls.forEach(({ write }) => write());
+      explain();
+      draw();
+    }
+
+    slideAlong(chart, { range: LIMITS.price, place: () => place, current: () => quotePlan.spot, change: (spot) => change({ spot: Math.max(LIMITS.spot[0], spot) }) });
+    chart.setAttribute('aria-label', "Cours de l'action, sur la courbe du prix de l'option");
+    return {
+      nodes: [
+        element('h3', { textContent: "Ce que l'option vaut avant l'échéance" }),
+        element('p', { className: 'note', textContent: "Chapitres 76 et 77. Options européennes, action sans dividende. Augmentez la volatilité, puis réduisez le temps restant." }),
+        exampleButtons(QUOTES, change),
+        element('div', { className: 'fields' }, [field('Courbe affichée', kind, element('span')), ...controls.map(({ label }) => label)]),
+        chart,
+        element('table', { className: 'figures' }, [heads(['', 'Call', 'Put']), body]),
+        state, parity,
+        element('p', { className: 'note', textContent: "Le prix est la limite de l'arbre du chapitre 77 quand on multiplie les étapes\u00a0: la formule de Black, Scholes et Merton. Elle n'est pas à calculer au niveau I." }),
+      ],
+      start: () => change({}),
+      draw,
+    };
+  }
+
+  function mountOptions(root) {
+    const sections = [tradeSection(), quoteSection()];
+    root.replaceChildren(...sections.flatMap(({ nodes }) => nodes));
+    sections.forEach(({ start }) => start());
+    const watcher = new ResizeObserver(() => sections.forEach(({ draw }) => draw()));
+    watcher.observe(root);
+    return () => watcher.disconnect();
+  }
+
   const tools = [
     { id: 'exercises', title: 'Exercices du livre', mount: (root) => { mountExerciseList(root); return stopExercise; } },
     { id: 'interest', title: 'Intérêts', mount: mountInterest },
     { id: 'flows', title: 'Flux et NPV', mount: mountFlows },
+    { id: 'bond', title: 'Obligation', mount: mountBond },
+    { id: 'options', title: 'Option', mount: mountOptions },
     { id: 'journal', title: 'Journal', mount: mountJournal },
     { id: 'shortcuts', title: 'Raccourcis clavier', mount: mountShortcuts },
   ];

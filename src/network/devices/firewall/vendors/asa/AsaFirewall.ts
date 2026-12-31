@@ -19,6 +19,7 @@ import { AsaAccessPolicy } from './acl/AsaAccessPolicy';
 import { AsaServicePolicies } from './mpf/AsaServicePolicies';
 import { transportPorts } from '../../policy/probeFields';
 import { AsaVpn } from './vpn/AsaVpn';
+import { peerAddress } from '@/network/ipsec/IPSecEngine';
 import { AsaVpnSessions } from './vpn/AsaVpnSessions';
 import { ASA_PROFILE } from './AsaProfile';
 import { matchesAsaPassword } from './commands/AsaAdministration';
@@ -143,6 +144,10 @@ export class AsaFirewall extends Firewall {
     certificateFrom: (trustpoint, withChain) => this.pki().authenticationWith(trustpoint, withChain),
     certificateRulePermits: (map, index, certificate) => certificateMapPermits(this.pki().certificateMaps.filter(({ sequence }) => sequence === index), map, certificate),
     peerVerifier: () => this.pki().peerVerifier(),
+    pools: () => this.getModeCfgPool(),
+    nameifTowards: (peer) => this.getZoneTable().zoneOf(this.egressInterfaceOf(peerAddress(peer)) ?? '') ?? '',
+    proves: (method, user, password, from) => this.administrators().provesUser(method, user, password, from),
+    eapConversation: ({ group }) => { const servers = this.aaaServers().groups.get(group ?? ''); return servers?.protocol === 'radius' ? this.aaaServers().eapConversation(servers) : null; },
     flowOf: (packet) => {
       const { sourcePort = 0, destPort = 0, icmpType, icmpCode } = transportPorts(packet);
       return {
@@ -157,7 +162,7 @@ export class AsaFirewall extends Firewall {
   });
 
   private readonly tunnelSessions = new AsaVpnSessions({
-    engine: () => this.getIpsecEngine(), now: () => this.now(), groupOf: (peer) => this.vpn.groupOf(peer),
+    engine: () => this.getIpsecEngine(), now: () => this.now(), groupOf: (peer) => this.vpn.groupOf(peer), clientOf: (peer) => this.vpn.remoteAccess.clientOf(peer),
   });
 
   constructor(
@@ -183,6 +188,7 @@ export class AsaFirewall extends Firewall {
     this.factoryName = name;
     this.treatFlowsWith((flow) => this.policies.treat(flow));
     this.protectTrafficWith(this.vpn);
+    this.getIpsecEngine().setConfigMethod((peer, request, negotiated) => this.vpn.remoteAccess.answer(peer, request, negotiated));
     this.dhcpConfiguration.watch();
     this.dynamicNames.watch();
     this.snmpServer.watch();
@@ -196,6 +202,7 @@ export class AsaFirewall extends Firewall {
       if (!mine(event)) return;
       this.reportTunnel(event.payload.peerIp, false);
       this.tunnelSessions.closed(event.payload.peerIp, event.payload.reason);
+      if (event.payload.reason !== 'replaced') this.vpn.remoteAccess.release(event.payload.peerIp);
     });
     this.getBus().subscribe('ipsec.sa.installed', (event) => {
       if (!mine(event)) return;

@@ -18,6 +18,7 @@ export interface IkeSaView {
   readonly remoteAddress: string;
   readonly port: number;
   readonly state: string;
+  readonly aggressive: boolean;
   readonly established: boolean;
   readonly initiator: boolean;
   readonly encryption: string;

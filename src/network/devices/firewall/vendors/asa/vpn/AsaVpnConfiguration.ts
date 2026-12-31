@@ -1,3 +1,7 @@
+import type { IPAddress } from '@/network/core/types';
+import type { AsaAaaMethod } from '../AsaRunningState';
+import { DEFAULT_GROUP_POLICY, DEFAULT_POLICY_ATTRIBUTES, policyLines, type AsaGroupPolicy, type AsaUserAttributes, type ResolvedGroupPolicy } from './AsaGroupPolicies';
+
 export type IkeVersion = 1 | 2;
 
 export interface SecurityAssociationLimits {
@@ -80,16 +84,18 @@ export interface AsaTunnelGroup {
   remoteCertificate?: boolean;
   sendsChain?: boolean;
   keepalive?: AsaKeepalive;
+  addressPools?: Map<string, readonly string[]>;
+  authentication?: Map<string, AsaAaaMethod>;
+  userAuthentication?: Map<string, 'none' | 'xauth'>;
+  eap?: { readonly queryIdentity: boolean };
 }
 
-export type AsaMinutes = number | 'none';
+export interface AsaAddressPool { readonly first: IPAddress; readonly last: IPAddress; readonly mask?: string }
 
-export interface AsaGroupPolicy {
-  filter?: string | null;
-  idleMinutes?: AsaMinutes;
-  sessionMinutes?: AsaMinutes;
-  protocols?: readonly string[];
-}
+const perInterface = <Value>(word: string, values: ReadonlyMap<string, Value> | undefined, written: (value: Value) => string): string[] => (
+  [...values ?? []].map(([nameif, value]) => ` ${word} ${nameif === '' ? '' : `(${nameif}) `}${written(value)}`));
+
+export const methodWords = ({ group, local }: AsaAaaMethod): string => [...(group === undefined ? [] : [group]), ...(local ? ['LOCAL'] : [])].join(' ');
 
 export interface AsaTunnelInterface {
   source?: string;
@@ -101,25 +107,13 @@ export interface AsaTunnelInterface {
 
 export type AsaIsakmpIdentity = { readonly kind: 'auto' | 'address' | 'hostname' } | { readonly kind: 'key-id'; readonly value: string };
 
-export interface ResolvedGroupPolicy {
-  readonly filter: string | null;
-  readonly idleMinutes: AsaMinutes;
-  readonly sessionMinutes: AsaMinutes;
-  readonly protocols: readonly string[];
-}
-
 export const DEFAULT_L2L_GROUP = 'DefaultL2LGroup';
 export const DEFAULT_RA_GROUP = 'DefaultRAGroup';
 export const BUILT_IN_TUNNEL_GROUPS: Readonly<Record<string, string>> = Object.freeze({
   [DEFAULT_L2L_GROUP]: 'ipsec-l2l', [DEFAULT_RA_GROUP]: 'remote-access', DefaultWEBVPNGroup: 'webvpn',
 });
-export const DEFAULT_GROUP_POLICY = 'DfltGrpPolicy';
 export const DEFAULT_IPSEC_LIMITS = Object.freeze({ seconds: 28800, kilobytes: 4608000 });
 export const DEFAULT_KEEPALIVE: Readonly<AsaKeepalive> = Object.freeze({ disabled: false, threshold: 10, retry: 2 });
-
-const DEFAULT_POLICY_ATTRIBUTES: ResolvedGroupPolicy = Object.freeze({
-  filter: null, idleMinutes: 30, sessionMinutes: 'none', protocols: Object.freeze(['ikev1', 'ikev2']),
-});
 
 const SECRET = /^(key chain .*(?:\n .*)*)|^( key | ikev[12] (?:(?:local|remote)-authentication )?pre-shared-key (?:hex )?|failover (?:key|ipsec pre-shared-key) )\S.*$/gm;
 
@@ -165,6 +159,8 @@ export class AsaVpnConfiguration {
   readonly tunnelGroups = new Map<string, AsaTunnelGroup>(Object.entries(BUILT_IN_TUNNEL_GROUPS).map(([name, type]) => [name, { type }]));
   readonly groupPolicies = new Map<string, AsaGroupPolicy>([[DEFAULT_GROUP_POLICY, {}]]);
   readonly tunnels = new Map<string, AsaTunnelInterface>();
+  readonly pools = new Map<string, AsaAddressPool>();
+  readonly userAttributes = new Map<string, AsaUserAttributes>();
   identity: AsaIsakmpIdentity = { kind: 'auto' };
   aggressiveRefused = false;
   groupRules: AsaGroupRule[] = [];
@@ -177,13 +173,24 @@ export class AsaVpnConfiguration {
     return this.tunnelGroups.get(peer)?.type === 'ipsec-l2l' ? peer : DEFAULT_L2L_GROUP;
   }
 
-  policyOf(group: string): ResolvedGroupPolicy {
-    const inherited = { ...DEFAULT_POLICY_ATTRIBUTES, ...this.groupPolicies.get(DEFAULT_GROUP_POLICY) };
-    return { ...inherited, ...this.groupPolicies.get(this.tunnelGroups.get(group)?.policy ?? DEFAULT_GROUP_POLICY) };
+  policyNameOf(group: string, user?: string): string { return this.userAttributes.get(user ?? '')?.groupPolicy ?? this.tunnelGroups.get(group)?.policy ?? DEFAULT_GROUP_POLICY; }
+
+  policyOf(group: string, user?: string): ResolvedGroupPolicy {
+    const layers = [this.groupPolicies.get(DEFAULT_GROUP_POLICY), this.groupPolicies.get(this.policyNameOf(group, user)), this.userAttributes.get(user ?? '')];
+    return layers.reduce<ResolvedGroupPolicy>((resolved, layer) => ({ ...resolved, ...Object.fromEntries(Object.entries(layer ?? {}).filter(([, value]) => value !== undefined)) }), DEFAULT_POLICY_ATTRIBUTES);
   }
 
+  authenticationMethods(): readonly AsaAaaMethod[] { return [...this.tunnelGroups.values()].flatMap(({ authentication }) => [...authentication?.values() ?? []]); }
+
+  poolInUse(name: string): boolean {
+    return [...this.tunnelGroups.values()].some(({ addressPools }) => [...addressPools?.values() ?? []].some((names) => names.includes(name)))
+      || [...this.groupPolicies.values(), ...this.userAttributes.values()].some(({ addressPools }) => addressPools?.includes(name) === true);
+  }
+
+  poolLines(): string[] { return [...this.pools].map(([name, { first, last, mask }]) => `ip local pool ${name} ${first}-${last}${mask === undefined ? '' : ` mask ${mask}`}`); }
+
   accessListsUsed(): readonly string[] {
-    const filters = [...this.groupPolicies.values()].flatMap(({ filter }) => filter ?? []);
+    const filters = [...this.groupPolicies.values(), ...this.userAttributes.values()].flatMap(({ filter, splitList }) => [filter, splitList].filter((name): name is string => typeof name === 'string'));
     return [...new Set([...this.cryptoAccessLists(), ...filters])];
   }
 
@@ -278,12 +285,7 @@ export class AsaVpnConfiguration {
 
   groupPolicyLines(): string[] {
     return [...this.groupPolicies].flatMap(([name, policy]) => {
-      const minutes = (word: string, value: AsaMinutes | undefined): string[] => (value === undefined ? [] : [` ${word} ${value}`]);
-      const attributes = [
-        ...minutes('vpn-idle-timeout', policy.idleMinutes), ...minutes('vpn-session-timeout', policy.sessionMinutes),
-        ...(policy.filter === undefined ? [] : [` vpn-filter ${policy.filter === null ? 'none' : `value ${policy.filter}`}`]),
-        ...(policy.protocols === undefined ? [] : [` vpn-tunnel-protocol ${policy.protocols.join(' ')} `]),
-      ];
+      const attributes = policyLines(policy);
       return [
         ...(name === DEFAULT_GROUP_POLICY ? [] : [`group-policy ${name} internal`]),
         ...(attributes.length === 0 ? [] : [`group-policy ${name} attributes`, ...attributes]),
@@ -305,6 +307,10 @@ export class AsaVpnConfiguration {
   tunnelGroupLines(): string[] {
     return [...this.tunnelGroups].flatMap(([name, group]) => {
       const { keepalive } = group;
+      const general = [
+        ...perInterface('address-pool', group.addressPools, (names) => names.join(' ')), ...perInterface('authentication-server-group', group.authentication, methodWords),
+        ...(group.policy === undefined ? [] : [` default-group-policy ${group.policy}`]),
+      ];
       const ipsec = [
         ...(group.ikev1Key === undefined ? [] : [` ikev1 pre-shared-key ${group.ikev1Key}`]),
         ...(group.sendsChain ? [' chain'] : []),
@@ -312,12 +318,14 @@ export class AsaVpnConfiguration {
         ...(keepalive === undefined ? [] : [` isakmp keepalive ${keepalive.disabled ? 'disable' : `threshold ${keepalive.threshold} retry ${keepalive.retry}`}`]),
         ...(group.remoteKey === undefined ? [] : [` ikev2 remote-authentication ${keyWords(group.remoteKey)}`]),
         ...(group.remoteCertificate ? [' ikev2 remote-authentication certificate'] : []),
+        ...(group.eap === undefined ? [] : [` ikev2 remote-authentication eap${group.eap.queryIdentity ? ' query-identity' : ''}`]),
+        ...perInterface('ikev1 user-authentication', group.userAuthentication, (value) => value),
         ...(group.localTrustpoint === undefined ? [] : [` ikev2 local-authentication certificate ${group.localTrustpoint}`]),
         ...(group.localKey === undefined ? [] : [` ikev2 local-authentication ${keyWords(group.localKey)}`]),
       ];
       return [
         ...(name in BUILT_IN_TUNNEL_GROUPS ? [] : [`tunnel-group ${name} type ${group.type}`]),
-        ...(group.policy === undefined ? [] : [`tunnel-group ${name} general-attributes`, ` default-group-policy ${group.policy}`]),
+        ...(general.length === 0 ? [] : [`tunnel-group ${name} general-attributes`, ...general]),
         ...(ipsec.length === 0 ? [] : [`tunnel-group ${name} ipsec-attributes`, ...ipsec]),
       ];
     });

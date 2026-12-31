@@ -23,6 +23,7 @@ export const ASA_VOCABULARY: Readonly<Record<AsaMode, readonly string[]>> = Obje
   'config-router-rip': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-router-bgp': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-router-bgp-af': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-router-bgp-af6': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-time-range': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-dns-server-group': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-cmap': Object.freeze(['end', 'exit', 'logout', 'quit']),

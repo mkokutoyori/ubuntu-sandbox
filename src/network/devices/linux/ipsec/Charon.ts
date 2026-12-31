@@ -11,6 +11,7 @@ import { isIkeExchange, type IkeExchangeKind, type IkeExchangeMessage } from '..
 import type {
   CryptoMapEntry, EapClientCredentials, EapRequestSeen, IkeConfigReply, IkeConfigRequest, IPSec_SA, SATrafficSelector,
 } from '../../../ipsec/IPSecTypes';
+import { EAP_METHOD } from '../../../ipsec/Ikev2Eap';
 import type { IkeCertAuthConfig } from '../../../ipsec/IkeCertAuthConfig';
 import { CertificateVerifier, type VerificationResult } from '../../../pki/CertificateVerifier';
 import type { PkiPrivateKey } from '../../../pki/PkiKeyPair';
@@ -67,7 +68,10 @@ const CHARON_CONF_PATH = '/etc/strongswan.d/charon.conf';
 const STRONGSWAN_CONF_PATH = '/etc/strongswan.conf';
 const DEFAULT_NAT_KEEPALIVE = 20;
 const AUTHENTICATION_REASONS = /PSK mismatch|AUTHENTICATION_FAILED|Certificate|Peer ID|TS_UNACCEPTABLE|No matching transform/;
-const EAP_CLIENT_METHODS: ReadonlySet<string> = new Set(['eap', 'eap-mschapv2']);
+const EAP_CLIENT_METHODS: ReadonlySet<string> = new Set([EAP_METHOD, 'eap-mschapv2']);
+const EAP_METHOD_NAMES: Readonly<Record<string, string>> = Object.freeze({
+  'md5-challenge': 'EAP_MD5', gtc: 'EAP_GTC', tls: 'EAP_TLS', ttls: 'EAP_TTLS', peap: 'EAP_PEAP',
+});
 const MSCHAPV2_ERROR_NAMES: Readonly<Record<number, string>> = Object.freeze({
   646: 'ERROR_RESTRICTED_LOGON_HOURS', 647: 'ERROR_ACCT_DISABLED', 648: 'ERROR_PASSWD_EXPIRED',
   649: 'ERROR_NO_DIALIN_PERMISSION', 691: 'ERROR_AUTHENTICATION_FAILURE', 709: 'ERROR_CHANGING_PASSWORD',
@@ -212,6 +216,18 @@ interface ResolvedConn {
 export interface UpOutcome {
   readonly lines: string[];
   readonly established: boolean;
+}
+
+interface Conclusion {
+  readonly lines: CharonLine[];
+  readonly established: boolean;
+}
+
+type Concluding<T> = T | Promise<T>;
+export type Initiation = Concluding<UpOutcome>;
+
+function onceConcluded<T, R>(outcome: Concluding<T>, proceed: (outcome: T) => R): Concluding<R> {
+  return outcome instanceof Promise ? outcome.then(proceed) : proceed(outcome);
 }
 
 function parseDuration(text: string | undefined, fallback: number): number {
@@ -459,10 +475,10 @@ export class Charon {
 
   private persist(name: string): void {
     if (this.sas.some(sa => sa.children.some(child => child.name === name))) return;
-    const outcome = this.up(name);
-    const conn = this.connection(name);
-    const forever = conn?.settings.get('keyingtries') === '%forever';
-    if (!outcome.established && forever) this.later(RETRANSMISSION_SECONDS * 1000, () => this.persist(name));
+    onceConcluded(this.up(name), ({ established }) => {
+      const forever = this.connection(name)?.settings.get('keyingtries') === '%forever';
+      if (!established && forever) this.later(RETRANSMISSION_SECONDS * 1000, () => this.persist(name));
+    });
   }
 
   route(name: string): string[] {
@@ -594,11 +610,10 @@ export class Charon {
     });
   }
 
-  up(name: string, resolvedPeer?: IPAddress | null): UpOutcome {
+  up(name: string, resolvedPeer?: IPAddress | null): Initiation {
     const thread = this.nextWorkerThread();
     this.publish(thread, [beforeStrokeListens(dbg1('CFG', `received stroke: initiate '${name}'`))]);
-    const outcome = this.initiate(name, resolvedPeer);
-    return { lines: this.publish(thread, outcome.lines), established: outcome.established };
+    return onceConcluded(this.initiate(name, resolvedPeer), ({ lines, established }) => ({ lines: this.publish(thread, lines), established }));
   }
 
   private acquire(policy: XfrmPolicy, packet: IPv4Packet): void {
@@ -611,7 +626,7 @@ export class Charon {
       this.publish(this.nextWorkerThread(), [dbg1('CFG', `trap not found, unable to acquire reqid ${reqid}`)]);
       return;
     }
-    this.publish(this.nextWorkerThread(), this.initiate(name).lines);
+    onceConcluded(this.initiate(name), ({ lines }) => this.publish(this.nextWorkerThread(), lines));
   }
 
   private flowText(packet: IPv4Packet, side: 'source' | 'destination'): string {
@@ -627,7 +642,7 @@ export class Charon {
     return `${host}[${protocol}/${this.host.serviceName(port, protocol) ?? port}]`;
   }
 
-  private initiate(name: string, resolvedPeer?: IPAddress | null): { lines: CharonLine[]; established: boolean } {
+  private initiate(name: string, resolvedPeer?: IPAddress | null): Concluding<Conclusion> {
     const engine = this.engine;
     const conn = this.connection(name);
     if (engine === null || conn === undefined) {
@@ -732,81 +747,89 @@ export class Charon {
 
     if (egress === null) return fail();
     const showsAuth = resolved.version === 2 && !eapRound;
-    const ownAuth = (): CharonLine[] => (!showsAuth ? [] : [
-      dbg1('IKE', `authentication of '${localId}' (myself) with ${credential === null ? PSK_METHOD
-        : `${signatureNamesOf(credential.certificate).authMethod} successful`}`),
-      ...(credential === null && psk === null ? [] : [dbg0('IKE', `establishing CHILD_SA ${name}{${this.nextChildId}}${this.traps.has(name)
-        ? ` reqid ${this.traps.get(name)?.policies.endpoints.reqid}` : ''}`)]),
-    ]);
-    if (showsAuth) {
-      const beforeSilence = lines.length;
-      let sent = 0;
-      while (sent < RETRANSMIT_TRIES && engine.repeatUnansweredRequest(peer.toString())) lines.push(retransmitLine(++sent, 1));
-      if (sent > 0 && !engine.hasIkeSA(peer.toString())) {
-        lines.splice(beforeSilence, 0, dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`), ...ownAuth());
-        lines.push(dbg1('IKE', `giving up after ${RETRANSMIT_TRIES} retransmits`), dbg1('IKE', 'establishing IKE_SA failed, peer not responding'));
+    const conclude = (): Conclusion => {
+      const ownAuth = (): CharonLine[] => (!showsAuth ? [] : [
+        dbg1('IKE', `authentication of '${localId}' (myself) with ${credential === null ? PSK_METHOD
+          : `${signatureNamesOf(credential.certificate).authMethod} successful`}`),
+        ...(credential === null && psk === null ? [] : [dbg0('IKE', `establishing CHILD_SA ${name}{${this.nextChildId}}${this.traps.has(name)
+          ? ` reqid ${this.traps.get(name)?.policies.endpoints.reqid}` : ''}`)]),
+      ]);
+      if (showsAuth) {
+        const beforeSilence = lines.length;
+        let sent = 0;
+        while (sent < RETRANSMIT_TRIES && engine.repeatUnansweredRequest(peer.toString())) lines.push(retransmitLine(++sent, 1));
+        if (sent > 0 && !engine.hasIkeSA(peer.toString())) {
+          lines.splice(beforeSilence, 0, dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`), ...ownAuth());
+          lines.push(dbg1('IKE', `giving up after ${RETRANSMIT_TRIES} retransmits`), dbg1('IKE', 'establishing IKE_SA failed, peer not responding'));
+          return fail();
+        }
+      }
+      if (!engine.hasIkeSA(peer.toString()) && authLines.length > 0) {
+        lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`), ...ownAuth(), ...authLines,
+          ...addressRefusal(engine.ikeFailureReason(peer.toString()) ?? ''));
         return fail();
       }
-    }
-    if (!engine.hasIkeSA(peer.toString()) && authLines.length > 0) {
-      lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`), ...ownAuth(), ...authLines,
-        ...addressRefusal(engine.ikeFailureReason(peer.toString()) ?? ''));
-      return fail();
-    }
-    if (!engine.hasIkeSA(peer.toString())) {
-      const reason = engine.ikeFailureReason(peer.toString()) ?? '';
-      if (AUTHENTICATION_REASONS.test(reason)) {
-        lines.push(...(resolved.version === 2 ? [dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`)] : []),
-          ...ownAuth());
+      if (!engine.hasIkeSA(peer.toString())) {
+        const reason = engine.ikeFailureReason(peer.toString()) ?? '';
+        if (AUTHENTICATION_REASONS.test(reason)) {
+          lines.push(...(resolved.version === 2 ? [dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`)] : []),
+            ...ownAuth());
+        }
+        lines.push(...this.refusal(conn, resolved.version, reason, credential === null ? psk : CERTIFICATE_AUTHENTICATED, localId, egress,
+          remoteId, peer, xauthIdentity, xauthSecret));
+        return fail();
       }
-      lines.push(...this.refusal(conn, resolved.version, reason, credential === null ? psk : CERTIFICATE_AUTHENTICATED, localId, egress,
-        remoteId, peer, xauthIdentity, xauthSecret));
-      return fail();
-    }
 
-    const ikeProposal = this.selectedIke(engine, resolved, peer.toString());
-    lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(ikeProposal)}`), ...ownAuth());
-    if (credential !== null) lines.push(...authLines);
-    else if (showsAuth) lines.push(dbg1('IKE', `authentication of '${serverId}' with ${PSK_METHOD} successful`));
-    if (xauthIdentity !== null) lines.push(dbg1('IKE', `XAuth authentication of '${xauthIdentity}' (myself) successful`));
-    if (eapRound) {
-      lines.push(...authLines, dbg1('IKE', 'EAP method EAP_MSCHAPV2 succeeded, MSK established'),
-        dbg1('IKE', `authentication of '${localId}' (myself) with EAP`),
-        dbg1('IKE', `authentication of '${serverId}' with EAP successful`));
-    }
+      const ikeProposal = this.selectedIke(engine, resolved, peer.toString());
+      lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(ikeProposal)}`), ...ownAuth());
+      if (credential !== null) lines.push(...authLines);
+      else if (showsAuth) lines.push(dbg1('IKE', `authentication of '${serverId}' with ${PSK_METHOD} successful`));
+      if (xauthIdentity !== null) lines.push(dbg1('IKE', `XAuth authentication of '${xauthIdentity}' (myself) successful`));
+      if (eapRound) {
+        lines.push(...authLines, dbg1('IKE', 'EAP method EAP_MSCHAPV2 succeeded, MSK established'),
+          dbg1('IKE', `authentication of '${localId}' (myself) with EAP`),
+          dbg1('IKE', `authentication of '${serverId}' with EAP successful`));
+      }
 
-    const reply = engine.configReplyFor(peer.toString());
-    const dnsServers: IPAddress[] = [];
-    const configured: CharonLine[] = [];
-    let virtualIp: IPAddress | null = null;
-    if (wantsVirtualIp && reply !== undefined) {
-      for (const server of reply.dnsServers ?? []) {
-        if (!IPAddress.isValid(server)) continue;
-        const address = new IPAddress(server);
-        configured.push(dbg1('IKE', this.installDns(address)));
-        dnsServers.push(address);
+      const reply = engine.configReplyFor(peer.toString());
+      const dnsServers: IPAddress[] = [];
+      const configured: CharonLine[] = [];
+      let virtualIp: IPAddress | null = null;
+      if (wantsVirtualIp && reply !== undefined) {
+        for (const server of reply.dnsServers ?? []) {
+          if (!IPAddress.isValid(server)) continue;
+          const address = new IPAddress(server);
+          configured.push(dbg1('IKE', this.installDns(address)));
+          dnsServers.push(address);
+        }
+        if (IPAddress.isValid(reply.address)) {
+          virtualIp = new IPAddress(reply.address);
+          configured.push(dbg1('IKE', `installing new virtual IP ${virtualIp}`));
+          this.host.addVirtualIp(egress.interfaceName, virtualIp);
+        }
       }
-      if (IPAddress.isValid(reply.address)) {
-        virtualIp = new IPAddress(reply.address);
-        configured.push(dbg1('IKE', `installing new virtual IP ${virtualIp}`));
-        this.host.addVirtualIp(egress.interfaceName, virtualIp);
+      const ikeSa = this.establish(engine, resolved, lines, {
+        key: peer.toString(), uniqueId, initiator: true, peer, localHost: egress.sourceIp, localId, remoteId: serverId, egress, proposal: ikeProposal,
+        localRounds, virtualIp, remoteXauthId: null, lease: null, dnsServers,
+      });
+      lines.push(...configured);
+      if (!this.adoptChild(engine, ikeSa, lines)) {
+        ikeSa.childInAuthentication = false;
+        lines.push(...this.childRefusal(engine, ikeSa.version, peer.toString()));
+        return fail();
       }
-    }
-    const ikeSa = this.establish(engine, resolved, lines, {
-      key: peer.toString(), uniqueId, initiator: true, peer, localHost: egress.sourceIp, localId, remoteId: serverId, egress, proposal: ikeProposal,
-      localRounds, virtualIp, remoteXauthId: null, lease: null, dnsServers,
+      lines.push(strokeReply(`connection '${name}' established successfully`));
+      return { lines, established: true };
+    };
+    if (showsAuth || !engine.isAwaitingPeer(peer.toString())) return conclude();
+    this.initiating.set(peer.toString(), { lines, opening });
+    return engine.awaitIke(peer.toString()).then(() => {
+      this.initiating.delete(peer.toString());
+      return conclude();
     });
-    lines.push(...configured);
-    if (!this.adoptChild(engine, ikeSa, lines)) {
-      ikeSa.childInAuthentication = false;
-      lines.push(...this.childRefusal(engine, ikeSa.version, peer.toString()));
-      return fail();
-    }
-    lines.push(strokeReply(`connection '${name}' established successfully`));
-    return { lines, established: true };
   }
 
-  private initiateChild(engine: IPSecEngine, ike: IkeSa, resolved: ResolvedConn): { lines: CharonLine[]; established: boolean } {
+  private initiateChild(engine: IPSecEngine, ike: IkeSa, resolved: ResolvedConn): Conclusion {
     const { name } = resolved.conn;
     const peer = ike.key;
     const reqid = this.traps.get(name)?.policies.endpoints.reqid;
@@ -881,7 +904,7 @@ export class Charon {
       const names = new Set([sa.resolved.conn.name, ...sa.children.map(child => child.name)]);
       engine.clearSAsForPeer(sa.key, 'manual');
       this.release(sa);
-      for (const name of names) this.publish(thread, this.initiate(name).lines);
+      for (const name of names) onceConcluded(this.initiate(name), ({ lines }) => this.publish(thread, lines));
       return;
     }
     if (this.exchangeWith(sa, () => engine.renewIkeSA(sa.key))) this.ikeRekeyed(sa, true);
@@ -1586,6 +1609,7 @@ export class Charon {
     const local = this.configuredLocal(conn);
     const remote = this.configuredRemote(conn);
     const assigned = exchange === null ? null : this.halfOpen.get(exchange.peer.toString())?.lease ?? null;
+    entry.offersAssignedSource = resolved.version === 1 && local === null;
     entry.trafficSelectors = remote === null && peer === null && assigned === null && local === null ? undefined
       : engineSelectors(local, remote, resolved.version);
     return entry;
@@ -1641,7 +1665,7 @@ export class Charon {
         learnedServer(serverId);
         return this.serverRefusal(conn, cert, serverId, required, lines);
       },
-      onRequest: (request) => this.eapRequestSeen(request, eapIdentity, serverId, secret() !== null, lines, () => {
+      onRequest: (request) => this.eapRequestSeen(request, authRoundsOf(conn, 'left')[0].method.toLowerCase(), eapIdentity, serverId, secret() !== null, lines, () => {
         const first = !methodStarted;
         methodStarted = true;
         return first;
@@ -1684,7 +1708,7 @@ export class Charon {
   }
 
   private eapRequestSeen(
-    request: EapRequestSeen, eapIdentity: string, serverId: string, hasSecret: boolean, lines: CharonLine[],
+    request: EapRequestSeen, configured: string, eapIdentity: string, serverId: string, hasSecret: boolean, lines: CharonLine[],
     firstOfMethod: () => boolean,
   ): boolean {
     const id = `0x${hex(request.identifier, 2).toUpperCase()}`;
@@ -1692,7 +1716,13 @@ export class Charon {
       lines.push(dbg1('IKE', `server requested EAP_IDENTITY (id ${id}), sending '${eapIdentity}'`));
       return true;
     }
-    if (request.eapType !== 'mschapv2') return false;
+    if (request.eapType !== 'mschapv2') {
+      const asked = EAP_METHOD_NAMES[request.eapType];
+      if (asked === undefined) return false;
+      lines.push(dbg1('IKE', `server requested ${asked} authentication (id ${id})`),
+        dbg1('IKE', configured === EAP_METHOD ? 'EAP method not supported, sending EAP_NAK' : 'requesting EAP_MSCHAPV2 authentication, sending EAP_NAK'));
+      return true;
+    }
     if (firstOfMethod()) lines.push(dbg1('IKE', `server requested EAP_MSCHAPV2 authentication (id ${id})`));
     const frame = parseMschapv2Frame(request.mschapv2Data ?? '');
     const tokens = frame === null ? [] : bytesToUtf8(frame.body).split(' ');
