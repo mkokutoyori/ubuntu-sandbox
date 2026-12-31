@@ -52,6 +52,7 @@ export const ASA_VOCABULARY: Readonly<Record<AsaMode, readonly string[]>> = Obje
   'config-keychain': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-keychain-key': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-bfd': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-dhcpv6': Object.freeze(['end', 'exit', 'logout', 'quit']),
 });
 
 export const ASA_COMMAND_HELP: Readonly<Record<string, string>> = Object.freeze({

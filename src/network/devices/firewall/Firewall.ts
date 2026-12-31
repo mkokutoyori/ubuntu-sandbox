@@ -176,6 +176,7 @@ import type { PasswordHistory } from './identity/PasswordHistory';
 import { FirewallIpv6, probeOf } from './l3/FirewallIpv6';
 import { FirewallNat66, type Nat66Rules } from './nat/FirewallNat66';
 import type { PolicyDecision } from './policy/PolicyEvaluator';
+import type { Dhcpv6RelayBindings, Dhcpv6RelayDestination } from '@/network/dhcpv6/Dhcpv6RelayBindings';
 import { FirewallDhcp6, type Dhcp6Scope } from './l3/FirewallDhcp6';
 import type { PolicyProbe } from './policy/PolicyProbe';
 import { FirewallPing6 } from './diag/FirewallPing6';
@@ -462,7 +463,9 @@ export class Firewall extends Equipment {
     sessions: (iface) => this.vdoms.contextOfInterface(iface).sessions,
     dhcpv6Server: () => this.dhcp6.getServer(),
     dhcpv6PoolFor: (iface) => this.dhcp6.poolOfInterface(iface),
-    deliverUdp: (iface, packet, udp) => this.bfdClaims(iface, packet.sourceIP.withScopeId(null).toString(), udp, packet.hopLimit) || this.dnsServer.handleUdp(iface, packet, udp),
+    deliverUdp: (iface, packet, udp) => this.bfdClaims(iface, packet.sourceIP.withScopeId(null).toString(), udp, packet.hopLimit) || this.claimsDhcpv6(iface, packet, udp) || this.dnsServer.handleUdp(iface, packet, udp),
+    dhcpv6RelayTo: (iface) => this.dhcpv6RelayTo(iface),
+    dhcpv6RelayBindings: () => this.dhcpv6RelayBindings(),
     deliverOspfv3: (iface, packet) => { if (this.runsRoutingDaemons()) this.l3.routingForInterface(iface).getOspf6().receive(iface, packet); },
     nat64Forward: (ingress, packet) => this.nat64.forward6(ingress, packet) || this.nat46.forward6(ingress, packet),
     nat66Ingress: (packet, ingress) => this.nat66.ingress(packet, ingress),
@@ -3616,6 +3619,12 @@ export class Firewall extends Equipment {
     const udp = packet.payload as UDPPacket | undefined;
     return udp?.type === 'udp' && this.bfdClaims(iface, packet.sourceIP.toString(), udp, packet.ttl);
   }
+
+  protected claimsDhcpv6(_iface: string, _packet: IPv6Packet, _udp: UDPPacket): boolean { return false; }
+
+  protected dhcpv6RelayTo(_iface: string): readonly Dhcpv6RelayDestination[] { return []; }
+
+  protected dhcpv6RelayBindings(): Dhcpv6RelayBindings | undefined { return undefined; }
 
   protected countsUnexpectedBfd(): boolean { return false; }
 

@@ -15,7 +15,7 @@ import { ipv6FromBigInt, ipv6ToBigInt } from '../core/Ipv6Arithmetic';
 import {
   DHCPv6PoolConfig, DHCPv6Binding, DHCPv6SolicitParams, DHCPv6RequestParams,
   DHCPv6LeaseResult, DHCPv6ReleaseParams, DHCPv6AddressRange, createDefaultDHCPv6Pool,
-  DHCPv6PrefixBinding, DHCPv6StaticDelegation, DHCPv6Reservation, DHCPv6RelayPath,
+  DHCPv6PrefixBinding, DHCPv6StaticDelegation, DHCPv6Reservation, DHCPv6RelayPath, type DHCPv6MessageType,
 } from './types';
 
 const RANGE_SCAN_LIMIT = 65536;
@@ -200,6 +200,12 @@ export class DHCPv6Server {
   selectPool(anchor?: string, explicitPoolName?: string): DHCPv6PoolConfig | undefined {
     return this.resolvePools(anchor, explicitPoolName)[0];
   }
+
+  private readonly messageCounts = new Map<DHCPv6MessageType, number>();
+
+  countMessage(type: DHCPv6MessageType): void { this.messageCounts.set(type, this.messageCount(type) + 1); }
+  messageCount(type: DHCPv6MessageType): number { return this.messageCounts.get(type) ?? 0; }
+  clearMessageCounters(): void { this.messageCounts.clear(); }
 
   setClock(clock: () => number): void { this.clock = clock; }
 

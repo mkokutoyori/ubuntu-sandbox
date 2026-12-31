@@ -179,6 +179,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
     if (this.fw.tunnelInterface(iface)) return this.siteToSite.shutdownTunnel(down);
     this.fw.setInterfaceUp(iface, !down);
     if (!down) this.fw.dhcpService().askForLease(iface);
+    if (!down) this.fw.dhcp6Service().attach(iface);
     return '';
   }
 
