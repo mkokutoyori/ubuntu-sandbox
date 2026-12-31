@@ -1,12 +1,14 @@
 import { inSameSubnet } from '@/network/core/ip';
+import { SubnetMask } from '@/network/core/types';
 import type { AsaFirewall } from '../AsaFirewall';
 import { areaKey, ospfConfigurationOf, ospfInterfaceLines, ospfRouterLines, type AsaNamedPort, type AsaOspfProcess } from './AsaOspfState';
-import { BGP_DEFAULTS, EIGRP_DEFAULTS, RIP_DEFAULTS } from '../../../routing/DynamicRoutingTypes';
+import { BGP_DEFAULTS, EIGRP_DEFAULTS, RIP_DEFAULTS, type NamedRouteFilter } from '../../../routing/DynamicRoutingTypes';
 import { eigrpConfigurationOf, eigrpInterfaceLines, eigrpRouterLines, MICROSECONDS_PER_DELAY_UNIT } from './AsaEigrpState';
 import { ripConfigurationOf, ripInterfaceLines, ripRouterLines } from './AsaRipState';
-import { bgpConfigurationOf, bgpRouterLines } from './AsaBgpState';
+import { bgpAccessLists, bgpConfigurationOf, bgpRouterLines } from './AsaBgpState';
 import type { AsaRunningRouters } from './redistributedSource';
 import { ospf6ConfigurationOf, type AsaOspf6Interface, type AsaOspf6Process } from './AsaOspf6State';
+import { AsaBgpLists } from './AsaBgpLists';
 import { AsaKeyChains } from './AsaKeyChains';
 import { AsaRouteMaps } from './AsaRouteMaps';
 import { AsaRoutingState } from './AsaRoutingState';
@@ -22,14 +24,19 @@ export class AsaRouting {
   readonly bfdTimers = new Map<string, { readonly txMs: number; readonly rxMs: number; readonly multiplier: number }>();
   readonly ospf6Interfaces = new Map<string, AsaOspf6Interface>();
   private appliedOspf6 = '';
+  private compiledFilters = '';
   readonly routeMaps: AsaRouteMaps;
   readonly keyChains: AsaKeyChains;
+  readonly bgpLists: AsaBgpLists;
 
   constructor(private readonly fw: AsaFirewall) {
+    this.bgpLists = new AsaBgpLists(() => fw.getRouting());
     this.keyChains = new AsaKeyChains({ localMs: () => fw.localNow(), utcMs: () => fw.deviceClock().utcMs(fw.localNow()) });
     this.routeMaps = new AsaRouteMaps({
       addressPasses: (acl, address, mask) => fw.accessPolicy().admitsRoute(acl, address, mask),
       prefixLists: () => fw.getRouting().getPrefixLists(), nameOf: (port) => fw.getZoneTable().zoneOf(port),
+      asPathPasses: (list, asPath) => fw.getRouting().getAsPathLists().get(list)?.evaluate(asPath) === 'permit',
+      communitiesPass: (list, communities, exact) => fw.getRouting().getCommunityLists().get(list)?.evaluate(communities, exact) === 'permit',
     });
   }
 
@@ -38,6 +45,29 @@ export class AsaRouting {
     this.routeMaps.install(this.fw.getRouting().getRoutePolicies());
     this.fw.getRouting().refreshOspfPolicies();
     this.refresh();
+  }
+
+  accessListsUsed(): readonly string[] { return [...this.routeMaps.accessListsUsed(), ...this.filteringLists()]; }
+
+  private filteringLists(): readonly string[] {
+    return [...(this.state.bgp === undefined ? [] : bgpAccessLists(this.state.bgp))];
+  }
+
+  private compileFilters(): void {
+    const wanted = this.filteringLists().join(' ');
+    if (wanted === this.compiledFilters) return;
+    this.compiledFilters = wanted;
+    this.fw.accessPolicy().refresh();
+  }
+
+  routeFilter(name: string): NamedRouteFilter {
+    const policy = this.fw.accessPolicy();
+    return { name, permits: (network, mask) => policy.lists.get(name) === undefined || policy.admitsRoute(name, network, mask) };
+  }
+
+  prefixFilter(name: string): NamedRouteFilter {
+    const listed = () => this.fw.getRouting().getPrefixLists().get(name);
+    return { name: `prefix ${name}`, permits: (network, mask) => listed() === undefined || listed()!.evaluate(network, new SubnetMask(mask).toCIDR()) === 'permit' };
   }
 
   ports(): readonly AsaNamedPort[] {
@@ -90,7 +120,8 @@ export class AsaRouting {
 
   applyBgp(): void {
     const process = this.state.bgp;
-    const configuration = process === undefined ? BGP_DEFAULTS : bgpConfigurationOf(process, this.running());
+    this.compileFilters();
+    const configuration = process === undefined ? BGP_DEFAULTS : bgpConfigurationOf(process, this.running(), { byAccessList: (acl) => this.routeFilter(acl), byPrefixList: (list) => this.prefixFilter(list) });
     const watched = (ip: string): boolean => this.bfdTimers.has(this.fw.egressInterfaceOf(ip) ?? '');
     this.fw.applyBgpWithBfd({ ...configuration, neighbours: configuration.neighbours.map((peer) => ({ ...peer, bfd: peer.bfd === true && watched(peer.ip) })) });
     if (this.bfdTimers.size === 0) return;

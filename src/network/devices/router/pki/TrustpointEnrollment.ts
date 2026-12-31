@@ -14,7 +14,8 @@ import { parseEnrollmentUrl, type PkiEnrollmentClient } from './PkiEnrollmentCli
 
 export interface PkiStore {
   readonly pkiTrustpoints: ReadonlyMap<string, PkiTrustpoint>;
-  readonly ecKeys: readonly CryptoEcKey[];
+  readonly ecKeys: readonly Pick<CryptoEcKey, 'label' | 'exportable' | 'privateKey'>[];
+  readonly defaultRsaLabel?: string;
   rsaKeyFor(purpose: 'signature', label?: string): CryptoRsaKey | undefined;
 }
 
@@ -104,7 +105,8 @@ const ofRsa = (key: RsaPrivateKey): PkiPrivateKey => ({ algorithm: 'rsa', materi
 function enrollmentKeyFor(host: TrustpointEnrollmentHost, trustpoint: PkiTrustpoint): EnrollmentKey {
   const { ecKeys } = host.security();
   const elliptic = ecKeys.find((candidate) => candidate.label === trustpoint.ecKeypair);
-  const labelled = trustpoint.rsaKeypair === undefined ? undefined : host.security().rsaKeyFor('signature', trustpoint.rsaKeypair);
+  const label = trustpoint.rsaKeypair ?? host.security().defaultRsaLabel;
+  const labelled = label === undefined ? undefined : host.security().rsaKeyFor('signature', label);
   trustpoint.keyExportable = (elliptic ?? labelled)?.exportable === true;
   if (elliptic) return { privateKey: elliptic.privateKey, publicKey: publicKeyOf(elliptic.privateKey) };
   const shown = labelled ? rsaKeyOf(host.hostname(), labelled) : null;

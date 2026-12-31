@@ -1,6 +1,10 @@
+import { TimeToLive } from '../../../core/IpHeaderFields';
 import { IPAddress, SubnetMask } from '../../../core/types';
 import { ipToUint32, tryIpToUint32, prefixLengthToMaskUint32 } from '../../../core/ip';
-import { BGPEngine, BGP_REDISTRIBUTED_SOURCES, type BgpPeerLink, type BgpNeighborCfg, type BgpNetworkStmt, type BgpPathRow, type BgpTableActivity, type BgpRouteDecision, type BgpRedistribution } from '../../../bgp/BGPEngine';
+import type { FirewallRoute } from '../l3/RouteTable';
+import type { RibRoute } from '../../../routing/types';
+import type { RoutePolicyApply } from '../../router/policy/RoutePolicy';
+import { BGPEngine, BGP_REDISTRIBUTED_SOURCES, type BGPConfig, type BgpAggregate, type BgpPathTest as RouteTest, type BgpPeerLink, type BgpNeighborCfg, type BgpNetworkStmt, type BgpPathRow, type BgpTableActivity, type BgpRouteDecision, type BgpRedistribution } from '../../../bgp/BGPEngine';
 import { BGP_DEFAULT_HOLD_SEC, BGP_DEFAULT_KEEPALIVE_SEC } from '../../../bgp/messages';
 import { BGP_PORT, CEASE_SUBCODE } from '../../../bgp/messages';
 import { BGP_DEFAULT_LOCAL_PREF } from '../../../bgp/bestPath';
@@ -14,7 +18,7 @@ import type { IEventBus } from '../../../../events/EventBus';
 import type { ProtocolNeighborView } from '../../../routing/types';
 import type { ConnectedNetwork } from '../../../routing/RoutingPeerLocator';
 import {
-  BGP_DEFAULTS, type BgpConfiguration, type BgpSummaryFacts, type BgpAdvertisedRoutes,
+  BGP_DEFAULTS, type BgpAggregation, type BgpNeighbour, type NamedRouteFilter, type BgpConfiguration, type BgpSummaryFacts, type BgpAdvertisedRoutes,
 } from './DynamicRoutingTypes';
 import type { RoutingPortFacts } from './FirewallRouting';
 import { maskPrefixLength } from './AccessList';
@@ -25,6 +29,7 @@ export interface FirewallBgpDeps extends RedistributionDeps {
   readonly bus: () => IEventBus;
   readonly tcp: () => TcpStack;
   readonly egressToward?: (ip: string) => { localIp: string; localIface: string } | null;
+  readonly nextHopTowards: (ip: string) => { readonly iface: string; readonly nextHop: string; readonly route?: FirewallRoute } | undefined;
   readonly ports: () => readonly RoutingPortFacts[];
   readonly connectedRoutes: () => ReadonlyArray<{
     network: string; mask: string; iface: string;
@@ -43,6 +48,21 @@ export interface FirewallBgpDeps extends RedistributionDeps {
 }
 
 const UNTRUSTED_DISTANCE = 255;
+const DIRECTLY_CONNECTED_TTL = 1;
+
+type RouteJudge = (network: string, prefixLength: number, asPath: readonly number[], communities: readonly string[]) => BgpRouteDecision | null;
+
+function decisionOf(apply: RoutePolicyApply): BgpRouteDecision {
+  return {
+    localPref: apply.localPreference, weight: apply.weight, med: apply.cost, origin: apply.origin, nextHop: apply.ipNextHop,
+    communities: apply.communities, communityAdditive: apply.communityAdditive, asPathEdit: apply.asPathEdit,
+  };
+}
+
+const policyOf = (peer: BgpNeighbour | undefined): string => JSON.stringify([
+  peer?.prefixListIn, peer?.prefixListOut, peer?.routeMapIn, peer?.routeMapOut, peer?.asPathListIn, peer?.asPathListOut, peer?.distributeIn, peer?.distributeOut,
+  peer?.password, peer?.hopLimit, peer?.connectedOnly,
+]);
 
 export const AS_NUMBER_MAX = 4294967295;
 
@@ -96,6 +116,7 @@ export class FirewallBgp {
     if (!config.enabled) {
       this.engine?.disable(CEASE_SUBCODE.PEER_DECONFIGURED);
       this.engine = null;
+      if (previous.enabled) this.signSegments(previous, config);
       this.deps.removeRoutes();
       return undefined;
     }
@@ -117,10 +138,18 @@ export class FirewallBgp {
     engine.setOnRibChange(() => { this.installRoutes(); });
 
     this.engine = engine;
+    this.signSegments(previous, config);
     this.listen();
     engine.enable(this.engineConfig(config));
     this.installRoutes();
     return undefined;
+  }
+
+  private signSegments(previous: BgpConfiguration, config: BgpConfiguration): void {
+    const tcp = this.deps.tcp();
+    const kept = new Set(config.neighbours.filter((peer) => peer.password !== undefined).map((peer) => peer.ip));
+    for (const peer of previous.neighbours) if (!kept.has(peer.ip)) tcp.setMd5Secret(peer.ip, BGP_PORT, undefined);
+    for (const peer of config.neighbours) if (peer.password !== undefined) tcp.setMd5Secret(peer.ip, BGP_PORT, peer.password);
   }
 
   powerLost(): void {
@@ -136,27 +165,19 @@ export class FirewallBgp {
     engine: BGPEngine, previous: BgpConfiguration, config: BgpConfiguration,
   ): void {
     const avant = new Map(previous.neighbours.map(peer => [peer.ip, peer]));
+    this.signSegments(previous, config);
     engine.enable(this.engineConfig(config));
     const now = new Map(config.neighbours.map(peer => [peer.ip, peer]));
     engine.resetPeers((ip, cfg) => {
       const ancien = avant.get(ip);
       const courant = now.get(ip);
       return ancien !== undefined && (ancien.remoteAs !== cfg.remoteAs
-        || ancien.prefixListIn !== courant?.prefixListIn || ancien.prefixListOut !== courant?.prefixListOut
-        || ancien.routeMapIn !== courant?.routeMapIn || ancien.routeMapOut !== courant?.routeMapOut);
+        || policyOf(ancien) !== policyOf(courant) || JSON.stringify([previous.distributeIn, previous.distributeOut]) !== JSON.stringify([config.distributeIn, config.distributeOut]));
     });
     this.installRoutes();
   }
 
-  private engineConfig(config: BgpConfiguration): {
-    asn: number; routerId: string;
-    networks: BgpNetworkStmt[];
-    neighbors: Map<string, BgpNeighborCfg>;
-    defaultLocalPref: number;
-    gracefulRestart?: BgpConfiguration['gracefulRestart'];
-    dampening?: BgpConfiguration['dampening'];
-    redistribute: BgpRedistribution[];
-  } {
+  private engineConfig(config: BgpConfiguration): Partial<BGPConfig> {
     return {
       ...(config.dampening ? { dampening: config.dampening } : {}),
       ...(config.gracefulRestart ? { gracefulRestart: config.gracefulRestart } : {}),
@@ -164,45 +185,91 @@ export class FirewallBgp {
       routerId: config.routerId.length > 0 ? config.routerId : this.derivedRouterId(),
       networks: config.networks.map(network => ({
         network: network.prefix, mask: network.mask, importCheck: network.importCheck,
+        ...(network.routeMap === undefined ? {} : { decide: () => this.judge(network.routeMap!, network.prefix, maskPrefixLength(network.mask)) }),
       })),
+      aggregates: (config.aggregates ?? []).map((aggregate) => this.engineAggregate(aggregate)),
+      bestPath: config.bestPath,
+      enforcesFirstAs: config.enforcesFirstAs,
+      longestAsPath: config.longestAsPath,
+      nextHopReachable: config.honoursNextHop === true ? (nextHop: string) => this.reachesNextHop(nextHop) : undefined,
       neighbors: new Map(config.neighbours.map(peer => [peer.ip, {
         ip: peer.ip, remoteAs: peer.remoteAs, activated: true, weight: peer.weight,
         shutdown: peer.shutdown === true || peer.activated === false || this.heldDown.has(peer.ip),
         holdTimeSec: peer.holdTimeSec, keepaliveSec: peer.keepaliveSec, minHoldTimeSec: peer.minHoldTimeSec, keepsReceived: peer.softReconfiguration,
-        ...this.filtersOf(peer),
+        nextHopSelf: peer.nextHopSelf, sendsCommunities: peer.sendsCommunities, prefixLimit: peer.prefixLimit, hidesPrivateAs: peer.hidesPrivateAs,
+        ...(peer.originatesDefault === undefined ? {} : { originatesDefault: () => this.injectedDefault(peer.originatesDefault!.routeMap) }),
+        ...this.filtersOf(peer, config),
       }])),
       defaultLocalPref: config.defaultLocalPreference ?? BGP_DEFAULT_LOCAL_PREF,
       redistribute: this.redistributions(config),
     };
   }
 
-  private filtersOf(peer: BgpConfiguration['neighbours'][number]): Pick<BgpNeighborCfg, 'inboundPolicy' | 'outboundPolicy'> {
-    const policy = (list: string | undefined, map: string | undefined) => (network: string, prefixLength: number, asPath: readonly number[], communities: readonly string[]): BgpRouteDecision | null => {
-      if (list !== undefined && this.deps.prefixLists().get(list)?.evaluate(network, prefixLength) !== 'permit') return null;
-      if (map === undefined) return {};
-      const verdict = this.deps.routePolicies().get(map)?.evaluate({ network, prefixLength, asPath, communities }, this.deps.prefixLists(), this.deps.asPathLists(), this.deps.communityLists());
-      if (verdict === undefined || verdict.action === 'deny') return null;
-      return {
-        localPref: verdict.apply?.localPreference, weight: verdict.apply?.weight, med: verdict.apply?.cost,
-        communities: verdict.apply?.communities, communityAdditive: verdict.apply?.communityAdditive,
-        asPathEdit: verdict.apply?.asPathEdit,
+  private judge(map: string, network: string, prefixLength: number, asPath: readonly number[] = [], communities: readonly string[] = []): BgpRouteDecision | null {
+    const verdict = this.deps.routePolicies().get(map)?.evaluate({ network, prefixLength, asPath, communities }, this.deps.prefixLists(), this.deps.asPathLists(), this.deps.communityLists());
+    return verdict === undefined || verdict.action === 'deny' ? null : decisionOf(verdict.apply ?? {});
+  }
+
+  private engineAggregate({ prefix, mask, asSet, summaryOnly, suppressMap, advertiseMap, attributeMap }: BgpAggregation): BgpAggregate {
+    const selects = (map: string): RouteTest => (network, prefixLength, asPath, communities) => this.judge(map, network, prefixLength, asPath, communities) !== null;
+    return {
+      network: prefix, mask, asSet, summaryOnly,
+      ...(suppressMap === undefined ? {} : { suppresses: selects(suppressMap) }), ...(advertiseMap === undefined ? {} : { contributes: selects(advertiseMap) }),
+      ...(attributeMap === undefined ? {} : { attributes: this.judge(attributeMap, prefix, maskPrefixLength(mask)) ?? {} }),
+    };
+  }
+
+  private injectedDefault(routeMap: string | undefined): BgpRouteDecision | null {
+    if (routeMap === undefined) return {};
+    for (const route of this.deps.selectedRoutes()) {
+      const applied = this.deps.judgeRoute(routeMap, route);
+      if (applied !== null) return decisionOf(applied);
+    }
+    return null;
+  }
+
+  private reachesNextHop(nextHop: string): boolean {
+    const hop = this.deps.nextHopTowards(nextHop);
+    return hop !== undefined && hop.route?.protocol !== 'bgp';
+  }
+
+  private filtersOf(peer: BgpNeighbour, config: BgpConfiguration): Pick<BgpNeighborCfg, 'inboundPolicy' | 'outboundPolicy'> {
+    const policy = (
+      list: string | undefined, map: string | undefined, paths: string | undefined, distributions: readonly (NamedRouteFilter | undefined)[],
+    ): RouteJudge | undefined => {
+      const filters = distributions.filter((filter): filter is NamedRouteFilter => filter !== undefined);
+      if (!list && !map && !paths && filters.length === 0) return undefined;
+      return (network, prefixLength, asPath, communities) => {
+        if (list && this.deps.prefixLists().get(list)?.evaluate(network, prefixLength) !== 'permit') return null;
+        if (paths && this.deps.asPathLists().get(paths)?.evaluate(asPath) !== 'permit') return null;
+        const mask = SubnetMask.fromCIDR(prefixLength).toString();
+        if (filters.some((filter) => !filter.permits(network, mask))) return null;
+        return map ? this.judge(map, network, prefixLength, asPath, communities) : {};
       };
     };
-    return {
-      ...(peer.prefixListIn || peer.routeMapIn ? { inboundPolicy: policy(peer.prefixListIn || undefined, peer.routeMapIn || undefined) } : {}),
-      ...(peer.prefixListOut || peer.routeMapOut ? { outboundPolicy: policy(peer.prefixListOut || undefined, peer.routeMapOut || undefined) } : {}),
-    };
+    const inboundPolicy = policy(peer.prefixListIn, peer.routeMapIn, peer.asPathListIn, [peer.distributeIn, config.distributeIn]);
+    const outboundPolicy = policy(peer.prefixListOut, peer.routeMapOut, peer.asPathListOut, [peer.distributeOut, config.distributeOut]);
+    return { ...(inboundPolicy === undefined ? {} : { inboundPolicy }), ...(outboundPolicy === undefined ? {} : { outboundPolicy }) };
   }
 
   getEngine(): BGPEngine | null { return this.engine; }
 
   clearSessions(scope: BgpClearScope): readonly string[] {
-    return this.reset((ip, remoteAs) => {
-      if (scope.kind === 'all') return true;
-      if (scope.kind === 'ip') return ip === scope.value;
-      if (scope.kind === 'as') return remoteAs === Number(scope.value);
-      return remoteAs !== this.config.asn;
-    });
+    return this.reset((ip, remoteAs) => this.covers(scope, ip, remoteAs));
+  }
+
+  private covers(scope: BgpClearScope, ip: string, remoteAs: number | undefined): boolean {
+    if (scope.kind === 'all') return true;
+    if (scope.kind === 'ip') return ip === scope.value;
+    if (scope.kind === 'as') return remoteAs === Number(scope.value);
+    return remoteAs !== this.config.asn;
+  }
+
+  refreshSessions(scope: BgpClearScope, directions: { readonly in: boolean; readonly out: boolean }): void {
+    const matches = (ip: string, cfg: BgpNeighborCfg): boolean => this.covers(scope, ip, cfg.remoteAs);
+    if (directions.in) this.engine?.requestRefresh(matches);
+    if (directions.out) this.engine?.resendRoutes(matches);
+    this.installRoutes();
   }
 
   isLosingInterface(): boolean { return this.losingInterface; }
@@ -222,6 +289,7 @@ export class FirewallBgp {
     queueMicrotask(() => {
       this.readvertisementPending = false;
       this.engine?.readvertise();
+      this.nextHopsMoved();
     });
   }
 
@@ -309,6 +377,8 @@ export class FirewallBgp {
 
   private accept(socket: TcpSocket): void {
     const egress = this.egressToward(socket.remoteIp);
+    if (!this.mayReach(socket.remoteIp)) { socket.close(); return; }
+    socket.ttl = this.hopLimitTo(socket.remoteIp) ?? socket.ttl;
     this.engine?.acceptInbound({
       neighborIp: socket.remoteIp,
       localIp: egress?.localIp ?? socket.localIp,
@@ -318,11 +388,27 @@ export class FirewallBgp {
     this.installRoutes();
   }
 
+  private external(neighborIp: string): BgpNeighbour | undefined {
+    const peer = this.config.neighbours.find((candidate) => candidate.ip === neighborIp);
+    return peer === undefined || peer.remoteAs === this.config.asn ? undefined : peer;
+  }
+
+  private mayReach(neighborIp: string): boolean {
+    const peer = this.external(neighborIp);
+    if (peer?.connectedOnly === undefined || this.connectedPortToward(neighborIp) !== undefined) return true;
+    return !peer.connectedOnly && this.deps.nextHopTowards(neighborIp)?.route?.mask !== '0.0.0.0';
+  }
+
+  private hopLimitTo(neighborIp: string): TimeToLive | undefined {
+    const peer = this.external(neighborIp);
+    return peer?.connectedOnly === undefined ? undefined : new TimeToLive(peer.hopLimit ?? DIRECTLY_CONNECTED_TTL);
+  }
+
   private dial(neighborIp: string): BgpPeerLink | null {
     const egress = this.egressToward(neighborIp);
-    if (!egress) return null;
+    if (!egress || !this.mayReach(neighborIp)) return null;
 
-    const socket = this.deps.tcp().connect(neighborIp, BGP_PORT);
+    const socket = this.deps.tcp().connect(neighborIp, BGP_PORT, { ttl: this.hopLimitTo(neighborIp) });
     if (!socket || socket.state !== 'established') { socket?.close(); return null; }
 
     return {
@@ -347,6 +433,7 @@ export class FirewallBgp {
       const name = entry.routeMap;
       const accepts = (network: string, prefixLength: number): boolean => {
         if (prefixLength === 0 && config.originatesDefault === false) return false;
+        if (entry.distributeOut?.permits(network, SubnetMask.fromCIDR(prefixLength).toString()) === false) return false;
         if (entry.processId !== undefined && !redistributableRoutes(entry, this.deps)
           .some((route) => route.network === network && maskPrefixLength(route.mask) === prefixLength)) return false;
         if (name === undefined) return true;
@@ -354,12 +441,12 @@ export class FirewallBgp {
         return redistributableRoutes({ source }, this.deps)
           .some((route) => route.network === network && maskPrefixLength(route.mask) === prefixLength && this.deps.judgeRoute(name, route) !== null);
       };
-      const medOf = (network: string, mask: string): number | undefined => {
-        if (name === undefined) return entry.metric;
-        const route = redistributableRoutes({ source }, this.deps).find((held) => held.network === network && held.mask === mask);
-        return route === undefined ? entry.metric : this.deps.judgeRoute(name, route)?.cost ?? entry.metric;
+      const decide = (network: string, mask: string): BgpRouteDecision => {
+        const route = name === undefined ? undefined : redistributableRoutes({ source }, this.deps).find((held) => held.network === network && held.mask === mask);
+        const applied = route === undefined ? null : this.deps.judgeRoute(name!, route);
+        return { ...decisionOf(applied ?? {}), med: applied?.cost ?? entry.metric };
       };
-      return [{ source, accepts, medOf }];
+      return [{ source, accepts, decisionOf: decide }];
     });
   }
 
@@ -396,13 +483,20 @@ export class FirewallBgp {
     });
   }
 
+  nextHopsMoved(): void { if (this.config.honoursNextHop === true && this.engine !== null) this.installRoutes(); }
+
+  private pathTo(route: RibRoute): { readonly nextHop?: string; readonly iface: string } {
+    const nextHop = route.nextHop?.toString();
+    const hop = this.config.honoursNextHop !== true || nextHop === undefined ? undefined : this.deps.nextHopTowards(nextHop);
+    return hop === undefined ? { nextHop, iface: route.iface } : { nextHop: hop.nextHop, iface: hop.iface };
+  }
+
   private installRoutes(): void {
     this.deps.replaceRoutes((this.engine?.getContributedRoutes() ?? []).map((route) => ({
       routeType: route.learnedBy,
       network: route.network.toString(),
       mask: route.mask.toString(),
-      nextHop: route.nextHop?.toString(),
-      iface: route.iface,
+      ...this.pathTo(route),
       distance: this.config.distance?.[route.learnedBy === 'ibgp' ? 'internal' : 'external'] ?? route.adminDistance,
       metric: route.metric,
     })).filter((route) => route.distance < UNTRUSTED_DISTANCE));

@@ -79,8 +79,11 @@ export function exportTrustpointPkcs12(trustpoint: PkiTrustpoint, phrase: string
   if (problem) return { error: problem };
   if (!trustpoint.localCert || !trustpoint.localKey) return { error: `% Trustpoint ${trustpoint.name} holds no router certificate and key to export` };
   if (!trustpoint.keyExportable) return { error: `% Key of trustpoint ${trustpoint.name} is not exportable` };
-  const certificates = trustpoint.caCert ? [trustpoint.localCert, trustpoint.caCert] : [trustpoint.localCert];
-  return { bytes: encodePkcs12({ certificates, key: trustpoint.localKey, friendlyName: trustpoint.name }, phrase, systemRandom) };
+  return { bytes: identityPkcs12(trustpoint.name, trustpoint.localCert, trustpoint.localKey, trustpoint.caCert, phrase) };
+}
+
+export function identityPkcs12(friendlyName: string, certificate: X509Certificate, key: PkiPrivateKey, authority: X509Certificate | undefined, phrase: string): Uint8Array {
+  return encodePkcs12({ certificates: authority === undefined ? [certificate] : [certificate, authority], key, friendlyName }, phrase, systemRandom);
 }
 
 export function parseTrustpointPkcs12(bytes: Uint8Array, phrase: string): PemImport {
@@ -100,7 +103,7 @@ function identityFrom(parsed: readonly X509Certificate[], localKey: PkiPrivateKe
   const localCert = parsed.find((certificate) => signsFor(localKey!, certificate));
   if (!localCert) return { error: '% The private key does not match any certificate in the PEM text' };
   const caCert = parsed.find((certificate) => certificate !== localCert && issuedBy(localCert, certificate));
-  if (!caCert) return { error: '% The router certificate is not issued by any CA certificate in the PEM text' };
+  if (!caCert && !issuedBy(localCert, localCert)) return { error: '% The router certificate is not issued by any CA certificate in the PEM text' };
   return { caCert, localCert, localKey };
 }
 
