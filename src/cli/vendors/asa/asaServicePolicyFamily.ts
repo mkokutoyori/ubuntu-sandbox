@@ -19,6 +19,7 @@ export interface AsaServicePolicyHost {
   openClass(name: string): string;
   removeClass(name: string): string;
   inspect(text: string, present: boolean): string;
+  police(text: string | undefined, present: boolean): string;
   flowExport(text: string, present: boolean): string;
   connection(text: string, present: boolean): string;
   servicePolicy(name: string, text: string | undefined, present: boolean): string;
@@ -59,7 +60,7 @@ const CONNECTION = keywords([
 const WHERE = keywords([['global', 'Apply to all interfaces'], ['interface', 'Apply to a specific interface']]);
 
 const VIEWS = [...WHERE, ...keywords([
-  ['flow', 'Show the policies that match a flow'], ['inspect', 'Show the policies that include an inspection'], ['set', 'Show the policies that include connection settings'],
+  ['flow', 'Show the policies that match a flow'], ['inspect', 'Show the policies that include an inspection'], ['police', 'Show the policies that include a rate limit'], ['set', 'Show the policies that include connection settings'],
 ])];
 
 const TIMEOUTS = keywords([
@@ -101,6 +102,7 @@ export function asaServicePolicyFamily(host: () => AsaServicePolicyHost): Comman
     dnsSwitch('nat-rewrite', 'rewritesNat', 'Translate the addresses carried by DNS records'),
     spec('policy-map-class', ['class', word('name', 'Name of the class map')], 'Specify the class of traffic', ['config-pmap', 'config-pmap-c'], (args) => host().openClass(named(args)), (args) => host().removeClass(named(args))),
     spec('class-inspect', ['inspect', rest('text', 'Protocol to inspect', INSPECTIONS)], 'Protocol inspection services', ['config-pmap-c'], (args) => host().inspect(text(args), true), (args) => host().inspect(text(args), false)),
+    spec('class-police', ['police', rest('text', 'Direction, rate, burst and actions', keywords([['input', 'Police traffic entering the interface'], ['output', 'Police traffic leaving the interface']]), true)], 'Rate limit the traffic of the class', ['config-pmap-c'], (args) => host().police(args.text, true), (args) => host().police(args.text, false)),
     spec('class-flow-export', ['flow-export', rest('text', 'event-type, the event and destination')], 'Configure filters for NetFlow events', ['config-pmap-c'], (args) => host().flowExport(text(args), true), (args) => host().flowExport(text(args), false)),
     spec('class-set-connection', ['set', 'connection', rest('text', 'Connection parameters', CONNECTION)], 'Configure connection parameters', ['config-pmap-c'],
       (args) => host().connection(text(args), true), (args) => host().connection(text(args), false)),

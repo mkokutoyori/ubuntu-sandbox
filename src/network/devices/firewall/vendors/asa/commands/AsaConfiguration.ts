@@ -136,6 +136,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...this.ipv6().lines(),
       ...fw.servicePolicies().timeouts.lines(),
       ...this.aaa.lines(),
+      ...this.aaa.trafficLines(),
       ...administration.late,
       ...this.aaa.accountingLines(),
       ...this.snmp.lines(),
@@ -323,6 +324,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
   }
 
   private clearSection(section: string): void {
+    if (section === 'aaa' || section === 'auth-prompt') this.fw.trafficAccess().reset();
+    if (section === 'auth-prompt') return;
     const state = this.fw.runningState();
     if (section === 'route') {
       for (const route of state.routeLines.splice(0)) this.fw.removeRoute(route.network, route.mask, route.gateway);

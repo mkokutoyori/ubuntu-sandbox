@@ -6,7 +6,9 @@ import type { FirewallSession } from '../../../session/SessionTable';
 import { portRangesOf, renderPortMatch, type PortMatch } from '../acl/AsaService';
 import { asaClock } from '../AsaClock';
 import { ASA_INSPECTIONS, defaultTrafficOf, inspectedProtocol, type AsaInspection } from './AsaInspections';
+import { POLICE_DIRECTIONS, PoliceBucket, renderPolice, type AsaPoliceRate } from './AsaPolicing';
 import { AsaTimeouts } from './AsaTimeouts';
+import type { CarDirection } from '@/network/qos/CarPolicer';
 
 const TCP = 6;
 const UDP = 17;
@@ -42,6 +44,8 @@ export interface AsaClassActions {
   bypassesTcpState: boolean;
   readonly flowExports: Map<AsaFlowSelection, string[]>;
   readonly counters: Map<string, FlowCounters>;
+  readonly police: Map<CarDirection, AsaPoliceRate>;
+  readonly buckets: Map<string, PoliceBucket>;
 }
 
 export interface AsaPolicyMap { readonly name: string; description?: string; readonly classes: Map<string, AsaClassActions> }
@@ -50,12 +54,14 @@ export interface AsaDnsMap { readonly name: string; description?: string; settin
 
 export type TrafficClassifier = (acl: string, flow: TreatedFlow, addressesOnly: boolean) => boolean;
 
+export type StatisticFilter = (kind: 'inspect' | 'connection' | 'police', name: string) => boolean;
+
 export interface PolicyAttachment { readonly nameif?: string; readonly policy: string }
 
 const UNTUNED_DNS: DnsInspectionSettings = Object.freeze({ guard: true, enforcesProtocol: true, rewritesNat: true });
 
 function newActions(): AsaClassActions {
-  return { inspections: [], counts: new Map(), timeouts: {}, bypassesTcpState: false, flowExports: new Map(), counters: new Map() };
+  return { inspections: [], counts: new Map(), timeouts: {}, bypassesTcpState: false, flowExports: new Map(), counters: new Map(), police: new Map(), buckets: new Map() };
 }
 
 function limitsConnections(actions: AsaClassActions): boolean {
@@ -108,6 +114,7 @@ export class AsaServicePolicies {
   constructor(
     private readonly classify: TrafficClassifier,
     private readonly nameifOf: (port: string) => string | undefined,
+    private readonly now: () => number,
   ) {
     this.restoreDefaults();
   }
@@ -176,6 +183,7 @@ export class AsaServicePolicies {
       halfClosedSec: timeouts.halfClosed === undefined ? this.timeouts.idle('half-closed') : timeouts.halfClosed || Number.POSITIVE_INFINITY,
       lingerSec: this.timeouts.get('icmp-error'),
       resetsIdle: timeouts.resets === true,
+      admits: this.policeOf(flow),
       ignoresTcpState: bypass,
       limits: connection === undefined || connection.counts.size === 0 ? undefined : {
         owner: connection, counters: countersOf(connection, 'connection'),
@@ -186,6 +194,38 @@ export class AsaServicePolicies {
         interceptMss: connection.counts.get('syn-cookie-mss') ?? 1380,
       },
     };
+  }
+
+  private policeOf(flow: TreatedFlow): FlowTreatment['admits'] {
+    if (![...this.policyMaps.values()].some((policy) => [...policy.classes.values()].some(({ police }) => police.size > 0))) return undefined;
+    const { ingressInterface, egressInterface, sourceIP, sourcePort, destIP, destPort } = flow;
+    const answer: TreatedFlow = { ...flow, ingressInterface: egressInterface, egressInterface: ingressInterface, sourceIP: destIP, sourcePort: destPort, destIP: sourceIP, destPort: sourcePort };
+    const crossed = (way: TreatedFlow): readonly PoliceBucket[] => [this.bucketAt(way, way.ingressInterface, 'input'), this.bucketAt(way, way.egressInterface, 'output')].filter((bucket) => bucket !== undefined);
+    const buckets = { c2s: crossed(flow), s2c: crossed(answer) };
+    return buckets.c2s.length + buckets.s2c.length === 0 ? undefined : (direction, bytes) => buckets[direction].every((bucket) => bucket.admits(bytes, this.now()));
+  }
+
+  private bucketAt(flow: TreatedFlow, port: string, direction: CarDirection): PoliceBucket | undefined {
+    const nameif = this.nameifOf(port);
+    if (nameif === undefined) return undefined;
+    const polices = ({ police }: AsaClassActions): boolean => police.has(direction);
+    const attached = (wanted: string | undefined): AsaPolicyMap[] => this.attachments.filter((each) => each.nameif === wanted).flatMap(({ policy }) => this.policyMaps.get(policy) ?? [])
+      .filter((policy) => [...policy.classes.values()].some(polices));
+    const local = attached(nameif);
+    const chosen = this.firstClass(local.length > 0 ? local : attached(undefined), polices, (_, name) => this.classMatches(name, flow));
+    if (chosen === undefined) return undefined;
+    const key = `${nameif} ${direction}`;
+    const held = chosen.buckets.get(key) ?? new PoliceBucket(direction, chosen.police.get(direction)!, this.now());
+    chosen.buckets.set(key, held);
+    return held;
+  }
+
+  private policeRows({ police, buckets }: AsaClassActions, attachedTo: string | undefined): string[] {
+    return POLICE_DIRECTIONS.filter((direction) => police.has(direction)).flatMap((direction) => {
+      const measured = [...buckets].filter(([key]) => key.endsWith(` ${direction}`)).map(([key, bucket]) => [key.split(' ')[0], bucket] as const);
+      const shown = measured.length > 0 || attachedTo === undefined ? measured : [[attachedTo, new PoliceBucket(direction, police.get(direction)!, this.now())] as const];
+      return shown.flatMap(([nameif, bucket]) => bucket.lines(nameif, this.now()));
+    });
   }
 
   private idleTimerOf(protocol: number): 'conn' | 'icmp' | 'udp' {
@@ -280,6 +320,7 @@ export class AsaServicePolicies {
   clearCounters(chosen: readonly PolicyAttachment[]): void {
     for (const { policy } of chosen) for (const actions of this.policyMaps.get(policy)?.classes.values() ?? []) {
       for (const counters of actions.counters.values()) { counters.packets = 0; counters.drops = 0; }
+      for (const bucket of actions.buckets.values()) bucket.resetCounters();
     }
   }
 
@@ -329,6 +370,7 @@ export class AsaServicePolicies {
       ...(timeouts === '' ? [] : [`set connection timeout ${timeouts}`]),
       ...[...actions.flowExports].map(([event, destinations]) => `flow-export event-type ${event} destination ${destinations.join(' ')}`),
       ...(actions.bypassesTcpState ? ['set connection advanced-options tcp-state-bypass'] : []),
+      ...POLICE_DIRECTIONS.flatMap((direction) => { const rate = actions.police.get(direction); return rate === undefined ? [] : [renderPolice(direction, rate)]; }),
     ].map((line) => line.trimEnd());
   }
 
@@ -336,10 +378,10 @@ export class AsaServicePolicies {
     return this.attachments.map(({ policy, nameif }) => `service-policy ${policy} ${nameif === undefined ? 'global' : `interface ${nameif}`}`);
   }
 
-  show(chosen: readonly PolicyAttachment[], sessions: readonly FirewallSession[], only: (kind: 'inspect' | 'connection', name: string) => boolean): string {
+  show(chosen: readonly PolicyAttachment[], sessions: readonly FirewallSession[], only: StatisticFilter): string {
     return chosen.flatMap(({ policy: name, nameif }) => {
       const classes = this.orderedClasses(this.policyMaps.get(name)!).flatMap(([className, actions]) => {
-        const rows = this.statisticRows(actions, sessions, only);
+        const rows = [...this.statisticRows(actions, sessions, only), ...(only('police', '') ? this.policeRows(actions, nameif) : [])];
         return rows.length === 0 ? [] : [`    Class-map: ${className}`, ...rows];
       });
       return [nameif === undefined ? 'Global policy: ' : `Interface ${nameif}:`, `  Service-policy: ${name}`, ...classes];
@@ -347,7 +389,7 @@ export class AsaServicePolicies {
   }
 
   private statisticRows(
-    actions: AsaClassActions, sessions: readonly FirewallSession[], only: (kind: 'inspect' | 'connection', name: string) => boolean,
+    actions: AsaClassActions, sessions: readonly FirewallSession[], only: StatisticFilter,
   ): string[] {
     const rows = actions.inspections.filter(({ inspection }) => only('inspect', inspection.name)).map(({ inspection, map }) => {
       const { packets, drops } = actions.counters.get(inspection.name) ?? { packets: 0, drops: 0 };
@@ -372,7 +414,7 @@ export class AsaServicePolicies {
         const classes = this.orderedClasses(this.policyMaps.get(name)!).flatMap(([className, actions]) => {
           const applied = [
             ...actions.inspections.filter(({ inspection }) => this.inspectionCovers(className, inspection, flow)).map(({ inspection, map }) => `inspect ${inspection.name}${map === undefined ? '' : ` ${map}`}`),
-            ...(this.classMatches(className, flow) ? this.actionLines(actions).filter((line) => line.startsWith('set ')) : []),
+            ...(this.classMatches(className, flow) ? this.actionLines(actions).filter((line) => line.startsWith('set ') || line.startsWith('police ')) : []),
           ];
           if (applied.length === 0) return [];
           const match = this.classMaps.get(className)?.match ?? { kind: 'any' as const };

@@ -9,10 +9,13 @@ import {
   AAA_PROTOCOLS, AaaGroup, AaaServer, DEFAULT_DEADTIME_MINUTES, DEFAULT_MAX_FAILURES, DEFAULT_WAIT_SEC, MOST_GROUPS, MOST_SERVERS,
   RADIUS_ACCOUNTING_PORT, RADIUS_AUTHENTICATION_PORT, LDAP_SERVER_TYPES, LdapAttributeMap, type AaaProtocol,
 } from '../aaa/AaaGroups';
+import { DEFAULT_HTTP_PROMPT, LOCAL_DATABASE, type TrafficService } from '../aaa/TrafficAccess';
+import { asaClock } from '../AsaClock';
 import type { AccountedConsole } from '../aaa/AdministratorAccess';
 
 const FORCED: ReadonlyMap<string, boolean> = new Map([['active', true], ['fail', false]]);
 const LONGEST_KEY = 127;
+const LONGEST_PROMPT = 235;
 const TEST_MARGIN_SEC = 2;
 const ACCOUNTED: readonly AccountedConsole[] = ['serial', 'enable', 'telnet', 'ssh'];
 
@@ -159,6 +162,47 @@ export class AsaAaaCommands implements AsaAaaHost {
       else ldap[which] = text;
     });
   }
+
+  trafficRule(service: TrafficService, acl: string, nameif: string, tag: string, present: boolean): string {
+    const { rules } = this.fw.trafficAccess();
+    const at = rules.findIndex((rule) => rule.service === service && rule.acl === acl && rule.nameif === nameif);
+    if (!present) {
+      if (at < 0 || rules[at].tag !== tag) return ASA_INVALID_INPUT;
+      rules.splice(at, 1);
+    } else {
+      const protocol = this.servers.groups.get(tag)?.protocol;
+      const serves = service === 'authentication' ? tag === LOCAL_DATABASE || protocol !== undefined : service === 'authorization' ? protocol === 'tacacs+' : protocol === 'tacacs+' || protocol === 'radius';
+      if (!serves || this.fw.portNamed(nameif) === undefined || this.fw.accessPolicy().lists.get(acl)?.entries.every(({ entry }) => entry.kind !== 'standard') !== true) return ASA_INVALID_INPUT;
+      if (at >= 0) rules.splice(at, 1);
+      rules.push({ service, acl, nameif, tag });
+    }
+    this.fw.accessPolicy().refresh();
+    this.fw.trafficAccess().changed();
+    return '';
+  }
+
+  httpPrompt(text: string | undefined): string {
+    if (text !== undefined && text.length > LONGEST_PROMPT) return ASA_INVALID_INPUT;
+    this.fw.trafficAccess().httpPrompt = text ?? DEFAULT_HTTP_PROMPT;
+    return '';
+  }
+
+  trafficLines(): string[] {
+    const { rules, httpPrompt } = this.fw.trafficAccess();
+    return [...rules.map(({ service, acl, nameif, tag }) => `aaa ${service} match ${acl} ${nameif} ${tag}`), ...(httpPrompt === DEFAULT_HTTP_PROMPT ? [] : [`auth-prompt prompt ${httpPrompt} `])];
+  }
+
+  showUsers(user: string | undefined): string {
+    const traffic = this.fw.trafficAccess();
+    const { type, seconds } = traffic.users.timeoutPolicy();
+    const [absolute, inactivity] = type === 'hard-timeout' ? [seconds, 0] : [0, seconds];
+    const count = (title: string, current: number, most: number): string => `${padToWidth(title, 27)}${padToWidth(String(current), 14)}${most}`;
+    return [`${' '.repeat(24)}Current    Most Seen`, count('Authenticated Users', traffic.users.size(), traffic.mostUsers), count('Authen In Progress', traffic.inProgress, traffic.mostInProgress),
+      ...traffic.users.list().filter((each) => user === undefined || each.user === user).flatMap((each) => [
+        `user '${each.user}' at ${each.address}, authenticated (idle for ${asaClock(traffic.users.idleOf(each))})`, `   absolute   timeout: ${asaClock(absolute)}`, `   inactivity timeout: ${asaClock(inactivity)}`])].join('\n');
+  }
+
+  clearUsers(user: string | undefined): string { return this.fw.trafficAccess().forget(user) ? '' : ASA_INVALID_INPUT; }
 
   attributeMap(name: string, present: boolean): string {
     const { attributeMaps, groups } = this.servers;

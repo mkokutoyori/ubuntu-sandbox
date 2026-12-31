@@ -67,7 +67,7 @@ export function asaProtocol(word: string): string | undefined {
   return numeric === undefined ? undefined : numeric === 0 ? '0' : asaProtocolName(numeric);
 }
 
-function asaProtocolName(value: number): string {
+export function asaProtocolName(value: number): string {
   return Object.entries(ASA_PROTOCOL_LITERALS)
     .find(([name, number]) => number === value && !PROTOCOL_SYNONYMS.has(name))?.[0] ?? String(value);
 }

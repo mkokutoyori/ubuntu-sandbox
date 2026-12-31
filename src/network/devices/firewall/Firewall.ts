@@ -39,6 +39,7 @@ import {
   ETHERTYPE_IPV4,
   ETHERTYPE_IPV6,
   IPv6Address,
+  type NDPRouterAdvertisement,
   type IPv6Packet,
   IPAddress,
   IP_PROTO_ICMP,
@@ -72,6 +73,7 @@ import { SessionHelperTable, type SessionHelperEntry } from './session/SessionHe
 import { IpMacBindings } from './session/IpMacBindings';
 import type { CryptoRsaKey, PkiTrustpoint, PkiTrustpool } from '../router/security/CiscoSecurityConfig';
 import type { CryptoEcKey, CryptoEdKey } from '../router/pki/EcKeyPairs';
+import type { HttpMessage } from '../../http/semantics/types';
 import { MulticastPolicies } from './session/MulticastPolicies';
 import { DnsObservations } from './inspection/DnsObservations';
 import { InterfacePolicies, type InterfacePolicy } from './inspection/InterfacePolicies';
@@ -172,7 +174,7 @@ import {
 import { authenticateOverLdap, type LdapAuthenticationResult, type LdapServerProfile } from './identity/LdapAuthentication';
 import type { PasswordHistory } from './identity/PasswordHistory';
 import { FirewallIpv6, probeOf } from './l3/FirewallIpv6';
-import { FirewallNat66 } from './nat/FirewallNat66';
+import { FirewallNat66, type Nat66Rules } from './nat/FirewallNat66';
 import type { PolicyDecision } from './policy/PolicyEvaluator';
 import { FirewallDhcp6, type Dhcp6Scope } from './l3/FirewallDhcp6';
 import type { PolicyProbe } from './policy/PolicyProbe';
@@ -286,6 +288,7 @@ import { PacketCapture } from './diag/PacketCapture';
 import { TraceRing, TRACE_HISTORY } from './diag/TraceRing';
 import type { UtmProfileStore } from './inspection/UtmProfiles';
 import type { FirewallSession, SessionCloseReason } from './session/SessionTable';
+import type { FlowDirection } from './session/TcpStateMachine';
 import { isDenyAction, type SecurityRule } from './model/SecurityRule';
 import {
   localInTrafficOfIpv4, localInVerdict,
@@ -462,11 +465,14 @@ export class Firewall extends Equipment {
     deliverUdp: (iface, packet, udp) => this.bfdClaims(iface, packet.sourceIP.withScopeId(null).toString(), udp, packet.hopLimit) || this.dnsServer.handleUdp(iface, packet, udp),
     deliverOspfv3: (iface, packet) => { if (this.runsRoutingDaemons()) this.l3.routingForInterface(iface).getOspf6().receive(iface, packet); },
     nat64Forward: (ingress, packet) => this.nat64.forward6(ingress, packet) || this.nat46.forward6(ingress, packet),
-    nat66Ingress: (packet) => this.nat66.ingress(packet),
+    nat66Ingress: (packet, ingress) => this.nat66.ingress(packet, ingress),
+    onRouterAdvertisement: (iface, router, advertisement) => this.routerAdvertised(iface, router, advertisement),
+    proxiesNeighbor: (iface, target) => this.nat66.answersFor(iface, target),
     nat66Egress: (probe, packet) => this.nat66.egress(probe, packet),
   });
 
   private readonly nat66 = new FirewallNat66({
+    rules: () => this.nat66Rules(),
     decide: (probe) => this.policyDecision(probe),
     centralNat: (probe) => this.vdoms.contextOfInterface(probe.ingressInterface || probe.egressInterface).settings.centralNat === true,
     matchesAddress: (names, address) => names.includes('all6') || names.includes('all') || this.getObjectStore().matchesAnyAddress(names, address),
@@ -507,8 +513,9 @@ export class Firewall extends Equipment {
     sessions: (vdom) => this.getVdom(vdom).sessions,
     reassemble: (ingress, packet) => this.fragments6.accept(ingress, packet),
     admit: (ingress, packet, leg) => this.ipv6.admitTranslated(ingress, packet, leg),
-    servedByNaf: (destination) => isNafInterface(this.ipv6.dataPlane().lookupRoute(destination)?.iface ?? ''),
-    poolsFor: (vdom, ingress, packet, rule) => (this.getVdom(vdom).settings.centralNat === true
+    sharesPoolAddresses: () => this.nat66Rules() !== undefined,
+    servedByNaf: (destination, ingress) => this.nat66Rules()?.crosses64(ingress, destination) ?? isNafInterface(this.ipv6.dataPlane().lookupRoute(destination)?.iface ?? ''),
+    poolsFor: (vdom, ingress, packet, rule) => this.nat66Rules()?.pools64(ingress, packet) ?? (this.getVdom(vdom).settings.centralNat === true
       ? this.nat66.crossFamilyPoolsFor('nat64', probeOf('', packet, ingress)) : rule.natPools ?? []),
     routeOf: (vdom, target) => this.routedEgress(target, vdom),
     forward: (iface, packet, nextHop) => { this.forward(iface, packet, nextHop); },
@@ -768,6 +775,8 @@ export class Firewall extends Equipment {
       interfaceHasBoundPolicy: (iface) => this.boundPolicyInterfaces.has(iface),
       securityLevelOf: (vdom, zone) => this.vdoms.require(vdom).zones.getZone(zone)?.securityLevel,
       sameSecurityInterAllowed: () => this.sameSecurityInter,
+      onSessionTraffic: (session, direction, bytes) => this.sessionCarried(session, direction, bytes),
+      onPolicyHit: (rule) => this.policyMatched(rule),
       onSessionClosed: (vdom, session, reason) => {
         this.streams.forget(session.c2s);
         const translatedLeg = session.crossFamily?.leg === 2;
@@ -1021,6 +1030,7 @@ export class Firewall extends Equipment {
       adminServerCertificate: () => this.adminServerCertificate(),
       managementServedAnywhere: (service) => this.management.servedAnywhere(service),
       adminHttpApp: () => this.adminHttpApp(),
+      capturedAnswer: (client, request) => this.capturedAnswer(client, request),
     });
     this.portals = mgmt.portals;
     this.portal = mgmt.portals.auth;
@@ -4068,6 +4078,20 @@ export class Firewall extends Equipment {
     }
   }
 
+  protected sessionCarried(_session: FirewallSession, _direction: FlowDirection, _bytes: number): void { return; }
+
+  protected nat66Rules(): Nat66Rules | undefined { return undefined; }
+
+  protected connectionIntercepted(_context: PacketContext, _arrived: IPv4Packet): void { return; }
+
+  protected routerAdvertised(_iface: string, _router: IPv6Address, _advertisement: NDPRouterAdvertisement): void { return; }
+
+  protected policyMatched(_rule: SecurityRule): void { return; }
+
+  protected capturedAnswer(_client: { ip: string; port: number }, _request: HttpMessage): Promise<HttpMessage> | null { return null; }
+
+  reinject(iface: string, packet: IPv4Packet): void { this.handleIpv4Frame(iface, packet); }
+
   protected refusesSource(_iface: string, _packet: IPv4Packet): boolean { return false; }
 
   protected claimedByPeering(_portName: string, _frame: EthernetFrame): boolean { return false; }
@@ -4561,6 +4585,7 @@ export class Firewall extends Equipment {
     const leg = upstreamLegOf(forwarded.packet as IPv4Packet);
     const { installOnHandshake } = context;
     if (installOnHandshake !== undefined) {
+      this.connectionIntercepted(context, packet);
       this.handshakeProxy.capture(portName, packet, {
         ports: [getPacketDstPort(packet)], upstream: leg, maxSegmentSize: context.interceptMss,
         onCompleted: () => { installOnHandshake(); return this.trackProxied(packet, context); },
