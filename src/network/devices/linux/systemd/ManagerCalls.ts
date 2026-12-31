@@ -2,6 +2,7 @@ import type { SysCtlResult } from '../LinuxProcessCommands';
 import { refusalReason, type PolkitDecision, type PolkitQuestion } from '../polkit/Polkit';
 import { MANAGE_UNITS, MANAGE_UNIT_FILES, RELOAD_DAEMON, SET_ENVIRONMENT, policyMessage } from '../polkit/PolkitPolicies';
 import { fullUnitName } from './DependencyGraph';
+import { systemctlWords } from './SystemctlArguments';
 
 export interface ManagerCall extends PolkitQuestion {
   refusal(reason: string): readonly string[];
@@ -16,6 +17,8 @@ const JOB_TYPES: ReadonlyMap<string, string> = new Map([
   ['condreload', 'reload-or-try-restart'], ['force-reload', 'reload-or-try-restart'], ['isolate', 'start'],
 ]);
 
+export const JOB_VERBS: ReadonlySet<string> = new Set(JOB_TYPES.keys());
+
 export const jobTypeOf = (verb: string): string => JOB_TYPES.get(verb) ?? 'start';
 
 const jobMessageWord = (jobType: string): string => (jobType.endsWith('restart') ? 'restart' : jobType);
@@ -24,7 +27,6 @@ const TARGET_OF_VERB: ReadonlyMap<string, string> = new Map([['rescue', 'rescue.
 
 const UNIT_FILE_VERBS: ReadonlySet<string> = new Set(['enable', 'disable', 'reenable', 'mask', 'unmask', 'link', 'preset', 'revert']);
 const JOB_WITH_NOW: ReadonlyMap<string, string> = new Map([['enable', 'start'], ['disable', 'stop'], ['mask', 'stop']]);
-const OPTIONS_WITH_VALUE: ReadonlySet<string> = new Set(['-s', '--signal', '--kill-who', '--job-mode', '-M', '-H', '-n', '-o', '-p', '-t']);
 
 interface Operand {
   readonly index: number;
@@ -32,12 +34,7 @@ interface Operand {
 }
 
 function operandsOf(args: readonly string[]): Operand[] {
-  const operands: Operand[] = [];
-  for (let index = 1; index < args.length; index++) {
-    if (OPTIONS_WITH_VALUE.has(args[index])) index += 1;
-    else if (!args[index].startsWith('-')) operands.push({ index, unit: fullUnitName(args[index]) });
-  }
-  return operands;
+  return systemctlWords(args).operands.slice(1).map(({ index, value }) => ({ index, unit: fullUnitName(value) }));
 }
 
 function callPerUnit(

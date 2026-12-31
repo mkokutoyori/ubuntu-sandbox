@@ -84,11 +84,9 @@ export interface SviHost {
   defaultGateway(): IPAddress | null;
   dhcpClientDeliver?(vlan: number, pkt: DHCPPacket): boolean;
   /** Read the switch's shared management ARP cache. */
-  lookupArp(ip: string): MACAddress | null;
+  lookupArp(ip: string, vlan: number): MACAddress | null;
   /** Populate the switch's shared management ARP cache. */
   learnArp(ip: string, mac: MACAddress, iface: string, vlan: number): void;
-  /** Forget an ARP entry. */
-  forgetArp?(ip: string): void;
   /**
    * FHRP (VRRP/HSRP) VIP resolver — when configured, an ARP request
    * for a virtual IP the switch owns as Master returns the virtual
@@ -638,7 +636,7 @@ export class SwitchSvi {
       if (ingressSvi?.ip) this.sendIcmpError(ip, 'destination-unreachable', 0, ingressVlan);
       return;
     }
-    const nextHopMac = this.resolveArpFresh(route.egress.vlan, route.egress.ip!, route.nextHop);
+    const nextHopMac = this.resolveArp(route.egress.vlan, route.egress.ip!, route.nextHop);
     if (!nextHopMac) {
       const ingressSvi = this.svis.get(ingressVlan);
       if (ingressSvi?.ip) this.sendIcmpError(ip, 'destination-unreachable', 1, ingressVlan);
@@ -784,23 +782,8 @@ export class SwitchSvi {
 
   // ─── Outbound frame builders ──────────────────────────────────────
 
-  private resolveArpFresh(vlan: number, selfIp: IPAddress, target: IPAddress): MACAddress | null {
-    this.host.forgetArp?.(target.toString());
-    const req: ARPPacket = {
-      type: 'arp', operation: 'request',
-      senderMAC: this.host.getBridgeMac(), senderIP: selfIp,
-      targetMAC: MACAddress.broadcast(), targetIP: target,
-    };
-    this.host.recordArp?.('tx', 'request');
-    this.host.egressOnVlan(vlan, {
-      srcMAC: this.host.getBridgeMac(), dstMAC: MACAddress.broadcast(),
-      etherType: ETHERTYPE_ARP, payload: req,
-    });
-    return this.host.lookupArp(target.toString());
-  }
-
   private resolveArp(vlan: number, selfIp: IPAddress, target: IPAddress): MACAddress | null {
-    const cached = this.host.lookupArp(target.toString());
+    const cached = this.host.lookupArp(target.toString(), vlan);
     if (cached) return cached;
 
     const req: ARPPacket = {
@@ -815,7 +798,7 @@ export class SwitchSvi {
     });
     // Synchronous cable delivery: the reply (if any) was processed by
     // intercept() before egressOnVlan returned.
-    return this.host.lookupArp(target.toString());
+    return this.host.lookupArp(target.toString(), vlan);
   }
 
   private emitEcho(
@@ -949,7 +932,7 @@ export class SwitchSvi {
     const egressVlan = route?.egress.vlan ?? vlan;
     const nextHopMac = route !== null && route.egress.ip !== undefined
       ? this.resolveArp(route.egress.vlan, route.egress.ip, route.nextHop)
-      : this.host.lookupArp(ipPkt.destinationIP.toString());
+      : this.host.lookupArp(ipPkt.destinationIP.toString(), egressVlan);
     this.host.egressOnVlan(egressVlan, {
       srcMAC: this.host.getBridgeMac(),
       dstMAC: nextHopMac ?? MACAddress.broadcast(),

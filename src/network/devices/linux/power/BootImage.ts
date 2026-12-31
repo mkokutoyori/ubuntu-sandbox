@@ -1,4 +1,5 @@
 import { kernelParameters } from '../commands/net/Sysctl';
+import { filesBelow } from '../fs/FilesBelow';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import type { PowerAction } from './ShutdownScheduler';
 
@@ -32,15 +33,6 @@ export function shutdownTargetLines(action: PowerAction): ReadonlyArray<{ readon
   ];
 }
 
-function* pathsBelow(vfs: VirtualFileSystem, directory: string): Generator<string> {
-  for (const entry of vfs.listDirectory(directory) ?? []) {
-    if (entry.name === '.' || entry.name === '..') continue;
-    const path = `${directory}/${entry.name}`;
-    yield path;
-    if (entry.inode.type === 'directory') yield* pathsBelow(vfs, path);
-  }
-}
-
 export class BootImage {
   private constructor(
     private readonly parameters: ReadonlyMap<string, string>,
@@ -49,7 +41,7 @@ export class BootImage {
   ) {}
 
   static of(vfs: VirtualFileSystem, mounted: readonly string[]): BootImage {
-    return new BootImage(kernelParameters(vfs), new Set(RUNTIME_DIRECTORIES.flatMap((directory) => [...pathsBelow(vfs, directory)])), new Set(mounted));
+    return new BootImage(kernelParameters(vfs), new Set(RUNTIME_DIRECTORIES.flatMap((directory) => [...filesBelow(vfs, directory)].map(({ path }) => path))), new Set(mounted));
   }
 
   restore(vfs: VirtualFileSystem): void {
@@ -57,8 +49,8 @@ export class BootImage {
       if (!IDENTITY_PARAMETERS.test(path) && vfs.readFile(path) !== value) vfs.writeFile(path, value, 0, 0, 0o022);
     }
     for (const directory of RUNTIME_DIRECTORIES) {
-      for (const path of [...pathsBelow(vfs, directory)]) if (!this.runtimePaths.has(path)) vfs.rmrf(path);
+      for (const { path } of [...filesBelow(vfs, directory)]) if (!this.runtimePaths.has(path)) vfs.rmrf(path);
     }
-    for (const path of [...pathsBelow(vfs, CLEARED_AT_BOOT)]) vfs.rmrf(path);
+    for (const { path } of [...filesBelow(vfs, CLEARED_AT_BOOT)]) vfs.rmrf(path);
   }
 }

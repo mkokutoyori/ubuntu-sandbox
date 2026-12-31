@@ -104,10 +104,6 @@ const FORTI_MODES = Object.freeze({ forti: { parent: null } });
 const FORTI_PROMPTS = Object.freeze({ forti: '{host} # ' });
 const MODE = ['forti'];
 
-const DYNAMIC_ARGUMENT_SOURCES: readonly string[] = Object.freeze([
-  'system interface', 'vpn ipsec phase1-interface', 'system link-monitor', 'system sdwan health-check',
-]);
-
 export interface SocleDeps {
   readonly tree: FortiConfigTree;
   readonly nav: FortiNavigator;
@@ -160,6 +156,7 @@ const KEPT_CONTEXTS = 6;
 
 export class FortiSocle {
   private readonly cache = new Map<string, CommandTable>();
+  private readonly specNumbers = new Map<FortiTableSpec, number>();
 
   constructor(private readonly deps: SocleDeps) {}
 
@@ -262,40 +259,27 @@ export class FortiSocle {
     const object = this.deps.nav.currentObject();
     if (object) {
       const shape = object.availableAttributes().map(a => a.name).join(',');
-      return `object:${principal}:${object.spec.path.join(' ')}:${shape}`
-        + `:${this.referenceStamp(object)}`
-        + (object.spec.scopeOnly ? `:${this.operationStamp()}` : '');
+      return `object:${principal}:${this.numberOf(object.spec)}:${shape}`
+        + (object.spec.scopeOnly ? `:${this.branchStamp()}` : '');
     }
     const table = this.deps.nav.currentTable();
-    if (table) {
-      return `table:${principal}:${table.spec.path.join(' ')}:${table.keys().join(',')}`;
-    }
-    return `root:${principal}:${this.deps.tree.specPaths().length}:${this.operationStamp()}`;
+    if (table) return `table:${principal}:${this.numberOf(table.spec)}`;
+    return `root:${principal}:${this.branchStamp()}`;
   }
 
-  private namedStamp(): string {
-    return DYNAMIC_ARGUMENT_SOURCES
-      .map(source => this.deps.candidatesFor([source]).map(candidate => candidate.keyword).join(','))
-      .join(';');
+  private numberOf(spec: FortiTableSpec): number {
+    const known = this.specNumbers.get(spec);
+    if (known !== undefined) return known;
+    this.specNumbers.set(spec, this.specNumbers.size);
+    return this.specNumbers.size - 1;
   }
 
-  private operationStamp(): string {
-    return `${this.where()}:${this.namedStamp()}`
-      + `:${(this.deps.vdomNames?.() ?? []).join(',')}`
-      + `:${(this.deps.adminSessions?.() ?? []).map(s => s.index).join(',')}`;
+  private branchStamp(): string {
+    return `${this.deps.tree.specPaths().length}:${this.where()}`;
   }
 
   private where(): CliScope {
     return this.deps.globalScope?.() ? 'global' : 'vdom';
-  }
-
-  private referenceStamp(object: FortiObject): string {
-    const parts: string[] = [];
-    for (const attribute of object.availableAttributes()) {
-      if (!attribute.referenceTo) continue;
-      parts.push(this.deps.candidatesFor(attribute.referenceTo).map(v => v.keyword).join('|'));
-    }
-    return parts.join(';');
   }
 
   private contextSpecs(): CommandSpec[] {
@@ -359,7 +343,7 @@ export class FortiSocle {
         'Show the kernel interface table.',
         () => this.deps.fnsysctl(['ifconfig'])),
       { ...this.withArgument('sudo', ['sudo',
-        { name: 'scope', type: 'WORD', description: 'Scope of the command.', alternatives: this.sudoScopes() },
+        this.offering({ name: 'scope', type: 'WORD', description: 'Scope of the command.' }, () => this.sudoScopes()),
         { name: 'command', type: 'REST', description: 'Command to execute.' }],
         'Execute a command in the global scope or in a virtual domain.',
         (_session, args) => this.deps.runInScope?.(unquote(args.scope ?? ''), args.command ?? '') ?? ''),
@@ -449,12 +433,11 @@ export class FortiSocle {
     const enter = this.deps.enterVdom;
     if (!enter) return [];
     return [this.withArgument('execute enter',
-      ['execute', 'enter', {
+      ['execute', 'enter', this.offering({
         name: 'vdom', type: 'WORD', optional: true, description: 'VDOM name.',
-        alternatives: (this.deps.vdomNames?.() ?? []).map(name => ({
-          keyword: name, description: 'Virtual domain.',
-        })),
-      }],
+      }, () => (this.deps.vdomNames?.() ?? []).map(name => ({
+        keyword: name, description: 'Virtual domain.',
+      })))],
       'Select virtual domain.',
       (_session, args) => enter(args.vdom ?? ''))];
   }
@@ -478,13 +461,12 @@ export class FortiSocle {
     const disconnect = this.deps.disconnectAdminSession;
     if (!disconnect) return [];
     return [this.withArgument('execute disconnect-admin-session',
-      ['execute', 'disconnect-admin-session', {
+      ['execute', 'disconnect-admin-session', this.offering({
         name: 'index', type: 'INT', description: 'Index of the session to disconnect.',
-        alternatives: (this.deps.adminSessions?.() ?? []).map(session => ({
-          keyword: String(session.index),
-          description: `${session.username} ${session.type} from ${session.from}.`,
-        })),
-      }],
+      }, () => (this.deps.adminSessions?.() ?? []).map(session => ({
+        keyword: String(session.index),
+        description: `${session.username} ${session.type} from ${session.from}.`,
+      })))],
       'Disconnect a logged-in administrator.',
       (_session, args) => disconnect(args.index ?? ''))];
   }
@@ -539,10 +521,9 @@ export class FortiSocle {
     const keywords = (name: string, description: string, alternatives: readonly EnumValue[]): ArgumentSpec => ({
       name, type: 'REST', optional: true, description, alternatives, leadingOnly: true,
     });
-    const named = (name: string, description: string, source: string, extra: readonly EnumValue[] = []): ArgumentSpec => ({
-      name, type: 'REST', optional: true, description, leadingOnly: true,
-      alternatives: [...extra, ...this.deps.candidatesFor([source]).filter(candidate => candidate.description !== 'Predefined object.')],
-    });
+    const named = (name: string, description: string, source: string, extra: readonly EnumValue[] = []): ArgumentSpec => this.offering(
+      { name, type: 'REST', optional: true, description, leadingOnly: true },
+      () => [...extra, ...this.deps.candidatesFor([source]).filter(candidate => candidate.description !== 'Predefined object.')]);
     const run = (path: readonly string[]) =>
       (_s: CliSession, args: Readonly<Record<string, string>>): string =>
         this.deps.diagnose([...path, ...words(args.rest)]);
@@ -777,7 +758,7 @@ export class FortiSocle {
         'Show what each SD-WAN health check measured.',
         run(['sys', 'sdwan', 'health-check', 'status'])),
       this.withArgument('diagnose sys link-monitor interface',
-        ['diagnose', 'sys', 'link-monitor', 'interface', { ...named('rest', 'Interface name.', 'system interface'), optional: true }],
+        ['diagnose', 'sys', 'link-monitor', 'interface', named('rest', 'Interface name.', 'system interface')],
         'interface quality.',
         run(['sys', 'link-monitor', 'interface'])),
       this.withArgument('diagnose sys link-monitor status',
@@ -897,7 +878,7 @@ export class FortiSocle {
         ['diagnose', 'vpn', 'tunnel', 'list', 'name', named('rest', 'Tunnel name.', 'vpn ipsec phase1-interface')],
         'List one IPsec tunnel and its security associations.', run(['vpn', 'tunnel', 'list', 'name'])),
       this.withArgument('diagnose vpn tunnel flush',
-        ['diagnose', 'vpn', 'tunnel', 'flush', { ...named('rest', 'Tunnel name.', 'vpn ipsec phase1-interface'), optional: true }],
+        ['diagnose', 'vpn', 'tunnel', 'flush', named('rest', 'Tunnel name.', 'vpn ipsec phase1-interface')],
         'Flush every IPsec security association.',
         run(['vpn', 'tunnel', 'flush'])),
       this.plain('diagnose vpn ssl list',
@@ -963,20 +944,21 @@ export class FortiSocle {
 
   private tableSpecs(table: FortiTable): CommandSpec[] {
     const spec = table.spec;
-    const keys: readonly EnumValue[] = table.keys().map(k => ({
-      keyword: k, description: existingEntryHelp(k),
-    }));
     const keyArgument: ArgumentSpec = {
       name: 'key',
       type: 'WORD',
       description: spec.keyType === 'integer' ? 'Entry ID.' : 'Entry name.',
     };
+    const existingEntry = (name: string): ArgumentSpec => this.offering({ ...keyArgument, name },
+      () => (this.deps.nav.currentTable()?.keys() ?? []).map(key => ({
+        keyword: key, description: existingEntryHelp(key),
+      })));
 
     const verbs = spec.verbs;
     const out: CommandSpec[] = [
-      this.withArgument('edit', ['edit', { ...keyArgument, alternatives: keys }],
+      this.withArgument('edit', ['edit', existingEntry('key')],
         'Add/edit a table value.', (_s, args) => this.deps.nav.edit(args.key)),
-      ...(verbs?.delete === false ? [] : [this.withArgument('delete', ['delete', { ...keyArgument, alternatives: keys }],
+      ...(verbs?.delete === false ? [] : [this.withArgument('delete', ['delete', existingEntry('key')],
         'Delete a table value.', (_s, args) => this.deps.nav.delete(args.key))]),
       this.plain('purge', ['purge'], 'Purge all the table entries.',
         () => this.deps.nav.purge()),
@@ -986,14 +968,14 @@ export class FortiSocle {
 
     if (verbs?.clone !== false) {
       out.push(this.withArgument('clone', ['clone',
-        { ...keyArgument, name: 'from', alternatives: keys }, 'to',
+        existingEntry('from'), 'to',
         { ...keyArgument, name: 'to' }],
         'Clone an object instance.',
         (_s, args) => this.deps.nav.clone([args.from, 'to', args.to])));
     }
     if (verbs?.rename !== false) {
       out.push(this.withArgument('rename', ['rename',
-        { ...keyArgument, name: 'from', alternatives: keys }, 'to',
+        existingEntry('from'), 'to',
         { ...keyArgument, name: 'to' }],
         'Rename a table value.',
         (_s, args) => this.deps.nav.rename([args.from, 'to', args.to])));
@@ -1001,7 +983,7 @@ export class FortiSocle {
 
     if (verbs?.move === undefined ? spec.ordered : verbs.move) {
       out.push(this.withArgument('move', ['move',
-        { ...keyArgument, name: 'from', alternatives: keys },
+        existingEntry('from'),
         {
           name: 'position', type: 'ENUM', description: 'Placement.',
           values: [
@@ -1009,7 +991,7 @@ export class FortiSocle {
             { keyword: 'after', description: 'Place after the target.' },
           ],
         },
-        { ...keyArgument, name: 'to', alternatives: keys }],
+        existingEntry('to')],
         'Move an object instance.',
         (_s, args) => this.deps.nav.move([args.from, args.position, args.to])));
     }
@@ -1099,43 +1081,33 @@ export class FortiSocle {
     if (attribute.unimplemented) {
       return [{ name: 'value', type: 'REST', description: attribute.help }];
     }
-    if (attribute.multiValue) {
-      const alternatives = attribute.referenceTo
-        ? this.deps.candidatesFor(attribute.referenceTo)
-        : undefined;
-      return [{
-        ...attribute.parts[0], name: 'value', type: 'REST',
-        alternatives: alternatives && alternatives.length > 0 ? alternatives : undefined,
-        namesMayContainSpaces: attribute.referenceTo !== undefined,
-      }];
+    const { referenceTo } = attribute;
+    if (attribute.multiValue && referenceTo === undefined) {
+      return [{ ...attribute.parts[0], name: 'value', type: 'REST', alternatives: undefined, namesMayContainSpaces: false }];
     }
-    if (attribute.referenceTo) {
-      const alternatives = this.deps.candidatesFor(attribute.referenceTo);
-      return [{
-        ...attribute.parts[0],
-        alternatives: alternatives.length > 0 ? alternatives : undefined,
-        namesMayContainSpaces: true,
-      }];
+    if (referenceTo !== undefined) {
+      const place: ArgumentSpec = attribute.multiValue
+        ? { ...attribute.parts[0], name: 'value', type: 'REST', namesMayContainSpaces: true }
+        : { ...attribute.parts[0], namesMayContainSpaces: true };
+      return [this.offering(place, () => {
+        const existing = this.deps.candidatesFor(referenceTo);
+        return existing.length > 0 ? existing : undefined;
+      })];
     }
     const completed = attribute.parts.length - (attribute.completesWith?.length ?? 0);
     return attribute.parts.map((part, index) => (index >= completed ? { ...part, optional: true } : part));
   }
 
   private viewSpecs(): CommandSpec[] {
-    const branches = this.branchAlternatives();
     return [
-      this.withArgument('show', ['show',
-        {
-          name: 'path', type: 'REST', optional: true, leadingOnly: true,
-          description: 'Configuration path.', alternatives: branches,
-        }],
+      this.withArgument('show', ['show', this.offering({
+        name: 'path', type: 'REST', optional: true, leadingOnly: true, description: 'Configuration path.',
+      }, () => this.branchAlternatives())],
         'Show configuration.',
         (_s, args) => this.deps.view(words(args.path), false)),
-      this.withArgument('get', ['get',
-        {
-          name: 'path', type: 'REST', optional: true, leadingOnly: true,
-          description: 'Object path.', alternatives: branches,
-        }],
+      this.withArgument('get', ['get', this.offering({
+        name: 'path', type: 'REST', optional: true, leadingOnly: true, description: 'Object path.',
+      }, () => this.branchAlternatives())],
         'Get dynamic and system information.',
         (_s, args) => this.deps.inspect(words(args.path))),
     ];
@@ -1153,6 +1125,10 @@ export class FortiSocle {
     return [...seen.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([keyword, description]) => ({ keyword, description }));
+  }
+
+  private offering(place: ArgumentSpec, offered: () => readonly EnumValue[] | undefined): ArgumentSpec {
+    return { ...place, get alternatives() { return offered(); } };
   }
 
   private plain(
