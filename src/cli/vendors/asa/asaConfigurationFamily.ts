@@ -7,7 +7,6 @@ export interface AsaConfigurationHost {
   writeMemory(): string;
   writeErase(): string;
   mergeStartup(): string;
-  reload(): string;
   clearConfigure(section: readonly string[]): string;
 }
 
@@ -161,10 +160,6 @@ export function asaConfigurationFamily(host: () => AsaConfigurationHost): Comman
     {
       id: 'write-erase', path: ['write', 'erase'], description: 'Clear flash memory configuration',
       modes: ASA_ENABLED_MODES, minPrivilege: 15, run: () => host().writeErase(),
-    },
-    {
-      id: 'reload', path: ['reload'], description: 'Halt and reload system',
-      modes: ASA_ENABLED_MODES, minPrivilege: 15, run: () => host().reload(),
     },
     {
       id: 'clear-configure', path: ['clear', 'configure', { name: 'section', type: 'REST', description: 'Configuration to clear', alternatives: CLEARABLE, formsAreExhaustive: true, leadingOnly: true }],

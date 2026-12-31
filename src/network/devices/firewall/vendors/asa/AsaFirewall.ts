@@ -71,6 +71,9 @@ import type { FirewallSnmpIdentity } from '../../mgmt/FirewallSnmp';
 import { AsaSnmp } from './snmp/AsaSnmp';
 import { asaSnmpIdentity } from './snmp/AsaSnmpObjects';
 import { AsaBfd } from './bfd/AsaBfd';
+import { AsaLocalHosts } from './connections/AsaLocalHosts';
+import { AsaTrafficWindow } from './connections/AsaTrafficWindow';
+import type { TimerHandle } from '@/events/Scheduler';
 import { asaProtocolName } from './acl/AsaLiterals';
 import { AsaPacketGuards, isTcp, TIMEWAIT_HOLD_SEC } from './guards/AsaPacketGuards';
 import { INGRESS_INTERFACE_DEFAULTS } from '../../l3/IngressInterfaceOptions';
@@ -901,6 +904,9 @@ export class AsaFirewall extends Firewall {
 
   override powerOff(): void {
     super.powerOff();
+    this.cancelReload();
+    this.localHosts.clear();
+    this.trafficSince.clear();
     this.failover().powerLost();
   }
 
@@ -939,6 +945,25 @@ export class AsaFirewall extends Firewall {
   }
 
   runningState(): AsaRunningState { return this.state; }
+
+  readonly localHosts = new AsaLocalHosts();
+  readonly trafficSince = new AsaTrafficWindow();
+  private plannedReload?: { readonly timer: TimerHandle; readonly at: number };
+
+  reloadIn(delayMs: number): void {
+    this.cancelReload();
+    this.plannedReload = { at: this.now() + delayMs, timer: this.getScheduler().setTimeout(() => { this.plannedReload = undefined; this.rebootNow(); }, delayMs) };
+  }
+
+  cancelReload(): boolean {
+    const { plannedReload } = this;
+    if (plannedReload === undefined) return false;
+    this.getScheduler().clear(plannedReload.timer);
+    this.plannedReload = undefined;
+    return true;
+  }
+
+  reloadPlannedAt(): number | undefined { return this.plannedReload?.at; }
 
   localClockMs(): number { return this.localNow(); }
 

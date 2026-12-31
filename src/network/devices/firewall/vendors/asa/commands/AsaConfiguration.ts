@@ -277,11 +277,6 @@ export class AsaConfiguration implements AsaConfigurationHost {
     return '';
   }
 
-  reload(): string {
-    this.fw.rebootNow();
-    return '';
-  }
-
   clearConfigure(words: readonly string[]): string {
     const [section, name, ...rest] = words;
     if (section === undefined) return ASA_INCOMPLETE;

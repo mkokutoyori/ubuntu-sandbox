@@ -22,6 +22,7 @@ import { AsaFlowExportCommands } from './commands/AsaFlowExportCommands';
 import { AsaMulticastCommands } from './commands/AsaMulticastCommands';
 import { AsaPkiCommands } from './commands/AsaPkiCommands';
 import { AsaThreatCommands } from './commands/AsaThreatCommands';
+import { AsaReload } from './maintenance/AsaReload';
 import { AsaGuardCommands } from './commands/AsaGuardCommands';
 import { AsaBfdCommands } from './commands/AsaBfdCommands';
 import { AsaOspf6Commands } from './commands/AsaOspf6Commands';
@@ -149,6 +150,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   private readonly ospf6: AsaOspf6Commands;
   private readonly bfd: AsaBfdCommands;
   private readonly guards: AsaGuardCommands;
+  private readonly maintenance: AsaReload;
   private readonly threat: AsaThreatCommands;
   private readonly pki: AsaPkiCommands;
   private readonly multicast: AsaMulticastCommands;
@@ -199,6 +201,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     this.pki = new AsaPkiCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, later: (run) => { this.pendingAsync = run; return ''; } });
     this.multicast = new AsaMulticastCommands(fw, () => this.interfaces.selectedRoutedPort());
     this.guards = new AsaGuardCommands(fw);
+    this.maintenance = new AsaReload(fw, () => this.configuration.writeMemory());
     this.bfd = new AsaBfdCommands(fw, { selectedPort: () => this.interfaces.selectedRoutedPort(), enter: (mode) => { this.mode = mode as AsaMode; } });
     this.ospf6 = new AsaOspf6Commands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, selectedPort: () => this.interfaces.selectedRoutedPort() });
     this.ipv6 = new AsaIpv6Commands(fw, () => this.interfaces.selectedRoutedPort());
@@ -263,7 +266,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     if (!this.socleInstance) {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
-        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, reachability: () => this.reachability, routeMaps: () => this.routeMaps, files: () => this.files, ipv6: () => this.ipv6, dhcp6: () => this.dhcp6, ddns: () => this.ddns, ospf6: () => this.ospf6, bfd: () => this.bfd, guards: () => this.guards, keyChains: () => this.keyChains, bgpLists: () => this.bgpLists, threat: () => this.threat, multicast: () => this.multicast, pki: () => this.pki, flowExport: () => this.flowExport, events: () => this.events, pager: () => this, logging: () => this.logging, terminal: () => this,
+        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, reachability: () => this.reachability, routeMaps: () => this.routeMaps, files: () => this.files, ipv6: () => this.ipv6, dhcp6: () => this.dhcp6, ddns: () => this.ddns, ospf6: () => this.ospf6, bfd: () => this.bfd, guards: () => this.guards, maintenance: () => this.maintenance, keyChains: () => this.keyChains, bgpLists: () => this.bgpLists, threat: () => this.threat, multicast: () => this.multicast, pki: () => this.pki, flowExport: () => this.flowExport, events: () => this.events, pager: () => this, logging: () => this.logging, terminal: () => this,
         servicePolicies: () => this.servicePolicies, translations: () => this.translations,
         connections: () => this.connections, troubleshooting: () => this.troubleshooting,
       }, (mode) => { this.mode = mode as AsaMode; });
@@ -511,6 +514,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     if (argument === undefined && this.mode !== 'exec' && this.socle().keywordsOf(line, this.mode)?.[0] === 'ping') return this.pings.dialogue();
     if (verb !== undefined) return this.files.dialogue(verb, line.slice(typed.length).trim());
     if (this.mode !== 'exec' && this.socle().keywordsOf(line, this.mode)?.[0] === 'change-password') return this.administration.changePasswordPlan(line);
+    if (this.mode !== 'exec' && this.socle().keywordsOf(line, this.mode)?.[0] === 'reload') return this.maintenance.dialogue(line.slice(typed.length).trim());
     if (extra.length > 0) return null;
     const match = resolveAbbreviation(typed, this.navigationVocabulary());
     if (match.kind !== 'unique') return null;

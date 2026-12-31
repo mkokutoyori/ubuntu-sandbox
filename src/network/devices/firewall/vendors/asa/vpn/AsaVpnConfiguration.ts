@@ -325,9 +325,9 @@ export class AsaVpnConfiguration {
         ...(keepalive === undefined ? [] : [` isakmp keepalive ${keepalive.disabled ? 'disable' : `threshold ${keepalive.threshold} retry ${keepalive.retry}`}`]),
         ...(group.remoteKey === undefined ? [] : [` ikev2 remote-authentication ${keyWords(group.remoteKey)}`]),
         ...(group.remoteCertificate ? [' ikev2 remote-authentication certificate'] : []),
+        ...(group.localTrustpoint === undefined ? [] : [` ikev2 local-authentication certificate ${group.localTrustpoint}`]),
         ...(group.eap === undefined ? [] : [` ikev2 remote-authentication eap${group.eap.queryIdentity ? ' query-identity' : ''}`]),
         ...perInterface('ikev1 user-authentication', group.userAuthentication, (value) => value),
-        ...(group.localTrustpoint === undefined ? [] : [` ikev2 local-authentication certificate ${group.localTrustpoint}`]),
         ...(group.localKey === undefined ? [] : [` ikev2 local-authentication ${keyWords(group.localKey)}`]),
       ];
       return [

@@ -26,6 +26,7 @@ import { asaPkiFamily, type AsaPkiHost } from './asaPkiFamily';
 import { asaThreatFamily, type AsaThreatHost } from './asaThreatFamily';
 import { asaBgpListFamily, type AsaBgpListHost } from './asaBgpListFamily';
 import { asaKeyChainFamily, type AsaKeyChainHost } from './asaKeyChainFamily';
+import { asaMaintenanceFamily, type AsaMaintenanceHost } from './asaMaintenanceFamily';
 import { asaGuardFamily, type AsaGuardHost } from './asaGuardFamily';
 import { asaBfdFamily, type AsaBfdHost } from './asaBfdFamily';
 import { asaOspf6Family, type AsaOspf6Host } from './asaOspf6Family';
@@ -85,6 +86,7 @@ export interface AsaSocleHosts {
   readonly ospf6: () => AsaOspf6Host;
   readonly bfd: () => AsaBfdHost;
   readonly guards: () => AsaGuardHost;
+  readonly maintenance: () => AsaMaintenanceHost;
   readonly keyChains: () => AsaKeyChainHost;
   readonly bgpLists: () => AsaBgpListHost;
   readonly threat: () => AsaThreatHost;
@@ -144,6 +146,7 @@ export class AsaSocle {
     for (const spec of asaThreatFamily(hosts.threat)) this.table.declare(spec);
     for (const spec of asaBfdFamily(hosts.bfd)) this.table.declare(spec);
     for (const spec of asaGuardFamily(hosts.guards)) this.table.declare(spec);
+    for (const spec of asaMaintenanceFamily(hosts.maintenance)) this.table.declare(spec);
     for (const spec of asaKeyChainFamily(hosts.keyChains)) this.table.declare(spec);
     for (const spec of asaBgpListFamily(hosts.bgpLists)) this.table.declare(spec);
     for (const spec of asaOspf6Family(hosts.ospf6)) this.table.declare(spec);

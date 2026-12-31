@@ -63,3 +63,4 @@ export const ASA_PASSWORD_AGAINST_POLICY = 'ERROR: Password must contain:\nERROR
 export const ASA_USERNAME_FAILED = 'ERROR: Username addition failed.';
 export const ASA_OWN_PASSWORD = 'ERROR: Changing your own password is prohibited';
 export const ASA_OWN_ACCOUNT = 'ERROR: You cannot delete all usernames because you are not allowed to delete yourself';
+export const ASA_NO_RELOAD = 'No reload is scheduled.';
