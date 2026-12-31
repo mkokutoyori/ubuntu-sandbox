@@ -10,6 +10,19 @@ Format : `[famille] intitulé` puis constat / mesure / raison du report.
 
 ---
 
+## Chantiers en cours : a lire avant de commencer, pour ne rien ecrire deux fois
+
+Une session qui commence un chantier l'inscrit ici et pousse la ligne avant d'ecrire le code ; elle la retire dans
+le commit qui le termine. Une ligne de plus de deux jours sans commit correspondant est consideree comme abandonnee.
+
+| Commence le | Session | Chantier | Fichiers | Ne pas y toucher |
+|---|---|---|---|---|
+| 2026-12-31 | 01TnzDfJKduQwPf9QooLzNh5 | Cisco ASA, utilitaires restants | `src/cli/vendors/asa/asaUtilityFamily.ts`, `asaDebugFamily.ts`, `vendors/asa/utilities/`, `vendors/asa/debug/` | `debug`, `undebug`, `show debug`, `show processes`, `show counters`, `clear counters`, `show tech-support`, `console timeout`, `help COMMANDE` |
+
+Libres pour qui les veut : AnyConnect et WebVPN de l'ASA, `show blocks`, `show resource usage`, `priority` et `shape`.
+
+---
+
 ## Journal de VRP : les messages sont ceux d'IOS
 
 Vu le 2026-12-27 avec `e2e/huawei-async-streaming.spec.ts` (« terminal monitor
