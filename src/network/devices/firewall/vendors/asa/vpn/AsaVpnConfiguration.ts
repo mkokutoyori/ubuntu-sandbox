@@ -167,7 +167,9 @@ export class AsaVpnConfiguration {
   readonly groupMethods = new Set<AsaGroupMethod>(DEFAULT_GROUP_METHODS);
   defaultGroup?: string;
   permitsTunnelled = true;
-
+  assignsFromAaa = true;
+  assignsFromPools = true;
+  reuseDelayMinutes = 0;
 
   groupNameServing(peer: string): string {
     return this.tunnelGroups.get(peer)?.type === 'ipsec-l2l' ? peer : DEFAULT_L2L_GROUP;
@@ -188,6 +190,11 @@ export class AsaVpnConfiguration {
   }
 
   poolLines(): string[] { return [...this.pools].map(([name, { first, last, mask }]) => `ip local pool ${name} ${first}-${last}${mask === undefined ? '' : ` mask ${mask}`}`); }
+
+  assignmentLines(): string[] {
+    const local = this.reuseDelayMinutes === 0 ? [] : [`vpn-addr-assign local reuse-delay ${this.reuseDelayMinutes}`];
+    return [...(this.assignsFromAaa ? [] : ['no vpn-addr-assign aaa']), ...(this.assignsFromPools ? local : ['no vpn-addr-assign local'])];
+  }
 
   accessListsUsed(): readonly string[] {
     const filters = [...this.groupPolicies.values(), ...this.userAttributes.values()].flatMap(({ filter, splitList }) => [filter, splitList].filter((name): name is string => typeof name === 'string'));

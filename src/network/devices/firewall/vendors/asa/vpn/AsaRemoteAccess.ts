@@ -31,6 +31,7 @@ export interface AsaRemoteAccessHost {
   proves(method: AsaAaaMethod, user: string, password: string, from: string): Promise<boolean>;
   eapConversation(method: AsaAaaMethod): EapRound | null;
   networksOf(accessList: string): readonly string[];
+  withinHours(timeRange: string): boolean;
 }
 
 const secondsOf = (minutes: ResolvedGroupPolicy['idleMinutes']): number | undefined => (minutes === 'none' ? undefined : minutes * 60);
@@ -70,6 +71,7 @@ export class AsaRemoteAccess {
     const user = request.identity ?? request.peerIdentity ?? '';
     const policy = configuration.policyOf(group, user);
     if (policy.groupLock !== null && policy.groupLock !== group) return REFUSED;
+    if (policy.accessHours !== null && !this.host.withinHours(policy.accessHours)) return REFUSED;
     if (!policy.protocols.includes(`ikev${request.version}`) || !this.makesRoom(peer, user, policy.logins)) return REFUSED;
     entry.idleTimeSeconds = secondsOf(policy.idleMinutes);
     entry.sessionTimeSeconds = secondsOf(policy.sessionMinutes);
@@ -94,9 +96,9 @@ export class AsaRemoteAccess {
   private addressFor({ peer, user, group, policy }: RemoteClient): { readonly address: string; readonly netmask: string; readonly pool?: string } | string {
     const configuration = this.host.configuration();
     const framed = configuration.userAttributes.get(user)?.framed;
-    if (framed !== undefined) return { address: framed.address.toString(), netmask: framed.mask };
+    if (framed !== undefined && configuration.assignsFromAaa) return { address: framed.address.toString(), netmask: framed.mask };
     const declared = configuration.tunnelGroups.get(group)?.addressPools;
-    const names = policy.addressPools ?? declared?.get(this.host.nameifTowards(peer)) ?? declared?.get('') ?? [];
+    const names = !configuration.assignsFromPools ? [] : policy.addressPools ?? declared?.get(this.host.nameifTowards(peer)) ?? declared?.get('') ?? [];
     const pools = names.flatMap((name) => { const pool = configuration.pools.get(name); return pool === undefined ? [] : [{ name, ...pool }]; });
     if (pools.length === 0) return NO_POOL;
     for (const { name, first, last, mask } of pools) {
@@ -116,7 +118,7 @@ export class AsaRemoteAccess {
 
   release(peer: string): void {
     const held = this.clients.get(peer);
-    if (held?.pool !== undefined) this.host.pools().release(held.pool, peer);
+    if (held?.pool !== undefined) this.host.pools().release(held.pool, peer, this.host.configuration().reuseDelayMinutes * 60_000);
     this.clients.delete(peer);
   }
 }

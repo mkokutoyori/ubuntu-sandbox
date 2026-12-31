@@ -54,7 +54,7 @@ function networksOf(address: AsaAddress): readonly { readonly network: string; r
   }
 }
 
-export interface AsaVpnHost extends Omit<AsaRemoteAccessHost, 'configuration' | 'networksOf'> {
+export interface AsaVpnHost extends Omit<AsaRemoteAccessHost, 'configuration' | 'networksOf' | 'withinHours'> {
   engine(): IPSecEngine;
   tunnelTable(): IpsecTunnelTable;
   accessPolicy(): AsaAccessPolicy;
@@ -64,6 +64,7 @@ export interface AsaVpnHost extends Omit<AsaRemoteAccessHost, 'configuration' | 
   announcedName(): string;
   flowOf(packet: IPv4Packet): TreatedFlow;
   mayInitiate(): boolean;
+  localNow(): number;
   setTunnelState(name: string, up: boolean): void;
   every(milliseconds: number, run: () => void): () => void;
   transmit(legs: readonly { readonly iface: string; readonly packet: IPv4Packet }[]): void;
@@ -84,6 +85,7 @@ export class AsaVpn implements CryptoMapPolicy {
     this.remoteAccess = new AsaRemoteAccess({
       engine: () => host.engine(), configuration: () => this.configuration, pools: () => host.pools(), nameifTowards: (peer) => host.nameifTowards(peer),
       proves: (method, user, password, from) => host.proves(method, user, password, from), eapConversation: (method) => host.eapConversation(method), networksOf: (list) => this.splitNetworks(list),
+      withinHours: (range) => host.accessPolicy().withinHours(range, host.localNow()),
     });
   }
 
