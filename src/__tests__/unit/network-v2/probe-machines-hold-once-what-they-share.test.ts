@@ -163,12 +163,12 @@ describe('what is shared stays right', () => {
   it('dates a file without dating the ones made at the same instant', async () => {
     const [first, second] = machines('linux-pc', 2);
     const dates = 'stat -c "%X %Y" /etc/hostname /etc/issue';
-    const made = await typed(second, dates);
+    const [before, made] = [await typed(first, dates), await typed(second, dates)];
     await typed(first, 'sudo touch -d "2020-01-02 03:04:05 UTC" /etc/hostname');
     await typed(first, 'sudo touch -a -d "2021-01-02 03:04:05 UTC" /etc/hostname');
     const [hostname, issue] = (await typed(first, dates)).split('\n');
     expect(hostname).toBe('1609556645 1577934245');
-    expect(issue).toBe(made.split('\n')[1]);
+    expect(issue).toBe(before.split('\n')[1]);
     expect(await typed(second, dates)).toBe(made);
   });
 

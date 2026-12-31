@@ -52,6 +52,8 @@
  */
 
 import { md5, sha1, sha256 } from '@/crypto';
+import { sha512 } from '@/crypto/hash/sha512';
+import { aesCmac } from '@/crypto/mac/aesCmac';
 import type { NtpPacket } from './types';
 import { signedOctets } from './wire';
 
@@ -108,6 +110,14 @@ export function estCondenseNtp(mot: string): mot is CondenseNtp {
  * de NTP, distincte de HMAC, et l'inverser donnerait un condensé qui ne
  * correspondrait a rien.
  */
+const CMAC_KEY_BYTES = 16;
+
+function cleSurSeizeOctets(cle: Uint8Array): Uint8Array {
+  const complete = new Uint8Array(CMAC_KEY_BYTES);
+  complete.set(cle.subarray(0, CMAC_KEY_BYTES));
+  return complete;
+}
+
 export function calculerMacNtp(cle: string, pkt: NtpPacket, algo: string = 'MD5'): string {
   const entete = pkt.signedBytes ?? signedOctets(pkt);
   const cleOctets = cleEnOctets(cle);
@@ -115,7 +125,7 @@ export function calculerMacNtp(cle: string, pkt: NtpPacket, algo: string = 'MD5'
   entree.set(cleOctets, 0);
   entree.set(entete, cleOctets.length);
   const nom = algo.toUpperCase();
-  const brut = nom === 'SHA256' ? sha256(entree) : nom === 'SHA1' ? sha1(entree) : md5(entree);
+  const brut = nom === 'CMAC' ? aesCmac(cleSurSeizeOctets(cleOctets), entete) : nom === 'SHA512' ? sha512(entree) : nom === 'SHA256' ? sha256(entree) : nom === 'SHA1' ? sha1(entree) : md5(entree);
   return [...brut].map((o) => o.toString(16).padStart(2, '0')).join('');
 }
 

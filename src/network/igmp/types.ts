@@ -35,6 +35,7 @@ export interface IgmpGroupRecord {
   reporters: Set<string>;
   lastReporterIp: string | null;
   lastReportMs: number;
+  joinedMs: number;
   /**
    * RFC 2236 §4 "Version 1 Host Present" timer: absolute deadline until
    * which this group must be treated as having an IGMPv1 member. Null
@@ -77,6 +78,8 @@ export interface IgmpInterfaceRuntime {
    * a link flap and are re-materialised when the interface comes back.
    */
   configuredGroups: Map<string, Exclude<IgmpGroupOrigin, 'dynamic'>>;
+  admitsGroup?: (group: string) => boolean;
+  groupLimit?: number;
 }
 
 export interface IgmpConfig {

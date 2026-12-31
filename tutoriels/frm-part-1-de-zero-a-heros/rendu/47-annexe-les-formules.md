@@ -59,7 +59,9 @@ L'examen ne fournit **aucun** formulaire. Recopiez cette annexe à la main une f
 | Couverture d'actions | N = (β* − β) V~A~ ÷ V~F~ |
 | Couverture de taux | N = P D~P~ ÷ (V~F~ D~F~) |
 | Parité *call-put* | c + K e^−rT^ = p + S |
-| Taux à terme | (R~2~T~2~ − R~1~T~1~) ÷ (T~2~ − T~1~) |
+| Taux à terme, en continu | (R~2~T~2~ − R~1~T~1~) ÷ (T~2~ − T~1~) |
+| Taux à terme à un an dans un an, taux annuels | (1 + R~2~)² ÷ (1 + R~1~) − 1 |
+| Exposition nette en devise | actifs − dettes + achats à terme − ventes à terme |
 | Taux au pair, taux d'un swap | (1 − d~n~) ÷ (d~1~ + … + d~n~) |
 | Mensualité | P i ÷ [1 − (1 + i)^−n^] |
 | CPR et SMM | CPR = 1 − (1 − SMM)^12^ |

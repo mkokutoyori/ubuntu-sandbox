@@ -1,4 +1,5 @@
 import { bytesToFileText, joinFileText } from '@/crypto/encoding';
+import { inPages, joinedPages, type PagedBytes } from './PagedBytes';
 
 export interface ContentHolder {
   content: string;
@@ -8,6 +9,7 @@ export interface ContentHolder {
 export interface BytesOnDemand {
   readonly length: number;
   read(): Uint8Array;
+  pages(): PagedBytes;
 }
 
 export interface TextOnDemand {
@@ -39,22 +41,29 @@ export function holdsBytes(holder: ContentHolder): boolean {
   return inBytes.has(holder);
 }
 
-export function bytesHeldBy(holder: ContentHolder): Uint8Array | undefined {
-  return inBytes.get(holder)?.read();
+export function bytesHeldBy(holder: ContentHolder): BytesOnDemand | undefined {
+  return inBytes.get(holder);
+}
+
+function heldWhileUsed<T extends object>(produce: () => T, first?: T): () => T {
+  let produced = first === undefined ? null : new WeakRef(first);
+  return () => {
+    const known = produced?.deref();
+    if (known !== undefined) return known;
+    const value = produce();
+    produced = new WeakRef(value);
+    return value;
+  };
 }
 
 export function bytesOnDemand(length: number, produce: () => Uint8Array): BytesOnDemand {
-  let produced: WeakRef<Uint8Array> | null = null;
-  return {
-    length,
-    read(): Uint8Array {
-      const known = produced?.deref();
-      if (known !== undefined) return known;
-      const bytes = produce();
-      produced = new WeakRef(bytes);
-      return bytes;
-    },
-  };
+  const read = heldWhileUsed(produce);
+  return { length, read, pages: () => inPages(read()) };
+}
+
+export function pagesOnDemand(first: PagedBytes, produce: () => PagedBytes): BytesOnDemand {
+  const pages = heldWhileUsed(produce, first);
+  return { length: first.length, read: heldWhileUsed(() => joinedPages(pages())), pages };
 }
 
 export function holdBytes(holder: ContentHolder, bytes: BytesOnDemand): void {

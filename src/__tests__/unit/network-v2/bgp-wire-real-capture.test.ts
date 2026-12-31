@@ -54,7 +54,7 @@ describe('BGP codec against a real capture', () => {
   it('reads the OPEN of a speaker with a 4-octet AS: the number comes from capability 65, not from AS_TRANS', () => {
     expect(decodeOne(REAL.open)).toEqual({
       type: 'bgp', message: 'open', version: 4, asn: 2764334674, holdTimeSec: 180, bgpIdentifier: '0.0.1.1',
-      capabilities: { multiprotocol: [{ afi: 1, safi: 1 }], gracefulRestartSec: 300 },
+      capabilities: { multiprotocol: [{ afi: 1, safi: 1 }], gracefulRestartSec: 300, routeRefresh: true },
     });
   });
 

@@ -57,7 +57,7 @@ import {
 } from '../../session/TcpStateMachine';
 import type { FirewallNatEngine } from '../../nat/FirewallNatEngine';
 import type { NatPolicyStore } from '../../nat/NatPolicyStore';
-import type { PolicyRouteTable } from '../../l3/PolicyRouteTable';
+import type { PolicyRouteTable, SteeredMark } from '../../l3/PolicyRouteTable';
 import type { IngressInterfaceOptionsReader } from '../../l3/IngressInterfaceOptions';
 import type { PacketContext, VerdictReason } from '../PacketContext';
 import type { PipelineStage } from '../FirewallPipeline';
@@ -882,6 +882,7 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
 
       clampMss(context, carried);
       rewriteDiffserv(context, carried, found.direction, found.session.originalTos);
+      if (found.direction === 'c2s') markSteered(context, found.session.steeredMark);
       const shaped = shapeTraffic(services, context, withShapingPolicy(services, context, carried, sessionProbe(found.session)), found.direction);
       if (shaped) return shaped;
       const perIp = shapePerIp(services, context, carried, found.direction, found.session.c2s.sourceIP, false);
@@ -1131,8 +1132,13 @@ function policyRouteStage(services: FirewallServices): PipelineStage {
         sourcePort: ports.sourcePort ?? 0,
         destinationPort: ports.destPort ?? 0,
         tos: packet.tos,
+        icmpType: ports.icmpType,
+        icmpCode: ports.icmpCode,
       });
       if (!decision) return proceed(context, 'policy-route', 'no-match');
+      if (decision.action === 'discard') return deny(context, 'policy-route', 'no-route', decision.route.id);
+      context.steeredMark = decision.mark;
+      markSteered(context, decision.mark);
 
       context.policyRouteId = decision.route.id;
       if (decision.action === 'deny') {
@@ -1407,6 +1413,16 @@ function markDscp(context: PacketContext, code: number): string {
   return `dscp-${code}`;
 }
 
+function markSteered(context: PacketContext, mark: SteeredMark | undefined): void {
+  if (mark?.dscp !== undefined) markDscp(context, mark.dscp);
+  const packet = ipv4(context);
+  if (mark?.dontFragment === undefined || !packet) return;
+  const flags = mark.dontFragment ? packet.flags | IPV4_FLAG_DF : packet.flags & ~IPV4_FLAG_DF;
+  const rewritten: IPv4Packet = { ...packet, flags, headerChecksum: 0 };
+  rewritten.headerChecksum = computeIPv4Checksum(rewritten);
+  context.packet = rewritten;
+}
+
 function shapeTraffic(
   services: FirewallServices, context: PacketContext, rule: SecurityRule | undefined,
   direction: 'c2s' | 's2c',
@@ -1576,6 +1592,7 @@ function installSession(
     ingressInterface: context.ingressPort,
     egressInterface: context.egressPort ?? '',
     steeredGateway: context.policyRouteGateway,
+    steeredMark: context.steeredMark,
     timeoutSec: sessionTimeoutFor(
       services, vdom(services, context).sessionTtl,
       { protocol: arrived.protocol, destPort: getPacketDstPort(arrived) },

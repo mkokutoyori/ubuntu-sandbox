@@ -1,5 +1,7 @@
 import { belongsToClass, DEBUGGING_LEVEL } from './AsaSyslogMessages';
 
+export const DEFAULT_FLASH_ALLOCATION_KB = 1024;
+export const DEFAULT_FLASH_RESERVE_KB = 3072;
 export const LOG_DESTINATIONS = ['console', 'monitor', 'buffered', 'trap', 'history', 'asdm', 'mail'] as const;
 export type LogDestination = typeof LOG_DESTINATIONS[number];
 
@@ -46,6 +48,9 @@ export class AsaLoggingSettings {
   facility = DEFAULT_FACILITY;
   queue = DEFAULT_QUEUE;
   bufferBytes = DEFAULT_BUFFER_BYTES;
+  wrapsToFlash = false;
+  flashAllocationKb = DEFAULT_FLASH_ALLOCATION_KB;
+  flashReserveKb = DEFAULT_FLASH_RESERVE_KB;
   asdmEntries = DEFAULT_ASDM_ENTRIES;
   deviceId?: DeviceIdSource;
   readonly destinations = new Map<LogDestination, LogFilter>();
@@ -100,6 +105,9 @@ export class AsaLoggingSettings {
         ...messages.map(({ from, to }) => `logging list ${name} message ${from}${to === from ? '' : `-${to}`}`),
       ]),
       ...flag(this.bufferBytes !== DEFAULT_BUFFER_BYTES, `buffer-size ${this.bufferBytes}`),
+      ...flag(this.wrapsToFlash, 'flash-bufferwrap'),
+      ...flag(this.flashReserveKb !== DEFAULT_FLASH_RESERVE_KB, `flash-minimum-free ${this.flashReserveKb}`),
+      ...flag(this.flashAllocationKb !== DEFAULT_FLASH_ALLOCATION_KB, `flash-maximum-allocation ${this.flashAllocationKb}`),
       ...flag(this.asdmEntries !== DEFAULT_ASDM_ENTRIES, `asdm-buffer-size ${this.asdmEntries}`),
       ...LOG_DESTINATIONS.flatMap((name) => { const chosen = this.destinations.get(name); return chosen === undefined ? [] : [`logging ${name} ${filter(chosen)}`]; }),
       ...flag(this.facility !== DEFAULT_FACILITY, `facility ${this.facility}`),

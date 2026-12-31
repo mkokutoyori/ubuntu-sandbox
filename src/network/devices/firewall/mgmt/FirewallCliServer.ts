@@ -1,3 +1,4 @@
+import type { NegotiatedAlgorithms } from '../../../protocols/ssh/transport/SshKexInit';
 import type { TcpStack } from '../../../tcp/TcpStack';
 import { AdditionalRsaHostKey } from '../../../protocols/ssh/server/SshdRsaHostKey';
 import type { AdminEndpoint, AdminTransport } from './AdminSessionTable';
@@ -24,6 +25,7 @@ export interface AdminLoginFacts {
   readonly transport: AdminTransport;
   readonly local: AdminEndpoint;
   readonly remote: AdminEndpoint;
+  readonly algorithms?: NegotiatedAlgorithms;
 }
 import type { TcpStream } from '../../../tcp/types';
 import type { AuthMethodType, ISshAuthContext } from '../../../protocols/ssh/auth/ISshAuthMethod';
@@ -58,6 +60,7 @@ export interface ManagementCli {
   interactionPlanFor?(line: string, context?: InteractionPlanContext): CommandInteractionPlan | null;
   closesSession?(line: string): boolean;
   subscribeOutput?(sink: (line: string) => void): () => void;
+  takePendingAsync?(): Promise<string> | null;
 }
 
 export interface ManagementDialect {
@@ -66,7 +69,9 @@ export interface ManagementDialect {
   readonly telnetAttempts: number;
   passwordAdmitted(transport: AdminTransport): boolean;
   linePasswordMatches(typed: string): boolean;
-  greeting(user: string): string;
+  greeting(user: string, transport?: 'ssh' | 'telnet'): string;
+  preLogin?(): readonly string[];
+  signIn?(transport: 'ssh' | 'telnet', user: string, password: string, source: string): Promise<boolean>;
 }
 
 export const DEFAULT_MANAGEMENT_DIALECT: ManagementDialect = Object.freeze({
@@ -92,6 +97,7 @@ export interface FirewallCliServerDeps {
   sshAlgorithms(): SshAlgorithmPreferences;
   sshPasswordAllowed(): boolean;
   sshHostKeyAlgorithm(): SshKeyAlgorithm;
+  sshHostKeys(): readonly SshHostKey[];
   runningConfig(): string;
   onLogin(session: AdminLoginFacts): void;
   onLogout(user: string): void;
@@ -145,7 +151,7 @@ export class FirewallCliServer {
 
   private serveSsh(socket: TcpStream): void {
     const context = new FirewallSshServerContext(
-      this.deps, endpointsOf(socket), this.key(), this.rsaKey());
+      this.deps, endpointsOf(socket), this.key(), this.otherKeys());
     new SshServerHandler(context).register(socket, socket.remoteIp);
   }
 
@@ -156,6 +162,8 @@ export class FirewallCliServer {
   }
 
   private key(): SshHostKey {
+    const [declared] = this.deps.sshHostKeys();
+    if (declared !== undefined) return declared;
     const algorithm = this.deps.sshHostKeyAlgorithm();
     if (this.hostKey === null || this.hostKey.algorithm !== algorithm) {
       this.hostKey = SshHostKey.generate(this.deps.hostname(), algorithm, algorithm === 'ssh-rsa' ? 2048 : undefined);
@@ -163,7 +171,9 @@ export class FirewallCliServer {
     return this.hostKey;
   }
 
-  private rsaKey(): SshHostKey[] {
+  private otherKeys(): SshHostKey[] {
+    const declared = this.deps.sshHostKeys();
+    if (declared.length > 0) return declared.slice(1);
     return this.rsaHostKey.keysFor(this.deps.hostname(), this.deps.sshHostKeyAlgorithm(), this.deps.sshAlgorithms().hostKey);
   }
 }
@@ -247,11 +257,11 @@ class FirewallSshServerContext implements ISshServerContext {
     return lines.length === 0 ? null : lines.join('\n');
   }
 
-  getMotd(client: { user: string }): string { return this.deps.dialect().greeting(client.user); }
+  getMotd(client: { user: string }): string { return this.deps.dialect().greeting(client.user, 'ssh'); }
   getLastLogin(): string | null { return null; }
 
-  recordLogin(user: string, _fromIp: string): void {
-    this.deps.onLogin({ username: user, transport: 'ssh', ...this.peer });
+  recordLogin(user: string, _fromIp: string, algorithms?: NegotiatedAlgorithms | null): void {
+    this.deps.onLogin({ username: user, transport: 'ssh', ...this.peer, ...(algorithms ? { algorithms } : {}) });
   }
 
   recordLogout(user: string): void {
@@ -274,7 +284,14 @@ class FirewallSshServerContext implements ISshServerContext {
 
   private buildAuthContext(): ISshAuthContext {
     let attemptsLeft = this.config.maxAuthTries;
+    const dialect = this.deps.dialect();
     return {
+      ...(dialect.signIn === undefined ? {} : {
+        checkPasswordAsync: async (user: string, password: string) => {
+          attemptsLeft = Math.max(0, attemptsLeft - 1);
+          return this.deps.sshPasswordAllowed() && dialect.passwordAdmitted('ssh') && await dialect.signIn!('ssh', user, password, this.peer.remote.ip);
+        },
+      }),
       checkPassword: (user, password) => {
         attemptsLeft = Math.max(0, attemptsLeft - 1);
         if (!this.deps.sshPasswordAllowed() || !this.deps.dialect().passwordAdmitted('ssh')) return false;
@@ -293,6 +310,7 @@ class FirewallSshServerContext implements ISshServerContext {
 class FirewallTelnetServerContext implements ITelnetServerContext {
   private cli: ManagementCli | null = null;
   private user: string | undefined;
+  private open = false;
   private disclaimer = new BannerAcceptance([]);
 
   constructor(
@@ -303,13 +321,13 @@ class FirewallTelnetServerContext implements ITelnetServerContext {
 
   hostname(): string { return this.deps.hostname(); }
   banner(): string | null {
-    const lines = this.deps.bannerLines('pre');
+    const lines = this.deps.dialect().preLogin?.() ?? this.deps.bannerLines('pre');
     return lines.length === 0 ? null : lines.join('\n');
   }
 
   motd(): string | null {
     if (this.disclaimer.awaiting()) return this.disclaimer.message();
-    return this.deps.dialect().greeting(this.user ?? '') || null;
+    return this.deps.dialect().greeting(this.user ?? '', 'telnet') || null;
   }
 
   authHeader(): string | null { return null; }
@@ -324,10 +342,17 @@ class FirewallTelnetServerContext implements ITelnetServerContext {
       ? { accept: false, kind: 'acl' } : { accept: true };
   }
 
-  authenticate(username: string | null, password: string): boolean {
+  authenticate(username: string | null, password: string): boolean | Promise<boolean> {
     if (this.authPrompt() === 'password') return this.deps.dialect().linePasswordMatches(password);
     if (username === null || !this.deps.dialect().passwordAdmitted('telnet')) return false;
-    const accepted = this.deps.adminReaches(username, this.peer.local.ip) && this.deps.authenticate(username, password, this.peer.remote.ip);
+    const dialect = this.deps.dialect();
+    if (dialect.signIn !== undefined) {
+      return dialect.signIn('telnet', username, password, this.peer.remote.ip).then((granted) => this.admitted(username, granted));
+    }
+    return this.admitted(username, this.deps.adminReaches(username, this.peer.local.ip) && this.deps.authenticate(username, password, this.peer.remote.ip));
+  }
+
+  private admitted(username: string, accepted: boolean): boolean {
     if (!accepted) this.deps.onAuthFailure({ username, transport: 'telnet', ...this.peer });
     return accepted;
   }
@@ -348,11 +373,11 @@ class FirewallTelnetServerContext implements ITelnetServerContext {
       execute: (raw: string) => {
         if (disclaimer.awaiting()) {
           ended = disclaimer.answer(raw) === 'refused';
-          if (ended) this.deps.onLogout(username ?? '');
+          if (ended) this.loggedOut(username ?? '');
           return '';
         }
         ended = closesSession(raw, cli);
-        if (ended) this.deps.onLogout(username ?? '');
+        if (ended) this.loggedOut(username ?? '');
         const output = dialogue.execute(raw);
         return typeof output === 'string' ? renderedLine(output) : output.then(renderedLine);
       },
@@ -364,12 +389,22 @@ class FirewallTelnetServerContext implements ITelnetServerContext {
 
   openSession(username: string, _fromIp: string): TelnetSessionHandle | null {
     this.user = username;
+    this.open = true;
     this.deps.onLogin({ username, transport: 'telnet', ...this.peer });
     const line = this.nextLine();
     return { id: line, line };
   }
 
-  closeSession(): void { this.cli = null; }
+  closeSession(): void {
+    this.cli = null;
+    this.loggedOut(this.user ?? '');
+  }
+
+  private loggedOut(user: string): void {
+    if (!this.open) return;
+    this.open = false;
+    this.deps.onLogout(user);
+  }
 
   idleTimeoutMs(): number | null { return this.deps.idleTimeoutMs(this.user); }
 }
@@ -380,7 +415,7 @@ function renderedLine(text: string): string {
 }
 
 function dialogueWith(cli: ManagementCli): VtyInteraction {
-  return new VtyInteraction({ shell: cli.interactionPlanFor === undefined ? null : cli, device: null, run: (line) => cli.execute(line), settle: (output) => output });
+  return new VtyInteraction({ shell: cli.interactionPlanFor === undefined ? null : cli, device: null, run: (line) => { const output = cli.execute(line); return cli.takePendingAsync?.() ?? output; }, settle: (output) => output });
 }
 
 function closesSession(line: string, cli: ManagementCli): boolean {

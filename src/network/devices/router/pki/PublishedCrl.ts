@@ -23,7 +23,7 @@ const heldList = (router: CrlRequester, trustpoint: PkiTrustpoint, issuer: strin
 const distributionPoints = (trustpoint: PkiTrustpoint, cert: X509Certificate): readonly string[] =>
   trustpoint.caCert?.subject === cert.issuer ? cert.extensions?.crlDistributionPoints ?? [] : [];
 
-function retrieve(router: CrlRequester, trustpoint: PkiTrustpoint, url: string, resolve: (name: string) => string | null): CertificateRevocationList | null {
+export function retrievePublishedCrl(router: CrlRequester, trustpoint: PkiTrustpoint, url: string, resolve: (name: string) => string | null): CertificateRevocationList | null {
   const crl = fetchPublishedCrl({ tcpStack: () => router.getTcpStack(), resolve }, url);
   if (crl === null || trustpoint.caCert === undefined || !crl.isValidSignature(trustpoint.caCert.publicKey)) return null;
   trustpoint.crl = crl;
@@ -35,7 +35,7 @@ export function publishedCrlFor(router: CrlRequester, trustpoint: PkiTrustpoint,
   const held = heldList(router, trustpoint, cert.issuer);
   if (held !== null) return held;
   for (const url of distributionPoints(trustpoint, cert)) {
-    const crl = retrieve(router, trustpoint, url, (name) => router.hostsTable.resolve(name));
+    const crl = retrievePublishedCrl(router, trustpoint, url, (name) => router.hostsTable.resolve(name));
     if (crl !== null) return crl;
   }
   void downloadPublishedCrl(router, trustpoint, cert);
@@ -49,16 +49,16 @@ export function anticipatePublishedCrl(router: CrlRequester, trustpoint: PkiTrus
 export function downloadPublishedCrl(router: CrlRequester, trustpoint: PkiTrustpoint, cert: X509Certificate): Promise<boolean> {
   const running = retrievals.get(trustpoint);
   if (running !== undefined) return running;
-  const started = downloadFrom(router, trustpoint, distributionPoints(trustpoint, cert)).finally(() => { retrievals.delete(trustpoint); });
+  const started = downloadPublishedCrlFrom(router, trustpoint, distributionPoints(trustpoint, cert)).finally(() => { retrievals.delete(trustpoint); });
   retrievals.set(trustpoint, started);
   return started;
 }
 
-async function downloadFrom(router: CrlRequester, trustpoint: PkiTrustpoint, urls: readonly string[]): Promise<boolean> {
+export async function downloadPublishedCrlFrom(router: CrlRequester, trustpoint: PkiTrustpoint, urls: readonly string[]): Promise<boolean> {
   for (const url of urls) {
     const host = parseDocumentUrl(url)?.host;
     const address = host === undefined ? null : await router.resolveHostname(host);
-    if (address !== null && retrieve(router, trustpoint, url, () => address.toString()) !== null) return true;
+    if (address !== null && retrievePublishedCrl(router, trustpoint, url, () => address.toString()) !== null) return true;
   }
   return false;
 }

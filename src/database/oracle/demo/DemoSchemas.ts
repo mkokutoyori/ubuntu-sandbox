@@ -308,7 +308,7 @@ export function installAllDemoSchemas(db: OracleDatabase): void {
 
 export function* demoSchemasOneByOne(db: OracleDatabase): Generator<void> {
   for (const install of [installHRSchema, installSCOTTSchema, installFcubsliveSchema]) {
-    install(db);
+    db.instance.osAuditTrail.gatheringRecords(() => install(db));
     yield;
   }
   db.catalog.purgeUnifiedTrail(LATEST_DATE);

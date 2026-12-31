@@ -33,7 +33,17 @@ Au bout de deux ans, avec la méthode linéaire, le robot figure au bilan pour 8
 
 Les IFRS autorisent une autre possibilité, interdite par les US GAAP : le **modèle de réévaluation** (*revaluation model*). On met régulièrement le bien à sa valeur de marché. C'est utile pour un terrain acheté il y a quarante ans, dont le coût n'a plus aucun sens.
 
-Si la valeur augmente, où va le gain ? Il ne vient pas de l'activité. On l'inscrit donc dans l'**OCI**, la rubrique d'attente du chapitre 29, et non dans le résultat. Si la valeur baisse, la perte va dans le résultat. Il y a une exception logique : une baisse qui ne fait qu'annuler une hausse passée par l'OCI repart de l'OCI, et une hausse qui annule une perte passée par le résultat revient dans le résultat.
+Où faut-il inscrire le gain ou la perte ? Suivons un terrain acheté 100.
+
+**Il vaut maintenant 130.** L'entreprise a 30 de plus, mais elle ne les a pas gagnés en travaillant, et elle ne les a pas encaissés. On n'augmente donc pas le bénéfice : les 30 vont dans l'**OCI**, la rubrique d'attente du chapitre 29.
+
+**L'année suivante, il ne vaut plus que 90.** La baisse est de 40. Les 30 premiers ne font qu'annuler la hausse d'avant : on les reprend dans l'OCI, qui revient à zéro. Les 10 qui restent sont une vraie perte par rapport au prix d'achat : ils vont dans le **résultat**.
+
+**Puis il remonte à 95.** Cette hausse de 5 annule une partie de la perte comptée dans le résultat. Elle retourne donc dans le **résultat**.
+
+La règle tient en une phrase : une hausse va en OCI et une baisse en résultat, sauf quand elles effacent un mouvement précédent ; dans ce cas, elles repartent de là où il avait été inscrit.
+
+L'analyste s'en souvient quand il compare deux entreprises : celle qui a réévalué ses terrains affiche plus de capitaux propres, donc un endettement en apparence plus faible, sans avoir un euro de plus sur son compte.
 
 ### Quand la machine vaut soudain moins que prévu
 
@@ -104,7 +114,7 @@ Celui qui l'a **écrit** a presque tout passé en charge (chapitre 29). Son bén
 **Question 3.** L'année qui **suit** une grosse dépréciation, toutes choses égales par ailleurs, on observe :
 
 **A.** un flux d'exploitation plus faible.\
-**B.** une rotation des actifs plus élevée.\
+**B.** plus de ventes par euro d'actifs.\
 **C.** un bénéfice net plus faible.
 :::
 
@@ -131,14 +141,14 @@ Celui qui l'a **écrit** a presque tout passé en charge (chapitre 29). Son bén
 :::
 
 ::: exam-answer
-**Question 3, réponse B** *(C7)*. Les ventes sont inchangées, et la base d'actifs est plus petite.
+**Question 3, réponse B** *(C7)*. Les ventes sont inchangées, et l'entreprise a moins d'actifs à son bilan : elle paraît plus efficace.
 
 **A** : Une dépréciation ne change pas l'argent encaissé.\
 **C** : L'amortissement étant plus petit, le bénéfice est plus élevé.
 :::
 
 ::: exam-answer
-**Question 4, réponse A** *(C7)*. (600 − 360) ÷ 60.
+**Question 4, réponse A** *(C7)*. On divise la valeur qui reste à amortir par l'amortissement d'une année : (600 − 360) ÷ 60.
 
 **B** : C'est la durée totale : 600 ÷ 60.\
 **C** : C'est l'âge moyen : 360 ÷ 60.

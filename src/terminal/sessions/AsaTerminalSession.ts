@@ -39,6 +39,8 @@ export class AsaTerminalSession extends CLITerminalSession {
     return `${this.device.getHostname()}>`;
   }
 
+  protected override getPageSize(): number { return (this.asaShell() as { pageLines?: () => number } | undefined)?.pageLines?.() ?? 24; }
+
   protected getCtrlZCommand(): string { return 'end'; }
   protected getPagerIndicator(): string { return '<--- More --->'; }
 

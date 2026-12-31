@@ -71,8 +71,8 @@ Une mule inconsciente reste impliquée dans une infraction. La banque la traite 
 ::: exam-question
 **Question 1.** Cash is deposited into one account at branches in five different cities, and withdrawn within hours in a sixth city near the border. What is this account called?
 
-**A.** A numbered account with an undisclosed holder\
-**B.** A payable-through account\
+**A.** A safe deposit box used in several towns\
+**B.** A mule account held by a recruited student\
 **C.** A funnel account\
 **D.** A concentration account
 :::
@@ -89,8 +89,8 @@ Une mule inconsciente reste impliquée dans une infraction. La banque la traite 
 ::: exam-answer
 **Question 1, answer C** *(A5)*. Des dépôts dispersés et une sortie concentrée, sans transport de billets.
 
-**A** : Rien n'indique que le titulaire soit masqué.\
-**B** : C'est un compte de correspondance ouvert aux clients d'une autre banque.\
+**A** : Un coffre garde des objets ; il ne reçoit pas de dépôts sur un compte.\
+**B** : Une mule reçoit des virements d'inconnus et les transmet ; ici, ce sont des espèces.\
 **D** : C'est un compte interne de la banque, pas un compte de client.
 :::
 

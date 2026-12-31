@@ -115,14 +115,14 @@ Celui qui achète la première perte reçoit ce qui reste quand les autres tranc
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(O12)*. Ses créanciers n'y ont pas accès.
+**Question 1, réponse A** *(O12)*. Si la banque fait faillite, ses créanciers ne peuvent pas saisir les prêts, qui ne lui appartiennent plus.
 
 **B** : Le véhicule isole le risque, il ne le supprime pas.\
 **C** : Un *servicer* continue d'encaisser et de relancer.
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(O12)*. 22 − 15 = 7, sur 25.
+**Question 2, réponse B** *(O12)*. La première tranche absorbe 15. Il reste 22 − 15 = 7 de pertes, que la mezzanine supporte sur ses 25.
 
 **A** : On a imputé toute la perte à la mezzanine.\
 **C** : La première perte n'absorbe que 15.

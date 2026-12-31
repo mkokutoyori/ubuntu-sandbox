@@ -1,3 +1,4 @@
+import type { SteeredMark } from '../l3/PolicyRouteTable';
 import type { IPv4Packet, IPv6Address, IPv6Packet, MACAddress } from '../../../core/types';
 import type { FirewallSession } from '../session/SessionTable';
 import type { InspectionFault, LimitExceeded } from '../session/FlowTreatment';
@@ -95,6 +96,7 @@ export interface PacketContext {
   translatedToIpv6?: { readonly address: IPv6Address; readonly port: number };
   policyRouteId?: string;
   policyRouteGateway?: string;
+  steeredMark?: SteeredMark;
 
   utmVerdict?: UtmVerdict;
   inspectedSni?: string;

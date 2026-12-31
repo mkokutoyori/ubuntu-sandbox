@@ -6,7 +6,7 @@ On observe que beaucoup de phénomènes se ressemblent. Compter le nombre de cli
 
 ### Compter des réussites et des échecs : la loi binomiale
 
-Salomé, la collègue qui prête aux entreprises, détient 10 obligations d'entreprises fragiles. Pour chacune, il y a 5 % de chances qu'elle ne soit pas remboursée cette année. Quelle est la probabilité d'en perdre exactement une ?
+Une gérante possède 10 obligations d'entreprises fragiles. Pour chacune, il y a 5 % de chances qu'elle ne soit pas remboursée cette année. Quelle est la probabilité d'en perdre exactement une ?
 
 Commençons par un cas particulier : la première n'est pas remboursée, et les neuf autres le sont. La première a une probabilité de 0,05. Chacune des autres a une probabilité de 0,95 d'être remboursée. Pour que tout cela arrive en même temps, on multiplie : 0,05 × 0,95^9^ = {{= 0.05*0.95**9 ; 4}}.
 
@@ -18,7 +18,7 @@ $$ P(X = x) = \frac{n!}{x!\,(n-x)!}\; p^x (1-p)^{n-x} $$
 
 p est la probabilité d'une « réussite » (ici, un non-remboursement : le mot est malheureux, mais c'est l'usage), n le nombre d'essais et x le nombre de réussites cherché. À droite, p^x^(1 − p)^n−x^ est la probabilité d'un cas particulier. La fraction compte le nombre de cas possibles ; n! (« factorielle n ») est le produit de tous les entiers de 1 à n. Pour x = 1 et n = 10, elle vaut bien 10. La calculatrice la donne avec `2nd` `nCr`.
 
-Deux résultats à retenir : en moyenne, on compte n × p réussites, et la variance est n × p × (1 − p). Sur 10 obligations à 5 %, Salomé en perdra 0,5 par an en moyenne.
+Deux résultats à retenir : en moyenne, on compte n × p réussites, et la variance est n × p × (1 − p). Sur 10 obligations à 5 %, elle en perdra 0,5 par an en moyenne.
 
 Une astuce maintenant. Quelle est la probabilité d'en perdre **au moins une** ? On pourrait additionner les cas 1, 2, 3 et ainsi de suite jusqu'à 10. Il est plus rapide de calculer le contraire : n'en perdre aucune, 0,95^10^. La réponse est donc 1 − 0,95^10^ = **{{= (1-0.95**10)*100 ; 1}} %**.
 
@@ -114,13 +114,17 @@ $$ \sigma_T = \sigma \sqrt{T} $$
 
 soit 1,2 × √250 = **{{= 1.2*sqrt(250) ; 1}} % par an**. Retenez l'idée : quatre fois plus de temps, deux fois plus de volatilité.
 
-### Trois lois pour plus tard
+### Trois lois pour trois nouvelles questions
 
-Les deux prochains chapitres auront besoin de trois lois supplémentaires. Voici à quoi elles servent ; vous y reviendrez au moment utile.
+La loi normale répond à une question précise : à quelle distance de la moyenne tombe un résultat, **quand on connaît déjà l'écart type** ? Dans les deux prochains chapitres, trois autres questions se poseront. Chacune a sa loi. Il suffit pour l'instant de savoir quelle question appelle quelle loi.
 
-La loi **t de Student** ressemble à la loi normale, avec des queues plus épaisses. On s'en sert quand on ne connaît pas le véritable écart type et qu'il a fallu l'estimer avec peu de données : cette incertitude supplémentaire rend les grands écarts plus fréquents. Sa forme dépend d'un nombre appelé **degrés de liberté** (*degrees of freedom*), lié à la quantité de données. Plus il est grand, plus la loi de Student se confond avec la loi normale.
+**« Je n'ai que six mois de données. »** On vous présente un fonds créé il y a six mois. Son écart type est inconnu : vous devez l'estimer à partir de six nombres, donc vous pouvez vous tromper de beaucoup. Il faut élargir la marge d'erreur. Avec la loi normale, 95 % des valeurs se trouvent à moins de 1,96 écart type de la moyenne. Avec six mois de données, on va jusqu'à {{= studentQuantile(0.975,5) ; 2}} ; avec 31 mois, {{= studentQuantile(0.975,30) ; 2}} suffit ; avec 121 mois, {{= studentQuantile(0.975,120) ; 2}}. Plus on a de données, plus on se rapproche de 1,96. La loi qui donne ces nombres s'appelle la loi **t de Student**. Elle ressemble à la loi normale, avec des queues plus épaisses. Sa forme dépend d'un nombre appelé **degrés de liberté** (*degrees of freedom*) : ici, le nombre de données moins un, soit 5, 30 et 120.
 
-La loi du **khi-deux** (*chi-square*) décrit une somme de carrés. Elle sert à tester une variance. La loi **F** décrit un rapport de deux variances et sert à les comparer. Comme des carrés ne sont jamais négatifs, ces deux lois ne prennent que des valeurs positives.
+**« Ce gérant promet un risque de 3 %. Tient-il parole ? »** Cette fois, on ne s'interroge plus sur une moyenne, mais sur un écart type, donc sur une variance. Une variance se calcule en additionnant des carrés. La loi qui décrit une somme de carrés est celle du **khi-deux** (*chi-square*).
+
+**« Ce fonds est-il plus risqué que cet autre ? »** On divise la variance du premier par celle du second. Un rapport de 1 signifie qu'ils sont aussi risqués l'un que l'autre. Mais un rapport de 1,3 peut-il venir du hasard ? La loi qui décrit un rapport de deux variances est la loi **F**.
+
+Des carrés ne sont jamais négatifs. Le khi-deux et F ne prennent donc que des valeurs positives, contrairement à la loi normale et à celle de Student. Nous ferons les calculs des deux derniers exemples au chapitre 12.
 
 ### À l'examen
 

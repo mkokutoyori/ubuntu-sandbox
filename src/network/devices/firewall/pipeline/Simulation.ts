@@ -26,6 +26,7 @@ export interface SimulationResult {
   readonly translatedDestinationPort: number;
 
   readonly matchedPolicyId?: string;
+  readonly steeredGateway?: string;
 }
 
 export class UnknownSimulationInterfaceError extends Error {
@@ -61,6 +62,7 @@ export function summariseSimulation(
     translatedDestinationPort: portsOf(current).destination,
 
     matchedPolicyId: context.matchedPolicy?.id,
+    steeredGateway: context.policyRouteGateway,
   });
 }
 

@@ -203,7 +203,7 @@ describe('PTR lookups travel as in-addr.arpa QNAMEs', () => {
     pc.sendUdpDatagram = ((...args: unknown[]) => {
       const [dst, dport, sport, payload, bytes] =
         args as [IPAddress, number, number, unknown, number];
-      if (dport === 53 && payload instanceof Uint8Array) {
+      if (dport === 53 && dst.toString() === SERVER_IP && payload instanceof Uint8Array) {
         captured.push(decodeDnsMessage(payload));
       }
       return pcSend(dst, dport, sport, payload, bytes);

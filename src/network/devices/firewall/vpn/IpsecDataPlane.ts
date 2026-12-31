@@ -89,7 +89,7 @@ export function decryptFromTunnel(
     ?? (negotiated === undefined ? undefined : candidates.find(entry => cryptoEntriesFor(engine, entry.name).includes(negotiated)))
     ?? candidates.find(entry => entry.type === 'dynamic');
   if (!tunnel) {
-    const iface = negotiated === undefined || negotiated.aclName === '' ? undefined : engine.interfaceApplying(negotiated);
+    const iface = negotiated === undefined || !engine.hasSelectors(negotiated) ? undefined : engine.interfaceApplying(negotiated);
     return iface === undefined ? null : { tunnel: iface, inner, arrival: { peer, byCryptoMap: true } };
   }
 

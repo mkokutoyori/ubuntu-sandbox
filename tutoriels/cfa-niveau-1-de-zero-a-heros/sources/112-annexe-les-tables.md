@@ -1,10 +1,14 @@
 ## Annexe C : deux tables
 
-Le jour de l'examen, les valeurs utiles sont données dans l'énoncé. Ces tables servent à vous entraîner, et à **sentir** les ordres de grandeur.
+Aux chapitres 10 à 12, nous avons eu besoin de probabilités que la calculatrice ne donne pas toujours. Ces deux tables les contiennent. À l'examen, les valeurs utiles sont en général données dans l'énoncé ; servez-vous donc de ces pages pour refaire les exercices et pour vous habituer aux ordres de grandeur.
 
 ### La loi normale
 
-N(z) : probabilité d'être **inférieur** à *z*. La ligne donne la première décimale, la colonne la seconde. Pour un nombre négatif : **N(−z) = 1 − N(z)**.
+La table répond à cette question : quelle est la probabilité d'obtenir une valeur **inférieure** à *z* écarts types au-dessus de la moyenne ? On note cette probabilité N(z).
+
+Cherchons N(1,23). On prend la ligne 1,2, puis la colonne 0,03, et on lit **{{= N(1.23) ; 4}}**. Environ 89 % des valeurs sont donc plus petites.
+
+Et pour un nombre négatif ? La courbe en cloche est symétrique, donc N(−z) = 1 − N(z). Ainsi, N(−1,23) = 1 − {{= N(1.23) ; 4}} = {{= 1-N(1.23) ; 4}}.
 
 | z | 0,00 | 0,01 | 0,02 | 0,03 | 0,04 | 0,05 | 0,06 | 0,07 | 0,08 | 0,09 |
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
@@ -40,7 +44,7 @@ N(z) : probabilité d'être **inférieur** à *z*. La ligne donne la première d
 | **2,9** | {{= N(2.90) ; 4}} | {{= N(2.91) ; 4}} | {{= N(2.92) ; 4}} | {{= N(2.93) ; 4}} | {{= N(2.94) ; 4}} | {{= N(2.95) ; 4}} | {{= N(2.96) ; 4}} | {{= N(2.97) ; 4}} | {{= N(2.98) ; 4}} | {{= N(2.99) ; 4}} |
 | **3,0** | {{= N(3.00) ; 4}} | {{= N(3.01) ; 4}} | {{= N(3.02) ; 4}} | {{= N(3.03) ; 4}} | {{= N(3.04) ; 4}} | {{= N(3.05) ; 4}} | {{= N(3.06) ; 4}} | {{= N(3.07) ; 4}} | {{= N(3.08) ; 4}} | {{= N(3.09) ; 4}} |
 
-Quatre valeurs à connaître par cœur :
+Certaines valeurs reviennent si souvent qu'il vaut mieux les connaître. Elles donnent le nombre d'écarts types à utiliser selon le niveau de confiance, pour un test à deux côtés (bilatéral) ou à un seul (unilatéral).
 
 | Confiance | Bilatéral | Unilatéral |
 |:---:|:---:|:---:|
@@ -50,7 +54,9 @@ Quatre valeurs à connaître par cœur :
 
 ### La loi de Student
 
-Le seuil *t* laissé à droite avec la probabilité indiquée. Pour un test **bilatéral** à 5 %, prenez la colonne 2,5 %.
+Quand l'échantillon est petit et que l'on ne connaît pas le vrai écart type, on remplace la loi normale par la loi de Student (chapitre 11). Chaque case donne le nombre *t* qui n'est dépassé qu'avec la probabilité écrite en haut de la colonne.
+
+Prenons un échantillon de 21 observations. Il a 21 − 1 = 20 degrés de liberté. Pour un test **bilatéral** à 5 %, on laisse 2,5 % de chaque côté : on lit la ligne 20 et la colonne 2,5 %, soit **{{= studentQuantile(0.975, 20) ; 3}}**.
 
 | Degrés de liberté | 10 % | 5 % | 2,5 % | 1 % | 0,5 % |
 |:---:|:---:|:---:|:---:|:---:|:---:|

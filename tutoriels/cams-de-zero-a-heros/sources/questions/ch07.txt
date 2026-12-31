@@ -2,8 +2,8 @@
 Cash is deposited into one account at branches in five different cities, and withdrawn within hours in a sixth city near the border. What is this account called?
 + A funnel account | Des dépôts dispersés et une sortie concentrée, sans transport de billets.
 - A concentration account | C'est un compte interne de la banque, pas un compte de client.
-- A payable-through account | C'est un compte de correspondance ouvert aux clients d'une autre banque.
-- A numbered account with an undisclosed holder | Rien n'indique que le titulaire soit masqué.
+- A mule account held by a recruited student | Une mule reçoit des virements d'inconnus et les transmet ; ici, ce sont des espèces.
+- A safe deposit box used in several towns | Un coffre garde des objets ; il ne reçoit pas de dépôts sur un compte.
 
 # A5
 Which comparison would best help an analyst decide whether a car wash's cash deposits are plausible?

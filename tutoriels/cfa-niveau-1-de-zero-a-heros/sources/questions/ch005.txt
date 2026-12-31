@@ -1,6 +1,6 @@
 # Q2
 Une action vient de verser un dividende de 3,00 euros. Il doit croître de 5 % par an, et le rendement exigé est de 11 %. Que vaut-elle ?
-+ {{= 3.15/0.06 ; 2}} | D~1~ = 3,15, divisé par 11 % − 5 %.
++ {{= 3.15/0.06 ; 2}} | Le dividende de 3,00 est déjà versé. Le prochain sera de 3 × 1,05 = 3,15, que l'on divise par 11 % − 5 %.
 - {{= 3/0.06 ; 2}} | On a utilisé le dividende déjà versé au lieu du prochain.
 - {{= 3.15/0.11 ; 2}} | On a oublié de retirer la croissance au dénominateur.
 
@@ -12,6 +12,6 @@ Une rente perpétuelle verse 60 euros par an, le premier versement ayant lieu da
 
 # Q2
 Une action se vend 48 euros. Le prochain dividende sera de 1,92 euro, et les investisseurs exigent 9 %. Quelle croissance perpétuelle le prix suppose-t-il ?
-+ {{= 9-4 ; 1}} % | g = 9 % − 1,92 ÷ 48.
++ {{= 9-4 ; 1}} % | On retourne la formule de Gordon : g = r − D~1~ ÷ P, soit 9 % − 1,92 ÷ 48.
 - {{= 4 ; 1}} % | C'est le rendement du dividende, pas la croissance.
 - {{= 13 ; 1}} % | On ajoute le rendement du dividende au lieu de le retrancher.

@@ -1,6 +1,6 @@
 # C3
 Une entreprise en rachète une autre pour 120. Les actifs identifiables valent 150 à leur juste valeur, les dettes 60. Quel goodwill comptabilise-t-elle ?
-+ 30 | 120 − (150 − 60).
++ 30 | Le goodwill est ce que l'on paie en plus de la juste valeur de l'actif net : 120 − (150 − 60).
 - 90 | C'est la juste valeur de l'actif net, pas l'excédent payé.
 - 0 | Le prix dépasse l'actif net : l'écart est bien un goodwill.
 
@@ -18,6 +18,6 @@ Sous IFRS, une entreprise dépense 5 en recherche, puis 8 en développement d'un
 
 # C3
 Les capitaux propres passent de 200 à 230. Le résultat net est de 50, l'OCI de −5, et aucune action n'a été émise ou rachetée. Quels dividendes ont été versés ?
-+ 15 | 200 + 50 − 5 − D = 230.
++ 15 | Le résultat et l'OCI modifient les capitaux propres, et les dividendes les réduisent : 200 + 50 − 5 − D = 230.
 - 20 | On a oublié la perte passée en OCI.
 - 25 | On a ajouté la perte d'OCI au lieu de la retrancher.

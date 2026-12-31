@@ -39,7 +39,7 @@ Après les attentats, une question a hanté Washington : comment l'argent avait-
 | **312** | vigilance renforcée pour les **correspondants étrangers** et la **banque privée** (1 million de dollars et plus) |
 | **313** | interdiction des **banques fictives** |
 | **314(a)** | la police interroge les banques, par FinCEN : **obligatoire** |
-| **314(b)** | les banques s'échangent des informations : **volontaire**, avec protection |
+| **314(b)** | les banques s'échangent des informations : **volontaire**, avec une protection contre les poursuites (*safe harbor*) |
 | **319(b)** | une banque étrangère correspondante doit fournir des documents ; la banque américaine répond à son superviseur en **120 heures** |
 | **326** | identification du client (**CIP**) |
 | **352** | un **programme** antiblanchiment obligatoire |

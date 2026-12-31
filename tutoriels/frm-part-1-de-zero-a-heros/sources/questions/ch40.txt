@@ -14,7 +14,7 @@ Un portefeuille d'options est delta neutre et a un gamma fortement négatif. Que
 
 # V16
 Un portefeuille a un delta de 1 500, un gamma de −60 et un thêta de 400 par jour. En un jour, l'action baisse de 3. Quel est le changement de valeur attendu ?
-+ {{= -4500-270+400 ; 0}} | 1 500 × (−3) + ½ × (−60) × 9 + 400.
++ {{= -4500-270+400 ; 0}} | Le delta fait perdre 1 500 × 3, le gamma négatif ½ × 60 × 9, et une journée de thêta rapporte 400.
 - {{= -4500+270+400 ; 0}} | Un gamma négatif fait perdre, même quand l'action baisse.
 - {{= -4500-270 ; 0}} | Ce calcul oublie le thêta de la journée.
 - {{= -4500-540+400 ; 0}} | Il manque le facteur ½ devant le gamma.

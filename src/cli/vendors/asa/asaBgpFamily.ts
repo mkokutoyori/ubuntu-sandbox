@@ -1,7 +1,8 @@
+import type { AsaBgpSelection } from '../../../network/devices/firewall/vendors/asa/routing/AsaBgpState';
 import type { ArgumentSpec } from '../../ArgumentTypes';
 import type { CommandSpec, CommandStep } from '../../CommandTable';
 import type { OptionSpec } from '../../OptionBag';
-import { address, asaSpec, mask, number, rest, word, type AsaArgs } from './asaCommandSpec';
+import { ROUTE_MAP, address, asaSpec, choice, mask, number, rest, word, type AsaArgs } from './asaCommandSpec';
 import { ASA_ENABLED_MODES } from './asaModes';
 import { OSPF_ROUTE_MATCH } from './asaOspfFamily';
 
@@ -15,16 +16,22 @@ export interface AsaBgpHost {
   leaveAddressFamily(): string;
   bgpNeighbor(ip: string, remoteAs: number, present: boolean): string;
   bgpNeighborSetting(ip: string, setting: AsaBgpNeighborSetting, args: AsaArgs, present: boolean): string;
-  bgpNetwork(network: string, mask: string | undefined, present: boolean): string;
+  bgpNetwork(network: string, mask: string | undefined, routeMap: string | undefined, present: boolean): string;
+  bgpSelection(option: AsaBgpSelection, on: boolean): string;
+  bgpLongestPath(count: number | undefined): string;
+  bgpAggregate(args: AsaArgs, present: boolean): string;
+  bgpDistributeList(filter: { readonly acl?: string; readonly prefixList?: string }, direction: 'in' | 'out', source: string | undefined, instance: string | undefined, present: boolean): string;
   bgpRedistribute(source: string, args: AsaArgs, present: boolean): string;
   bgpDistance(args: AsaArgs | undefined): string;
-  showBgp(): string;
+  showBgp(destination?: string, mask?: string): string;
+  showBgpNeighbors(ip: string | undefined, routes: string | undefined): string;
   showBgpSummary(): string;
-  clearBgp(scope: string): string;
+  clearBgp(scope: string, how: string | undefined): string;
 }
 
-export type AsaBgpSwitch = 'logsNeighbors' | 'fastFallover' | 'originatesDefault' | 'redistributesInternal';
-export type AsaBgpNeighborSetting = 'activate' | 'description' | 'shutdown' | 'weight' | 'timers';
+export type AsaBgpSwitch = 'logsNeighbors' | 'fastFallover' | 'originatesDefault' | 'redistributesInternal' | 'enforcesFirstAs';
+export type AsaBgpNeighborSetting = 'activate' | 'description' | 'shutdown' | 'weight' | 'timers' | 'prefix-list' | 'route-map' | 'fall-over'
+  | 'filter-list' | 'distribute-list' | 'password' | 'next-hop-self' | 'ebgp-multihop' | 'default-originate' | 'maximum-prefix' | 'send-community' | 'remove-private-as';
 
 const PROCESS = ['config-router-bgp'] as const;
 const FAMILY = ['config-router-bgp-af'] as const;
@@ -35,8 +42,33 @@ const PEER = address('neighbor', 'Neighbor address');
 const TIMERS: readonly ArgumentSpec[] = [
   number('keepalive', 'Keepalive interval', [0, 65535]), number('holdtime', 'Holdtime', [0, 65535]), number('minimum', 'Minimum hold time from neighbor', [0, 65535], true),
 ];
+const FILTER: readonly ArgumentSpec[] = [word('name', 'Name of the filter'), choice([['in', 'Apply to incoming updates'], ['out', 'Apply to outbound updates']], 'direction')];
 const METRIC: readonly OptionSpec[] = [
   { keyword: 'metric', description: 'Metric for redistributed routes', argument: number('metric', 'Default metric', [0, AS_NUMBER_MAX]) },
+  ROUTE_MAP,
+];
+
+const SELECTIONS: ReadonlyArray<readonly [words: readonly string[], option: AsaBgpSelection, help: string]> = [
+  [['always-compare-med'], 'alwaysCompareMed', 'Allow comparing MED from different neighbors'],
+  [['deterministic-med'], 'deterministicMed', 'Pick the best-MED path among paths advertised from the neighboring AS'],
+  [['bestpath', 'compare-routerid'], 'comparesRouterId', 'Compare router-id for identical EBGP paths'],
+  [['bestpath', 'med', 'missing-as-worst'], 'missingMedIsWorst', 'Treat missing MED as the least preferred one'],
+];
+
+const mapOption = (keyword: string, description: string): OptionSpec => ({ keyword, description, argument: word(keyword, 'Name of the route map') });
+const AGGREGATE_OPTIONS: readonly OptionSpec[] = [
+  { keyword: 'as-set', description: 'Generate AS set path information' }, { keyword: 'summary-only', description: 'Filter more specific routes from updates' },
+  mapOption('suppress-map', 'Conditionally filter more specific routes from updates'), mapOption('advertise-map', 'Set condition to advertise attribute'),
+  mapOption('attribute-map', 'Set attributes of aggregate'),
+];
+
+const DISTRIBUTED_SOURCES = [
+  ['bgp', 'Border Gateway Protocol (BGP)'], ['connected', 'Connected'], ['eigrp', 'Enhanced Interior Gateway Routing Protocol (EIGRP)'],
+  ['ospf', 'Open Shortest Path First (OSPF)'], ['rip', 'Routing Information Protocol (RIP)'], ['static', 'Static routes'],
+] as const;
+
+const CLEAR_WORDS = [
+  { keyword: 'in', description: 'Soft reconfig inbound update' }, { keyword: 'out', description: 'Soft reconfig outbound update' }, { keyword: 'soft', description: 'Soft reconfig inbound and outbound updates' },
 ];
 
 export function asaBgpFamily(host: () => AsaBgpHost): CommandSpec[] {
@@ -46,12 +78,18 @@ export function asaBgpFamily(host: () => AsaBgpHost): CommandSpec[] {
   const family = spec(FAMILY);
   const toggle = (declare: typeof process, id: string, path: readonly CommandStep[], setting: AsaBgpSwitch, description: string) =>
     declare(id, path, description, () => host().bgpSwitch(setting, true), () => host().bgpSwitch(setting, false));
-  const neighbor = (setting: AsaBgpNeighborSetting, places: readonly ArgumentSpec[], description: string) =>
+  const neighbor = (setting: AsaBgpNeighborSetting, places: readonly ArgumentSpec[], description: string, options?: readonly OptionSpec[]) =>
     family(`neighbor-${setting}`, ['neighbor', PEER, setting, ...places], description,
-      (args) => host().bgpNeighborSetting(args.neighbor!, setting, args, true), (args) => host().bgpNeighborSetting(args.neighbor ?? '', setting, args, false));
+      (args) => host().bgpNeighborSetting(args.neighbor!, setting, args, true), (args) => host().bgpNeighborSetting(args.neighbor ?? '', setting, args, false), options);
   const redistribution = (source: string, path: readonly CommandStep[], description: string, options: readonly OptionSpec[] = METRIC) =>
     family(`redistribute-${source}`, ['redistribute', source, ...path], description,
       (args) => host().bgpRedistribute(source, args, true), (args) => host().bgpRedistribute(source, args, false), options);
+  const distribution = (id: string, lead: readonly CommandStep[], filter: (args: AsaArgs) => { readonly acl?: string; readonly prefixList?: string }) => {
+    const apply = (args: AsaArgs, present: boolean): string => host().bgpDistributeList(filter(args), args.direction as 'in' | 'out', args.source, args.instance, present);
+    return { ...family(id, ['distribute-list', ...lead, choice([['in', 'Filter incoming routing updates'], ['out', 'Filter outgoing routing updates']], 'direction'),
+      { ...choice(DISTRIBUTED_SOURCES, 'source'), optional: true }, number('instance', 'Process or autonomous system number', [1, AS_NUMBER_MAX], true)],
+    'Filter networks in routing updates', (args) => apply(args, true), (args) => apply(args, false)), undoOmitsArguments: false } as CommandSpec;
+  };
   return [
     asaSpec('router-bgp', ['router', 'bgp', ASN], 'Border Gateway Protocol (BGP)', ['config'],
       (args) => host().routerBgp(Number(args.asn), true), (args) => host().routerBgp(Number(args.asn), false)),
@@ -72,9 +110,35 @@ export function asaBgpFamily(host: () => AsaBgpHost): CommandSpec[] {
     neighbor('shutdown', [], 'Administratively shut down this neighbor'),
     neighbor('weight', [number('weight', 'Default weight', [0, 65535])], 'Set default weight for routes from this neighbor'),
     neighbor('timers', TIMERS, 'BGP per neighbor timers'),
+    neighbor('fall-over', [choice([['bfd', 'Use BFD to detect the failure']], 'bfd')], 'Session fall on peer route lost'),
+    neighbor('prefix-list', FILTER, 'Filter updates to/from this neighbor'),
+    neighbor('route-map', FILTER, 'Apply route map to neighbor'),
+    neighbor('filter-list', FILTER, 'Establish BGP filters'),
+    neighbor('distribute-list', FILTER, 'Filter updates to/from this neighbor'),
+    neighbor('password', [rest('text', 'The password')], 'Set a password'),
+    neighbor('next-hop-self', [], 'Disable the next hop calculation for this neighbor'),
+    neighbor('ebgp-multihop', [number('ttl', 'Maximum hop count', [1, 255], true)], 'Allow EBGP neighbors not on directly connected networks'),
+    neighbor('send-community', [], 'Send Community attribute to this neighbor'),
+    neighbor('default-originate', [], 'Originate default route to this neighbor', [ROUTE_MAP]),
+    neighbor('remove-private-as', [], 'Remove private AS number from outbound updates', [
+      { keyword: 'all', description: 'Remove all private AS numbers' }, { keyword: 'replace-as', description: 'Replace all private AS numbers with local AS' },
+    ]),
+    neighbor('maximum-prefix', [number('maximum', 'Maximum no. of prefix limit', [1, AS_NUMBER_MAX]), number('threshold', 'Threshold value (%) at which to generate a warning msg', [1, 100], true)],
+      'Maximum number of prefixes accepted from this peer', [
+        { keyword: 'restart', description: 'Restart bgp connection after limit is exceeded', argument: number('restart', 'Restart interval in minutes', [1, 65535]) },
+        { keyword: 'warning-only', description: 'Only give warning message when limit is exceeded' },
+      ]),
+    ...SELECTIONS.map(([words, option, help]) => process(words.join('-'), ['bgp', ...words], help, () => host().bgpSelection(option, true), () => host().bgpSelection(option, false))),
+    toggle(process, 'enforce-first-as', ['bgp', 'enforce-first-as'], 'enforcesFirstAs', 'Enforce the first AS for EBGP routes(default)'),
+    process('maxas-limit', ['bgp', 'maxas-limit', number('count', 'Number of ASes in the AS-PATH attribute', [1, 254])], 'Allow AS-PATH attribute from any neighbor imposing a limit on number of ASes',
+      (args) => host().bgpLongestPath(Number(args.count)), () => host().bgpLongestPath(undefined)),
+    family('aggregate-address', ['aggregate-address', address('network', 'Aggregate address'), mask('mask', 'Aggregate mask')], 'Configure BGP aggregate entries',
+      (args) => host().bgpAggregate(args, true), (args) => host().bgpAggregate(args, false), AGGREGATE_OPTIONS),
+    distribution('distribute-list', [word('acl', 'Access list name')], ({ acl }) => ({ acl })),
+    distribution('distribute-list-prefix', ['prefix', word('list', 'Name of an IP prefix-list')], ({ list }) => ({ prefixList: list })),
     family('network', ['network', address('network', 'Network number')], 'Specify a network to announce via BGP',
-      (args) => host().bgpNetwork(args.network!, args.mask, true), (args) => host().bgpNetwork(args.network ?? '', args.mask, false),
-      [{ keyword: 'mask', description: 'Network mask', argument: mask('mask', 'Network mask') }]),
+      (args) => host().bgpNetwork(args.network!, args.mask, args['route-map'], true), (args) => host().bgpNetwork(args.network ?? '', args.mask, undefined, false),
+      [{ keyword: 'mask', description: 'Network mask', argument: mask('mask', 'Network mask') }, ROUTE_MAP]),
     redistribution('connected', [], 'Connected'),
     redistribution('static', [], 'Static routes'),
     redistribution('rip', [], 'Routing Information Protocol (RIP)'),
@@ -88,7 +152,13 @@ export function asaBgpFamily(host: () => AsaBgpHost): CommandSpec[] {
       ...family(keyword, [keyword], keyword === 'auto-summary' ? 'Enable automatic network number summarization' : 'Perform IGP synchronization', () => '', () => ''), existsOnlyNegated: true,
     })),
     asaSpec('show-bgp', ['show', 'bgp'], 'BGP information', ASA_ENABLED_MODES, () => host().showBgp()),
+    asaSpec('show-bgp-entry', ['show', 'bgp', address('destination', 'IP prefix or address'), mask('mask', 'Network mask', true)], 'BGP routing table entry', ASA_ENABLED_MODES,
+      (args) => host().showBgp(args.destination, args.mask)),
+    asaSpec('show-bgp-neighbors', ['show', 'bgp', 'neighbors'], 'Detailed information on TCP and BGP neighbor connections', ASA_ENABLED_MODES, () => host().showBgpNeighbors(undefined, undefined)),
+    asaSpec('show-bgp-neighbor', ['show', 'bgp', 'neighbors', PEER, { ...choice([['advertised-routes', 'Display the routes advertised to a BGP neighbor'], ['policy', 'Display neighbor polices per address-family'],
+      ['routes', 'Display routes learned from neighbor']], 'routes'), optional: true }], 'Information on one neighbor', ASA_ENABLED_MODES, (args) => host().showBgpNeighbors(args.neighbor, args.routes)),
     asaSpec('show-bgp-summary', ['show', 'bgp', 'summary'], 'Summary of BGP neighbor status', ASA_ENABLED_MODES, () => host().showBgpSummary()),
-    asaSpec('clear-bgp', ['clear', 'bgp', word('scope', '*, external, an AS number or a neighbor address')], 'Reset BGP connections', ASA_ENABLED_MODES, (args) => host().clearBgp(args.scope!)),
+    asaSpec('clear-bgp', ['clear', 'bgp', word('scope', '*, external, an AS number or a neighbor address'), rest('how', 'soft, in or out', CLEAR_WORDS, true)], 'Reset BGP connections', ASA_ENABLED_MODES,
+      (args) => host().clearBgp(args.scope!, args.how)),
   ];
 }

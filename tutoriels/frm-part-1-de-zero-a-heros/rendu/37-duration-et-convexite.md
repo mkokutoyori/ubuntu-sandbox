@@ -8,13 +8,13 @@ Nous y sommes. Nous avons tous les outils. Posons **la** question : de combien c
 
 Quand les taux **montent**, les prix **baissent**. La pente de cette courbe se dit de trois façons.
 
-**La DV01** (*dollar value of a basis point*) : combien d'euros perd-on quand les taux montent d'**un point de base** ?
+**En euros.** Une position vaut 10 000 000 euros. Les taux montent d'un point de base, soit 0,01 %, et elle ne vaut plus que 9 995 000. Elle a perdu 5 000 euros : c'est sa **DV01** (*dollar value of a basis point*). Dans la formule, Δy s'écrit en décimal : 0,0001 pour un point de base.
 
 $$ DV01 = -\frac{\Delta P}{10\,000\times\Delta y} $$
 
-**La duration de Macaulay** : la durée **moyenne** d'attente des flux, pondérée par leur valeur présente. Elle se mesure en **années**. Pour une zéro-coupon, c'est tout simplement son échéance.
+**En années.** Une obligation verse 5 dans un an, puis 105 dans deux ans, avec un rendement de 5 %. Combien de temps attend-on son argent ? Presque deux ans, mais un peu moins, à cause du premier coupon. En valeur d'aujourd'hui, le coupon représente 4,76 % du total, et le dernier paiement 95,24 %. L'attente moyenne est de 0,0476 × 1 + 0,9524 × 2 = **1,95 ans**. C'est la **duration de Macaulay**. Pour une zéro-coupon, qui ne paie qu'une fois, c'est tout simplement son échéance.
 
-**La duration modifiée** (*modified duration*) : le **pourcentage** de baisse pour un point de hausse.
+**En pourcentage.** Si les taux montent d'un point, de combien de pour cent le prix baisse-t-il ? C'est la **duration modifiée** (*modified duration*). Pour l'obligation précédente : 1,95 ÷ 1,05 = 1,86, soit une baisse d'environ 1,86 %.
 
 $$ D_{mod} = \frac{D_{Mac}}{1+y/m} \qquad \frac{\Delta P}{P} \approx -D_{mod}\,\Delta y $$
 
@@ -57,13 +57,15 @@ Une convexité **positive** est une amie : elle **réduit** la perte quand les t
 
 La duration d'un **portefeuille** est la moyenne des durations, pondérée par les **valeurs**. La DV01, elle, s'additionne simplement.
 
-Un **bullet** concentre tout sur une échéance moyenne ; un **barbell** mélange du très court et du très long. À duration égale, le *barbell* a **plus** de convexité.
+Il y a deux façons de placer 100 avec une duration de 5. Anne achète une seule obligation, à 5 ans : c'est un **bullet**, une balle. Bruno en achète une à 2 ans et une à 10 ans, et rien au milieu : c'est un **barbell**, un haltère, avec un poids à chaque bout. À duration égale, le *barbell* a **plus** de convexité.
 
 ### Se couvrir
 
 $$ N = \frac{DV01_{\text{position}}}{DV01_{\text{instrument}}} $$
 
 La position de Malik a une DV01 de 41 064 euros. Un futures a une DV01 de 90 euros : il faut en **vendre** 456. Le même calcul qu'au chapitre 29, raconté autrement.
+
+Quand l'instrument est une obligation, sa DV01 est souvent donnée **pour 100 de nominal**. Avec une DV01 de 0,08 pour 100, couvrir 8 000 euros demande 8 000 ÷ 0,08 = 100 000 paquets de 100, soit **10 millions** de nominal.
 
 Pour couvrir **aussi** la convexité, il faut un second instrument, et résoudre deux équations. Les traders d'options appellent cela le gamma ; nous y viendrons.
 
@@ -210,7 +212,7 @@ Reprenons le portefeuille de Malik, 50 millions, et son KR01 à 10 ans de 36 200
 :::
 
 ::: exam-answer
-**Question 1, réponse D** *(V12)*. (105,95 − 102,10) ÷ (2 × 104 × 0,0025).
+**Question 1, réponse D** *(V12)*. On divise l'écart entre les deux prix par deux fois le mouvement et par le prix : (105,95 − 102,10) ÷ (2 × 104 × 0,0025).
 
 **A** : Il faut diviser par 2 : les taux ont bougé dans les deux sens.\
 **B** : On utilise l'écart total entre les deux prix.\
@@ -218,7 +220,7 @@ Reprenons le portefeuille de Malik, 50 millions, et son KR01 à 10 ans de 36 200
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(V12)*. 80 × (−7,2 × 0,0075 + ½ × 68 × 0,0075²).
+**Question 2, réponse A** *(V12)*. La duration fait perdre, la convexité rend une petite partie : 80 × (−7,2 × 0,0075 + ½ × 68 × 0,0075²).
 
 **B** : La convexité positive réduit la perte.\
 **C** : Ce calcul oublie la convexité.\
@@ -226,7 +228,7 @@ Reprenons le portefeuille de Malik, 50 millions, et son KR01 à 10 ans de 36 200
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(V13)*. −20 000 × 10 + 20 000 × 4.
+**Question 3, réponse A** *(V13)*. Le 2 ans fait perdre 20 000 × 10, le 10 ans fait gagner 20 000 × 4. La différence reste perdue.
 
 **B** : La DV01 totale est nulle, mais les deux taux n'ont pas bougé autant.\
 **C** : Le signe est inversé : la hausse du 2 ans fait perdre.\
@@ -234,7 +236,7 @@ Reprenons le portefeuille de Malik, 50 millions, et son KR01 à 10 ans de 36 200
 :::
 
 ::: exam-answer
-**Question 4, réponse C** *(V12)*. (27 000 − 9 000) ÷ 75.
+**Question 4, réponse C** *(V12)*. Il faut retirer 27 000 − 9 000 = 18 000 euros de sensibilité, à raison de 75 par contrat.
 
 **A** : C'est ce qu'il faudrait pour les 9 000 que l'on veut garder.\
 **B** : Acheter des futures augmenterait la sensibilité.\
@@ -242,7 +244,7 @@ Reprenons le portefeuille de Malik, 50 millions, et son KR01 à 10 ans de 36 200
 :::
 
 ::: exam-answer
-**Question 5, réponse B** *(V13)*. 10 000 × 6 000 ÷ 25 000 000.
+**Question 5, réponse B** *(V13)*. Une duration est un pourcentage, un KR01 un montant : 10 000 × 6 000 ÷ 25 000 000 fait le passage.
 
 **A** : Un point de base vaut un dix-millième, pas un millième.\
 **C** : L'échéance du taux clé n'entre pas dans le calcul.\

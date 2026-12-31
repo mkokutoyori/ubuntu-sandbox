@@ -105,6 +105,14 @@ export class LinuxJournald {
     this.storage.reconfigure();
   }
 
+  awaitSavedFiles(): void {
+    this.storage.awaitSavedFiles();
+  }
+
+  get savedFilesAwaited(): boolean {
+    return this.storage.savedFilesAwaited;
+  }
+
   adopt(onDisk: readonly JournalOnDisk[]): void {
     this.storage.adopt(onDisk);
   }
@@ -119,6 +127,7 @@ export class LinuxJournald {
   }
 
   private forwardSyslog(priority: number, identifier: string | Uint8Array | null, message: Uint8Array, ucred: Ucred | null, tvUsec: number | null): void {
+    if (this.savedFilesAwaited) return;
     if (this.platform.forwardSyslog === undefined || this.platform.syslogTimestamp === undefined) return;
     const realtime = tvUsec !== null ? Math.floor(tvUsec) : this.realtimeNow();
     const ident = this.identifierOf(identifier, ucred);
@@ -147,6 +156,7 @@ export class LinuxJournald {
   }
 
   private store(items: Uint8Array[], priority: number, target: WriteTarget): void {
+    if (this.savedFilesAwaited) return;
     const realtime = this.realtimeNow();
     const monotonic = this.monotonicAt(realtime);
     const stored = target.stored ? this.storage.write(items, priority, target.uid, realtime, monotonic, this.bootId) : null;
@@ -201,22 +211,25 @@ export class LinuxJournald {
   }
 
   deliverSyslog(bytes: Uint8Array, ucred: Ucred | null, label: Uint8Array | null = null, tvUsec: number | null = null): void {
+    if (this.savedFilesAwaited) return;
     this.server.processSyslog(bytes, ucred, Math.floor(tvUsec ?? this.platform.nowUsec()), label);
   }
 
   deliverNative(bytes: Uint8Array, ucred: Ucred | null, label: Uint8Array | null = null, tvUsec: number | null = null): void {
+    if (this.savedFilesAwaited) return;
     this.server.processNative(bytes, ucred, Math.floor(tvUsec ?? this.platform.nowUsec()), label);
   }
 
   listenToAudit(listening: boolean): void { this.hearsAudit = listening; }
 
-  deliverAudit(type: number, typeName: string | null, data: string): void { if (this.hearsAudit) this.server.processAudit(type, typeName, data); }
+  deliverAudit(type: number, typeName: string | null, data: string): void { if (this.hearsAudit && !this.savedFilesAwaited) this.server.processAudit(type, typeName, data); }
 
   openStdoutStream(ucred: Ucred, label: Uint8Array | null = null): StdoutStream {
     return this.server.openStdoutStream(ucred, label);
   }
 
   deliverKernel(message: KernelMessage): void {
+    if (this.savedFilesAwaited) return;
     const escaped = Array.from(new TextEncoder().encode(message.message), byte => (byte >= 0x20 && byte < 0x7f && byte !== 0x5c ? String.fromCharCode(byte) : `\\x${byte.toString(16).padStart(2, '0')}`)).join('');
     const record = utf8(`${message.priority & 0x3ff},${message.serial ?? this.kmsgSequence++},${Math.floor(message.monotonicUsec)},-;${escaped}\n`);
     const run = (): void => this.server.processKmsg(record);

@@ -4,7 +4,7 @@ import { PolicyStore } from '../../../model/PolicyStore';
 import type { PolicyLogSetting, SecurityRule } from '../../../model/SecurityRule';
 import { LOGGING_SEVERITIES } from '../../../../inspection/config/LoggingConfig';
 import { harvestHits, type AccessBinding, type AsaAccessLists, type AsaAccessList, type StoredEntry } from './AsaAccessLists';
-import type { AsaExtendedEntry, AsaLogSetting } from './AsaAccessEntry';
+import type { AsaExtendedEntry, AsaLogSetting, AsaStandardEntry } from './AsaAccessEntry';
 
 export interface PolicyCompilerTarget {
   objects(): ObjectStore;
@@ -15,6 +15,9 @@ export interface PolicyCompilerTarget {
 }
 
 const ID_SEPARATOR = '§';
+
+const asExtended = ({ action, destination }: AsaStandardEntry): AsaExtendedEntry => (
+  { kind: 'extended', action, service: { kind: 'protocol', protocol: 'ip' }, source: { kind: 'any4' }, destination, inactive: false });
 
 function logSettingOf(log: AsaLogSetting | undefined): PolicyLogSetting | undefined {
   if (log?.mode === 'disable') return { mode: 'none' };
@@ -74,8 +77,9 @@ export class AsaPolicyCompiler {
   private detachedRules(list: AsaAccessList, addressesOnly: boolean): readonly SecurityRule[] {
     const store = new PolicyStore();
     for (const stored of list.entries) {
-      if (stored.entry.kind !== 'extended' || stored.entry.inactive) continue;
-      this.installEntry(list, stored, stored.entry, { acl: list.name, direction: 'in', perUserOverride: false }, undefined, store, 0, { addressesOnly });
+      if (stored.entry.kind === 'remark' || (stored.entry.kind === 'extended' && stored.entry.inactive)) continue;
+      const entry = stored.entry.kind === 'standard' ? asExtended(stored.entry) : stored.entry;
+      this.installEntry(list, stored, entry, { acl: list.name, direction: 'in', perUserOverride: false }, undefined, store, 0, { addressesOnly });
     }
     return store.ordered();
   }

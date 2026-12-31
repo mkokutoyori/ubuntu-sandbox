@@ -97,7 +97,7 @@ Ajoutez celle de 1999 sur le financement du terrorisme (chapitre 4).
 **A.** The Wolfsberg Group's public library\
 **B.** The Egmont Group's secure channel\
 **C.** The Swift messaging network used by banks\
-**D.** The Basel Committee's supervisory colleges
+**D.** The Basel Committee's standards for supervisors
 :::
 
 ::: exam-answer
@@ -113,7 +113,7 @@ Ajoutez celle de 1999 sur le financement du terrorisme (chapitre 4).
 
 **A** : Ce sont des guides pour les banques.\
 **C** : Swift transporte des messages de paiement.\
-**D** : Ils réunissent des superviseurs bancaires.
+**D** : Ce sont des règles de surveillance, pas un réseau d'échange.
 :::
 
 ::: summary

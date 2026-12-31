@@ -2,6 +2,7 @@ import { journalFieldOf, type JournalField } from '../JournalRecord';
 import { littleEndian32, sipHash24 } from '@/crypto/mac/sipHash';
 import { zstdCompress } from '@/network/compression/zstd/ZstdEncoder';
 import { zstdDecompress } from '@/network/compression/zstd/ZstdDecoder';
+import type { PagedBytes } from '@/network/core/PagedBytes';
 import { jenkinsHash64 } from './JenkinsHash';
 import { SparseBytes } from './SparseBytes';
 import {
@@ -89,7 +90,7 @@ export class JournalImage {
     return this.store.slice(0, this.tailLength);
   }
 
-  load(bytes: Uint8Array): void {
+  load(bytes: Uint8Array | PagedBytes): void {
     this.fields.clear();
     this.arrayTails.clear();
     this.store.load(bytes);

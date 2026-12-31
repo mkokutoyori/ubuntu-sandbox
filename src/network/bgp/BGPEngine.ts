@@ -25,23 +25,23 @@ import type {
 } from '../routing/types';
 import {
   compareBgpPaths, BGP_DEFAULT_LOCAL_PREF, BGP_WEIGHT_LOCAL,
-  type BgpPathCandidate, type BgpOrigin,
+  type BgpBestPathPolicy, type BgpPathCandidate, type BgpOrigin,
 } from './bestPath';
 import {
   BgpSession, type BgpFsmState, type BgpMessageCounts,
 } from './BgpSession';
 import {
   BGP_DEFAULT_CONNECT_RETRY_SEC, CEASE_SUBCODE, NO_BGP_ERROR,
-  type BgpErrorCode, type BgpUpdateMessage, type BgpNlri, type BgpPathAttributes,
+  type BgpAggregator, type BgpErrorCode, type BgpUpdateMessage, type BgpNlri, type BgpPathAttributes,
 } from './messages';
 import { TimerSet } from '@/events/TimerSet';
 import { VpnV4Speaker, type VpnPeer, type VpnV4Host } from './vpn/VpnV4Speaker';
-import { AFI_IPV4, SAFI_MPLS_VPN, AFI_L2VPN, SAFI_VPLS, SAFI_EVPN, type BgpAddressFamily } from './messages';
+import { AFI_IPV4, SAFI_UNICAST, SAFI_MPLS_VPN, AFI_L2VPN, SAFI_VPLS, SAFI_EVPN, type BgpAddressFamily } from './messages';
 import { EvpnBgpSpeaker, type EvpnPeer, type EvpnBgpHost } from './evpn/EvpnBgpSpeaker';
 import { VplsBgpSpeaker, type VplsPeer, type VplsBgpHost } from './vpls/VplsBgpSpeaker';
 import { electRouterId } from '../routing/RouterIdElection';
 
-export interface BgpNetworkStmt { network: string; mask: string; importCheck?: boolean }
+export interface BgpNetworkStmt { network: string; mask: string; importCheck?: boolean; decide?: () => BgpRouteDecision | null }
 export interface BgpRouteDecision {
   communities?: readonly string[];
   communityAdditive?: boolean;
@@ -49,7 +49,28 @@ export interface BgpRouteDecision {
   localPref?: number;
   weight?: number;
   med?: number;
+  origin?: BgpOrigin;
+  nextHop?: string;
 }
+
+export interface BgpAggregate {
+  readonly network: string;
+  readonly mask: string;
+  readonly asSet: boolean;
+  readonly summaryOnly: boolean;
+  readonly suppresses?: BgpPathTest;
+  readonly contributes?: BgpPathTest;
+  readonly attributes?: BgpRouteDecision;
+}
+
+export type BgpPathTest = (network: string, prefixLength: number, asPath: readonly number[], communities: readonly string[]) => boolean;
+
+export interface BgpPrefixLimit {
+  readonly maximum: number;
+  readonly warningOnly: boolean;
+  readonly restartMin?: number;
+}
+
 export function withCommunities(held: readonly string[], decision: BgpRouteDecision): readonly string[] {
   if (decision.communities === undefined) return held;
   return decision.communityAdditive === true ? [...new Set([...held, ...decision.communities])] : [...decision.communities];
@@ -68,10 +89,16 @@ export interface BgpNeighborCfg {
   /** Cisco `neighbor <ip> weight <n>` — local preference knob. */
   weight?: number;
   shutdown?: boolean;
+  fallsOverWithBfd?: boolean;
   inboundPolicy?: (network: string, prefixLength: number, asPath: readonly number[], communities: readonly string[]) => BgpRouteDecision | null;
   outboundPolicy?: (network: string, prefixLength: number, asPath: readonly number[], communities: readonly string[]) => BgpRouteDecision | null;
   updateSource?: string;
   mayBeOffLink?: boolean;
+  nextHopSelf?: boolean;
+  sendsCommunities?: boolean;
+  prefixLimit?: BgpPrefixLimit;
+  originatesDefault?: () => BgpRouteDecision | null;
+  hidesPrivateAs?: 'removed' | 'replaced';
   holdTimeSec?: number;
   keepaliveSec?: number;
   minHoldTimeSec?: number;
@@ -110,6 +137,7 @@ export interface BgpRedistribution {
   source: typeof BGP_REDISTRIBUTED_SOURCES[number];
   med?: number;
   accepts?: (network: string, prefixLength: number) => boolean;
+  decisionOf?: (network: string, mask: string) => BgpRouteDecision;
 }
 
 export interface BGPConfig {
@@ -123,6 +151,11 @@ export interface BGPConfig {
   /** `bgp default local-preference <n>` (RFC 4271 LOCAL_PREF seed). */
   defaultLocalPref: number;
   fastExternalFallover?: boolean;
+  aggregates?: readonly BgpAggregate[];
+  bestPath?: BgpBestPathPolicy;
+  enforcesFirstAs?: boolean;
+  longestAsPath?: number;
+  nextHopReachable?: (nextHop: string) => boolean;
 }
 
 /**
@@ -161,6 +194,11 @@ interface BgpRibEntry {
   localPrefSet?: boolean;
   origin: BgpOrigin;
   med: number;
+  medIsSet?: boolean;
+  receivedRank?: number;
+  asSet?: readonly number[];
+  atomicAggregate?: true;
+  aggregator?: BgpAggregator;
   peerRouterId: string;
   peerIp: string;
 }
@@ -180,6 +218,11 @@ export interface BgpPathRow {
   readonly peerIp: string;
   readonly peerRouterId: string;
   readonly best: boolean;
+  readonly valid: boolean;
+  readonly suppressed: boolean;
+  readonly asSet: readonly number[];
+  readonly atomicAggregate: boolean;
+  readonly aggregator?: BgpAggregator;
 }
 
 export interface BgpTableActivity {
@@ -199,16 +242,20 @@ function replaceHeld(held: Set<string>, listed: readonly string[]): { readonly a
 }
 
 const MAX_PROPAGATION_ROUNDS = 64;
+const DEFAULT_PREFIX = '0.0.0.0/0.0.0.0';
+const FIRST_PRIVATE_AS = 64512;
+const LAST_PRIVATE_AS = 65535;
 
 function pathIdentity(entry: BgpRibEntry): string {
   return `${entry.network}/${entry.mask}|${entry.source}|${entry.peerIp}`;
 }
 
-function pathRow(entry: BgpRibEntry, best: boolean): BgpPathRow {
+function pathRow(entry: BgpRibEntry, best: boolean, standing: { readonly valid: boolean; readonly suppressed: boolean }): BgpPathRow {
   return Object.freeze({
     network: entry.network.toString(), prefixLength: entry.mask.toCIDR(), nextHop: entry.nextHop?.toString() ?? '0.0.0.0',
-    med: entry.source === 'originated' ? undefined : entry.med, localPref: entry.localPref, localPrefSet: entry.localPrefSet === true, weight: entry.weight, asPath: [...entry.asPath],
+    med: entry.source === 'originated' && entry.medIsSet !== true ? undefined : entry.med, localPref: entry.localPref, localPrefSet: entry.localPrefSet === true, weight: entry.weight, asPath: [...entry.asPath],
     origin: entry.origin, communities: [...entry.communities], source: entry.source, peerIp: entry.peerIp, peerRouterId: entry.peerRouterId, best,
+    ...standing, asSet: entry.asSet ?? [], atomicAggregate: entry.atomicAggregate === true, aggregator: entry.aggregator,
   });
 }
 
@@ -403,7 +450,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     return this.getRouterId();
   }
 
-  originatedPrefixes(): Array<{ network: IPAddress; mask: SubnetMask; origin: BgpOrigin; med?: number }> {
+  originatedPrefixes(): Array<{ network: IPAddress; mask: SubnetMask; origin: BgpOrigin; med?: number; decision?: BgpRouteDecision }> {
     const conn = this.deviceCtx.connectedNetworks();
     const out: ReturnType<BGPEngine['originatedPrefixes']> = [];
     const held = [...conn, ...(this.deviceCtx.ribRoutes?.() ?? []).filter(route => route.type !== 'bgp')];
@@ -411,7 +458,9 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       String(route.network) === statement.network && String(route.mask) === statement.mask);
     for (const s of this.config.networks) {
       if (s.importCheck === false || isHeld(s)) {
-        out.push({ network: new IPAddress(s.network), mask: new SubnetMask(s.mask), origin: 'igp' });
+        const decision = s.decide === undefined ? undefined : s.decide();
+        if (decision === null) continue;
+        out.push({ network: new IPAddress(s.network), mask: new SubnetMask(s.mask), origin: decision?.origin ?? 'igp', med: decision?.med, decision });
       }
     }
     for (const redistribution of this.config.redistribute) {
@@ -421,7 +470,11 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       for (const candidate of candidates) {
         const length = candidate.mask.toCIDR();
         if (redistribution.accepts?.(String(candidate.network), length) === false) continue;
-        out.push({ network: new IPAddress(String(candidate.network)), mask: new SubnetMask(String(candidate.mask)), origin: 'incomplete', med: redistribution.med });
+        const decision = redistribution.decisionOf?.(String(candidate.network), String(candidate.mask));
+        out.push({
+          network: new IPAddress(String(candidate.network)), mask: new SubnetMask(String(candidate.mask)), origin: decision?.origin ?? 'incomplete',
+          med: decision === undefined ? redistribution.med : decision.med, decision,
+        });
       }
     }
     return out;
@@ -444,8 +497,74 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
    * actually torn down, so a caller can tell "no such peering" from "one
    * was reset".
    */
+  private readonly unreachablePeers = new Set<string>();
+
+  private stands(ip: string): boolean {
+    return this.config.neighbors.get(ip)?.shutdown === true || this.unreachablePeers.has(ip) || this.overLimit.has(ip);
+  }
+
+  private readonly overLimit = new Map<string, symbol | null>();
+
+  isOverPrefixLimit(ip: string): boolean { return this.overLimit.has(ip); }
+
+  private forgiveLimit(ip: string): void {
+    this.timers.clear(this.overLimit.get(ip) ?? null);
+    this.overLimit.delete(ip);
+    this.clearConnectRetry(ip);
+  }
+
+  private enforcePrefixLimit(ip: string, ps: PeerSession): boolean {
+    const limit = this.config.neighbors.get(ip)?.prefixLimit;
+    if (limit === undefined || limit.warningOnly || ps.adjRibIn.size <= limit.maximum) return false;
+    this.overLimit.set(ip, limit.restartMin === undefined ? null : this.timers.setTimeout(() => {
+      this.forgiveLimit(ip);
+      this.converge();
+    }, limit.restartMin * MS_PER_MINUTE));
+    ps.session.close(CEASE_SUBCODE.MAXIMUM_PREFIXES_REACHED);
+    this.clearConnectRetry(ip);
+    return true;
+  }
+
+  requestRefresh(matches: (ip: string, cfg: BgpNeighborCfg) => boolean): void {
+    for (const ps of this.matching(matches)) ps.session.requestRefresh({ afi: AFI_IPV4, safi: SAFI_UNICAST });
+  }
+
+  resendRoutes(matches: (ip: string, cfg: BgpNeighborCfg) => boolean): void {
+    for (const ps of this.matching(matches)) this.resendTo(ps);
+  }
+
+  private matching(matches: (ip: string, cfg: BgpNeighborCfg) => boolean): PeerSession[] {
+    return [...this.peers].flatMap(([ip, ps]) => {
+      const cfg = this.config.neighbors.get(ip);
+      return cfg !== undefined && matches(ip, cfg) ? [ps] : [];
+    });
+  }
+
+  private resendTo(ps: PeerSession): void {
+    for (const [key, sent] of ps.adjRibOut) ps.adjRibOut.set(key, { ...sent, serial: '' });
+    this.advertiseTo(ps.link.neighborIp);
+  }
+
+  forwardingLost(ip: string, lost: boolean): void {
+    if (lost === this.unreachablePeers.has(ip)) return;
+    if (lost) {
+      this.unreachablePeers.add(ip);
+      this.losePeers((peer) => peer === ip);
+    } else this.unreachablePeers.delete(ip);
+  }
+
+  peersWatchedByBfd(): readonly string[] {
+    return [...this.config.neighbors].filter(([, cfg]) => cfg.fallsOverWithBfd === true && cfg.shutdown !== true).map(([ip]) => ip);
+  }
+
   resetPeers(matches: (ip: string, cfg: BgpNeighborCfg) => boolean): readonly string[] {
     const reset: string[] = [];
+    for (const ip of [...this.overLimit.keys()]) {
+      const cfg = this.config.neighbors.get(ip);
+      if (cfg === undefined || !matches(ip, cfg)) continue;
+      this.forgiveLimit(ip);
+      reset.push(ip);
+    }
     for (const [ip, ps] of [...this.peers]) {
       const cfg = this.config.neighbors.get(ip);
       if (!cfg || !matches(ip, cfg)) continue;
@@ -494,7 +613,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
    */
   acceptInbound(link: BgpPeerLink): void {
     if (!this.isEnabled() || !this.config.neighbors.has(link.neighborIp)
-      || this.config.neighbors.get(link.neighborIp)?.shutdown === true) {
+      || this.stands(link.neighborIp)) {
       link.transport.close();
       return;
     }
@@ -534,8 +653,8 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       }
       this.clearConnectRetry(ip);
     }
-    for (const [ip, cfg] of this.config.neighbors) {
-      if (this.peers.has(ip) || cfg.shutdown === true) continue;
+    for (const ip of this.config.neighbors.keys()) {
+      if (this.peers.has(ip) || this.stands(ip)) continue;
       // RFC 4271 §8.2.2: while the ConnectRetryTimer runs, the FSM sits in
       // Active and does NOT re-dial — the timer is what paces attempts.
       // Dialling here on every convergence was the whole problem: with
@@ -554,7 +673,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
    */
   private tryConnect(ip: string): boolean {
     if (!this.isEnabled() || !this.config.neighbors.has(ip)
-      || this.config.neighbors.get(ip)?.shutdown === true) return false;
+      || this.stands(ip)) return false;
     const link = this.wire?.connect(ip) ?? null;
     if (!link) {
       // Not a reachable cabled peer: the FSM never leaves Idle, but it
@@ -622,11 +741,13 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
         holdTimeSec: cfg?.holdTimeSec,
         keepaliveSec: cfg?.keepaliveSec,
         minHoldTimeSec: cfg?.minHoldTimeSec,
+        routeRefresh: true,
         ...(this.config.gracefulRestart ? { gracefulRestartSec: this.config.gracefulRestart.restartTimeSec } : {}),
         ...(cfg?.vpnv4 || cfg?.vpls || cfg?.evpn ? { capabilities: this.capabilitiesFor(cfg) } : {}),
       }, {
         onEstablished: () => this.onEstablished(ip),
         onUpdate: (u) => this.onUpdate(ip, u),
+        onRefresh: ({ afi, safi }) => { if (afi === AFI_IPV4 && safi === SAFI_UNICAST) this.resendTo(ps); },
         onClose: () => this.onPeerClosed(ip),
         onNotification: (error) => { this.lastErrors.set(ip, error); },
       }),
@@ -648,6 +769,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     // and this is the one place that covers both directions, since an
     // inbound connection establishes a peering we never dialled.
     this.clearConnectRetry(ip);
+    this.historyOf(ip).established += 1;
     const session = this.peers.get(ip)?.session;
     const peerRestart = session?.remoteGracefulRestartSec ?? null;
     if (peerRestart === null) this.peerRestartSec.delete(ip); else this.peerRestartSec.set(ip, peerRestart);
@@ -796,7 +918,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     }
     if (update.announced.length > 0 && update.attributes) {
       // §6.3 loop prevention: never accept a path that already lists us.
-      if (!update.attributes.asPath.includes(this.config.asn)) {
+      if (this.acceptsPath(ip, update.attributes)) {
         const inbound = this.config.neighbors.get(ip)?.inboundPolicy;
         for (const nlri of update.announced) {
           const entry = this.toRibEntry(ps, nlri, update.attributes);
@@ -815,19 +937,51 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
             localPref: decision.localPref ?? entry.localPref, localPrefSet: decision.localPref !== undefined,
             weight: decision.weight ?? entry.weight,
             med: decision.med ?? entry.med,
+            medIsSet: decision.med !== undefined || entry.medIsSet,
+            origin: decision.origin ?? entry.origin,
+            nextHop: decision.nextHop === undefined ? entry.nextHop : new IPAddress(decision.nextHop),
             asPath: withAsPath(entry.asPath, decision),
             communities: withCommunities(entry.communities, decision),
           });
         }
       }
     }
+    if (this.enforcePrefixLimit(ip, ps)) return;
     this.propagate();
     this.onRibChange?.();
   }
 
+  private acceptsPath(ip: string, { asPath, asSet }: BgpPathAttributes): boolean {
+    const { asn, enforcesFirstAs, longestAsPath } = this.config;
+    if (asPath.includes(asn) || asSet?.includes(asn) === true) return false;
+    if (longestAsPath !== undefined && asPath.length > longestAsPath) return false;
+    const remoteAs = this.peers.get(ip)?.session.remoteAsn ?? asn;
+    return enforcesFirstAs !== true || remoteAs === asn || asPath[0] === remoteAs;
+  }
+
+  private readonly history = new Map<string, { established: number; dropped: number; resetAt?: number }>();
+
+  private historyOf(ip: string): { established: number; dropped: number; resetAt?: number } {
+    const held = this.history.get(ip) ?? { established: 0, dropped: 0 };
+    this.history.set(ip, held);
+    return held;
+  }
+
+  connectionHistory(ip: string): { readonly established: number; readonly dropped: number; readonly sinceResetMs?: number } {
+    const { established, dropped, resetAt } = this.historyOf(ip);
+    return { established, dropped, ...(resetAt === undefined ? {} : { sinceResetMs: this.getScheduler().now() - resetAt }) };
+  }
+
+  sessionSilences(ip: string): { readonly readMs: number; readonly writeMs: number } | null { return this.peers.get(ip)?.session.silences() ?? null; }
+
   private onPeerClosed(ip: string): void {
     const ps = this.peers.get(ip);
     if (!ps) return;
+    const history = this.historyOf(ip);
+    if (history.established > history.dropped) {
+      history.dropped += 1;
+      history.resetAt = this.getScheduler().now();
+    }
     this.retainAsStale(ip, ps);
     if (!this.stalePaths.has(ip)) {
       for (const key of ps.adjRibIn.keys()) this.recordFlap(ip, key, DAMPING_WITHDRAWAL_PENALTY, false);
@@ -866,7 +1020,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       communities: attrs.communities ?? [],
       source: isEbgp ? 'ebgp' : 'ibgp',
       // eBGP next-hop is the advertising peer (next-hop-self default here).
-      nextHop: new IPAddress(ps.link.neighborIp),
+      nextHop: new IPAddress(this.config.nextHopReachable === undefined ? ps.link.neighborIp : attrs.nextHop),
       iface: ps.link.localIface,
       weight: cfg?.weight ?? 0,
       // LOCAL_PREF only travels inside the AS (§5.1.5); eBGP paths take the
@@ -876,10 +1030,15 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
         : (attrs.localPref ?? this.config.defaultLocalPref),
       origin: attrs.origin,
       med: attrs.med ?? 0,
+      medIsSet: attrs.med !== undefined,
+      receivedRank: ++this.updatesReceived,
+      asSet: attrs.asSet, atomicAggregate: attrs.atomicAggregate, aggregator: attrs.aggregator,
       peerRouterId: ps.session.remoteRouterId ?? ps.link.neighborIp,
       peerIp: ps.link.neighborIp,
     };
   }
+
+  private updatesReceived = 0;
 
   prefixesReceivedFrom(peerIp: string): number {
     return this.peers.get(peerIp)?.adjRibIn.size ?? 0;
@@ -965,28 +1124,81 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     return table;
   }
 
-  private everyPath(): BgpRibEntry[] {
-    const originated = this.originatedPrefixes().map((pre): BgpRibEntry => ({
-      network: pre.network, mask: pre.mask, asPath: [], communities: [],
+  private localEntry(network: IPAddress, mask: SubnetMask, origin: BgpOrigin, med: number | undefined, decision: BgpRouteDecision = {}): BgpRibEntry {
+    return {
+      network, mask, asPath: withAsPath([], decision), communities: withCommunities([], decision),
       source: 'originated', nextHop: null, iface: '',
-      weight: BGP_WEIGHT_LOCAL, localPref: this.config.defaultLocalPref,
-      origin: pre.origin, med: pre.med ?? 0,
+      weight: decision.weight ?? BGP_WEIGHT_LOCAL, localPref: decision.localPref ?? this.config.defaultLocalPref,
+      origin, med: med ?? 0, medIsSet: med !== undefined,
       peerRouterId: this.routerId(), peerIp: '0.0.0.0',
-    }));
+    };
+  }
+
+  private everyPath(): BgpRibEntry[] {
+    const paths = this.componentPaths();
+    return (this.config.aggregates ?? []).length === 0 ? paths : [...paths, ...this.aggregatePaths(this.bestOf(paths))];
+  }
+
+  private isComponentOf(aggregate: BgpAggregate, entry: BgpRibEntry): boolean {
+    const mask = new SubnetMask(aggregate.mask);
+    return entry.mask.toCIDR() > mask.toCIDR() && entry.network.isInSameSubnet(new IPAddress(aggregate.network), mask);
+  }
+
+  private aggregatePaths(best: readonly BgpRibEntry[]): BgpRibEntry[] {
+    return (this.config.aggregates ?? []).flatMap((aggregate) => {
+      const components = best.filter((entry) => this.isComponentOf(aggregate, entry));
+      if (components.length === 0) return [];
+      const described = components.filter((entry) => aggregate.contributes?.(String(entry.network), entry.mask.toCIDR(), entry.asPath, entry.communities) !== false);
+      const asSet = aggregate.asSet ? [...new Set(described.flatMap((entry) => [...entry.asPath, ...entry.asSet ?? []]))].sort((left, right) => left - right) : [];
+      const communities = aggregate.asSet ? [...new Set(described.flatMap((entry) => entry.communities))] : [];
+      const origin = aggregate.asSet && described.some((entry) => entry.origin === 'incomplete') ? 'incomplete' : 'igp';
+      const decision = aggregate.attributes ?? {};
+      const entry = this.localEntry(new IPAddress(aggregate.network), new SubnetMask(aggregate.mask), decision.origin ?? origin, decision.med, decision);
+      return [{
+        ...entry, communities: withCommunities(communities, decision), asSet, ...(aggregate.asSet ? {} : { atomicAggregate: true as const }),
+        aggregator: { asn: this.config.asn, routerId: this.routerId() },
+      }];
+    });
+  }
+
+  private isSuppressed(entry: BgpRibEntry): boolean {
+    return (this.config.aggregates ?? []).some((aggregate) => this.isComponentOf(aggregate, entry)
+      && (aggregate.summaryOnly || aggregate.suppresses?.(String(entry.network), entry.mask.toCIDR(), entry.asPath, entry.communities) === true));
+  }
+
+  private isValid(entry: BgpRibEntry): boolean {
+    return entry.nextHop === null || this.config.nextHopReachable?.(String(entry.nextHop)) !== false;
+  }
+
+  private standingOf(entry: BgpRibEntry): { readonly valid: boolean; readonly suppressed: boolean } {
+    return { valid: this.isValid(entry), suppressed: this.isSuppressed(entry) };
+  }
+
+  private componentPaths(): BgpRibEntry[] {
+    const originated = this.originatedPrefixes().map((pre) => this.localEntry(pre.network, pre.mask, pre.origin, pre.med, pre.decision));
     const learned = [...this.peers.values()].filter(ps => ps.session.isEstablished())
       .flatMap(ps => [...ps.adjRibIn.values()].filter(entry => !this.isDampened(entry)));
     const stale = [...this.stalePaths.values()].flatMap(held => [...held.routes.values()]);
     return [...originated, ...learned, ...stale];
   }
 
-  private computeLocRib(): BgpRibEntry[] {
-    const byPrefix = new Map<string, BgpRibEntry>();
-    for (const entry of this.everyPath()) {
-      const key = `${entry.network}/${entry.mask}`;
-      const held = byPrefix.get(key);
-      if (!held || compareBgpPaths(this.toCandidate(entry), this.toCandidate(held)) < 0) byPrefix.set(key, entry);
-    }
-    return [...byPrefix.values()];
+  private computeLocRib(): BgpRibEntry[] { return this.bestOf(this.everyPath()); }
+
+  private bestOf(paths: readonly BgpRibEntry[]): BgpRibEntry[] {
+    const policy = this.config.bestPath;
+    const chosen = (candidates: readonly BgpRibEntry[], keyOf: (entry: BgpRibEntry) => string): BgpRibEntry[] => {
+      const held = new Map<string, BgpRibEntry>();
+      for (const entry of candidates) {
+        const key = keyOf(entry);
+        const best = held.get(key);
+        if (!best || compareBgpPaths(this.toCandidate(entry), this.toCandidate(best), policy) < 0) held.set(key, entry);
+      }
+      return [...held.values()];
+    };
+    const prefixOf = (entry: BgpRibEntry): string => `${entry.network}/${entry.mask}`;
+    const usable = this.config.nextHopReachable === undefined ? paths : paths.filter((entry) => this.isValid(entry));
+    const finalists = policy?.deterministicMed === true ? chosen(usable, (entry) => `${prefixOf(entry)}|${entry.asPath[0] ?? ''}`) : usable;
+    return chosen(finalists, prefixOf);
   }
 
   private toRibRoute(e: BgpRibEntry): RibRoute {
@@ -1007,7 +1219,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       locallyOriginated: e.source === 'originated',
       asPath: e.asPath, origin: e.origin, med: e.med,
       isEbgp: e.source === 'ebgp',
-      peerRouterId: e.peerRouterId, peerIp: e.peerIp,
+      peerRouterId: e.peerRouterId, peerIp: e.peerIp, medIsSet: e.medIsSet, receivedRank: e.receivedRank,
     };
   }
 
@@ -1034,7 +1246,8 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     if (!ps || !ps.session.isEstablished()) return;
     const ibgpReceiver = (ps.session.remoteAsn ?? this.config.asn) === this.config.asn;
 
-    const outbound = this.config.neighbors.get(ip)?.outboundPolicy;
+    const cfg = this.config.neighbors.get(ip);
+    const outbound = cfg?.outboundPolicy;
     const desired = new Map<string, { nlri: BgpNlri; attrs: BgpPathAttributes }>();
     for (const e of this.refreshTableVersion()) {
       const decision = outbound === undefined ? {} : outbound(String(e.network), e.mask.toCIDR(), e.asPath, e.communities);
@@ -1043,19 +1256,35 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       if (communities.includes('no-advertise') || (communities.includes('no-export') && !ibgpReceiver)) continue;
       if (ibgpReceiver && e.source === 'ibgp') continue;     // iBGP split-horizon
       if (e.peerIp === ip) continue;            // don't echo a route to its source
+      if (this.isSuppressed(e)) continue;
       if (e.asPath.includes(ps.session.remoteAsn ?? -1)) continue; // would loop
       const key = `${e.network}/${e.mask}`;
       const attrs: BgpPathAttributes = {
-        origin: e.origin,
-        asPath: ibgpReceiver ? withAsPath(e.asPath, decision) : [this.config.asn, ...withAsPath(e.asPath, decision)],
-        nextHop: ps.link.localIp,
+        origin: decision.origin ?? e.origin,
+        asPath: ibgpReceiver ? withAsPath(e.asPath, decision) : [this.config.asn, ...withAsPath(this.withoutPrivateAs(e.asPath, cfg), decision)],
+        nextHop: decision.nextHop ?? (ibgpReceiver && cfg?.nextHopSelf === false && e.nextHop !== null ? String(e.nextHop) : ps.link.localIp),
         med: decision.med ?? e.med,
-        ...(communities.length > 0 ? { communities } : {}),
+        ...(communities.length > 0 && cfg?.sendsCommunities !== false ? { communities } : {}),
+        ...(e.asSet !== undefined && e.asSet.length > 0 ? { asSet: e.asSet } : {}), ...(e.atomicAggregate === true ? { atomicAggregate: true } : {}),
+        ...(e.aggregator === undefined ? {} : { aggregator: e.aggregator }),
         ...(ibgpReceiver ? { localPref: decision.localPref ?? e.localPref } : {}),
       };
       desired.set(key, {
         nlri: { network: String(e.network), prefixLength: e.mask.toCIDR() },
         attrs,
+      });
+    }
+
+    const injected = cfg?.originatesDefault?.();
+    if (injected) {
+      desired.set(DEFAULT_PREFIX, {
+        nlri: { network: '0.0.0.0', prefixLength: 0 },
+        attrs: {
+          origin: injected.origin ?? 'igp', asPath: ibgpReceiver ? withAsPath([], injected) : [this.config.asn, ...withAsPath([], injected)], nextHop: ps.link.localIp,
+          ...(injected.med === undefined ? {} : { med: injected.med }),
+          ...(injected.communities !== undefined && cfg?.sendsCommunities !== false ? { communities: injected.communities } : {}),
+          ...(ibgpReceiver ? { localPref: injected.localPref ?? this.config.defaultLocalPref } : {}),
+        },
       });
     }
 
@@ -1084,6 +1313,12 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       this.traceUpdate('bgp.update.sent', ip, withdrawal);
       ps.tableVersionSent = this.tableVersion;
     }
+  }
+
+  private withoutPrivateAs(asPath: readonly number[], cfg: BgpNeighborCfg | undefined): readonly number[] {
+    if (cfg?.hidesPrivateAs === undefined) return asPath;
+    const isPrivate = (asn: number): boolean => asn >= FIRST_PRIVATE_AS && asn <= LAST_PRIVATE_AS;
+    return cfg.hidesPrivateAs === 'replaced' ? asPath.map((asn) => (isPrivate(asn) ? this.config.asn : asn)) : asPath.filter((asn) => !isPrivate(asn));
   }
 
   losePeers(matches: (ip: string, cfg: BgpNeighborCfg) => boolean): readonly string[] {
@@ -1195,7 +1430,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   pathTable(): readonly BgpPathRow[] {
     if (!this.isEnabled()) return [];
     const best = new Set(this.computeLocRib().map(pathIdentity));
-    return this.everyPath().map(entry => pathRow(entry, best.has(pathIdentity(entry))))
+    return this.everyPath().map(entry => pathRow(entry, best.has(pathIdentity(entry)), this.standingOf(entry)))
       .sort((left, right) => ipToUint32(left.network) - ipToUint32(right.network) || left.prefixLength - right.prefixLength
         || Number(right.best) - Number(left.best));
   }
@@ -1205,7 +1440,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     if (peer === undefined) return [];
     const best = new Set(this.computeLocRib().map(pathIdentity));
     return [...(stage === 'accepted' ? peer.adjRibIn : peer.received).values()]
-      .map(entry => pathRow(entry, best.has(pathIdentity(entry))));
+      .map(entry => pathRow(entry, best.has(pathIdentity(entry)), this.standingOf(entry)));
   }
 
   sessionTimersOf(peerIp: string): { readonly holdSec: number; readonly keepaliveSec: number } | null {

@@ -1,8 +1,21 @@
-## TP : une matinée dans le bureau de Jeanne
+## TP : vingt cas d'éthique
 
-Jeanne vous laisse sa chaise pour la matinée. **Vingt dossiers**, **30 minutes**. Pour chacun : quel acte, quelle norme, conforme ou non ?
+Imaginez que vous remplaciez pour une matinée la responsable de la conformité d'une société de gestion. **Vingt dossiers** vous attendent, et vous disposez de **30 minutes**.
 
-Prenez garde à votre réflexe de sévérité. Plusieurs de ces personnes n'ont **rien** fait de mal.
+Pour chaque cas, suivez la méthode du chapitre 95 : quel acte précis est décrit ? quelle norme en parle ? la personne a-t-elle fait ce que cette norme demande ?
+
+Commençons par un exemple commenté.
+
+::: info
+**Exemple.** Une gérante reçoit d'un client satisfait une bouteille de vin à 30 €. Elle le signale à son employeur et l'accepte.
+
+- **L'acte** : accepter un petit cadeau d'un client.
+- **La norme** : I(B), indépendance et objectivité.
+- **Ce qu'elle demandait** : refuser ce qui pourrait fausser le jugement, et déclarer les cadeaux de clients. La valeur est faible et la gérante a prévenu son employeur.
+- **Conclusion** : c'est conforme.
+:::
+
+Plusieurs des vingt personnes n'ont commis aucune faute. Ne choisissez donc pas la réponse la plus sévère par réflexe.
 
 ::: exam-question
 **Question 1.** Une analyste découvre que son supérieur falsifie des rapports. Elle le signale à la conformité, qui ne réagit pas. Que doit-elle faire ?
@@ -258,7 +271,7 @@ Prenez garde à votre réflexe de sévérité. Plusieurs de ces personnes n'ont 
 :::
 
 ::: exam-answer
-**Question 14, réponse C** *(E6)*. La liste appartient à la société.
+**Question 14, réponse C** *(E6)*. La liste appartient à la société, pas à celui qui s'en servait. Il pourra contacter d'anciens clients après son départ, mais sans emporter de documents.
 
 **A** : Le délai ne change pas la propriété du document.\
 **B** : Les documents créés au travail restent à l'employeur.
@@ -306,14 +319,16 @@ Prenez garde à votre réflexe de sévérité. Plusieurs de ces personnes n'ont 
 **C** : La norme n'interdit pas la critique.
 :::
 
-### Combien ?
+### Que faire de votre score ?
 
 | Score | Ce que cela veut dire |
 |:-----:|-----------------------|
-| 16 à 20 | Jeanne vous prête son tampon. |
-| 12 à 15 | Bien. Reprenez chaque erreur et trouvez la **phrase** de la norme qui tranche. |
+| 16 à 20 | Très bien. Entretenez cette matière avec quelques cas par semaine. |
+| 12 à 15 | Pour chaque erreur, cherchez dans le chapitre la phrase de la règle qui tranche. |
 | 0 à 11 | Relisez les chapitres 96 à 101, puis refaites ce TP dans une semaine. |
 
 ::: info
-**Le meilleur investissement de vos révisions.** Les énoncés d'éthique de l'examen ressemblent beaucoup à ceux des commentaires officiels. Le Code, les normes et leurs exemples sont **gratuits** sur le site de CFA Institute. Lisez-les tous, en anglais, deux fois.
+**À lire en complément.** CFA Institute publie gratuitement sur son site le Code, les normes et leurs commentaires officiels, avec de nombreux exemples en anglais. Les énoncés de l'examen leur ressemblent beaucoup. Lisez-les au moins une fois avant le jour de l'épreuve.
 :::
+
+Vous avez maintenant étudié toutes les matières du programme. Il reste à apprendre à passer l'examen lui-même, ce qui est un travail un peu différent.

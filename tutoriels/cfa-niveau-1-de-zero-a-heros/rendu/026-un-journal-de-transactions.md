@@ -115,10 +115,12 @@ Les règles évoluent. Une nouvelle norme, IFRS 18, s'applique par exemple aux a
 
 L'entreprise écrit elle-même ses comptes. Comment savoir s'ils sont honnêtes ? Un cabinet indépendant les contrôle : c'est l'**audit**. À la fin, l'auditeur rend l'une de ces quatre opinions.
 
-- **Sans réserve** (*unqualified*) : les comptes sont présentés de façon sincère. C'est le cas normal.
-- **Avec réserve** (*qualified*) : ils sont sincères, sauf sur un point qu'il précise.
-- **Défavorable** (*adverse*) : dans l'ensemble, ils ne le sont pas.
-- **Impossibilité** (*disclaimer*) : il n'a pas pu obtenir assez d'éléments pour se prononcer.
+- **« Ces comptes sont sincères. »** C'est l'opinion **sans réserve** (*unqualified*), le cas normal.
+- **« Ils sont sincères, sauf sur un point. »** Par exemple, l'entreprise refuse de baisser la valeur d'un vieux stock. L'auditeur précise lequel, et l'analyste peut corriger lui-même. C'est l'opinion **avec réserve** (*qualified*).
+- **« Dans l'ensemble, ils ne sont pas sincères. »** On ne peut plus s'y fier. C'est l'opinion **défavorable** (*adverse*).
+- **« Je ne peux pas me prononcer. »** Les documents manquent, ou l'entreprise n'a pas voulu les montrer. C'est l'**impossibilité** d'exprimer une opinion (*disclaimer of opinion*).
+
+Lisez donc cette page avant toutes les autres. Dans les deux derniers cas, les calculs faits à partir de ces comptes n'auraient guère de sens.
 
 L'auditeur signale aussi les sujets les plus délicats qu'il a examinés, les **questions clés de l'audit** (*key audit matters*). Il travaille sur des échantillons : il apporte une assurance **raisonnable**, jamais une certitude.
 
@@ -162,7 +164,7 @@ Face à cette masse d'informations, il est facile de se noyer. Le programme de l
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(C1)*. C'est un produit constaté d'avance.
+**Question 1, réponse A** *(C1)*. L'argent est encaissé, mais le service reste à rendre. C'est un produit constaté d'avance, inscrit parmi les dettes.
 
 **B** : Le client a déjà payé : il ne doit rien.\
 **C** : La vente se constate quand le service est rendu.

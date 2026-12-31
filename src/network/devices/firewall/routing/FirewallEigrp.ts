@@ -9,7 +9,7 @@ import type { ConnectedNetwork } from '../../../routing/RoutingPeerLocator';
 import { EIGRP_DEFAULTS, type EigrpConfiguration, type EigrpInterfaceSettings } from './DynamicRoutingTypes';
 import type { LearnedRoute, RoutingPortFacts } from './FirewallRouting';
 import { highestAddress, wildcardOf } from './FirewallOspf';
-import { redistributableRoutes, type RedistributionDeps } from './redistribution';
+import { redistributableRoutes, type RedistributionDeps, type RouteMapJudge } from './redistribution';
 
 export interface FirewallEigrpDeps extends RedistributionDeps {
   readonly deviceId: string;
@@ -20,6 +20,7 @@ export interface FirewallEigrpDeps extends RedistributionDeps {
   readonly replaceRoutes: (routes: readonly LearnedRoute[]) => void;
   readonly removeRoutes: () => void;
   readonly routesChanged: () => void;
+  readonly judgeRoute: RouteMapJudge;
 }
 
 const takesInterfaceMetric = (source: string): boolean => source === 'connected' || source === 'static';
@@ -149,7 +150,9 @@ export class FirewallEigrp {
 
   private redistributed(): EigrpOriginatedPrefix[] {
     return this.config.redistribute.flatMap((entry) => redistributableRoutes(entry, this.deps).flatMap((route) => {
-      const metric = entry.metric ?? this.config.defaultMetric ?? (takesInterfaceMetric(entry.source) ? this.metricOf(route.iface) : undefined);
+      const applied = entry.routeMap === undefined ? {} : this.deps.judgeRoute(entry.routeMap, route);
+      if (applied === null) return [];
+      const metric = applied.eigrpMetric ?? entry.metric ?? this.config.defaultMetric ?? (takesInterfaceMetric(entry.source) ? this.metricOf(route.iface) : undefined);
       return metric === undefined ? [] : [{
         network: new IPAddress(route.network), mask: new SubnetMask(route.mask),
         ...metric, external: true, externalProtocol: entry.source as EigrpExternalProtocol,

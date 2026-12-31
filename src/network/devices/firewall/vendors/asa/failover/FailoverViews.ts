@@ -1,6 +1,6 @@
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import type { AsaFirewall } from '../AsaFirewall';
-import { asaClock, asaTimestamp } from '../AsaClock';
+import { asaClock } from '../AsaClock';
 import type { FailoverLink } from './AsaFailoverSettings';
 import type { FailureRecord, StatefulObject } from './AsaFailover';
 import type { UnitInterface, UnitReport } from './FailoverMessages';
@@ -52,7 +52,7 @@ export class FailoverViews {
       ...(settings.replicatesHttp ? ['failover replication http'] : []),
       `Version: Ours ${own.version}, Mate ${mate?.version ?? 'Unknown'}`,
       `Serial Number: Ours ${own.serial}, Mate ${mate?.serial ?? 'Unknown'}`,
-      ...(lastFailoverAt === undefined ? [] : [`Last Failover at: ${asaTimestamp(lastFailoverAt)}`]),
+      ...(lastFailoverAt === undefined ? [] : [`Last Failover at: ${this.fw.deviceClock().stamp(lastFailoverAt)}`]),
       ...this.host('This host', own),
       ...(settings.enabled ? this.host('Other host', mate ?? this.absentMate()) : []),
       '',
@@ -102,7 +102,7 @@ export class FailoverViews {
     const { settings } = this.unit;
     const { own, peer } = this.unit.failures();
     const mate = this.mate() ?? this.absentMate();
-    const row = (state: string, { cause, at }: FailureRecord): string => `${' '.repeat(15)}${padToWidth(state, 14)} ${padToWidth(cause, 25)}${at === undefined ? '' : ` ${asaTimestamp(at)}`}`.trimEnd();
+    const row = (state: string, { cause, at }: FailureRecord): string => `${' '.repeat(15)}${padToWidth(state, 14)} ${padToWidth(cause, 25)}${at === undefined ? '' : ` ${this.fw.deviceClock().stamp(at)}`}`.trimEnd();
     return [
       `${' '.repeat(15)}${padToWidth('State', 14)} ${padToWidth('Last Failure Reason', 25)} Date/Time`,
       `This host  -   ${title(settings.unit)}`, row(this.unit.state, own),
@@ -122,7 +122,7 @@ export class FailoverViews {
     const row = (from: string, to: string, reason: string): string => `${padToWidth(from, 27)}${padToWidth(to, 27)}${reason}`;
     return [
       THIN_RULE, row('From State', 'To State', 'Reason'), THIN_RULE,
-      ...this.unit.history().flatMap(({ at, from, to, reason }) => [asaTimestamp(at), row(from, to, reason), '']),
+      ...this.unit.history().flatMap(({ at, from, to, reason }) => [this.fw.deviceClock().stamp(at), row(from, to, reason), '']),
       THIN_RULE,
     ].join('\n');
   }

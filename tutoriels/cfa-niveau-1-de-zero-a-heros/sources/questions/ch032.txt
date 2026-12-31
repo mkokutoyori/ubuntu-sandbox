@@ -1,6 +1,6 @@
 # C6
 Une entreprise commence avec 10 unités à 5, puis achète 20 unités à 6 et 10 unités à 8. Elle en vend 25. Quel est le coût des ventes en FIFO ?
-+ 140 | 10 × 5 + 15 × 6.
++ 140 | En FIFO, les unités les plus anciennes sortent en premier : 10 à 5, puis 15 à 6.
 - 170 | C'est le coût en LIFO : 10 × 8 + 15 × 6.
 - 156,25 | C'est le coût moyen pondéré : 25 × 250 ÷ 40.
 
@@ -8,7 +8,7 @@ Une entreprise commence avec 10 unités à 5, puis achète 20 unités à 6 et 10
 Les prix d'achat augmentent. Par rapport au LIFO, une entreprise au FIFO présente :
 + un flux d'exploitation plus faible. | Son bénéfice plus élevé entraîne plus d'impôt, seule différence d'argent.
 - un stock plus faible. | Le stock FIFO contient les coûts les plus récents, donc les plus élevés.
-- une rotation des stocks plus élevée. | Un coût des ventes plus bas et un stock plus haut donnent une rotation plus faible.
+- un coût des ventes plus élevé. | Les unités vendues sont les plus anciennes, donc les moins chères : le coût des ventes est plus faible.
 
 # C6
 Un stock a coûté 70. Son prix de vente estimé est de 75, avec 12 de frais pour l'achever et le vendre. Sous IFRS, à combien figure-t-il au bilan ?

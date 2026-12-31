@@ -16,6 +16,23 @@ import { asaConnectionFamily, type AsaConnectionHost } from './asaConnectionFami
 import { asaTroubleshootingFamily, type AsaTroubleshootingHost } from './asaTroubleshootingFamily';
 import { asaDhcpFamily, type AsaDhcpHost } from './asaDhcpFamily';
 import { asaFailoverFamily, type AsaFailoverHost } from './asaFailoverFamily';
+import { asaAaaFamily, type AsaAaaHost } from './asaAaaFamily';
+import { asaTimeFamily, type AsaBannerHost, type AsaTimeHost } from './asaTimeFamily';
+import { asaSnmpFamily, type AsaSnmpHostCommands } from './asaSnmpFamily';
+import { asaFlowExportFamily, type AsaFlowExportHost } from './asaFlowExportFamily';
+import { asaMulticastFamily, type AsaMulticastHost } from './asaMulticastFamily';
+import { asaPkiFamily, type AsaPkiHost } from './asaPkiFamily';
+import { asaThreatFamily, type AsaThreatHost } from './asaThreatFamily';
+import { asaBgpListFamily, type AsaBgpListHost } from './asaBgpListFamily';
+import { asaKeyChainFamily, type AsaKeyChainHost } from './asaKeyChainFamily';
+import { asaBfdFamily, type AsaBfdHost } from './asaBfdFamily';
+import { asaOspf6Family, type AsaOspf6Host } from './asaOspf6Family';
+import { asaIpv6Family, type AsaIpv6Host } from './asaIpv6Family';
+import { asaFileFamily, type AsaFileHost } from './asaFileFamily';
+import { asaEventFamily, type AsaEventHost } from './asaEventFamily';
+import { asaRouteMapFamily, type AsaRouteMapHost } from './asaRouteMapFamily';
+import { asaReachabilityFamily, type AsaReachabilityHost } from './asaReachabilityFamily';
+import { asaSystemFamily, type AsaPagerHost, type AsaSystemHost } from './asaSystemFamily';
 import { asaLoggingFamily, type AsaLoggingHostCommands, type AsaTerminalHost } from './asaLoggingFamily';
 import { asaVpnFamily, type AsaVpnHost } from './asaVpnFamily';
 import { asaShowFamily, type AsaShowHost } from './asaShowFamily';
@@ -51,6 +68,25 @@ export interface AsaSocleHosts {
   readonly troubleshooting: () => AsaTroubleshootingHost;
   readonly dhcp: () => AsaDhcpHost;
   readonly failover: () => AsaFailoverHost;
+  readonly aaa: () => AsaAaaHost;
+  readonly time: () => AsaTimeHost;
+  readonly banners: () => AsaBannerHost;
+  readonly snmp: () => AsaSnmpHostCommands;
+  readonly system: () => AsaSystemHost;
+  readonly reachability: () => AsaReachabilityHost;
+  readonly routeMaps: () => AsaRouteMapHost;
+  readonly files: () => AsaFileHost;
+  readonly ipv6: () => AsaIpv6Host;
+  readonly ospf6: () => AsaOspf6Host;
+  readonly bfd: () => AsaBfdHost;
+  readonly keyChains: () => AsaKeyChainHost;
+  readonly bgpLists: () => AsaBgpListHost;
+  readonly threat: () => AsaThreatHost;
+  readonly pki: () => AsaPkiHost;
+  readonly multicast: () => AsaMulticastHost;
+  readonly flowExport: () => AsaFlowExportHost;
+  readonly events: () => AsaEventHost;
+  readonly pager: () => AsaPagerHost;
   readonly logging: () => AsaLoggingHostCommands;
   readonly terminal: () => AsaTerminalHost;
   readonly siteToSite: () => AsaVpnHost;
@@ -65,6 +101,11 @@ const REFUSED: Readonly<Record<'invalid' | 'incomplete' | 'unknown', AsaRunResul
   invalid: { status: 'invalid' }, incomplete: { status: 'incomplete' }, unknown: { status: 'unknown' },
 };
 
+const SETTLED_ABBREVIATIONS: ReadonlyMap<string, string> = new Map([['sh', 'show']]);
+
+const typedWords = (input: string): string[] => input.trimStart().split(/\s+/).filter(Boolean)
+  .map((word, index) => (index === 0 ? SETTLED_ABBREVIATIONS.get(word.toLowerCase()) ?? word : word));
+
 export class AsaSocle {
   private readonly table = new CommandTable();
   private readonly fields: Record<string, string | undefined> = {};
@@ -75,6 +116,7 @@ export class AsaSocle {
     hosts: AsaSocleHosts,
     private readonly enter: (mode: string) => void = () => undefined,
   ) {
+    this.table.settleAbbreviations(SETTLED_ABBREVIATIONS);
     for (const spec of asaShowFamily(hosts.show)) this.table.declare(spec);
     for (const spec of asaNetworkFamily(hosts.show)) this.table.declare(spec);
     for (const spec of asaAccessFamily(hosts.access)) this.table.declare(spec);
@@ -86,6 +128,23 @@ export class AsaSocle {
     for (const spec of asaTroubleshootingFamily(hosts.troubleshooting)) this.table.declare(spec);
     for (const spec of asaDhcpFamily(hosts.dhcp)) this.table.declare(spec);
     for (const spec of asaFailoverFamily(hosts.failover)) this.table.declare(spec);
+    for (const spec of asaAaaFamily(hosts.aaa)) this.table.declare(spec);
+    for (const spec of asaTimeFamily(hosts.time, hosts.banners)) this.table.declare(spec);
+    for (const spec of asaSnmpFamily(hosts.snmp)) this.table.declare(spec);
+    for (const spec of asaFlowExportFamily(hosts.flowExport)) this.table.declare(spec);
+    for (const spec of asaMulticastFamily(hosts.multicast)) this.table.declare(spec);
+    for (const spec of asaPkiFamily(hosts.pki)) this.table.declare(spec);
+    for (const spec of asaThreatFamily(hosts.threat)) this.table.declare(spec);
+    for (const spec of asaBfdFamily(hosts.bfd)) this.table.declare(spec);
+    for (const spec of asaKeyChainFamily(hosts.keyChains)) this.table.declare(spec);
+    for (const spec of asaBgpListFamily(hosts.bgpLists)) this.table.declare(spec);
+    for (const spec of asaOspf6Family(hosts.ospf6)) this.table.declare(spec);
+    for (const spec of asaIpv6Family(hosts.ipv6)) this.table.declare(spec);
+    for (const spec of asaFileFamily(hosts.files)) this.table.declare(spec);
+    for (const spec of asaEventFamily(hosts.events)) this.table.declare(spec);
+    for (const spec of asaRouteMapFamily(hosts.routeMaps)) this.table.declare(spec);
+    for (const spec of asaReachabilityFamily(hosts.reachability)) this.table.declare(spec);
+    for (const spec of asaSystemFamily(hosts.system, hosts.pager)) this.table.declare(spec);
     for (const spec of asaLoggingFamily(hosts.logging, hosts.terminal)) this.table.declare(spec);
     for (const spec of asaVpnFamily(hosts.siteToSite)) this.table.declare(spec);
     for (const spec of asaConfigurationFamily(hosts.configuration)) this.table.declare(spec);
@@ -140,9 +199,9 @@ export class AsaSocle {
     }
   }
 
-  suggestions(input: string, mode: string, trigger: CompletionTrigger): HelpLine[] {
+  suggestions(input: string, mode: string, trigger: CompletionTrigger, withPlaces = false): HelpLine[] {
     return complete(this.table, input, this.session(mode), trigger).suggestions
-      .filter(suggestion => !suggestion.isArgument)
+      .filter(suggestion => withPlaces || !suggestion.isArgument)
       .map(suggestion => ({
         keyword: suggestion.value,
         description: suggestion.description,
@@ -178,9 +237,8 @@ export function continuationOf(line: string, input: string): string | null {
  * un mot-cle arriverait seul dans une liste de lignes.
  */
 export function stemOf(input: string): string {
-  const trimmed = input.trimStart();
-  if (input.endsWith(' ') || trimmed === '') return trimmed.trim();
-  return trimmed.slice(0, trimmed.lastIndexOf(' ') + 1).trim();
+  const words = typedWords(input);
+  return (input.endsWith(' ') ? words : words.slice(0, -1)).join(' ');
 }
 
 export function mergeHelpLines(
@@ -210,7 +268,7 @@ export function mergeHelpLines(
 export function wordwiseMatches(
   input: string, lines: readonly string[],
 ): string[] {
-  const typed = input.trimStart().split(/\s+/).filter(Boolean);
+  const typed = typedWords(input);
   const surMotPartiel = !input.endsWith(' ') && typed.length > 0;
   const complets = surMotPartiel ? typed.slice(0, -1) : typed;
   const partiel = surMotPartiel ? typed[typed.length - 1].toLowerCase() : '';
@@ -229,7 +287,7 @@ export function wordwiseMatches(
 export function uniqueWordCompletion(
   input: string, lines: readonly string[],
 ): string | null {
-  const typed = input.trimStart().split(/\s+/).filter(Boolean);
+  const typed = typedWords(input);
   const surMotPartiel = !input.endsWith(' ') && typed.length > 0;
   const rang = surMotPartiel ? typed.length - 1 : typed.length;
 
@@ -262,7 +320,7 @@ export function uniqueWordCompletion(
 export function wordwiseCandidates(
   input: string, lines: readonly string[],
 ): string[] {
-  const typed = input.trimStart().split(/\s+/).filter(Boolean);
+  const typed = typedWords(input);
   const surMotPartiel = !input.endsWith(' ') && typed.length > 0;
   const rang = surMotPartiel ? typed.length - 1 : typed.length;
 

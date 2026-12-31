@@ -1,6 +1,6 @@
 import type { IPSecEngine } from '../../../../../ipsec/IPSecEngine';
 import type { IkeSaView, IpsecSaView } from '../../../../../ipsec/views/IpsecReadModel';
-import type { AsaVpnConfiguration, IkeVersion } from './AsaVpnConfiguration';
+import type { IkeVersion } from './AsaVpnConfiguration';
 
 export type AsaTunnelKind = 'IKEv1' | 'IKEv2' | 'IPsec' | 'IPsecOverNatT';
 
@@ -18,7 +18,7 @@ interface Tally { cumulative: number; peak: number }
 export interface AsaVpnSessionsHost {
   engine(): IPSecEngine;
   now(): number;
-  configuration(): AsaVpnConfiguration;
+  groupOf(peer: string): string;
 }
 
 const TUNNEL_KINDS: readonly AsaTunnelKind[] = ['IKEv1', 'IKEv2', 'IPsec', 'IPsecOverNatT'];
@@ -66,7 +66,7 @@ export class AsaVpnSessions {
   all(): readonly AsaVpnSession[] {
     const engine = this.host.engine();
     return engine.ikeSecurityAssociations().filter(({ established }) => established).map((ike) => ({
-      index: this.indexes.get(ike.remoteAddress) ?? 0, peer: ike.remoteAddress, group: this.host.configuration().groupNameServing(ike.remoteAddress),
+      index: this.indexes.get(ike.remoteAddress) ?? 0, peer: ike.remoteAddress, group: this.host.groupOf(ike.remoteAddress),
       startedMs: engine.sessionStartedMs(ike.remoteAddress) ?? ike.establishedAtMs, ike, children: engine.ipsecSecurityAssociations(ike.remoteAddress),
     }));
   }

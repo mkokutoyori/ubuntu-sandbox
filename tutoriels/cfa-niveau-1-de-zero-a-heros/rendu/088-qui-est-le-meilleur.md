@@ -126,14 +126,14 @@ Nadia n'accordera donc pas la prime cette année. Elle demandera d'abord dix ans
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(P3)*. (14 − 4) ÷ 20 × 16 + 4.
+**Question 1, réponse C** *(P3)*. On ramène le fonds au risque du marché : (14 − 4) ÷ 20 donne 0,5 par unité de risque, puis 0,5 × 16 + 4.
 
 **A** : On a inversé les deux écarts types.\
 **B** : On a oublié d'ajouter le taux sans risque.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(P3)*. 9 − (2 + 0,8 × 8).
+**Question 2, réponse A** *(P3)*. Le CAPM exigeait 2 + 0,8 × (10 − 2) = 8,4 %. L'alpha est la différence avec les 9 % obtenus.
 
 **B** : C'est le rendement excédentaire, sans retirer la part due au bêta.\
 **C** : On a comparé au marché sans tenir compte du bêta.

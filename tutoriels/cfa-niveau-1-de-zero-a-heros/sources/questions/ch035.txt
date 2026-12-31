@@ -6,7 +6,7 @@ Une machine a une valeur comptable de 400 et une valeur fiscale de 280. Le taux 
 
 # C9
 L'impôt exigible est de 80. Pendant l'année, le DTL augmente de 12 et le DTA augmente de 5. Quelle est la charge d'impôt ?
-+ 87 | 80 + 12 − 5.
++ 87 | La hausse de la dette d'impôt différé s'ajoute à la charge, celle de l'actif la réduit : 80 + 12 − 5.
 - 97 | Une hausse du DTA réduit la charge, elle ne l'augmente pas.
 - 73 | Les deux signes sont inversés.
 

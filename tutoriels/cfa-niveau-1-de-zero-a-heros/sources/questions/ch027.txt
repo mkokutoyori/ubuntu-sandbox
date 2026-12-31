@@ -1,6 +1,6 @@
 # C2
 Un contrat de 500 prévoit 400 de coûts. À la fin de la première année, 100 ont été dépensés, et le client a payé 200. Quel revenu constate-t-on à l'avancement ?
-+ 125 | L'avancement est de 100 ÷ 400 = 25 % ; 25 % de 500.
++ 125 | L'avancement se mesure par les coûts : 100 ÷ 400 = 25 %. On inscrit 25 % de 500, quel que soit le montant encaissé.
 - 200 | C'est l'argent encaissé, qui ne décide pas du revenu.
 - 100 | Ce sont les coûts engagés, sans aucune marge.
 

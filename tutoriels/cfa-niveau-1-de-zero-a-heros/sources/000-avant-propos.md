@@ -1,6 +1,6 @@
 # Avant-propos {.frontmatter}
 
-Imaginez la scène. Vous êtes informaticien chez **Cormoran Gestion**, une société dont le métier est de placer l'argent que d'autres lui confient. Vous avez écrit le logiciel qui affiche les placements des clients. Un lundi matin, vous entrez dans la salle de réunion pour réparer le vidéoprojecteur, et vous tombez au milieu d'une discussion.
+Imaginez la scène. Vous êtes informaticien dans une **société de gestion**, dont le métier est de placer l'argent que d'autres lui confient. Vous avez écrit le logiciel qui affiche les placements des clients. Un lundi matin, vous entrez dans la salle de réunion pour réparer le vidéoprojecteur, et vous tombez au milieu d'une discussion.
 
 Un gérant propose d'investir deux millions d'euros dans une entreprise qui fabrique des vélos, les **Ateliers Merisier**. Ses arguments sont simples : les vélos sont magnifiques, le bénéfice a augmenté de 18 % en un an, et l'action coûte 24 euros, ce qu'il trouve bon marché. Nadia Ferrand, la directrice des investissements, l'écoute, puis se tourne vers vous : « Vous qui voyez passer tous nos chiffres, qu'en pensez-vous ? »
 
@@ -60,11 +60,11 @@ Les petits programmes en **Python** n'utilisent aucune bibliothèque. Ils refont
 
 Pour ne pas rester dans l'abstrait, le livre suit deux histoires.
 
-La première est celle de **Camille**, une cliente. Elle a économisé 10 000 euros et se demande quoi en faire. À travers elle, on se posera les questions d'une personne qui place son argent : combien puis-je gagner ? que puis-je perdre ? à qui faire confiance ?
+La première est celle de **Camille**, une cliente. Elle a économisé 10 000 euros et se demande quoi en faire. Plus loin dans le livre, nous la retrouverons avec 100 000 euros à placer pour sa retraite. À travers elle, on se posera les questions d'une personne qui place son argent : combien puis-je gagner ? que puis-je perdre ? à qui faire confiance ?
 
 La seconde est celle des **Ateliers Merisier**, le fabricant de vélos. L'entreprise est fictive, mais ses comptes sont complets et cohérents. On les lira ligne par ligne, on jugera ses dettes, on estimera la valeur de son action. C'est elle qui nous permettra de répondre à la question du lundi matin.
 
-Quelques collègues de Cormoran Gestion passeront aussi une tête : Nadia, la directrice, qui demande toujours ce qui se passera si l'on se trompe ; Octave, le gérant enthousiaste qui veut acheter Merisier ; Idriss, qui épluche les comptes ; Salomé, spécialiste des prêts aux entreprises et aux États ; Jeanne, qui veille au respect des règles. Inutile de retenir leurs noms : je rappellerai leur rôle quand ils parleront.
+Vous croiserez aussi de temps en temps Nadia, la directrice qui vous a posé la question. Toutes les autres personnes seront désignées par leur métier : un gérant, une analyste, un banquier. Vous n'aurez donc pas de liste de noms à retenir.
 
 ### Le plan
 

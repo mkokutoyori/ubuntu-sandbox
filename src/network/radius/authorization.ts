@@ -5,11 +5,12 @@
  * mapping — callers (CLI login, 802.1X) decide what to actually do with it.
  */
 import type { RadiusAttribute } from './types';
-import { CISCO_VENDOR_ID } from './dictionary';
+import { ALTIGA_PRIVILEGE_LEVEL, ALTIGA_VENDOR_ID, CISCO_VENDOR_ID } from './dictionary';
 
 export interface RadiusAuthorization {
   /** From the Cisco AV-pair `shell:priv-lvl=N` (vendor 9, sub-type 1). */
   privilegeLevel?: number;
+  serviceType?: number;
   /** Filter-Id (11) — an ACL name to apply to the session. */
   filterId?: string;
   /** From Tunnel-Private-Group-ID (81), only when Tunnel-Type (64) says VLAN (RFC 3580 §3.31). */
@@ -35,6 +36,9 @@ export function parseAuthorization(attributes: RadiusAttribute[]): RadiusAuthori
       case 'filter-id':
         out.filterId = String(a.value);
         break;
+      case 'service-type':
+        out.serviceType = Number(a.value);
+        break;
       case 'session-timeout':
         out.sessionTimeoutSec = Number(a.value);
         break;
@@ -51,6 +55,9 @@ export function parseAuthorization(attributes: RadiusAttribute[]): RadiusAuthori
         break;
     }
   }
+
+  const level = attributes.find(({ type, vendor }) => type === 'vendor-specific' && vendor?.id === ALTIGA_VENDOR_ID && vendor.type === ALTIGA_PRIVILEGE_LEVEL);
+  if (level !== undefined) out.privilegeLevel = Number(level.value);
 
   for (const pair of ciscoAvPairs(attributes)) {
     const m = PRIV_LVL_RE.exec(pair);

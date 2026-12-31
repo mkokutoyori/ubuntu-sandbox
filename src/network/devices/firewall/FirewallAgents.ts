@@ -8,6 +8,7 @@ import { TcpStack } from '../../tcp/TcpStack';
 import { IPSecEngine } from '../../ipsec/IPSecEngine';
 import type { CryptoMapHostPorts } from './vpn/CryptoMapDataPlane';
 import { RadiusClientAgent } from '../../radius/RadiusClientAgent';
+import { RadiusAccountingClient } from '../../radius/RadiusAccountingClient';
 import { TacacsClientAgent } from '../../tacacs/TacacsClientAgent';
 import type { RouterHostsTable } from '../router/dns/RouterHostsTable';
 
@@ -40,6 +41,7 @@ export interface FirewallAgents {
   readonly tcp: TcpStack;
   readonly ipsec: IPSecEngine;
   readonly radius: RadiusClientAgent;
+  readonly radiusAccounting: RadiusAccountingClient;
   readonly tacacs: TacacsClientAgent;
 }
 
@@ -87,8 +89,11 @@ export function buildFirewallAgents(deps: FirewallAgentDeps): FirewallAgents {
   const radius = new RadiusClientAgent(host, deps.bus, deps.scheduler);
   radius.start();
 
+  const radiusAccounting = new RadiusAccountingClient(host, deps.bus, deps.scheduler);
+  radiusAccounting.start();
+
   const tacacs = new TacacsClientAgent(host, deps.bus, () => tcp, deps.scheduler);
   tacacs.start();
 
-  return { tcp, ipsec, radius, tacacs };
+  return { tcp, ipsec, radius, radiusAccounting, tacacs };
 }

@@ -1,19 +1,18 @@
 import type { AsaArgs } from '@/cli/vendors/asa/asaCommandSpec';
 import type { AsaOspfHost, AsaOspfNumber } from '@/cli/vendors/asa/asaOspfFamily';
 import { networkAddress } from '@/network/core/ip';
-import { isAreaId, isBackboneAreaId } from '../../../../../ospf/types';
+import { isAreaId } from '../../../../../ospf/types';
 import { CliInvalidInput, CliIncomplete } from '../../../../shells/cli/CliDiagnostic';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT, asaRouterIdInUse } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';
 import {
-  ASA_OSPF_DEFAULT_SPF, AsaOspfProcess, areaKey, type AsaMetricType, type AsaOspfArea, type AsaOspfInterface, type AsaOspfRouteMatch,
+  ASA_OSPF_DEFAULT_SPF, AsaOspfProcess, type AsaMetricType, type AsaOspfInterface, type AsaOspfTuning, type AsaOspfRouteMatch,
 } from '../routing/AsaOspfState';
+import { AsaOspfAreas, LONGEST_DIGEST_KEY, LONGEST_SIMPLE_KEY } from './AsaOspfAreas';
 import { AsaOspfViews } from './AsaOspfViews';
 
 const MAX_PROCESSES = 2;
-const LONGEST_SIMPLE_KEY = 8;
-const LONGEST_DIGEST_KEY = 16;
 export const NUMBERED_SOURCES: readonly string[] = ['ospf', 'eigrp', 'bgp'];
 const DISTANCES = ['intra-area', 'inter-area', 'external'] as const;
 
@@ -51,6 +50,7 @@ export function matchesTyped(args: AsaArgs): readonly AsaOspfRouteMatch[] | unde
 export class AsaOspfCommands implements AsaOspfHost {
   private selected?: number;
   private readonly views: AsaOspfViews;
+  readonly areas = new AsaOspfAreas(() => this.process(), () => this.settle());
 
   constructor(private readonly fw: AsaFirewall, private readonly shell: AsaRoutingShell) {
     this.views = new AsaOspfViews(fw);
@@ -112,18 +112,20 @@ export class AsaOspfCommands implements AsaOspfHost {
 
   ospfDefaultInformation(args: AsaArgs, present: boolean): string {
     const process = this.process();
-    const { always, metric, 'metric-type': metricType } = args;
+    const { always, metric, 'metric-type': metricType, 'route-map': routeMap } = args;
     if (present) {
       process.defaultRoute = {
         ...(always === undefined ? {} : { always: true }), ...(metric === undefined ? {} : { metric: Number(metric) }),
         ...(metricType === undefined ? {} : { metricType: Number(metricType) as AsaMetricType }),
+        ...(routeMap === undefined ? {} : { routeMap }),
       };
-    } else if ([always, metric, metricType].every((option) => option === undefined)) process.defaultRoute = null;
+    } else if ([always, metric, metricType, routeMap].every((option) => option === undefined)) process.defaultRoute = null;
     else if (process.defaultRoute === null) return ASA_INVALID_INPUT;
     else {
       if (always !== undefined) process.defaultRoute.always = undefined;
       if (metric !== undefined) process.defaultRoute.metric = undefined;
       if (metricType !== undefined) process.defaultRoute.metricType = undefined;
+      if (routeMap !== undefined) process.defaultRoute.routeMap = undefined;
     }
     return this.settle();
   }
@@ -135,10 +137,10 @@ export class AsaOspfCommands implements AsaOspfHost {
     if (source === 'ospf' && Number(instance) === process.pid) return ASA_INVALID_INPUT;
     const key = instance === undefined ? source : `${source} ${instance}`;
     const match = matchesTyped(args);
-    const { metric, tag, subnets, 'metric-type': metricType } = args;
+    const { metric, tag, subnets, 'metric-type': metricType, 'route-map': routeMap } = args;
     const held = process.redistribute.get(key);
     if (!present && held === undefined) return ASA_INVALID_INPUT;
-    if (!present && [match, metric, tag, subnets, metricType].every((option) => option === undefined)) {
+    if (!present && [match, metric, tag, subnets, metricType, routeMap].every((option) => option === undefined)) {
       process.redistribute.delete(key);
       return this.settle();
     }
@@ -148,36 +150,48 @@ export class AsaOspfCommands implements AsaOspfHost {
     if (metricType !== undefined) entry.metricType = present ? Number(metricType) as AsaMetricType : undefined;
     if (tag !== undefined) entry.tag = present ? Number(tag) : undefined;
     if (subnets !== undefined) entry.subnets = present;
+    if (routeMap !== undefined) entry.routeMap = present ? routeMap : undefined;
     process.redistribute.set(key, entry);
     return this.settle();
   }
 
-  private changeArea(area: string | undefined, change: (settings: AsaOspfArea) => void): string {
-    if (area === undefined) return ASA_INCOMPLETE;
-    if (!isAreaId(area)) return ASA_INVALID_INPUT;
-    const process = this.process();
-    const key = areaKey(process, area);
-    const settings = process.areas.get(key) ?? {};
-    change(settings);
-    process.areas.set(key, settings);
-    if (Object.values(settings).every((value) => value === undefined)) process.areas.delete(key);
-    return this.settle();
-  }
-
   ospfAreaAuthentication(area: string, digest: boolean, present: boolean): string {
-    return this.changeArea(area, (settings) => { settings.authentication = present ? (digest ? 'message-digest' : 'simple') : undefined; });
-  }
-
-  ospfAreaStub(area: string, noSummary: boolean, present: boolean): string {
-    if (area !== undefined && isBackboneAreaId(area)) return ASA_INVALID_INPUT;
-    return this.changeArea(area, (settings) => {
-      if (present) settings.stub = noSummary ? 'stub no-summary' : 'stub';
-      else settings.stub = noSummary && settings.stub !== undefined ? 'stub' : undefined;
-    });
+    return this.areas.change(area, (settings) => { settings.authentication = present ? (digest ? 'message-digest' : 'simple') : undefined; });
   }
 
   ospfAreaDefaultCost(area: string, cost: number | undefined): string {
-    return this.changeArea(area, (settings) => { settings.defaultCost = cost; });
+    return this.areas.change(area, (settings) => { settings.defaultCost = cost; });
+  }
+
+  ospfNeighbor(address: string | undefined, nameif: string | undefined, present: boolean): string {
+    if (address === undefined) return ASA_INCOMPLETE;
+    const { neighbors } = this.process();
+    const at = neighbors.findIndex((held) => held.address === address);
+    if (!present) {
+      if (at < 0) return ASA_INVALID_INPUT;
+      neighbors.splice(at, 1);
+      return this.settle();
+    }
+    const port = nameif === undefined ? undefined : this.fw.nameifHolder(nameif);
+    if (nameif !== undefined && port === undefined) return ASA_INVALID_INPUT;
+    if (at >= 0) neighbors.splice(at, 1);
+    neighbors.push({ address, nameif: port === undefined ? undefined : this.fw.getZoneTable().zoneOf(port) });
+    return this.settle();
+  }
+
+  ospfSummaryAddress(args: AsaArgs, present: boolean): string {
+    const { network, mask, tag } = args;
+    if (network === undefined || mask === undefined) return ASA_INCOMPLETE;
+    const { summaries } = this.process();
+    const prefix = networkAddress(network, mask);
+    const at = summaries.findIndex((held) => held.prefix === prefix && held.mask === mask);
+    const hidden = args['not-advertise'] !== undefined;
+    if (!present && at < 0) return ASA_INVALID_INPUT;
+    const held = summaries[at];
+    if (at >= 0) summaries.splice(at, 1);
+    if (present) summaries.push({ prefix, mask, advertise: !hidden, tag: tag === undefined ? undefined : Number(tag) });
+    else if (hidden || tag !== undefined) summaries.push({ prefix, mask, advertise: hidden || held.advertise, tag: tag === undefined ? held.tag : undefined });
+    return this.settle();
   }
 
   ospfDistance(args: AsaArgs, present: boolean): string {
@@ -208,12 +222,34 @@ export class AsaOspfCommands implements AsaOspfHost {
   }
 
   ospfInterfaceNumber(setting: AsaOspfNumber, value: number | undefined): string {
-    return this.changeInterface((settings) => { settings[setting] = value; });
+    return this.changeInterface((settings) => {
+      settings[setting] = value;
+      if (setting === 'deadSec') settings.helloMultiplier = undefined;
+    });
+  }
+
+  ospfFastHello(multiplier: number): string {
+    return this.changeInterface((settings) => {
+      settings.deadSec = undefined;
+      settings.helloMultiplier = multiplier;
+    });
+  }
+
+  ospfInterfaceTuning(setting: AsaOspfTuning, on: boolean): string {
+    return this.changeInterface((settings) => { settings[setting] = on ? true : undefined; });
+  }
+
+  ospfAuthenticationKeyChain(name: string): string {
+    return this.changeInterface((settings) => {
+      settings.authentication = 'key-chain';
+      settings.keyChain = name;
+    });
   }
 
   ospfInterfaceAuthentication(kind: string | undefined, present: boolean): string {
     return this.changeInterface((settings) => {
       settings.authentication = present ? (kind as AsaOspfInterface['authentication'] | undefined) ?? 'simple' : undefined;
+      settings.keyChain = undefined;
     });
   }
 
@@ -258,6 +294,28 @@ export class AsaOspfCommands implements AsaOspfHost {
   }
 
   showOspfBorderRouters(): string { return this.views.borderRouters(); }
+
+  showOspfVirtualLinks(): string { return this.views.virtualLinks(); }
+
+  showOspfSummaryAddresses(pid: number | undefined): string { return this.views.summaryAddresses(pid); }
+
+  showOspfTraffic(pid: number | undefined): string { return this.views.traffic(pid); }
+
+  showOspfRequestList(neighbor: string, nameif: string): string { return this.pendingList(neighbor, nameif, 'request'); }
+
+  showOspfRetransmissionList(neighbor: string, nameif: string): string { return this.pendingList(neighbor, nameif, 'retransmission'); }
+
+  private pendingList(neighbor: string, nameif: string, kind: 'request' | 'retransmission'): string {
+    const iface = this.fw.nameifHolder(nameif);
+    return iface === undefined ? ASA_INVALID_INPUT : this.views.pending(neighbor, iface, kind);
+  }
+
+  clearOspfCounters(pid: number | undefined): string {
+    const { ospf } = this.fw.dynamicRouting().state;
+    if (pid !== undefined && !ospf.has(pid)) return ASA_INVALID_INPUT;
+    for (const each of pid === undefined ? ospf.keys() : [pid]) this.fw.getRouting().ospfProcess(each).clearCounters();
+    return '';
+  }
 
   clearOspf(pid: number | undefined): string {
     const { ospf } = this.fw.dynamicRouting().state;

@@ -18,7 +18,7 @@ $$ \text{prix payé} = \text{prix affiché} + \text{intérêt couru} $$
 
 ### Le futures sur obligation
 
-Qui a vendu un futures sur obligations du Trésor américain peut livrer l'une de **plusieurs** obligations. Pour les rendre comparables, chacune a un **facteur de conversion** (*conversion factor*, CF), calculé comme si son rendement était de 6 %. Le vendeur reçoit :
+Malik a vendu un futures sur obligations du Trésor américain. À l'échéance, il doit en livrer une… mais laquelle ? Le contrat en accepte **plusieurs**. L'une verse un coupon de 3 %, l'autre de 7 % : la seconde vaut bien plus cher, et il serait injuste de la payer au même prix. On attribue donc à chacune un coefficient, le **facteur de conversion** (*conversion factor*, CF). Il est calculé comme si son rendement était de 6 % : au-dessus de 1 pour un coupon supérieur à 6 %, en dessous pour un coupon inférieur. Le vendeur reçoit :
 
 $$ \text{prix futures} \times CF + \text{intérêt couru} $$
 
@@ -44,7 +44,7 @@ Le **futures SOFR à trois mois** cote **100 moins le taux**. Une cotation de 95
 {{let dn = 500*25}}
 Vous avez vendu 500 contrats et les taux montent de 12 points de base : 500 × 25 × 12 = **{{= 500*25*12 ; 0}} dollars** de gain.
 
-Le taux d'un futures est légèrement **supérieur** au taux *forward* équivalent. La correction s'appelle l'**ajustement de convexité** (*convexity adjustment*) ; elle est d'autant plus grande que l'échéance est lointaine.
+Le taux d'un futures est légèrement **supérieur** au taux *forward* équivalent. La raison est celle du chapitre 23 : les gains et les pertes tombent chaque soir. Le vendeur gagne quand les taux montent, donc quand ses gains se placent bien, et perd quand emprunter est bon marché. L'acheteur le sait, et exige un prix un peu plus bas, donc un taux un peu plus haut. La correction s'appelle l'**ajustement de convexité** (*convexity adjustment*) ; elle est d'autant plus grande que l'échéance est lointaine.
 
 ### Couvrir un portefeuille d'obligations
 
@@ -57,7 +57,9 @@ P : valeur du portefeuille ; D~P~ : sa duration ; V~F~ et D~F~ : valeur et durat
 
 ### Le swap de taux
 
-Deux entreprises échangent leurs intérêts, **sans** jamais échanger le capital. L'une paie un taux **fixe**, l'autre un taux **variable**. C'est le **swap de taux** (*interest rate swap*).
+Verrières a un emprunt de 10 millions à taux variable, et n'en dort plus. Une autre société a emprunté 10 millions à 4 % fixe, et préférerait du variable. Elles s'arrangent : chaque année, Verrières verse 4 % à l'autre, et l'autre lui verse le taux variable.
+
+Cette année, le variable est à 5 %. Verrières reçoit 500 000, verse 400 000 : seule la différence, 100 000, change de main. Avec les 5 % reçus, elle paie sa banque. Il lui reste à sa charge exactement 4 %, tous les ans. Les 10 millions, eux, n'ont jamais bougé. C'est le **swap de taux** (*interest rate swap*).
 
 - Celui qui **paie le fixe** gagne quand les taux **montent**.
 - Il sert à transformer un prêt fixe en prêt variable, ou l'inverse, sans déranger le banquier.

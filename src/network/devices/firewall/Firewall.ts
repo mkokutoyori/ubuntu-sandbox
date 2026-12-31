@@ -4,7 +4,7 @@ import type { ShaperStore } from './model/TrafficShaper';
 import { SdwanRateMeter } from './sdwan/SdwanRateMeter';
 import { PathClock } from '../../core/time/PathClock';
 import { Equipment } from '../../equipment/Equipment';
-import type { SshKeyAlgorithm } from '../../protocols/ssh/SshHostKey';
+import type { SshHostKey, SshKeyAlgorithm } from '../../protocols/ssh/SshHostKey';
 import type { SshAlgorithmPreferences } from '../../protocols/ssh/transport/SshTransport';
 import { LacpAgent } from '@/network/lacp/LacpAgent';
 import type { BgpConfiguration } from './routing/DynamicRoutingTypes';
@@ -70,6 +70,8 @@ import {
 import { isIPv4Fragment } from '../../core/Ipv4Fragmentation';
 import { SessionHelperTable, type SessionHelperEntry } from './session/SessionHelperTable';
 import { IpMacBindings } from './session/IpMacBindings';
+import type { CryptoRsaKey, PkiTrustpoint, PkiTrustpool } from '../router/security/CiscoSecurityConfig';
+import type { CryptoEcKey, CryptoEdKey } from '../router/pki/EcKeyPairs';
 import { MulticastPolicies } from './session/MulticastPolicies';
 import { DnsObservations } from './inspection/DnsObservations';
 import { InterfacePolicies, type InterfacePolicy } from './inspection/InterfacePolicies';
@@ -183,6 +185,7 @@ import { isBgpFsmState } from '../../snmp/Bgp4MibNotifications';
 import type { IPv6RouteEntry, Ipv6Counters } from '../router/IPv6DataPlane';
 import type { RadiusClientAgent, RadiusRoundOutcome } from '../../radius/RadiusClientAgent';
 import { FORTINET_GROUP_NAME, FORTINET_VENDOR_ID, textVsaValues } from '../../radius/dictionary';
+import type { RadiusAccountingClient } from '../../radius/RadiusAccountingClient';
 import type { TacacsClientAgent } from '../../tacacs/TacacsClientAgent';
 import type { IdentityTable } from './identity/IdentityTable';
 import type { RemoteServer, UserDirectory } from './identity/UserDirectory';
@@ -382,6 +385,18 @@ const ZERO_MAC = new MACAddress([0, 0, 0, 0, 0, 0]);
 
 const UNLIMITED_LOGIN_SECONDS = 2 ** 31;
 
+export interface FirewallFile { readonly name: string; readonly content?: string; readonly modifiedMs: number; readonly directory?: boolean }
+
+export interface FirewallCertificateStore {
+  readonly pkiTrustpoints: ReadonlyMap<string, PkiTrustpoint>;
+  cryptoKeys: CryptoRsaKey[];
+  ecKeys: CryptoEcKey[];
+  edKeys?: CryptoEdKey[];
+  readonly trustpool?: PkiTrustpool;
+  ensurePkiTrustpoint(name: string): PkiTrustpoint;
+  restored(): void;
+}
+
 export class Firewall extends Equipment {
   private readonly packetSizes = new Map<number, number>();
   private readonly logDisk = new LogDisk();
@@ -431,7 +446,7 @@ export class Firewall extends Equipment {
     onEchoFailed: (payload) => {
       if (payload.reason === 'ttl-exceeded') this.traceroute6.observeHopExpiry(payload.fromIp);
     },
-    transitDecision: (probe) => this.ipv6Decision(probe),
+    transitDecision: (probe) => this.policyDecision(probe),
     acceptsWithoutSyn: (iface) => this.vdoms.contextOfInterface(iface).settings.tcpSessionWithoutSyn,
     idleTimeout: (iface, flow, rule) => sessionTimeoutFor(
       { sessionTimeouts: this.sessionTimers }, this.vdoms.contextOfInterface(iface).sessionTtl, flow, rule),
@@ -452,7 +467,7 @@ export class Firewall extends Equipment {
   });
 
   private readonly nat66 = new FirewallNat66({
-    decide: (probe) => this.ipv6Decision(probe),
+    decide: (probe) => this.policyDecision(probe),
     centralNat: (probe) => this.vdoms.contextOfInterface(probe.ingressInterface || probe.egressInterface).settings.centralNat === true,
     matchesAddress: (names, address) => names.includes('all6') || names.includes('all') || this.getObjectStore().matchesAnyAddress(names, address),
     interfaceAddress: (iface) => this.portMap().get(iface)?.getGlobalIPv6() ?? undefined,
@@ -627,8 +642,9 @@ export class Firewall extends Equipment {
   private readonly haService: FirewallHa;
   private readonly ipsec: IPSecEngine;
   private readonly hostsTable = new RouterHostsTable();
-  private readonly radius: RadiusClientAgent;
-  private readonly tacacs: TacacsClientAgent;
+  protected readonly radius: RadiusClientAgent;
+  protected readonly radiusAccounting: RadiusAccountingClient;
+  protected readonly tacacs: TacacsClientAgent;
   private readonly traces = new TraceRing();
   private sessionObserver?: (session: FirewallSession, reason: SessionCloseReason) => void;
   private trafficLogger?: TrafficLogger;
@@ -699,6 +715,7 @@ export class Firewall extends Equipment {
     this.syslogCollectors = new SyslogCollectorTable(() => this.syslog, () => this.now(), (name) => this.resolveHostName(name));
     this.vdoms = new VdomRegistry({
       natEngine: (engineDeps) => this.createNatEngine(engineDeps),
+      policyRoutes: () => this.createPolicyRoutes(),
       now,
       monotonicNow: () => this.getMonotonicClockMs(),
       onRoutesChanged: (vdom, source) => {
@@ -907,6 +924,7 @@ export class Firewall extends Equipment {
       }
     });
     this.radius = agents.radius;
+    this.radiusAccounting = agents.radiusAccounting;
     this.tacacs = agents.tacacs;
 
     this.management = new ManagementPlane(this.access, now);
@@ -969,13 +987,14 @@ export class Firewall extends Equipment {
       adminAcceptsPublicKey: (user, material, source) =>
         this.management.acceptsPublicKey(user, material, source),
       adminReaches: (user, localAddress) => this.adminReaches(user, localAddress),
-      knownAdmin: (user) => this.access.getAdmin(user) !== undefined,
+      knownAdmin: (user) => this.knowsAdministrator(user),
       refuseManagementSource: (source) => this.management.refusesSource(source),
       managementIdleTimeoutMs: (user) => this.management.idleTimeoutMs(user),
       sshIdentification: () => this.managementSshIdentification(),
       sshAlgorithms: () => this.management.sshAlgorithms(),
       sshPasswordAllowed: () => this.management.sshPasswordAllowed(),
       sshHostKeyAlgorithm: () => this.managementSshHostKeyAlgorithm(),
+      sshHostKeys: () => this.managementSshHostKeys(),
       runningConfig: () => this.managementRunningConfig(),
       onManagementLogin: (session) => {
         this.management.noteLogin(session.username);
@@ -988,6 +1007,7 @@ export class Firewall extends Equipment {
             .find(name => this.interfaces.get(name)?.ip === session.local.ip) ?? '',
           local: session.local,
           remote: session.remote,
+          ...(session.algorithms === undefined ? {} : { algorithms: session.algorithms }),
           vdom: this.getAccessMatrix().getAdmin(session.username)?.vdoms[0] ?? this.managementVdom(),
         });
       },
@@ -2502,7 +2522,7 @@ export class Firewall extends Equipment {
     return last;
   }
 
-  private async addressOfHost(name: string): Promise<string | null> {
+  protected async addressOfHost(name: string): Promise<string | null> {
     if (isValidIPv4(name)) return name;
     await this.awaitHostName(name);
     return this.resolveHostName(name);
@@ -2774,6 +2794,8 @@ export class Firewall extends Equipment {
 
   protected managementSshHostKeyAlgorithm(): SshKeyAlgorithm { return 'ssh-ed25519'; }
 
+  protected managementSshHostKeys(): readonly SshHostKey[] { return []; }
+
   protected createLogging(): LoggingConfig { return new LoggingConfig(); }
 
   getLoggingConfig(): LoggingConfig { return this.logging; }
@@ -2900,6 +2922,12 @@ export class Firewall extends Equipment {
   protected managementRunningConfig(): string { return ''; }
 
   savedConfiguration(): string | null { return null; }
+
+  certificateStore(): FirewallCertificateStore | undefined { return undefined; }
+
+  flashFiles(): readonly FirewallFile[] { return []; }
+
+  restoreFlashFiles(_files: readonly FirewallFile[]): void { return; }
 
   keepSavedConfiguration(_text: string): void { return; }
 
@@ -3074,6 +3102,8 @@ export class Firewall extends Equipment {
   }
 
   getNatPolicy(vdom?: string): NatPolicyStore { return this.getVdom(vdom).natPolicy; }
+  protected createPolicyRoutes(): PolicyRouteTable | undefined { return undefined; }
+
   protected createNatEngine(deps: FirewallNatEngineDeps): FirewallNatEngine { return new FirewallNatEngine(deps); }
 
   getNatEngine(vdom?: string): FirewallNatEngine { return this.getVdom(vdom).nat; }
@@ -3415,11 +3445,21 @@ export class Firewall extends Equipment {
     return undefined;
   }
 
+  protected servesSnmpTo(_iface: string, _packet: IPv4Packet): boolean { return true; }
+
+  protected reportsClosedPort(_packet: IPv4Packet): boolean { return false; }
+
+  protected knowsAdministrator(user: string): boolean { return this.access.getAdmin(user) !== undefined; }
+
   private answeredByRadius(packet: IPv4Packet): boolean {
     if (packet.protocol !== IP_PROTO_UDP) return false;
     const udp = packet.payload as UDPPacket | undefined;
     const reply = udp?.payload as { type?: string; code?: string } | undefined;
     if (udp?.type !== 'udp' || reply?.type !== 'radius') return false;
+    if (reply.code === 'accounting-response') {
+      this.radiusAccounting.handleUdp('', packet.sourceIP, udp);
+      return true;
+    }
     if (reply.code !== 'access-accept' && reply.code !== 'access-reject' && reply.code !== 'access-challenge') return false;
     this.radius.handleUdp('', packet.sourceIP, udp);
     return true;
@@ -3690,8 +3730,9 @@ export class Firewall extends Equipment {
     this.interfaces.remove(name);
   }
 
-  private sendLocalIpv4(request: Ipv4SendRequest): boolean {
-    const egress = this.localEgress(request.destination.toString(), {
+  protected sendLocalIpv4(request: Ipv4SendRequest): boolean {
+    const onLink = request.iface !== undefined && isMulticastIpv4(request.destination.toString());
+    const egress = onLink ? { iface: request.iface!, nextHop: undefined } : this.localEgress(request.destination.toString(), {
       iface: request.iface, source: request.source?.toString(),
     });
     const iface = egress?.iface;
@@ -3702,7 +3743,8 @@ export class Firewall extends Equipment {
       new IPAddress(source), request.destination, request.protocol, request.ttl ?? 64,
       request.payload, request.payloadBytes, ipv4HeaderOptionsOf(request));
     this.logLocalOut(iface, packet);
-    this.forward(iface, packet, egress?.nextHop);
+    if (onLink) this.emitMulticast(iface, packet);
+    else this.forward(iface, packet, egress?.nextHop);
     return true;
   }
 
@@ -4008,9 +4050,12 @@ export class Firewall extends Equipment {
       return;
     }
     if (frame.etherType === ETHERTYPE_IPV4) {
+      if (this.refusesSource(iface, frame.payload as IPv4Packet)) return;
       this.handleIpv4Frame(iface, frame.payload as IPv4Packet, frame);
     }
   }
+
+  protected refusesSource(_iface: string, _packet: IPv4Packet): boolean { return false; }
 
   protected claimedByPeering(_portName: string, _frame: EthernetFrame): boolean { return false; }
 
@@ -4232,11 +4277,16 @@ export class Firewall extends Equipment {
 
   getPing6(): FirewallPing6 { return this.ping6; }
 
-  private ipv6Decision(probe: PolicyProbe): PolicyDecision {
+  protected policyDecision(probe: PolicyProbe): PolicyDecision {
     const vdom = this.vdoms.contextOfInterface(probe.ingressInterface || probe.egressInterface);
-    const asked = { ...probe, centralNat: vdom.settings.centralNat === true };
+    const zoneOf = (iface: string): string => vdom.zones.zoneOf(iface) ?? '';
+    const asked = {
+      ...probe, centralNat: vdom.settings.centralNat === true,
+      ingressZone: probe.ingressZone || zoneOf(probe.ingressInterface), egressZone: probe.egressZone || zoneOf(probe.egressInterface),
+    };
     const ingress = vdom.evaluator.evaluate(vdom.policy.ordered(), asked);
     const denied: PolicyDecision = { ...ingress, rule: vdom.evaluator.implicitRule(), action: 'deny', implicit: true };
+    if (this.profile.implicitPolicy === 'security-level' && probe.ingressInterface === probe.egressInterface && !this.sameSecurityIntra) return denied;
     if (this.isManagementOnly(probe.ingressInterface) || this.isManagementOnly(probe.egressInterface)) return denied;
     if (!this.egressPolicyInterfaces.has(probe.egressInterface) || isDenyAction(ingress.action)) return ingress;
     return vdom.evaluator.evaluateExplicit(vdom.egressPolicy.ordered(), asked) ?? denied;
@@ -4537,7 +4587,7 @@ export class Firewall extends Equipment {
     return packet.protocol !== IP_PROTO_IGMP && isMulticastIpv4(destination) && !destination.startsWith('224.0.0.');
   }
 
-  private forwardMulticast(portName: string, packet: IPv4Packet): void {
+  protected forwardMulticast(portName: string, packet: IPv4Packet): void {
     if (!this.multicastPolicies.routingEnabled()) return;
     const vdom = this.vdoms.contextOfInterface(portName);
     if (vdom.routes.resolveNextHop(packet.sourceIP.toString())?.iface !== portName) return;
@@ -4551,9 +4601,12 @@ export class Firewall extends Equipment {
     if (!this.multicastPolicies.hasMember(egress, packet.destinationIP.toString(), this.services.now())) return;
     const aged = decrementForForwarding(packet);
     if (aged.kind === 'expired') return;
-    const translated = this.multicastPolicies.translate(verdict.policy, aged.packet, this.interfaces.get(egress)?.ip);
-    const destination = new MACAddress(ipv4MulticastToMac(translated.destinationIP.toString()));
-    for (const piece of this.fittingPieces(egress, translated)) {
+    this.emitMulticast(egress, this.multicastPolicies.translate(verdict.policy, aged.packet, this.interfaces.get(egress)?.ip));
+  }
+
+  protected emitMulticast(egress: string, packet: IPv4Packet): void {
+    const destination = new MACAddress(ipv4MulticastToMac(packet.destinationIP.toString()));
+    for (const piece of this.fittingPieces(egress, packet)) {
       const frame: EthernetFrame = {
         srcMAC: this.portMac(egress), dstMAC: destination, etherType: ETHERTYPE_IPV4, payload: piece,
       };
@@ -4844,14 +4897,16 @@ export class Firewall extends Equipment {
       accepted, this.trafficLogger, this.now());
   }
 
+  protected answeredByPlatform(_packet: IPv4Packet): boolean { return false; }
+
   private deliverLocally(portName: string, packet: IPv4Packet): void {
     if (this.dosVerdict4(portName, packet) === 'block') return;
     deliverLocally({
       ikeDatagram: (p) => ikeDatagram(p),
       msOfDay: () => millisecondsSinceUtcMidnight(this.getSystemClockMs()),
       handleIke: (iface, p, d) => { this.ipsec.handleIkeUdp(iface, p, d as never); },
-      observedBySdwan: (p) => this.answeredByRadius(p) || this.dnsClient.observe(p) || this.ddns.observe(p)
-        || this.traceroute.observe(p) || this.ping.observeReply(p)
+      observedBySdwan: (p) => this.reportsClosedPort(p) || this.answeredByRadius(p) || this.dnsClient.observe(p) || this.ddns.observe(p)
+        || this.traceroute.observe(p) || this.answeredByPlatform(p) || this.ping.observeReply(p)
         || this.sdwan.observeReply(p) || this.linkMonitors.observeReply(p) || this.deliverToUdpSocket(p),
       answeredByDnsServer: (iface, p) => {
         if (p.protocol !== IP_PROTO_UDP) return false;
@@ -4862,7 +4917,7 @@ export class Firewall extends Equipment {
       answeredByBfd: (iface, p) => this.answeredByBfd(iface, p),
       answeredByVxlan: (iface, p) => this.answeredByVxlan(iface, p),
       snmpListens: (p) => this.snmpService?.listensOn(p) ?? false,
-      allowsSnmp: (iface, p) => this.allowsAccess(this.servingInterface(iface, p), 'snmp'),
+      allowsSnmp: (iface, p) => this.allowsAccess(this.servingInterface(iface, p), 'snmp') && this.servesSnmpTo(this.servingInterface(iface, p), p),
       handleSnmp: (iface, p) => { this.snmpService?.handleUdp(iface, p); },
       handleTcp: (iface, p) => { this.tcp.handleIp(iface, p.sourceIP, p); },
       admitsTcp: (iface, p) => this.admitsExplicitProxy(this.servingInterface(iface, p), p)
@@ -4952,7 +5007,7 @@ export class Firewall extends Equipment {
 
   dosAnomalyDefaults(): ReadonlyMap<string, number> { return anomalyDefaultThresholds(); }
 
-  private forward(
+  protected forward(
     egressPort: string, packet: IPv4Packet, gateway?: string, bridged?: BridgedFrame,
   ): void {
     if (this.greAgentInstance?.getTunnel(egressPort) !== undefined) {

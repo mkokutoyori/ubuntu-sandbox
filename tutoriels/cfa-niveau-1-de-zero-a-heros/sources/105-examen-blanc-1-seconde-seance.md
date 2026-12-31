@@ -1,8 +1,10 @@
 ## Premier examen blanc, seconde séance
 
-Vous avez fait une pause ? Une vraie ? Bien.
+Faites d'abord une vraie pause, d'une demi-heure au moins. Mangez quelque chose et marchez un peu.
 
-**90 questions, 135 minutes.** Actions, obligations, dérivés, investissements alternatifs, construction de portefeuille. Mêmes règles. La fatigue fait partie de l'exercice : c'est souvent dans la dernière demi-heure que se joue le résultat.
+Cette seconde séance compte elle aussi **90 questions pour 135 minutes**. Elle porte sur les actions, les obligations, les dérivés, les placements alternatifs et la construction de portefeuille. Les règles sont les mêmes.
+
+Vous serez probablement fatigué dans la dernière demi-heure. C'est utile de le vivre une fois avant l'examen, pour savoir à quel moment vous commencez à lire trop vite.
 
 ### The questions
 

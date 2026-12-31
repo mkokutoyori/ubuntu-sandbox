@@ -15,6 +15,12 @@ import { u16, u32 } from '@/network/core/WireBytes';
 import { TCP_MIN_MSS, type TcpOption } from './types';
 
 export const TCP_MAX_WINDOW_SCALE = 14;
+const MD5_OPTION_KIND = 19;
+const MD5_OPTION_BYTES = 18;
+const MD5_DIGEST_BYTES = 16;
+
+const digestBytes = (digest: string): number[] =>
+  Array.from({ length: MD5_DIGEST_BYTES }, (_, at) => parseInt(digest.slice(at * 2, at * 2 + 2), 16) || 0);
 
 export interface TcpOptionsSet {
   mss?: number;
@@ -51,7 +57,7 @@ export function decodeOptions(options: readonly TcpOption[]): TcpOptionsSet {
 }
 
 const TCP_OPTION_KIND_NUMBER: Readonly<Record<TcpOption['kind'], number>> = {
-  end: 0, nop: 1, mss: 2, 'window-scale': 3, 'sack-permitted': 4, sack: 5, timestamp: 8,
+  end: 0, nop: 1, mss: 2, 'window-scale': 3, 'sack-permitted': 4, sack: 5, timestamp: 8, 'md5-signature': 19,
 };
 
 export function tcpOptionKindNumber(option: TcpOption): number {
@@ -69,7 +75,7 @@ export function interpretOptions(options: readonly TcpOption[]): TcpOptionsSet {
 }
 
 const LINUX_OPTION_ORDER: Readonly<Record<TcpOption['kind'], number>> = {
-  mss: 0, 'sack-permitted': 1, timestamp: 2, 'window-scale': 3, sack: 4, nop: 5, end: 6,
+  'md5-signature': -1, mss: 0, 'sack-permitted': 1, timestamp: 2, 'window-scale': 3, sack: 4, nop: 5, end: 6,
 };
 
 function linuxOrdered(options: readonly TcpOption[]): readonly TcpOption[] {
@@ -93,6 +99,7 @@ export function encodeTcpOptions(declared: readonly TcpOption[]): number[] {
         bytes.push(1, 1, 5, 2 + option.blocks.length * 8);
         for (const block of option.blocks) bytes.push(...u32(block.start >>> 0), ...u32(block.end >>> 0));
         break;
+      case 'md5-signature': bytes.push(1, 1, MD5_OPTION_KIND, MD5_OPTION_BYTES, ...digestBytes(option.digest)); break;
       case 'nop': bytes.push(1); break;
       case 'end': bytes.push(0); break;
     }

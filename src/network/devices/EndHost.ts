@@ -1402,6 +1402,10 @@ export abstract class EndHost extends Equipment {
         this.sendIpv6FrameNdpAware(outPortName, ipPkt, nextHopIP),
       adviseNegative: (nextHopIp: string) => this.reprobeNeighbour(nextHopIp),
       neighbourResolved: (nextHopIp: string) => this.resolvedNeighbour(nextHopIp) !== undefined,
+      neighbourPatienceMs: () => {
+        const { attempts, spacingMs } = this.arpSolicitPolicy(NEIGHBOR_QUEUE_TIMEOUT_MS);
+        return attempts * spacingMs;
+      },
       originate: (packet: IPv4Packet | IPv6Packet, egress: TcpEgress | null) => this.originateSegment(packet, egress),
       defaultTtl: (family: string) => family === 'ipv6' ? this.defaultHopLimit : this.defaultTTL,
       pathMtu: (remoteIp: string, linkMtu: number) => {
@@ -2981,6 +2985,10 @@ export abstract class EndHost extends Equipment {
       if (port.isIPv6Enabled() && port.hasIPv6Address(ip)) return port;
     }
     return null;
+  }
+
+  private ownsElsewhere6(ip: IPv6Address): boolean {
+    return this.hostModel === 'weak' && !ip.isLinkLocal() && this.getPortOwningIPv6(ip) !== null;
   }
 
   isLocalAddress(ip: IPAddress): boolean {
@@ -6883,7 +6891,7 @@ export abstract class EndHost extends Equipment {
     }
 
     // Check if packet is for us
-    const isForUs = port.hasIPv6Address(ipv6.destinationIP);
+    const isForUs = port.hasIPv6Address(ipv6.destinationIP) || this.ownsElsewhere6(ipv6.destinationIP);
     const isMulticast = ipv6.destinationIP.isMulticast();
     const isLoopback = ipv6.destinationIP.isLoopback();
 
@@ -7117,7 +7125,7 @@ export abstract class EndHost extends Equipment {
     // RFC 4443 §4.2: the source of an Echo Reply to a unicast request MUST
     // be the destination the request was addressed to.
     let srcIP: IPv6Address | null =
-      port.hasIPv6Address(ipv6.destinationIP) ? ipv6.destinationIP : null;
+      port.hasIPv6Address(ipv6.destinationIP) || this.ownsElsewhere6(ipv6.destinationIP) ? ipv6.destinationIP : null;
     if (!srcIP) {
       srcIP = ipv6.destinationIP.isLinkLocal()
         ? port.getLinkLocalIPv6()

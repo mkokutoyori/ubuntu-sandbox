@@ -16,6 +16,8 @@ export class AsaDropCounters {
     return reason;
   }
 
+  add({ code }: AsaDropReason): void { this.frames.set(code, (this.frames.get(code) ?? 0) + 1); }
+
   clear(sections: readonly AsaDropSection[], stamp: string): void {
     for (const section of sections) {
       if (section === 'frame') this.frames.clear();

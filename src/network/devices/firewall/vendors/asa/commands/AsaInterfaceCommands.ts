@@ -217,9 +217,10 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   mtu(nameif: string, bytes: string | undefined): string {
     const port = this.fw.portNamed(nameif);
     if (port === undefined) return ASA_INVALID_INPUT;
-    if (bytes === undefined) { this.fw.setInterfaceMtu(port, undefined); return ''; }
+    if (bytes === undefined) { this.fw.setInterfaceMtu(port, undefined); this.fw.dynamicRouting().refresh(); return ''; }
     if (!/^\d+$/.test(bytes) || Number(bytes) < 64 || Number(bytes) > 9198) return ASA_INVALID_INPUT;
     this.fw.setInterfaceMtu(port, Number(bytes));
+    this.fw.dynamicRouting().refresh();
     return '';
   }
 

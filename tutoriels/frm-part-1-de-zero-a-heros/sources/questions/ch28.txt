@@ -1,6 +1,6 @@
 # M18
 Un panier de prêts a un taux de remboursement anticipé (CPR) de 9 %. Quel est le SMM correspondant ?
-+ {{= (1-0.91**(1/12))*100 ; 3}} % | 1 − (1 − 0,09)^1/12^.
++ {{= (1-0.91**(1/12))*100 ; 3}} % | En un an, il reste 91 % du solde. Chaque mois, il en reste donc 0,91^1/12^, et le SMM est ce qui disparaît : 1 − 0,91^1/12^.
 - {{= 9/12 ; 3}} % | Une division simple oublie la composition des mois.
 - {{= (1.09**(1/12)-1)*100 ; 3}} % | On raisonne sur la part qui reste, 1 − 0,09, et non sur 1,09.
 - {{= (1-0.91**12)*100 ; 3}} % | L'exposant est inversé : on passe ici de l'année au mois.

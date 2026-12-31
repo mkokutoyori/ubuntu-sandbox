@@ -25,6 +25,31 @@ const INTERFACE_STATE_LABELS: Readonly<Record<string, string>> = {
   DR: 'DR', Backup: 'BDR', DROther: 'DROTHER', Waiting: 'WAITING', PointToPoint: 'POINT_TO_POINT', Down: 'DOWN', Loopback: 'LOOPBACK',
 };
 
+export interface Ospfv3Viewed {
+  readonly engine: OSPFv3Engine;
+  readonly redistributed: readonly string[];
+  readonly bfd: boolean;
+  nameOf(iface: string): string;
+  isUp(iface: string): boolean;
+  statusLine(iface: string): string;
+  authenticationLine(iface: string): string | undefined;
+}
+
+function viewOf(router: Router): Ospfv3Viewed | null {
+  const engine = router._getOSPFv3EngineInternal();
+  if (!engine) return null;
+  const { v3 } = router._getOSPFExtraConfig();
+  return {
+    engine, bfd: Boolean(v3.bfdAllInterfaces),
+    redistributed: [...(v3.redistributeConnected ? ['connected'] : []), ...(v3.redistributeStatic ? ['static'] : [])],
+    nameOf: (iface) => iface, isUp: (iface) => ospfIfaceOperUp(router, iface), statusLine: (iface) => ospfIfaceStatusLine(router, iface),
+    authenticationLine: (iface) => {
+      const association = v3.interfaces.get(iface)?.authentication;
+      return association ? `  ${association.algorithm === 'md5' ? 'MD5' : 'SHA-1'} authentication SPI ${association.spi}` : undefined;
+    },
+  };
+}
+
 type LsaRow = (lsa: LSA) => string;
 interface DatabaseSection { readonly lsType: number; readonly title: string; readonly columns: string; readonly row: LsaRow }
 
@@ -45,7 +70,7 @@ function routerBits(flags: number): string {
   return names.length === 0 ? 'None' : names.join(' ');
 }
 
-function databaseSections(engine: OSPFv3Engine): readonly DatabaseSection[] {
+function databaseSections({ engine, nameOf }: Ospfv3Viewed): readonly DatabaseSection[] {
   const prefixRow: LsaRow = (lsa) => {
     const { prefix, prefixLen } = lsa as OSPFv3InterAreaPrefixLSA;
     return `${iosAddress(prefix)}/${prefixLen}`;
@@ -67,7 +92,7 @@ function databaseSections(engine: OSPFv3Engine): readonly DatabaseSection[] {
     { lsType: 0x2007, title: 'Type-7 AS External Link States', columns: 'Prefix', row: prefixRow },
     {
       lsType: 0x0008, title: 'Link (Type-8) Link States', columns: 'Link ID    Interface',
-      row: (lsa) => `${padToWidth(lsa.linkStateId, 11)}${engine.linkCarrying(lsa) ?? ''}`,
+      row: (lsa) => `${padToWidth(lsa.linkStateId, 11)}${nameOf(engine.linkCarrying(lsa) ?? '')}`,
     },
     {
       lsType: 0x2009, title: 'Intra Area Prefix Link States', columns: 'Link ID    Ref-lstype  Ref-LSID',
@@ -92,15 +117,21 @@ function sectionLines(title: string, columns: string, lsas: readonly LSA[], row:
   ];
 }
 
-export function showIpv6OspfDatabase(router: Router, selector?: string): string {
-  const engine = router._getOSPFv3EngineInternal();
-  if (!engine) return NOT_CONFIGURED;
+const viewed = (router: Router, show: (view: Ospfv3Viewed) => string): string => {
+  const view = viewOf(router);
+  return view === null ? NOT_CONFIGURED : show(view);
+};
+
+export const showIpv6OspfDatabase = (router: Router, selector?: string): string => viewed(router, (view) => ospfv3Database(view, selector));
+
+export function ospfv3Database(view: Ospfv3Viewed, selector?: string): string {
+  const { engine } = view;
   if (selector === 'external') return externalDatabase(engine);
   const lines = [processHeader(engine), ''];
   const { areas, external } = engine.getLSDB();
   for (const [areaId, areaDB] of areas) {
     const inArea = [...areaDB.values(), ...engine.linkLSAsInArea(areaId)];
-    for (const { lsType, title, columns, row } of databaseSections(engine)) {
+    for (const { lsType, title, columns, row } of databaseSections(view)) {
       lines.push(...sectionLines(`${title} (Area ${areaId})`, columns, inArea.filter((lsa) => lsa.lsType === lsType), row));
     }
   }
@@ -144,10 +175,9 @@ function checksumSum(lsas: Iterable<LSA>): string {
   return hex(sum, 6);
 }
 
-export function showIpv6Ospf(router: Router, processId?: number): string {
-  const engine = router._getOSPFv3EngineInternal();
-  if (!engine) return NOT_CONFIGURED;
-  const { v3 } = router._getOSPFExtraConfig();
+export const showIpv6Ospf = (router: Router, processId?: number): string => viewed(router, (view) => ospfv3Process(view, processId));
+
+export function ospfv3Process({ engine, redistributed: sources }: Ospfv3Viewed, processId?: number): string {
   const config = engine.getConfig();
   const areas = [...config.areas.values()];
   const count = (types: readonly string[]) => areas.filter((area) => types.includes(area.type)).length;
@@ -160,9 +190,6 @@ export function showIpv6Ospf(router: Router, processId?: number): string {
     lines.push(` It is an ${border && boundary ? 'area border and autonomous system boundary'
       : border ? 'area border' : 'autonomous system boundary'} router`);
   }
-  const sources = [
-    ...(v3.redistributeConnected ? ['connected'] : []), ...(v3.redistributeStatic ? ['static'] : []),
-  ];
   if (sources.length > 0) lines.push(' Redistributing External Routes from,', ...sources.map((source) => `    ${source}`));
   lines.push(
     ` Initial SPF schedule delay ${throttle.initial} msecs`,
@@ -186,16 +213,18 @@ export function showIpv6Ospf(router: Router, processId?: number): string {
   return lines.join('\n');
 }
 
-export function showIpv6OspfNeighbor(router: Router, args: readonly string[] = []): string {
-  const engine = router._getOSPFv3EngineInternal();
-  if (!engine) return NOT_CONFIGURED;
-  if (args.some((word) => word.toLowerCase() === 'detail')) return neighborDetail(engine);
+export const showIpv6OspfNeighbor = (router: Router, args: readonly string[] = []): string =>
+  viewed(router, (view) => ospfv3Neighbors(view, args.some((word) => word.toLowerCase() === 'detail')));
+
+export function ospfv3Neighbors(view: Ospfv3Viewed, detailed: boolean): string {
+  const { engine, nameOf } = view;
+  if (detailed) return neighborDetail(view);
   const lines = ['Neighbor ID     Pri   State           Dead Time   Interface ID    Interface'];
   for (const { neighbor, iface } of adjacencies(engine)) {
     const role = ospfNeighborRole(iface.networkType, neighbor.routerId === iface.dr, neighbor.routerId === iface.bdr);
     lines.push(ospfNeighborLine(
       neighbor.routerId, neighbor.priority, ospfNeighborStateColumn(neighbor.state, role),
-      countdownToDeath(iface, neighbor.lastHelloReceived, engine.now()), String(neighbor.interfaceId ?? 0), iface.name,
+      countdownToDeath(iface, neighbor.lastHelloReceived, engine.now()), String(neighbor.interfaceId ?? 0), nameOf(iface.name),
     ));
   }
   return lines.join('\n');
@@ -211,12 +240,12 @@ function optionsText(options: number): string {
   return `${hex(options, 6)} in Hello (${OPTION_NAMES.filter(([bit]) => (options & bit) !== 0).map(([, name]) => name).join(', ')})`;
 }
 
-function neighborDetail(engine: OSPFv3Engine): string {
+function neighborDetail({ engine, nameOf }: Ospfv3Viewed): string {
   const lines = [processHeader(engine), ''];
   adjacencies(engine).forEach(({ neighbor, iface }, position) => {
     lines.push(
       ` Neighbor ${neighbor.routerId}`,
-      `    In the area ${iface.areaId} via interface ${iface.name}`,
+      `    In the area ${iface.areaId} via interface ${nameOf(iface.name)}`,
       `    Neighbor: interface-id ${neighbor.interfaceId ?? 0}, link-local address ${iosAddress(neighbor.ipAddress)}`,
       `    Neighbor priority is ${neighbor.priority}, State is ${ospfNeighborStateLabel(neighbor.state)}, ${neighbor.stateChanges ?? 0} state changes`,
     );
@@ -245,17 +274,17 @@ function designatedLines(engine: OSPFv3Engine, iface: OSPFv3Interface, up: boole
   ];
 }
 
-export function showIpv6OspfInterface(router: Router, ifName?: string): string {
-  const engine = router._getOSPFv3EngineInternal();
-  if (!engine) return NOT_CONFIGURED;
-  const { v3 } = router._getOSPFExtraConfig();
+export const showIpv6OspfInterface = (router: Router, ifName?: string): string => viewed(router, (view) => ospfv3Interfaces(view, ifName));
+
+export function ospfv3Interfaces(view: Ospfv3Viewed, ifName?: string): string {
+  const { engine } = view;
   const lines: string[] = [];
   for (const [name, iface] of engine.getInterfaces()) {
     if (ifName && name !== ifName) continue;
-    const up = ospfIfaceOperUp(router, name);
+    const up = view.isUp(name);
     const elects = iface.networkType === 'broadcast' || iface.networkType === 'nbma';
     lines.push(
-      ospfIfaceStatusLine(router, name),
+      view.statusLine(name),
       `  Link Local Address ${iosAddress(iface.ipAddress)}, Interface ID ${iface.interfaceId} (snmp-if-index)`,
       `  Area ${iface.areaId}, Process ID ${engine.getProcessId()}, Instance ID ${iface.instanceId}, Router ID ${engine.getRouterId()}`,
       `  Network Type ${NETWORK_TYPE_LABELS[iface.networkType]}, Cost: ${iface.cost}`,
@@ -264,10 +293,10 @@ export function showIpv6OspfInterface(router: Router, ifName?: string): string {
       lines.push('  Loopback interface is treated as a stub Host');
       continue;
     }
-    const association = v3.interfaces.get(name)?.authentication;
-    if (association) lines.push(`  ${association.algorithm === 'md5' ? 'MD5' : 'SHA-1'} authentication SPI ${association.spi}`);
+    const authentication = view.authenticationLine(name);
+    if (authentication !== undefined) lines.push(authentication);
     lines.push(`  Transmit Delay is ${iface.transmitDelay} sec, State ${INTERFACE_STATE_LABELS[up ? iface.state : 'Down']}`
-      + `${elects ? `, Priority ${iface.priority}` : ''}${v3.bfdAllInterfaces ? ', BFD enabled' : ''}`);
+      + `${elects ? `, Priority ${iface.priority}` : ''}${view.bfd ? ', BFD enabled' : ''}`);
     if (elects) lines.push(...designatedLines(engine, iface, up));
     lines.push(`  Timer intervals configured, Hello ${iface.helloInterval}, Dead ${iface.deadInterval}, Wait ${iface.deadInterval}, Retransmit ${iface.retransmitInterval}`);
     if (iface.passive) lines.push('    No Hellos (Passive interface)');

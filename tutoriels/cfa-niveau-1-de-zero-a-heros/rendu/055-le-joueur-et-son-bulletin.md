@@ -105,7 +105,7 @@ Remarquez aussi ce que dit cet avis. Merisier est une bonne entreprise. Cela ne 
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(A10)*. 20 ÷ 5 : une forte part de coûts fixes.
+**Question 1, réponse A** *(A10)*. On divise la variation de l'EBIT par celle des ventes : 20 ÷ 5. Un tel levier révèle beaucoup de coûts fixes.
 
 **B** : Le rapport est inversé.\
 **C** : On a soustrait au lieu de diviser.

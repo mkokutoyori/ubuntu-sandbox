@@ -1,7 +1,7 @@
 import type { ArgumentSpec } from '../../ArgumentTypes';
 import type { CommandSpec, CommandStep } from '../../CommandTable';
 import type { OptionSpec } from '../../OptionBag';
-import { address, asaSpec, choice, mask, number, word, type AsaArgs } from './asaCommandSpec';
+import { ROUTE_MAP, address, asaSpec, choice, mask, number, word, type AsaArgs } from './asaCommandSpec';
 import { INTERFACE_MODES } from './asaInterfaceFamily';
 import { ASA_ENABLED_MODES } from './asaModes';
 import { OSPF_ROUTE_MATCH } from './asaOspfFamily';
@@ -91,11 +91,11 @@ export function asaEigrpFamily(host: () => AsaEigrpHost): CommandSpec[] {
     ...(['in', 'out'] as const).map((direction) => router(`default-information-${direction}`, ['default-information', direction],
       direction === 'in' ? 'Accept default routing information' : 'Output default routing information',
       () => host().eigrpDefaultInformation(direction, true), () => host().eigrpDefaultInformation(direction, false))),
-    redistribution('connected', [], 'Connected', [METRIC]),
-    redistribution('static', [], 'Static routes', [METRIC]),
-    redistribution('rip', [], 'Routing Information Protocol (RIP)', [METRIC]),
-    redistribution('bgp', [number('source-pid', 'Autonomous system number', [1, 4294967295])], 'Border Gateway Protocol (BGP)', [METRIC]),
-    redistribution('ospf', [number('source-pid', 'Process ID', [1, 65535])], 'Open Shortest Path First (OSPF)', [...OSPF_ROUTE_MATCH, METRIC]),
+    redistribution('connected', [], 'Connected', [METRIC, ROUTE_MAP]),
+    redistribution('static', [], 'Static routes', [METRIC, ROUTE_MAP]),
+    redistribution('rip', [], 'Routing Information Protocol (RIP)', [METRIC, ROUTE_MAP]),
+    redistribution('bgp', [number('source-pid', 'Autonomous system number', [1, 4294967295])], 'Border Gateway Protocol (BGP)', [METRIC, ROUTE_MAP]),
+    redistribution('ospf', [number('source-pid', 'Process ID', [1, 65535])], 'Open Shortest Path First (OSPF)', [...OSPF_ROUTE_MATCH, METRIC, ROUTE_MAP]),
     timing('hello-interval', 'helloSec', 'Seconds between hello transmissions'),
     timing('hold-time', 'holdSec', 'Seconds before neighbor is considered down'),
     asaSpec('eigrp-if-split-horizon', ['split-horizon', 'eigrp', ASN], 'Perform split horizon', INTERFACE_MODES,

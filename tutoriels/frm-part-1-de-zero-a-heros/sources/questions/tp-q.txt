@@ -1,6 +1,6 @@
 # Q1
 La probabilité d'une récession est de 25 %. Une entreprise fait défaut avec une probabilité de 8 % en récession et de 2 % sinon. Elle fait défaut. Quelle est la probabilité que l'économie soit en récession ?
-+ {{= 0.02/(0.02+0.015)*100 ; 1}} % | 0,25 × 0,08 ÷ (0,25 × 0,08 + 0,75 × 0,02).
++ {{= 0.02/(0.02+0.015)*100 ; 1}} % | On rapporte un seul chemin au total des chemins : 0,25 × 0,08 ÷ (0,25 × 0,08 + 0,75 × 0,02).
 - {{= 25 ; 1}} % | C'est la probabilité a priori, avant d'apprendre le défaut.
 - {{= 3.5 ; 1}} % | C'est la probabilité totale de défaut.
 - {{= 80 ; 1}} % | Ce calcul compare 8 % et 2 % sans tenir compte de la probabilité de récession.
@@ -9,14 +9,14 @@ La probabilité d'une récession est de 25 %. Une entreprise fait défaut avec u
 Un portefeuille contient 15 prêts indépendants, chacun avec 4 % de probabilité de défaut. Quelle est la probabilité d'avoir au moins deux défauts ?
 {{let p0 = 0.96**15}}
 {{let p1 = 15*0.04*0.96**14}}
-+ {{= (1-p0-p1)*100 ; 1}} % | 1 − P(0) − P(1), avec P(0) = 0,96¹⁵ et P(1) = 15 × 0,04 × 0,96¹⁴.
++ {{= (1-p0-p1)*100 ; 1}} % | « Au moins deux » est le contraire de « zéro ou un » : 1 − P(0) − P(1), avec P(0) = 0,96¹⁵ et P(1) = 15 × 0,04 × 0,96¹⁴.
 - {{= (1-p0)*100 ; 1}} % | C'est la probabilité d'au moins un défaut.
 - {{= p1*100 ; 1}} % | C'est la probabilité d'exactement un défaut.
 - {{= binomialMass(15,2,0.04)*100 ; 1}} % | C'est la probabilité d'exactement deux défauts.
 
 # Q3
 Le gain annuel d'une activité suit une loi normale de moyenne 5 millions et d'écart type 4 millions. Quelle est la probabilité d'une perte ?
-+ {{= N(-1.25)*100 ; 1}} % | Z = (0 − 5) ÷ 4 = −1,25.
++ {{= N(-1.25)*100 ; 1}} % | Zéro se trouve à (0 − 5) ÷ 4 = −1,25 écart type de la moyenne. La table donne la part située en dessous.
 - {{= (1-N(-1.25))*100 ; 1}} % | C'est la probabilité d'un gain.
 - {{= N(-0.8)*100 ; 1}} % | Le rapport entre moyenne et écart type est inversé.
 - {{= (0.5-N(-1.25))*100 ; 1}} % | C'est la surface comprise entre 0 et la moyenne.
@@ -30,14 +30,14 @@ Une loi a une kurtosis de 6. Qu'est-ce que cela signifie par rapport à une loi 
 
 # Q4
 Les gains quotidiens sont i.i.d., avec un écart type de 30 000 euros. Quel est l'écart type du gain cumulé sur 16 jours ?
-+ {{= 120000 ; 0}} euros | 30 000 × √16.
++ {{= 120000 ; 0}} euros | Quand les gains sont indépendants, leurs variances s'additionnent : l'écart type est multiplié par √16, pas par 16.
 - {{= 480000 ; 0}} euros | Ce calcul multiplie par le nombre de jours : c'est la règle des moyennes et des variances.
 - {{= 30000 ; 0}} euros | Le cumul est plus dispersé qu'une seule journée.
 - {{= 7500 ; 0}} euros | C'est l'écart type de la moyenne quotidienne, 30 000 ÷ √16.
 
 # Q4
 Deux actifs ont des variances de 0,04 et 0,09, et une covariance de 0,03. Quelle est leur corrélation ?
-+ {{= 0.03/0.06 ; 2}} | 0,03 ÷ (0,2 × 0,3).
++ {{= 0.03/0.06 ; 2}} | La corrélation est la covariance divisée par les deux écarts types : 0,03 ÷ (0,2 × 0,3).
 - {{= 0.03/0.0036 ; 2}} | Ce calcul divise par le produit des variances ; une corrélation ne dépasse jamais 1.
 - {{= 0.03/0.04 ; 2}} | C'est la pente d'une régression sur le premier actif.
 - {{= 0.03/0.09 ; 2}} | C'est la pente d'une régression sur le second actif.
@@ -58,7 +58,7 @@ Que garantit le théorème central limite ?
 
 # Q6
 Sur 64 observations, la moyenne est de 2,1 et l'écart type de 1,6. Quel est l'intervalle de confiance à 95 % de la vraie moyenne (seuil normal) ?
-+ De {{= 2.1-1.96*0.2 ; 2}} à {{= 2.1+1.96*0.2 ; 2}} | 2,1 ± 1,96 × 1,6 ÷ √64.
++ De {{= 2.1-1.96*0.2 ; 2}} à {{= 2.1+1.96*0.2 ; 2}} | L'erreur type vaut 1,6 ÷ √64 = 0,2. On s'écarte de 1,96 fois ce nombre, de chaque côté de 2,1.
 - De {{= 2.1-1.645*0.2 ; 2}} à {{= 2.1+1.645*0.2 ; 2}} | Le seuil 1,645 donne un intervalle à 90 %.
 - De {{= 2.1-1.96*1.6 ; 2}} à {{= 2.1+1.96*1.6 ; 2}} | Ce calcul oublie la division par la racine du nombre d'observations.
 - De {{= 2.1-1.96*0.025 ; 2}} à {{= 2.1+1.96*0.025 ; 2}} | Ce calcul divise par n et non par sa racine.
@@ -80,14 +80,14 @@ On veut savoir si la variance de deux fonds est la même. Quel test utiliser ?
 # Q7
 {{let b = 0.8*18/12}}
 Un fonds a un écart type de 18 %, l'indice de 12 %, et leur corrélation est de 0,8. On régresse le fonds sur l'indice. Quels sont la pente et le R² ?
-+ {{= b ; 2}} et {{= 0.64 ; 2}} | Pente : 0,8 × 18 ÷ 12. R² : 0,8².
++ {{= b ; 2}} et {{= 0.64 ; 2}} | La pente est la corrélation multipliée par le rapport des écarts types, 0,8 × 18 ÷ 12. Le R² est le carré de la corrélation, 0,8².
 - {{= b ; 2}} et {{= 0.8 ; 2}} | Le R² est le carré de la corrélation.
 - {{= 0.8*12/18 ; 2}} et {{= 0.64 ; 2}} | Le rapport des écarts types est inversé.
 - {{= 1.5 ; 2}} et {{= 0.64 ; 2}} | La pente oublie la corrélation.
 
 # Q7
 Une pente est estimée à 1,30, avec une erreur type de 0,12. Au seuil de 5 %, que dire de l'hypothèse selon laquelle la vraie pente vaut 1 ?
-+ t = {{= 0.3/0.12 ; 2}} : on la rejette. | (1,30 − 1) ÷ 0,12, supérieur à 1,96.
++ t = {{= 0.3/0.12 ; 2}} : on la rejette. | On teste l'écart avec 1, et non avec 0 : (1,30 − 1) ÷ 0,12, au-delà du seuil de 1,96.
 - t = {{= 1.3/0.12 ; 2}} : on la rejette. | Cette statistique teste une pente nulle, pas une pente de 1.
 - t = {{= 0.3/0.12 ; 2}} : on ne la rejette pas. | La valeur dépasse 1,96 : on doit rejeter.
 - t = {{= 0.3*0.12 ; 2}} : on ne la rejette pas. | On divise par l'erreur type, on ne multiplie pas.
@@ -101,7 +101,7 @@ Un modèle de salaire oublie l'expérience, qui influence le salaire et qui est 
 
 # Q10
 Un AR(1) a une constante de 0,9 et un coefficient de 0,85. Quelle est sa moyenne de long terme ?
-+ {{= 0.9/0.15 ; 2}} | 0,9 ÷ (1 − 0,85).
++ {{= 0.9/0.15 ; 2}} | La moyenne d'un AR(1) est la constante divisée par 1 − φ : 0,9 ÷ (1 − 0,85).
 - {{= 0.9/0.85 ; 2}} | On divise par 1 − φ, pas par φ.
 - {{= 0.9*0.85 ; 2}} | Ce produit n'a pas de sens ici.
 - {{= 0.9/(1-0.85**2) ; 2}} | La division par 1 − φ² concerne la variance.
@@ -122,7 +122,7 @@ Un test ADF sur une série de prix ne permet pas de rejeter son hypothèse nulle
 
 # Q12
 Un rendement quotidien a une volatilité de 1,5 %. Quelle est la volatilité annuelle, avec 252 jours ouvrés ?
-+ {{= 1.5*sqrt(252) ; 1}} % | 1,5 × √252.
++ {{= 1.5*sqrt(252) ; 1}} % | La volatilité grandit avec la racine du temps : 1,5 × √252.
 - {{= 1.5*252 ; 1}} % | On multiplie par la racine du temps, pas par le temps.
 - {{= 1.5*sqrt(365) ; 1}} % | L'énoncé demande des jours ouvrés.
 - {{= 1.5*sqrt(12) ; 1}} % | C'est le passage du mois à l'année.

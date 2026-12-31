@@ -108,4 +108,4 @@ A bank uses information gathered for AML purposes to target customers with inves
 + Purpose limitation | Des données collectées pour une finalité ne servent pas à une autre, incompatible.
 - Safe harbor | C'est la protection de celui qui déclare de bonne foi.
 - Tipping off | Personne n'a été prévenu d'un soupçon.
-- Dual control | C'est la validation par deux personnes.
+- Storage limitation | Elle porte sur la durée de conservation, pas sur l'usage.

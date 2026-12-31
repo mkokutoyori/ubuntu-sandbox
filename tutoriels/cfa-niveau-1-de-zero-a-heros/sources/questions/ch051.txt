@@ -1,12 +1,12 @@
 # A6
 Une entreprise a un ROE de 15 % et distribue 40 % de son bénéfice. Son dernier dividende est de 2 euros, et le rendement exigé de 12 %. Que vaut l'action à croissance soutenable constante ?
-+ {{= 2*1.09/0.03 ; 2}} | g = 0,60 × 15 % = 9 % ; 2,18 ÷ (0,12 − 0,09).
++ {{= 2*1.09/0.03 ; 2}} | La croissance vient des bénéfices conservés : 0,60 × 15 % = 9 %. Le prochain dividende sera de 2 × 1,09 = 2,18 : 2,18 ÷ (0,12 − 0,09).
 - {{= 2*1.06/0.06 ; 2}} | On a calculé g avec le taux de distribution au lieu du taux de rétention.
 - {{= 2/0.03 ; 2}} | On a oublié de faire croître le dividende d'une année.
 
 # A6
 Le FCFF attendu est de 30 l'an prochain, avec une croissance perpétuelle de 3 %. Le WACC est de 9 %, le coût des fonds propres de 12 %, la dette nette de 180. Que valent les actions ?
-+ 320 | 30 ÷ 0,06 = 500, moins 180.
++ 320 | Le FCFF s'actualise au WACC et donne la valeur de toute l'entreprise : 30 ÷ (0,09 − 0,03) = 500. On retire ensuite la dette nette de 180.
 - 500 | C'est la valeur de l'entreprise, dette comprise.
 - 153 | On a actualisé le FCFF au coût des fonds propres.
 

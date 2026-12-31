@@ -101,7 +101,7 @@ Un simple tableau, qui vaut plus que toutes les relectures :
 
 | Question | Pourquoi je me suis trompé | La règle, avec mes mots |
 |----------|----------------------------|-------------------------|
-| TP A, 9 | **lecture** : j'ai raté « en premier » | l'auditeur prévient son responsable, qui escalade |
+| TP A, 9 | **lecture** : j'ai raté « en vain », la discussion a déjà eu lieu | l'auditeur prévient son responsable, qui escalade |
 | TP C, 11 | **ignorance** | seuil = fixes ÷ (prix − variable) |
 | TP E, 9 | **réflexe CISA** | corriger le formulaire, pas ajouter un contrôle derrière |
 

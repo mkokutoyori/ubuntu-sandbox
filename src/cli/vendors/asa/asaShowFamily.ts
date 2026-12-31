@@ -1,5 +1,5 @@
 import type { CommandSpec } from '../../CommandTable';
-import { ASA_ALL_MODES, ASA_ENABLED_MODES } from './asaModes';
+import { ASA_ENABLED_MODES } from './asaModes';
 
 /**
  * Ce que la machine sait montrer, declare UNE fois.
@@ -16,7 +16,7 @@ export interface AsaShowHost {
 }
 
 export type AsaShowView =
-  | 'nameif' | 'version';
+  | 'nameif';
 
 interface Row {
   readonly path: readonly string[];
@@ -26,7 +26,6 @@ interface Row {
 
 const ROWS: readonly Row[] = [
   { path: ['show', 'nameif'], view: 'nameif', description: 'Display interface names and security levels' },
-  { path: ['show', 'version'], view: 'version', description: 'Display software version' },
 ];
 
 
@@ -35,7 +34,7 @@ export function asaShowFamily(host: () => AsaShowHost): CommandSpec[] {
     id: row.path.join('-'),
     path: [...row.path],
     description: row.description,
-    modes: row.view === 'version' ? ASA_ALL_MODES : ASA_ENABLED_MODES,
+    modes: ASA_ENABLED_MODES,
     minPrivilege: 1,
     run: () => host().showView(row.view),
   }));

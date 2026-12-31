@@ -1,23 +1,23 @@
 # A12
 Le taux sans risque est de 2 %, le rendement attendu du marché de 8 %, le bêta de 0,8. Quel rendement exiger ?
-+ {{= 2+0.8*6 ; 1}} % | 2 + 0,8 × (8 − 2).
++ {{= 2+0.8*6 ; 1}} % | C'est le CAPM. L'énoncé donne le rendement du marché, il faut donc calculer la prime : 2 + 0,8 × (8 − 2).
 - {{= 2+0.8*8 ; 1}} % | On a utilisé le rendement du marché au lieu de sa prime.
 - {{= 0.8*8 ; 1}} % | On a oublié le taux sans risque.
 
 # A12
 Une action a un bêta de 1,5. Son entreprise a un D/E de 1,0 et un taux d'impôt de 20 %. Quel est le bêta sans dette ?
-+ {{= 1.5/1.8 ; 2}} | 1,5 ÷ (1 + 0,8 × 1,0).
++ {{= 1.5/1.8 ; 2}} | On retire l'effet de la dette, après impôt : 1,5 ÷ (1 + 0,8 × 1,0).
 - {{= 1.5/2 ; 2}} | On a oublié l'effet de l'impôt.
 - {{= 1.5*1.8 ; 2}} | On a ajouté l'effet de la dette au lieu de le retirer.
 
 # A12
 Quelle différence essentielle sépare l'APT du CAPM ?
-+ L'APT admet plusieurs facteurs, sans dire lesquels. | Le CAPM n'en a qu'un : le marché.
++ L'APT admet plusieurs facteurs, sans dire lesquels. | Le CAPM n'a qu'un facteur, le marché. L'APT en accepte plusieurs, mais la théorie ne dit pas lesquels choisir.
 - L'APT suppose un portefeuille de marché observable. | C'est le CAPM qui repose sur le portefeuille de marché.
 - L'APT rémunère le risque propre à chaque entreprise. | Dans les deux modèles, ce risque se diversifie et n'est pas payé.
 
 # A12
 Le jour de ses résultats, une action gagne 1 %, tandis que le marché gagne 3 %. Son alpha est nul et son bêta de 1,2. Quel est le rendement anormal ?
-+ {{= -2.6 ; 1}} % | 1 − 1,2 × 3 : la nouvelle a déçu.
++ {{= -2.6 ; 1}} % | Le modèle prévoyait 1,2 × 3 = 3,6 %. L'action n'a gagné que 1 % : la nouvelle a déçu.
 - {{= 1 ; 1}} % | C'est le rendement total, sans retirer l'effet du marché.
 - {{= -2 ; 1}} % | On a retiré le rendement du marché sans tenir compte du bêta.

@@ -1,7 +1,7 @@
+import { inPages, PAGE_BYTES as PAGE, PAGE_SHIFT, type PagedBytes } from '@/network/core/PagedBytes';
+
 const WORD = 4;
 const WORD_RADIX = 0x100000000;
-const PAGE_SHIFT = 14;
-const PAGE = 1 << PAGE_SHIFT;
 const PAGE_WORDS = PAGE / WORD;
 const PAGE_OF_WORD = PAGE_SHIFT - 2;
 const WORD_IN_PAGE = PAGE_WORDS - 1;
@@ -111,15 +111,15 @@ export class SparseBytes {
     while (this.logicalCapacity < length) this.logicalCapacity *= 2;
   }
 
-  load(bytes: Uint8Array): void {
-    const words = wordsOf(bytes);
+  load(content: Uint8Array | PagedBytes): void {
+    const { length, pages } = inPages(content);
     this.plain = [];
     this.packed = [];
     this.scattered = [];
     this.beingWritten = [];
-    this.logicalCapacity = Math.max(this.initialCapacity, bytes.length);
-    for (let page = 0; page * PAGE_WORDS < words.length; page++) {
-      const held = words.subarray(page * PAGE_WORDS, (page + 1) * PAGE_WORDS);
+    this.logicalCapacity = Math.max(this.initialCapacity, length);
+    for (const [page, bytes] of pages) {
+      const held = wordsOf(bytes);
       const written = writtenWords(held);
       if (written > WORTH_PACKING) {
         const kept = new Uint32Array(PAGE_WORDS);

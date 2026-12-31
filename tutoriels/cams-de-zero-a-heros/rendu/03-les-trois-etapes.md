@@ -95,7 +95,7 @@ Trois dépôts en une semaine, 28 700 euros : placement, par mélange avec une a
 ::: exam-question
 **Question 2.** Eleven people each deposit between 600 and 900 in cash at different ATMs, all into the same account, on the same morning. Which term fits best?
 
-**A.** Correspondent nesting through several institutions\
+**A.** Layering through a chain of foreign companies\
 **B.** Bulk cash smuggling across a national border\
 **C.** Integration through legitimate business income\
 **D.** Microstructuring
@@ -112,7 +112,7 @@ Trois dépôts en une semaine, 28 700 euros : placement, par mélange avec une a
 ::: exam-answer
 **Question 2, answer D** *(A1)*. De très petits montants, répartis pour ne rien déclencher.
 
-**A** : L'imbrication concerne les comptes entre banques.\
+**A** : L'argent n'a encore circulé dans aucune société.\
 **B** : Rien n'indique un transport physique vers un autre pays.\
 **C** : L'argent vient seulement d'entrer : c'est du placement.
 :::

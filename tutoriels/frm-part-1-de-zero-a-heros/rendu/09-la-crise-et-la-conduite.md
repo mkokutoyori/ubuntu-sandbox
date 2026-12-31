@@ -12,7 +12,9 @@ Certains dossiers étaient surnommés ***NINJA*** : *no income, no job, no asset
 
 Pourquoi prêter à un NINJA ? Parce qu'on ne garde pas le prêt. *Originate-to-distribute* : on le vend, on le mélange à mille autres, on découpe en tranches. Les **agences de notation**, payées par ceux qui vendent, donnent la note AAA aux tranches senior. Leurs modèles supposent que les prix des maisons ne baisseront pas **partout à la fois**.
 
-Des banques logent ces titres dans des véhicules hors bilan, les **SIV** (*structured investment vehicles*), financés par du **billet de trésorerie** adossé à des actifs (**ABCP**), à renouveler tous les trois mois. Emprunter court, placer long. Cela ne vous rappelle rien ?
+Beaucoup de banques créent à côté d'elles une société, qui n'apparaît pas dans leurs comptes : un **SIV** (*structured investment vehicle*). Elle achète pour 100 de ces titres, qui rapportent 6 % pendant trente ans. Avec quel argent ? Elle emprunte à trois mois, à 5 %, et recommence tous les trois mois. Ces emprunts très courts s'appellent du **billet de trésorerie** ; quand des titres leur servent de garantie, on parle d'**ABCP** (*asset-backed commercial paper*).
+
+La société gagne 1 % par an, tant que quelqu'un accepte de lui prêter à nouveau. Emprunter court, placer long. Cela ne vous rappelle rien ?
 
 ### Acte 3 : la musique s'arrête
 
@@ -159,7 +161,7 @@ Devant un cas de conduite, cherchez la réponse qui **dit** la vérité entière
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(F10)*. Il passe de 12 ÷ 0,04 = 300 à 12 ÷ 0,08 = 150.
+**Question 2, réponse A** *(F10)*. Avec 12 de capital, on finance 12 ÷ 0,04 = 300 de titres, puis 12 ÷ 0,08 = 150 seulement. Il faut vendre la différence.
 
 **B** : Appliquer la décote au capital n'a pas de sens ici.\
 **C** : C'est ce qu'il pouvait détenir avant la hausse de la décote.\

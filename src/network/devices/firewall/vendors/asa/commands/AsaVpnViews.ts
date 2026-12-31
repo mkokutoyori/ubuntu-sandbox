@@ -12,8 +12,6 @@ import type { IkeVersion } from '../vpn/AsaVpnConfiguration';
 const NO_IPSEC_SA = 'There are no ipsec sas';
 const RULE = '-'.repeat(75);
 const PADDED = 39;
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const hex = (value: number): string => (value >>> 0).toString(16).toUpperCase().padStart(8, '0');
 
@@ -173,7 +171,8 @@ export class AsaVpnViews {
       ...(scope.what === 'identity' ? [] : [
         `      local crypto endpt.: ${sa.localIP}/${port}, remote crypto endpt.: ${sa.peerIP}/${port}`,
         `      path mtu ${sa.pathMTU}, ipsec overhead ${overhead.largest}(${overhead.headers}), media mtu ${this.fw.getPort(view.interfaceName)?.getMTU() ?? 1500}`,
-        '      PMTU time remaining (sec): 0, DF policy: copy-df', '      ICMP error validation: disabled, TFC packets: disabled',
+        `      PMTU time remaining (sec): 0, DF policy: ${sa.dfBitPolicy}-df`,
+        `      ICMP error validation: ${sa.validatesIcmpErrors ? 'enabled' : 'disabled'}, TFC packets: ${this.fw.siteToSite().sendsDummies(sa.peerIP) ? 'enabled' : 'disabled'}`,
         `      current outbound spi: ${hex(sa.spiOut)}`, `      current inbound spi : ${hex(sa.spiIn)}`, '',
         ...half('inbound'), ...half('outbound'), '',
       ]),
@@ -234,13 +233,13 @@ export class AsaVpnViews {
       pair(['Encryption', summed(cipherLabel(ike.encryption), children.map(({ sa }) => cipherLabel(espCipher(sa))))]),
       pair(['Hashing', summed(hashLabel(ike.integrity), children.map(({ sa }) => hashLabel(espHash(sa))))]),
       pair(['Bytes Tx', total((sa) => sa.bytesEncaps)], ['Bytes Rx', total((sa) => sa.bytesDecaps)]),
-      pair(['Login Time', loginTime(session.startedMs)]), pair(['Duration', duration(now - session.startedMs)]),
+      pair(['Login Time', this.fw.deviceClock().weekdayStamp(session.startedMs)]), pair(['Duration', duration(now - session.startedMs)]),
       ...(detail ? ['', `${ikeKind} Tunnels: 1`, ...(children.length === 0 ? [] : [`${childKind} Tunnels: ${children.length}`]), '', ...this.ikeTunnel(session), ...this.childTunnels(session, childKind)] : []),
     ];
   }
 
   private ikeTunnel({ ike, index, peer }: AsaVpnSession): string[] {
-    const { filter } = this.fw.siteToSite().configuration.policyServing(peer);
+    const { filter } = this.fw.siteToSite().configuration.policyOf(this.fw.siteToSite().groupOf(peer));
     const auth = ike.authentication === 'pre-share' ? 'preSharedKeys' : 'rsaCertificate';
     return [
       `IKEv${ike.version}:`, `  ${pair(['Tunnel ID', `${index}.1`])}`, `  ${pair(['UDP Src Port', ike.port], ['UDP Dst Port', ike.port])}`,
@@ -280,11 +279,6 @@ function covers(address: { readonly kind: string; readonly address?: string; rea
   if (address.kind === 'host') return address.address === end.address;
   if (address.kind === 'subnet') return address.network === end.address && address.mask === end.mask;
   return address.kind === 'range' || end.mask === '0.0.0.0';
-}
-
-function loginTime(startedMs: number): string {
-  const at = new Date(startedMs);
-  return `${at.toISOString().slice(11, 19)} UTC ${DAYS[at.getUTCDay()]} ${MONTHS[at.getUTCMonth()]} ${at.getUTCDate()} ${at.getUTCFullYear()}`;
 }
 
 function duration(milliseconds: number): string {

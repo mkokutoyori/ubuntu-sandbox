@@ -94,6 +94,7 @@ export const ROOT_VDOM = 'root';
 
 export interface VdomRegistryDeps {
   natEngine: (deps: FirewallNatEngineDeps) => FirewallNatEngine;
+  policyRoutes?: () => PolicyRouteTable | undefined;
   readonly now: () => number;
   readonly monotonicNow: () => number;
   readonly onRoutesChanged?: (vdom: string, source: string | undefined) => void;
@@ -317,7 +318,7 @@ export class VdomRegistry {
       pools,
       nat,
       routes,
-      policyRoutes: new PolicyRouteTable({ now: this.deps.now }),
+      policyRoutes: this.deps.policyRoutes?.() ?? new PolicyRouteTable({ now: this.deps.now }),
       sessionTtl: new SessionTtlTable(),
       sessions,
       expectedFlows,

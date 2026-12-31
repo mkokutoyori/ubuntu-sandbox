@@ -271,7 +271,7 @@ describe('ASA OSPF views and configuration', () => {
     const fw = await configured();
     expect(await play(fw, 'router ospf 7')).toBe('');
     expect(fw.getPrompt()).toBe('ASA1(config-router)#');
-    for (const line of ['network 10.0.0.0 0.0.0.255 area 0', 'passive-interface dmz', 'router-id 0.0.0.0', 'area 0 stub', 'redistribute ospf 7', 'redistribute static route-map M']) {
+    for (const line of ['network 10.0.0.0 0.0.0.255 area 0', 'passive-interface dmz', 'router-id 0.0.0.0', 'area 0 stub', 'redistribute ospf 7']) {
       expect(await play(fw, line), line).toContain('ERROR');
     }
     await play(fw, 'interface GigabitEthernet0/1');

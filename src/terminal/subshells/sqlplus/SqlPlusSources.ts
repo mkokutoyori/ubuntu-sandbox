@@ -1,4 +1,6 @@
 import type { SQLPlusSession } from '@/database/oracle/commands/SQLPlusSession';
+import { OracleError } from '@/database/engine/types/DatabaseError';
+import { followSynonyms, isRelation, PUBLIC_OWNER, type ObjectName } from '@/database/oracle/naming/SynonymResolution';
 import { findView, listRegisteredViews } from '@/database/oracle/views/registry';
 import { SQLFN_CATALOGUE } from '@/database/oracle/views/v_sqlfn_metadata';
 import { createDefaultSqlFunctionRegistry } from '@/database/oracle/functions';
@@ -45,8 +47,31 @@ const visibleRelationsOf = (sessionOf: () => SQLPlusSession, schema: string): Re
   return [
     ...store.getAllTables().filter((table) => table.schema === schema && readable(table.schema, table.name)).map((table) => ({ name: table.name, kind: 'TABLE' as const, rows: store.getTableMeta(table.schema, table.name)?.rowCount })),
     ...store.getAllViews().filter((view) => view.schema === schema && readable(view.schema, view.name)).map((view) => ({ name: view.name, kind: 'VIEW' as const })),
-    ...store.getAllSynonyms().filter((synonym) => (synonym.owner === schema || synonym.isPublic) && synonym.dbLink === undefined && readable(synonym.tableOwner, synonym.tableName)).map((synonym) => ({ name: synonym.name, kind: 'SYNONYM' as const, scope: synonym.isPublic ? 'PUBLIC' as const : 'PRIVATE' as const })),
+    ...store.getAllSynonyms().filter((synonym) => synonym.owner === schema && synonym.dbLink === undefined && readable(synonym.tableOwner, synonym.tableName)).map((synonym) => ({ name: synonym.name, kind: 'SYNONYM' as const, scope: synonym.isPublic ? 'PUBLIC' as const : 'PRIVATE' as const })),
   ];
+};
+
+const visibleSchemasOf = (sessionOf: () => SQLPlusSession): string[] => {
+  const session = sessionOf();
+  const own = new Set([session.getCurrentUser().toUpperCase(), session.getCurrentSchema()]);
+  const users = session.getDatabase()?.catalog.getAllUsers().map((user) => user.username) ?? [];
+  return users.filter((schema) => own.has(schema) || visibleRelationsOf(sessionOf, schema).length > 0);
+};
+
+const synonymTargetOf = (session: SQLPlusSession, schema: string | null, name: string): ObjectName | null => {
+  const database = session.getDatabase();
+  if (database === null) return null;
+  const start = { schema: schema ?? session.getCurrentSchema(), name };
+  try {
+    const target = followSynonyms(database.storage, start, {
+      exists: (candidate) => isRelation(database.storage, database.catalog, candidate),
+      publicFallback: schema === null,
+    });
+    return target === start ? null : target;
+  } catch (error) {
+    if (error instanceof OracleError) return null;
+    throw error;
+  }
 };
 
 export function sqlPlusMetadata(sessionOf: () => SQLPlusSession): SqlMetadata {
@@ -55,11 +80,9 @@ export function sqlPlusMetadata(sessionOf: () => SQLPlusSession): SqlMetadata {
   const visibleRelations = (schema: string): RelationInfo[] => visibleRelationsOf(sessionOf, schema);
   return {
     currentSchema: () => sessionOf().getCurrentSchema(),
-    schemas: () => {
-      const own = new Set([sessionOf().getCurrentUser().toUpperCase(), sessionOf().getCurrentSchema()]);
-      return (database()?.catalog.getAllUsers().map((user) => user.username) ?? []).filter((schema) => own.has(schema) || visibleRelations(schema).length > 0);
-    },
+    schemas: () => visibleSchemasOf(sessionOf),
     relations: (schema) => visibleRelations(schema),
+    publicRelations: () => visibleRelations(PUBLIC_OWNER),
     dictionaryViews: () => listRegisteredViews().map((view) => view.name.toUpperCase()).filter((name) => sessionOf().mayQueryDictionaryView(name)),
     dictionaryViewComment: (name) => findView(name)?.comment ?? '',
     columns: (schema, name) => {
@@ -93,10 +116,7 @@ export function sqlPlusMetadata(sessionOf: () => SQLPlusSession): SqlMetadata {
         const target = constraint.refTable!.split('.');
         return { columns: constraint.columns, refSchema: target.length > 1 ? target[0] : schema, refTable: target[target.length - 1], refColumns: constraint.refColumns ?? [] };
       }),
-    synonymTarget: (schema, name) => {
-      const found = storage()?.getAllSynonyms().find((synonym) => synonym.name === name && (synonym.owner === schema || synonym.isPublic) && synonym.dbLink === undefined);
-      return found === undefined ? null : { schema: found.tableOwner, name: found.tableName };
-    },
+    synonymTarget: (schema, name) => synonymTargetOf(sessionOf(), schema, name),
     functions: () => FUNCTIONS,
     sequences: (schema) => (storage()?.getAllSequences() ?? []).filter((entry) => entry.schema === schema).map((entry) => entry.sequence.name),
   };
@@ -110,13 +130,11 @@ export function sqlPlusCompletionSources(sessionOf: () => SQLPlusSession, paths:
     values.filter((value) => value.schema === schema).map((value) => value.name);
   return {
     currentSchema: () => sessionOf().getCurrentSchema(),
-    schemas: () => {
-      const own = new Set([sessionOf().getCurrentUser().toUpperCase(), sessionOf().getCurrentSchema()]);
-      return (database()?.catalog.getAllUsers().map((user) => user.username) ?? []).filter((schema) => own.has(schema) || visibleRelations(schema).length > 0);
-    },
+    schemas: () => visibleSchemasOf(sessionOf),
     tables: (schema) => visibleRelations(schema).filter((relation) => relation.kind === 'TABLE').map((relation) => relation.name),
     views: (schema) => visibleRelations(schema).filter((relation) => relation.kind === 'VIEW').map((relation) => relation.name),
     relations: (schema) => visibleRelations(schema).map((relation) => relation.name),
+    synonyms: (schema) => visibleRelations(schema).filter((relation) => relation.kind === 'SYNONYM').map((relation) => relation.name),
     dictionaryViews: () => listRegisteredViews().map((view) => view.name.toUpperCase()),
     columns: columnNamesOf,
     users: () => database()?.catalog.getAllUsers().map((user) => user.username) ?? [],

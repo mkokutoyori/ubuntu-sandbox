@@ -148,7 +148,7 @@ Il peut aussi arriver que l'entreprise change sa façon de compter. Trois cas so
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(C2)*. L'avancement est de 100 ÷ 400 = 25 % ; 25 % de 500.
+**Question 1, réponse A** *(C2)*. L'avancement se mesure par les coûts : 100 ÷ 400 = 25 %. On inscrit 25 % de 500, quel que soit le montant encaissé.
 
 **B** : C'est l'argent encaissé, qui ne décide pas du revenu.\
 **C** : Ce sont les coûts engagés, sans aucune marge.

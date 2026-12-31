@@ -70,7 +70,7 @@ Les prix d'achat augmentent régulièrement. Quelle méthode d'évaluation des s
 
 # C3
 Un produit se vend 25, son coût variable est de 15 et les coûts fixes s'élèvent à 60 000. Combien d'unités faut-il vendre pour atteindre le seuil de rentabilité ?
-+ 6 000 | 60 000 ÷ (25 − 15) = 6 000.
++ 6 000 | Chaque unité laisse 25 − 15 = 10 pour payer les coûts fixes : il en faut 60 000 ÷ 10 = 6 000.
 - 2 400 | Ce calcul divise par le prix de vente entier.
 - 4 000 | Ce calcul divise par le coût variable.
 - 1 500 | Ce calcul divise par la somme du prix et du coût.

@@ -15,7 +15,7 @@ export interface CommandManual {
 export interface ManualHost {
   commandManual(name: string): CommandManual | null;
   commandNames(): readonly string[];
-  linkedManuals(): ReadonlyMap<string, LinkedManual>;
+  linkedManuals(isAsked?: (name: string) => boolean): ReadonlyMap<string, LinkedManual>;
 }
 
 const sectionRank = (section: string): number => {
@@ -34,13 +34,17 @@ export class ManualDatabase {
   constructor(private readonly host: ManualHost) {}
 
   pagesNamed(name: string, section: string | null = null): ManualPage[] {
-    const linked = this.host.linkedManuals().get(name);
+    const linked = this.linkedManual(name);
     const behind = linked === undefined ? [] : this.pagesOf(linked.page, section);
     return behind.length > 0 ? behind : this.pagesOf(name, section);
   }
 
+  private linkedManual(name: string): LinkedManual | undefined {
+    return this.host.linkedManuals((asked) => asked === name).get(name);
+  }
+
   fileOf(name: string, page: ManualPage): string {
-    const linked = this.host.linkedManuals().get(name);
+    const linked = this.linkedManual(name);
     return linked?.page === page.name ? linked.file : `/usr/share/man/man${page.section[0]}/${page.name}.${page.section}.gz`;
   }
 

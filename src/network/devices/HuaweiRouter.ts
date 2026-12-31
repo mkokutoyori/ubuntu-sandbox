@@ -39,6 +39,7 @@ import { BfdAgent } from '../bfd/BfdAgent';
 import { UDP_PORT_BFD_CONTROL } from '../bfd/types';
 import { IgmpAgent } from '../igmp/IgmpAgent';
 import { PimAgent } from '../pim/PimAgent';
+import { followMembership } from '../pim/membership';
 import { SyslogAgent } from '../syslog/SyslogAgent';
 import { RadiusClientAgent } from '../radius/RadiusClientAgent';
 import { RadiusServerAgent } from '../radius/RadiusServerAgent';
@@ -147,6 +148,11 @@ export class HuaweiRouter extends Router {
       getPorts: () => this.getPorts(),
       sendFrame: (p: string, f: EthernetFrame) => { this.sendFrame(p, f); },
       resolveRoute: (ip: string) => this.resolveRouteForHost(ip),
+      nextHopTowards: (address: string) => {
+        const route = this.resolveRouteForHost(address);
+        return route === null ? undefined : { iface: route.iface, nextHop: route.nextHopIp };
+      },
+      emitMulticast: (iface: string, packet: IPv4Packet) => { this.emitMulticast(iface, packet); },
       sendIpv4FrameArpAware: (p: string, ipPkt: IPv4Packet, nextHopIP: IPAddress) =>
         this.sendIpv4FrameArpAware(p, ipPkt, nextHopIP),
       sendIpv4Packet: (request: Ipv4SendRequest) => this.sendIpv4Packet(request),
@@ -262,17 +268,7 @@ export class HuaweiRouter extends Router {
   private bindIgmpToPim(): void {
     if (!this.pimAgent) return;
     for (const u of this.igmpPimUnsubs) u();
-    const bus = this.getBus();
-    this.igmpPimUnsubs = [
-      bus.subscribe('igmp.group.joined', (e) => {
-        if (e.payload.deviceId !== this.id) return;
-        this.pimAgent.joinGroup(e.payload.groupAddress, e.payload.iface);
-      }),
-      bus.subscribe('igmp.group.left', (e) => {
-        if (e.payload.deviceId !== this.id) return;
-        this.pimAgent.leaveGroup(e.payload.groupAddress, e.payload.iface);
-      }),
-    ];
+    this.igmpPimUnsubs = followMembership(this.getBus(), this.id, this.pimAgent);
   }
 
   private _huaweiDebugService: HuaweiDebugService | null = null;

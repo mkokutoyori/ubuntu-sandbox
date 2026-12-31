@@ -1,6 +1,6 @@
 # Q3
 Un fonds a rapporté 8 %, −4 %, 10 %, −6 % et 12 % en cinq ans. Quelle est sa semi-déviation avec une cible de 0 % ?
-+ {{= sqrt(52/4) ; 2}} % | (16 + 36) ÷ (5 − 1), puis la racine.
++ {{= sqrt(52/4) ; 2}} % | On ne garde que les années sous la cible, −4 % et −6 %, mais on divise par n − 1 : √[(16 + 36) ÷ 4].
 - {{= sqrt(52/1) ; 2}} % | On a divisé par le nombre de mauvaises années moins un, au lieu de 4.
 - {{= deviation([8,-4,10,-6,12]) ; 2}} % | C'est l'écart type complet, qui compte aussi les bonnes années.
 
@@ -12,12 +12,12 @@ Une distribution de rendements a une asymétrie négative. Quel ordre observe-t-
 
 # Q3
 Le fonds X rapporte 9 % avec un écart type de 12 %. Le fonds Y rapporte 5 % avec un écart type de 6 %. Lequel fait supporter le moins de risque par unité de rendement ?
-+ Y, avec un coefficient de {{= 1.2 ; 2}} | 6 ÷ 5 = 1,20, contre 12 ÷ 9 = 1,33 pour X.
++ Y, avec un coefficient de {{= 1.2 ; 2}} | On divise l'écart type par le rendement : 6 ÷ 5 = 1,20 pour Y, contre 12 ÷ 9 = 1,33 pour X.
 - X, avec un coefficient de {{= 0.75 ; 2}} | On a divisé le rendement par le risque : c'est l'inverse.
 - X, car son rendement est le plus élevé | La question porte sur le risque par unité de rendement, pas sur le rendement.
 
 # Q3
 Deux variables ont une corrélation nulle. Que peut-on en conclure ?
-+ Il n'y a pas de relation linéaire entre elles. | Une relation courbe reste possible.
++ Il n'y a pas de relation linéaire entre elles. | La corrélation ne mesure que les relations en ligne droite. Une relation courbe reste possible.
 - Elles sont indépendantes. | L'indépendance entraîne une corrélation nulle, mais pas l'inverse.
 - L'une des deux est constante. | La corrélation d'une constante n'est pas nulle : elle n'est pas définie.

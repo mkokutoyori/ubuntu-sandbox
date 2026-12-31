@@ -359,7 +359,7 @@ Un conseil : dans les questions de contrôle, soulignez mentalement **qui fait q
 :::
 
 ::: exam-answer
-**Question 11, réponse D** *(C3)*. 60 000 ÷ (25 − 15) = 6 000.
+**Question 11, réponse D** *(C3)*. Chaque unité laisse 25 − 15 = 10 pour payer les coûts fixes : il en faut 60 000 ÷ 10 = 6 000.
 
 **A** : Ce calcul divise par le prix de vente entier.\
 **B** : Ce calcul divise par la somme du prix et du coût.\

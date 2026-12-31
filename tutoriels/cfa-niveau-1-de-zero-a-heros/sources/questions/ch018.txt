@@ -6,13 +6,13 @@ Une entreprise en concurrence parfaite vend à 18 euros. Son coût total moyen e
 
 # M1
 Un monopole fait face à la demande P = 100 − Q, avec un coût marginal constant de 20. Quel prix choisit-il ?
-+ 60 | MR = 100 − 2Q = 20 donne Q = 40, puis P = 100 − 40.
++ 60 | Le monopole produit jusqu'à ce que le revenu marginal égale le coût marginal : 100 − 2Q = 20, donc Q = 40. La demande donne alors P = 100 − 40.
 - 20 | C'est le coût marginal, donc le prix d'une concurrence parfaite.
 - 40 | C'est la quantité, pas le prix.
 
 # M1
 Cinq entreprises ont chacune 20 % d'un marché. Quel est l'indice de Herfindahl-Hirschman ?
-+ 0,20 | 5 × 0,20².
++ 0,20 | On additionne les carrés des parts de marché : 5 × 0,20².
 - 0,04 | C'est la contribution d'une seule entreprise.
 - 1,00 | C'est la somme des parts, sans les mettre au carré ; un monopole aurait cette valeur.
 

@@ -141,6 +141,8 @@ export class SshTransport {
   private rekeyTimer: symbol | null = null;
   private peerKexInit: Uint8Array | null = null;
   private peerOffersExtInfo = false;
+  negotiatedAlgorithms(): NegotiatedAlgorithms | null { return this.negotiated; }
+
   private serverSignatureAlgorithms: readonly string[] | null = null;
   private negotiated: NegotiatedAlgorithms | null = null;
   private method: KexMethod | null = null;

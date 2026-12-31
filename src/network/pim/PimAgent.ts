@@ -18,6 +18,8 @@ import {
 } from '../core/types';
 import type { Ipv4SendRequest } from '../layers/internet/Ipv4Egress';
 import { Logger } from '../core/Logger';
+import { inSameSubnet } from '../core/ip';
+import { SourceTrees, type MulticastForwarding, type PimUpstream } from './SourceTrees';
 
 export interface PimHost {
   readonly id: string;
@@ -27,6 +29,8 @@ export interface PimHost {
   getPorts(): import('../hardware/Port').Port[];
   sendFrame(portName: string, frame: EthernetFrame): void;
   sendIpv4Packet(request: Ipv4SendRequest): boolean;
+  nextHopTowards?(address: string): { readonly iface: string; readonly nextHop?: string } | undefined;
+  emitMulticast?(iface: string, packet: IPv4Packet, ingress: string): void;
 }
 
 function bootstrapListsRp(body: PimBootstrapBody, rpAddress: string): boolean {
@@ -34,6 +38,18 @@ function bootstrapListsRp(body: PimBootstrapBody, rpAddress: string): boolean {
 }
 
 export class PimAgent {
+  readonly sourceTrees = new SourceTrees({
+    config: () => this.config, now: () => this.nowMs(), isLocal: (address) => this.isLocalAddress(address),
+    isDesignatedOn: (iface) => {
+      const runtime = this.config.interfaces.get(iface);
+      return runtime?.enabled === true && (runtime.designatedRouterIp === null || runtime.designatedRouterIp === this.host.getPort(iface)?.getIPAddress()?.toString());
+    },
+    rendezvousPointOf: (group) => this.resolveRpForGroup(group), upstreamTowards: (address) => this.upstreamTowards(address),
+    joinPrune: (iface, body) => { this.transmitJoinPrune(iface, body); },
+    register: (rendezvousPoint, register) => { this.transmitTo(rendezvousPoint, 'register', (packet) => { packet.register = register; }); },
+    registerStop: (towards, group, source) => { this.transmitTo(towards, 'register-stop', (packet) => { packet.registerStop = { group, source }; }); },
+    emit: (iface, packet, ingress) => { this.host.emitMulticast?.(iface, packet, ingress); }, changed: (entry, reason) => { this.emitMrout(entry, reason); },
+  });
   private config: PimConfig = createDefaultPimConfig();
   private helloTimer: TimerHandle | null = null;
   private expiryTimer: TimerHandle | null = null;
@@ -119,18 +135,18 @@ export class PimAgent {
       a.iface === b.iface ? a.neighborIp.localeCompare(b.neighborIp) : a.iface.localeCompare(b.iface));
   }
 
-  addStaticRp(rpAddress: string, groupRangeAddress = '224.0.0.0', groupRangeMaskBits = 4): void {
+  addStaticRp(rpAddress: string, groupRangeAddress = '224.0.0.0', groupRangeMaskBits = 4, admitsGroup?: (group: string) => boolean): void {
     const existing = this.config.rps.find((r) =>
       r.rpAddress === rpAddress &&
       r.groupRangeAddress === groupRangeAddress &&
       r.groupRangeMaskBits === groupRangeMaskBits);
     if (existing) return;
     this.config.rps.push({
-      rpAddress, groupRangeAddress, groupRangeMaskBits, isStatic: true,
+      rpAddress, groupRangeAddress, groupRangeMaskBits, isStatic: true, admitsGroup,
     });
     for (const m of this.config.mroutes.values()) {
       if (m.entryType !== 'star-g') continue;
-      if (!matchesGroupRange(m.groupAddress, groupRangeAddress, groupRangeMaskBits)) continue;
+      if (!matchesGroupRange(m.groupAddress, groupRangeAddress, groupRangeMaskBits) || admitsGroup?.(m.groupAddress) === false) continue;
       m.rpAddress = rpAddress;
       this.maybeRefreshUpstream(m);
     }
@@ -166,7 +182,7 @@ export class PimAgent {
   resolveRpEntryForGroup(group: string): PimRpEntry | null {
     let best: PimRpEntry | null = null;
     for (const r of [...this.config.rps, ...this.config.learnedRps]) {
-      if (!matchesGroupRange(group, r.groupRangeAddress, r.groupRangeMaskBits)) continue;
+      if (!matchesGroupRange(group, r.groupRangeAddress, r.groupRangeMaskBits) || r.admitsGroup?.(group) === false) continue;
       if (!best) { best = r; continue; }
       if (r.groupRangeMaskBits > best.groupRangeMaskBits) { best = r; continue; }
       if (r.groupRangeMaskBits === best.groupRangeMaskBits && r.isStatic && !best.isStatic) {
@@ -434,21 +450,24 @@ export class PimAgent {
     if (m.outgoingInterfaces.has(outgoingInterface)) return;
     m.outgoingInterfaces.add(outgoingInterface);
     this.emitMrout(m, 'oif-added');
+    this.sourceTrees.sharedTreeChanged(group);
     this.maybeRefreshUpstream(m);
   }
 
   leaveGroup(group: string, outgoingInterface: string): void {
     const m = this.config.mroutes.get(makeMroutKey(group, null));
-    if (!m) return;
-    if (!m.outgoingInterfaces.delete(outgoingInterface)) return;
+    if (m && !m.downstream.has(outgoingInterface)) this.removeOutgoing(m, outgoingInterface);
+  }
+
+  private removeOutgoing(m: PimMroutEntry, iface: string): void {
+    if (!m.outgoingInterfaces.delete(iface)) return;
     this.emitMrout(m, 'oif-removed');
     if (m.outgoingInterfaces.size === 0) {
       this.sendPrune(m);
-      this.config.mroutes.delete(makeMroutKey(group, null));
+      this.config.mroutes.delete(makeMroutKey(m.groupAddress, null));
       this.emitMrout(m, 'prune');
-    } else {
-      this.maybeRefreshUpstream(m);
     }
+    this.sourceTrees.sharedTreeChanged(m.groupAddress);
   }
 
   setSptThreshold(threshold: 'infinity' | number | null): void {
@@ -464,6 +483,32 @@ export class PimAgent {
     this.config.joinPruneHoldtimeSec = Math.max(15, Math.floor(seconds * 3.5));
   }
 
+  forwardData(inPort: string, packet: IPv4Packet): MulticastForwarding {
+    return this.running && this.config.enabled ? this.sourceTrees.forward(inPort, packet) : { kind: 'none' };
+  }
+
+  private upstreamTowards(address: string): PimUpstream | null {
+    const direct = this.host.getPorts().find((port) => {
+      const [own, mask] = [port.getIPAddress()?.toString(), port.getSubnetMask()?.toString()];
+      return own !== undefined && mask !== undefined && inSameSubnet(own, address, mask);
+    });
+    const routed = this.host.nextHopTowards?.(address);
+    const iface = routed?.iface ?? direct?.getName();
+    if (iface === undefined) return null;
+    if (direct?.getName() === iface) return { iface, neighborIp: null, isDirect: true };
+    const neighbors = this.listNeighbors(iface);
+    const neighbor = neighbors.find(({ neighborIp }) => neighborIp === routed?.nextHop) ?? neighbors[0];
+    return { iface, neighborIp: neighbor?.neighborIp ?? null, isDirect: false };
+  }
+
+  private transmitTo(destination: string, messageType: PimMessageType, fill: (payload: PimPacket) => void): void {
+    const payload: PimPacket = { type: 'pim', version: 2, messageType, reserved: 0, checksum: 0, options: [], senderIp: '' };
+    fill(payload);
+    const sent = this.host.sendIpv4Packet({ destination: new IPAddress(destination), protocol: IP_PROTO_PIM, ttl: 255, payload, payloadBytes: pimWireLength(payload), tos: 0xc0, flags: 0 });
+    if (!sent) return;
+    this.getBus().publish({ topic: 'pim.packet.sent', payload: { deviceId: this.host.id, hostname: this.host.getHostname(), iface: this.host.nextHopTowards?.(destination)?.iface ?? '', messageType, destinationIp: destination } });
+  }
+
   handleIp(inPort: string, srcIp: IPAddress, ipPkt: IPv4Packet): void {
     // A stopped agent has no timers and must not answer on the wire
     // either, or a shut-down router keeps driving its peers' state.
@@ -475,6 +520,8 @@ export class PimAgent {
     const rt = this.config.interfaces.get(inPort);
     if (!rt || !rt.enabled) return;
     const senderIp = srcIp.toString();
+    const linkLocal = ipPkt.destinationIP.toString() === PIM_ALL_ROUTERS;
+    if (linkLocal && rt.admitsNeighbor?.(senderIp) === false) return;
 
     this.getBus().publish({
       topic: 'pim.packet.received',
@@ -489,8 +536,18 @@ export class PimAgent {
       return;
     }
 
+    if (payload.messageType === 'register') {
+      if (payload.register) this.sourceTrees.registered(senderIp, payload.register);
+      return;
+    }
+
+    if (payload.messageType === 'register-stop') {
+      if (payload.registerStop) this.sourceTrees.stopped(payload.registerStop.group, payload.registerStop.source);
+      return;
+    }
+
     if (payload.messageType === 'bootstrap') {
-      if (payload.bootstrap) this.onBootstrap(inPort, senderIp, payload.bootstrap);
+      if (payload.bootstrap && rt.bsrBorder !== true) this.onBootstrap(inPort, senderIp, payload.bootstrap);
       return;
     }
 
@@ -549,8 +606,8 @@ export class PimAgent {
       m = {
         groupAddress: group, sourceAddress: null, entryType: 'star-g',
         incomingInterface: null, upstreamNeighborIp: null, rpAddress: rp,
-        outgoingInterfaces: new Set(),
-        joinExpiryMs: 0, uptimeMs: this.nowMs(), lastJoinSentMs: 0,
+        outgoingInterfaces: new Set(), downstream: new Map(), prunedSources: new Map(),
+        joinExpiryMs: 0, uptimeMs: this.nowMs(), lastJoinSentMs: 0, lastDataMs: 0, packets: 0, bytes: 0, onSourceTree: false, joined: false,
       };
       this.config.mroutes.set(k, m);
     }
@@ -575,6 +632,8 @@ export class PimAgent {
   }
 
   private findUpstreamForRp(rpIp: string): { iface: string; neighborIp: string } | null {
+    const towards = this.host.nextHopTowards?.(rpIp);
+    if (towards?.nextHop !== undefined && this.config.neighbors.has(makeNeighborKey(towards.iface, towards.nextHop))) return { iface: towards.iface, neighborIp: towards.nextHop };
     const rpu = ipToUint32(rpIp);
     let best: { iface: string; neighborIp: string; pfxlen: number } | null = null;
     for (const port of this.host.getPorts()) {
@@ -612,6 +671,7 @@ export class PimAgent {
         groupAddress: m.groupAddress,
         joinedSources: [],
         prunedSources: [],
+        prunedOnSharedTree: this.sourceTrees.leftSharedTree(m),
         joinStarG: true,
         pruneStarG: false,
         rpAddress: m.rpAddress ?? undefined,
@@ -645,6 +705,7 @@ export class PimAgent {
   }
 
   private transmitBootstrap(iface: string, body: PimBootstrapBody): void {
+    if (this.config.interfaces.get(iface)?.bsrBorder === true) return;
     this.transmit(iface, 'bootstrap', (p) => { p.bootstrap = body; });
   }
 
@@ -693,35 +754,26 @@ export class PimAgent {
     const myIp = port?.getIPAddress()?.toString();
     if (!myIp || body.upstreamNeighborIp !== myIp) return;
     for (const g of body.groups) {
-      const k = makeMroutKey(g.groupAddress, null);
+      const untilMs = this.nowMs() + body.holdtimeSec * 1000;
       if (g.joinStarG) {
-        let m = this.config.mroutes.get(k);
-        if (!m) {
-          m = {
-            groupAddress: g.groupAddress, sourceAddress: null, entryType: 'star-g',
-            incomingInterface: null, upstreamNeighborIp: null,
-            rpAddress: this.resolveRpForGroup(g.groupAddress),
-            outgoingInterfaces: new Set(),
-            joinExpiryMs: 0, uptimeMs: this.nowMs(), lastJoinSentMs: 0,
-          };
-          this.config.mroutes.set(k, m);
-        }
+        const m = this.ensureStarG(g.groupAddress);
         const added = !m.outgoingInterfaces.has(rt.iface);
+        if (added || m.downstream.has(rt.iface)) m.downstream.set(rt.iface, untilMs);
         m.outgoingInterfaces.add(rt.iface);
-        m.joinExpiryMs = this.nowMs() + body.holdtimeSec * 1000;
+        m.joinExpiryMs = untilMs;
         if (added) this.emitMrout(m, 'oif-added');
+        this.sourceTrees.prunedFromSharedTree(rt.iface, g.groupAddress, g.prunedOnSharedTree ?? [], untilMs);
         this.maybeRefreshUpstream(m);
       } else if (g.pruneStarG) {
-        const m = this.config.mroutes.get(k);
-        if (!m) continue;
-        if (m.outgoingInterfaces.delete(rt.iface)) {
-          this.emitMrout(m, 'oif-removed');
-        }
-        if (m.outgoingInterfaces.size === 0) {
-          this.config.mroutes.delete(k);
-          this.emitMrout(m, 'prune');
-        }
+        const m = this.config.mroutes.get(makeMroutKey(g.groupAddress, null));
+        if (m && m.downstream.delete(rt.iface)) this.removeOutgoing(m, rt.iface);
+      } else if (g.prunedOnSharedTree !== undefined) {
+        const held = this.config.mroutes.get(makeMroutKey(g.groupAddress, null))?.prunedSources;
+        const already = [...held ?? []].filter(([, ports]) => ports.has(rt.iface)).map(([source]) => source);
+        this.sourceTrees.prunedFromSharedTree(rt.iface, g.groupAddress, [...new Set([...already, ...g.prunedOnSharedTree])], untilMs);
       }
+      for (const source of g.joinedSources) this.sourceTrees.joinedBy(rt.iface, g.groupAddress, source, untilMs);
+      for (const source of g.prunedSources) this.sourceTrees.prunedBy(rt.iface, g.groupAddress, source);
     }
   }
 
@@ -844,11 +896,12 @@ export class PimAgent {
       this.refreshTimer = s.setInterval(() => {
         const now = this.nowMs();
         for (const m of this.config.mroutes.values()) {
-          if (m.outgoingInterfaces.size === 0) continue;
-          if (now - m.lastJoinSentMs >= this.config.joinPruneIntervalSec * 1000) {
+          if (m.sourceAddress !== null || m.outgoingInterfaces.size === 0) continue;
+          if (now - m.lastJoinSentMs >= (this.config.interfaces.get(m.incomingInterface ?? '')?.joinPruneIntervalSec ?? this.config.joinPruneIntervalSec) * 1000) {
             this.maybeRefreshUpstream(m);
           }
         }
+        this.sourceTrees.tick();
         this.bsrTick(now);
       }, 1000);
     }
@@ -925,7 +978,7 @@ export class PimAgent {
       if (rt) this.recomputeDr(rt);
     }
     for (const [k, m] of this.config.mroutes) {
-      if (m.joinExpiryMs === 0) continue;
+      if (m.sourceAddress !== null || m.joinExpiryMs === 0) continue;
       if (now > m.joinExpiryMs && m.outgoingInterfaces.size === 0) {
         this.config.mroutes.delete(k);
         this.emitMrout(m, 'expiry');

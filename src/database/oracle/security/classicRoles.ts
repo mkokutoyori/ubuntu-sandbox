@@ -173,13 +173,8 @@ export function seedCatalogRoleObjectGrants(catalog: OracleCatalog): void {
   catalog.seedObjectPrivileges(sysPackageGrants().map(({ grantee, packageName }) => ({
     grantee, privilege: 'EXECUTE', grantable: false, objectSchema: 'SYS', objectName: packageName, grantor: 'SYS',
   })));
-  const views = listRegisteredViews();
-  for (const v of views) {
-    const upper = v.name.toUpperCase();
-    if (upper.startsWith('V$') || upper.startsWith('V_$')
-        || upper.startsWith('DBA_') || upper.startsWith('ALL_')
-        || upper.startsWith('USER_') || upper.startsWith('SYS.')) {
-      catalog.grantTablePrivilege('SELECT_CATALOG_ROLE', 'SELECT', 'SYS', upper);
-    }
-  }
+  const views = new Set(listRegisteredViews().map(({ name }) => name.toUpperCase()).filter((name) => /^(V\$|V_\$|DBA_|ALL_|USER_|SYS\.)/.test(name)));
+  catalog.seedObjectPrivileges([...views].map((objectName) => ({
+    grantee: 'SELECT_CATALOG_ROLE', privilege: 'SELECT', grantable: false, objectSchema: 'SYS', objectName, grantor: 'SYS',
+  })));
 }

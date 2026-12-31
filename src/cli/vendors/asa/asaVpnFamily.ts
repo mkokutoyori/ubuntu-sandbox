@@ -21,9 +21,16 @@ export interface AsaVpnHost {
   responderOnly(only: boolean): string;
   globalLimits(text: string, present: boolean): string;
   cryptoMap(text: string, present: boolean): string;
+  packetPolicy(setting: 'df-bit' | 'fragmentation', text: string, present: boolean): string;
+  dynamicMap(text: string, present: boolean): string;
   tunnelGroupLine(name: string, text: string | undefined, present: boolean): string;
   defaultGroupPolicy(name: string | undefined): string;
-  preSharedKey(side: 'ikev1Key' | 'localKey' | 'remoteKey', key: string | undefined): string;
+  groupTrustpoint(side: 'trustpoint' | 'localTrustpoint', name: string | undefined): string;
+  acceptsCertificates(on: boolean): string;
+  ikev1Key(key: string | undefined): string;
+  ikev2Key(side: 'localKey' | 'remoteKey', typed: string | undefined): string;
+  sendsChain(on: boolean): string;
+  groupMap(text: string, present: boolean): string;
   keepalive(text: string | undefined): string;
   groupPolicyLine(name: string, text: string | undefined, present: boolean): string;
   vpnFilter(text: string | undefined): string;
@@ -48,6 +55,13 @@ const rest = (name: string, description: string, alternatives: readonly EnumValu
 });
 
 const word = (name: string, description: string): ArgumentSpec => ({ name, type: 'WORD', description });
+
+const PACKET_POLICIES = [
+  ['df-bit', 'DF bit policy of an interface', [['clear-df', 'Clear the DF bit of the outer header'], ['copy-df', 'Copy the DF bit of the original packet'], ['set-df', 'Set the DF bit of the outer header']]],
+  ['fragmentation', 'Fragmentation policy of an interface', [['after-encryption', 'Fragment after encryption'], ['before-encryption', 'Fragment before encryption']]],
+] as const;
+
+const KEY = rest('key', 'Enter an alphanumeric string between 1-128 characters', keywords([['hex', 'Hexadecimal pre-shared key']]));
 
 const AES = [['aes', 'aes encryption'], ['aes-192', 'aes-192 encryption'], ['aes-256', 'aes-256 encryption']] as const;
 const GCM = [['aes-gcm', 'aes-gcm encryption'], ['aes-gcm-192', 'aes-gcm-192 encryption'], ['aes-gcm-256', 'aes-gcm-256 encryption']] as const;
@@ -143,6 +157,10 @@ export function asaVpnFamily(host: () => AsaVpnHost): CommandSpec[] {
       () => host().responderOnly(true), () => host().responderOnly(false)),
     spec('ipsec-lifetime', ['crypto', 'ipsec', 'security-association', rest('lifetime', 'Security association lifetime', keywords([['lifetime', 'Security association lifetime']]))],
       'Set security association parameters', ['config'], (args) => host().globalLimits(args.lifetime ?? '', true), (args) => host().globalLimits(args.lifetime ?? '', false)),
+    ...PACKET_POLICIES.map(([setting, description, values]) => spec(`ipsec-${setting}`, ['crypto', 'ipsec', setting, rest('policy', description, keywords(values))], description, ['config'],
+      (args) => host().packetPolicy(setting, args.policy ?? '', true), (args) => host().packetPolicy(setting, args.policy ?? '', false))),
+    spec('crypto-dynamic-map', ['crypto', 'dynamic-map', rest('map', 'Dynamic crypto map name, sequence and settings')], 'Configure a dynamic crypto map', ['config'],
+      (args) => host().dynamicMap(args.map ?? '', true), (args) => host().dynamicMap(args.map ?? '', false)),
     spec('crypto-map', ['crypto', 'map', rest('map', 'Crypto map name, sequence and settings')], 'Configure a crypto map', ['config'],
       (args) => host().cryptoMap(args.map ?? '', true), (args) => host().cryptoMap(args.map ?? '', false)),
 
@@ -151,14 +169,25 @@ export function asaVpnFamily(host: () => AsaVpnHost): CommandSpec[] {
       (args) => host().tunnelGroupLine(args.name ?? '', args.section, true), (args) => host().tunnelGroupLine(args.name ?? '', args.section, false)),
     setting('config-tunnel-general', ['default-group-policy'], word('name', 'Name of the group policy'), 'Enter name of the default group policy', (name) => host().defaultGroupPolicy(name)),
     setting('config-tunnel-ipsec', ['ikev1', 'pre-shared-key'], word('key', 'Enter an alphanumeric string between 1-128 characters'), 'Associate a pre-shared key with the connection policy',
-      (key) => host().preSharedKey('ikev1Key', key)),
-    setting('config-tunnel-ipsec', ['ikev2', 'local-authentication', 'pre-shared-key'], word('key', 'Enter an alphanumeric string between 1-128 characters'), 'Configure the local pre-shared-key used to authenticate to the remote peer',
-      (key) => host().preSharedKey('localKey', key)),
-    setting('config-tunnel-ipsec', ['ikev2', 'remote-authentication', 'pre-shared-key'], word('key', 'Enter an alphanumeric string between 1-128 characters'), 'Configure the pre-shared-key used to authenticate the remote peer',
-      (key) => host().preSharedKey('remoteKey', key)),
+      (key) => host().ikev1Key(key)),
+    setting('config-tunnel-ipsec', ['ikev2', 'local-authentication', 'pre-shared-key'], KEY, 'Configure the local pre-shared-key used to authenticate to the remote peer',
+      (key) => host().ikev2Key('localKey', key)),
+    setting('config-tunnel-ipsec', ['ikev2', 'remote-authentication', 'pre-shared-key'], KEY, 'Configure the pre-shared-key used to authenticate the remote peer',
+      (key) => host().ikev2Key('remoteKey', key)),
+    setting('config-tunnel-ipsec', ['ikev1', 'trust-point'], word('trustpoint', 'Trustpoint that identifies the certificate to be sent to the IKE peer'), 'Select the trustpoint of the IKEv1 certificate',
+      (name) => host().groupTrustpoint('trustpoint', name)),
+    setting('config-tunnel-ipsec', ['ikev2', 'local-authentication', 'certificate'], word('trustpoint', 'Trustpoint that identifies the certificate to send to the remote peer'), 'Select the trustpoint of the IKEv2 certificate',
+      (name) => host().groupTrustpoint('localTrustpoint', name)),
+    spec('config-tunnel-ipsec-remote-certificate', ['ikev2', 'remote-authentication', 'certificate'], 'Authenticate the remote peer with its certificate', ['config-tunnel-ipsec'],
+      () => host().acceptsCertificates(true), () => host().acceptsCertificates(false)),
     setting('config-tunnel-ipsec', ['isakmp', 'keepalive'], rest('keepalive', 'Keepalive settings', keywords([
       ['disable', 'Disable IKE keepalives'], ['retry', 'Interval between retries'], ['threshold', 'Idle time before keepalives start'],
     ])), 'Configure ISAKMP keepalives', (text) => host().keepalive(text)),
+
+    spec('config-tunnel-ipsec-chain', ['chain'], 'Send the certificate chain', ['config-tunnel-ipsec'], () => host().sendsChain(true), () => host().sendsChain(false)),
+    spec('tunnel-group-map', ['tunnel-group-map', rest('mapping', 'Certificate map, rule and tunnel group', keywords([
+      ['default-group', 'Tunnel group used when no other method gives one'], ['enable', 'Method that derives the tunnel group from a certificate'],
+    ]))], 'Map certificate-based sessions to tunnel groups', ['config'], (args) => host().groupMap(args.mapping ?? '', true), (args) => host().groupMap(args.mapping ?? '', false)),
 
     spec('group-policy', ['group-policy', word('name', 'Name of the group policy'), rest('form', 'Group policy form', keywords([
       ['attributes', 'Enter the attributes sub command mode'], ['internal', 'Enter this keyword to specify an internal group policy'],

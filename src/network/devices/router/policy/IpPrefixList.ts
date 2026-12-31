@@ -9,6 +9,7 @@ export interface IpPrefixEntry {
   prefixLength: number;
   lessEqual?: number;
   greaterEqual?: number;
+  hitCount?: number;
 }
 
 export class IpPrefixList {
@@ -47,7 +48,10 @@ export class IpPrefixList {
 
   evaluate(network: string, prefixLength: number): PrefixAction | null {
     for (const e of this.list()) {
-      if (this.matches(e, network, prefixLength)) return e.action;
+      if (this.matches(e, network, prefixLength)) {
+        e.hitCount = (e.hitCount ?? 0) + 1;
+        return e.action;
+      }
     }
     return null;
   }
@@ -78,6 +82,13 @@ export class IpPrefixList {
 export class IpPrefixListStore {
   private lists = new Map<string, IpPrefixList>();
   private listsV6 = new Map<string, IpPrefixList>();
+
+  replace(name: string, family: 'ipv4' | 'ipv6', entries: readonly IpPrefixEntry[]): void {
+    if (entries.length === 0) { this.remove(name, family); return; }
+    const list = this.upsert(name, family);
+    list.clear();
+    for (const entry of entries) list.upsert(entry);
+  }
 
   upsert(name: string, family: 'ipv4' | 'ipv6' = 'ipv4'): IpPrefixList {
     const map = family === 'ipv4' ? this.lists : this.listsV6;

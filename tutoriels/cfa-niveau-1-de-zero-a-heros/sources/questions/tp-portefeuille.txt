@@ -6,7 +6,7 @@ Un investisseur neutre au risque doit choisir entre A (8 %, σ de 25 %) et B (7 
 
 # P1
 Deux actifs de même écart type, 20 %, sont détenus à parts égales. Leur corrélation est nulle. Quel est l'écart type du portefeuille ?
-+ {{= sqrt(200) ; 1}} % | √(0,5² × 20² × 2).
++ {{= sqrt(200) ; 1}} % | La corrélation étant nulle, le terme croisé disparaît : √(0,5² × 20² + 0,5² × 20²) = √200.
 - {{= 20 ; 1}} % | Ce serait le cas avec une corrélation de 1.
 - {{= 10 ; 1}} % | On a divisé par deux au lieu de diviser par √2.
 
@@ -18,13 +18,13 @@ Un portefeuille optimal comporte 130 % d'actif risqué. Que fait l'investisseur 
 
 # P2
 La covariance d'une action avec le marché est de 0,018, la variance du marché de 0,015. Quel est son bêta ?
-+ 1,20 | 0,018 ÷ 0,015.
++ 1,20 | Le bêta est la covariance avec le marché, divisée par la variance du marché : 0,018 ÷ 0,015.
 - 0,83 | Le rapport est inversé.
 - 0,003 | On a soustrait au lieu de diviser.
 
 # P2
 Un portefeuille contient 40 % d'une action de bêta 0,5, 40 % d'une action de bêta 1,5 et 20 % de bons du Trésor. Quel est son bêta ?
-+ 0,80 | 0,4 × 0,5 + 0,4 × 1,5 + 0,2 × 0.
++ 0,80 | On pondère les bêtas par les parts. Celui des bons du Trésor est nul : 0,4 × 0,5 + 0,4 × 1,5 + 0,2 × 0.
 - 1,00 | On a oublié la part sans risque.
 - 0,67 | On a fait la moyenne simple des trois bêtas.
 
@@ -42,7 +42,7 @@ Que devient le risque systématique d'un portefeuille quand on passe de 30 à 30
 
 # P3
 Un fonds a un rendement de 10 %, un bêta de 1,25, et le taux sans risque est de 2,5 %. Quel est son ratio de Treynor ?
-+ 6,0 | (10 − 2,5) ÷ 1,25.
++ 6,0 | On divise le rendement au-dessus du taux sans risque par le bêta : (10 − 2,5) ÷ 1,25.
 - 8,0 | On a oublié de retirer le taux sans risque.
 - 9,4 | On a multiplié par le bêta.
 
@@ -84,7 +84,7 @@ Comment traite-t-on en général un biais cognitif ?
 
 # P7
 À quoi sert un budget de risque ?
-+ À répartir la tolérance au risque entre activités, en mesures précises | Il force à choisir où prendre le risque.
++ À répartir la tolérance au risque entre activités, en mesures précises | La limite totale est partagée entre les équipes. Celle qui veut plus de risque doit en obtenir d'une autre.
 - À fixer le salaire du responsable des risques | Rien à voir avec un budget de rémunération.
 - À calculer la perte maximale possible | Aucune mesure ne garantit un maximum.
 

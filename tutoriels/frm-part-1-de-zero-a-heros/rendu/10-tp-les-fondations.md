@@ -257,7 +257,7 @@ Une bonne réponse trouvée par hasard est un trou dans vos connaissances, au m�
 :::
 
 ::: exam-answer
-**Question 9, réponse D** *(F4)*. 30 × (1 − 25 %).
+**Question 9, réponse D** *(F4)*. La protection verse la part perdue : 30 × (1 − 25 %).
 
 **A** : C'est la valeur de recouvrement.\
 **B** : Le nominal entier ne serait dû que si l'obligation ne valait plus rien.\
@@ -281,7 +281,7 @@ Une bonne réponse trouvée par hasard est un trou dans vos connaissances, au m�
 :::
 
 ::: exam-answer
-**Question 12, réponse B** *(F5)*. √(0,25 × 0,0225 + 0,25 × 0,0625 + 2 × 0,25 × 0,2 × 0,15 × 0,25).
+**Question 12, réponse B** *(F5)*. La variance additionne deux termes propres et un terme de covariance : √(0,25 × 0,0225 + 0,25 × 0,0625 + 2 × 0,25 × 0,2 × 0,15 × 0,25).
 
 **A** : C'est la moyenne des volatilités, exacte seulement si la corrélation vaut 1.\
 **C** : Ce calcul oublie la covariance.\
@@ -289,7 +289,7 @@ Une bonne réponse trouvée par hasard est un trou dans vos connaissances, au m�
 :::
 
 ::: exam-answer
-**Question 13, réponse B** *(F5)*. 0,5 × 24 ÷ 16.
+**Question 13, réponse B** *(F5)*. Le bêta est la corrélation multipliée par le rapport des volatilités : 0,5 × 24 ÷ 16.
 
 **A** : Le rapport des volatilités est inversé.\
 **C** : Ce calcul oublie la corrélation.\
@@ -321,7 +321,7 @@ Une bonne réponse trouvée par hasard est un trou dans vos connaissances, au m�
 :::
 
 ::: exam-answer
-**Question 17, réponse D** *(F6)*. 2 + 0,9 × 6 + 0,6 × 2,5 + 0,5 × 3.
+**Question 17, réponse D** *(F6)*. On ajoute au taux sans risque chaque sensibilité multipliée par sa prime : 2 + 0,9 × 6 + 0,6 × 2,5 + 0,5 × 3.
 
 **A** : C'est le résultat du MEDAF, avec un seul facteur.\
 **B** : Il manque le taux sans risque.\

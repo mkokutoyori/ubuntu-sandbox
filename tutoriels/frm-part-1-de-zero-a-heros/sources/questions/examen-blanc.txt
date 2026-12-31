@@ -1,6 +1,6 @@
 # F1
 A bank lends EUR 8 million to a company with a one-year probability of default of 1.2% and an expected recovery rate of 45%. What is the expected loss?
-+ EUR {{= 8e6*0.012*0.55 ; 0}} | 8 000 000 × 1,2 % × (1 − 45 %).
++ EUR {{= 8e6*0.012*0.55 ; 0}} | Exposition × probabilité de défaut × part perdue : 8 000 000 × 1,2 % × (1 − 45 %).
 - EUR {{= 8e6*0.012*0.45 ; 0}} | Le recouvrement a pris la place de la perte en cas de défaut.
 - EUR {{= 8e6*0.012 ; 0}} | Il manque la perte en cas de défaut.
 - EUR {{= 8e6*0.55 ; 0}} | C'est la perte si le défaut se produit, sans sa probabilité.
@@ -42,7 +42,7 @@ A bank's compensation scheme pays traders a cash bonus based solely on the curre
 
 # F4
 A bank buys USD 40 million of CDS protection. The reference entity defaults, and its bonds trade at 35% of par. What does the bank receive under cash settlement?
-+ USD {{= 26 ; 1}} million | 40 × (1 − 35 %).
++ USD {{= 26 ; 1}} million | Le vendeur de protection paie la part perdue, 65 % : 40 × (1 − 35 %).
 - USD {{= 14 ; 1}} million | C'est la valeur récupérée.
 - USD {{= 40 ; 1}} million | L'obligation conserve encore une valeur.
 - USD {{= 9.1 ; 1}} million | Perte et recouvrement ne se multiplient pas.
@@ -56,7 +56,7 @@ A USD 500 million loan pool is funded by a USD 25 million equity tranche, a USD 
 
 # F5
 A stock has a volatility of 32% and a correlation of 0.45 with a market whose volatility is 18%. The risk-free rate is 3% and the expected market return is 9%. What return does the CAPM require?
-+ {{= 3+0.8*6 ; 1}}% | Bêta : 0,45 × 32 ÷ 18 = 0,80 ; 3 % + 0,80 × 6 %.
++ {{= 3+0.8*6 ; 1}}% | Le bêta vaut 0,45 × 32 ÷ 18 = 0,80. On ajoute au taux sans risque 0,80 fois la prime de marché : 3 % + 0,80 × 6 %.
 - {{= 3+0.8*9 ; 1}}% | Il faut multiplier le bêta par la prime, 9 % − 3 %.
 - {{= 3+0.45*6 ; 1}}% | La corrélation n'est pas le bêta.
 - {{= 3+0.45*18/32*6 ; 1}}% | Le rapport des volatilités est inversé.
@@ -65,12 +65,12 @@ A stock has a volatility of 32% and a correlation of 0.45 with a market whose vo
 Which portfolio performance measure uses only downside deviations in its denominator?
 + The Sortino ratio | Il ne pénalise que les rendements inférieurs à la cible.
 - The Sharpe ratio | Il utilise l'écart type total.
-- The Treynor ratio | Il utilise le bêta.
+- The Treynor ratio | Il divise par le bêta, qui compte les hausses comme les baisses.
 - The information ratio | Il utilise l'erreur de suivi.
 
 # F5
 A fund returned 11% with a beta of 1.2. The risk-free rate is 2% and the market returned 8%. What is Jensen's alpha?
-+ {{= 11-(2+1.2*6) ; 1}}% | 11 − (2 + 1,2 × 6).
++ {{= 11-(2+1.2*6) ; 1}}% | L'alpha compare le rendement obtenu à celui qu'exige le MEDAF : 11 − (2 + 1,2 × 6).
 - {{= 11-8 ; 1}}% | C'est l'écart avec le marché, sans correction du risque.
 - {{= (11-2)/1.2 ; 1}}% | C'est le ratio de Treynor.
 - {{= 11-1.2*8 ; 1}}% | Ce calcul oublie le taux sans risque.
@@ -84,7 +84,7 @@ In the Fama-French three-factor model, what does a strongly negative loading on 
 
 # F6
 A stock's expected return is 8%. Its sensitivities are 1.4 to GDP surprises and −0.5 to interest rate surprises. GDP growth is 1% below expectations, rates are 2% above expectations, and the firm-specific return is +0.5%. What is the realized return?
-+ {{= 8-1.4-1+0.5 ; 1}}% | 8 + 1,4 × (−1) − 0,5 × 2 + 0,5.
++ {{= 8-1.4-1+0.5 ; 1}}% | Au rendement attendu, on ajoute chaque surprise multipliée par sa sensibilité, puis la part propre : 8 + 1,4 × (−1) − 0,5 × 2 + 0,5.
 - {{= 8+1.4+1+0.5 ; 1}}% | Les signes des deux surprises sont inversés.
 - {{= 8-1.4-1 ; 1}}% | Il manque la part propre à l'entreprise.
 - {{= 8-1.4+1+0.5 ; 1}}% | Une hausse surprise des taux fait baisser ce titre.
@@ -119,7 +119,7 @@ Which failure allowed a single trader to bring down Barings?
 
 # F10
 During 2007-2008, repo lenders raised haircuts from 2% to 12%. A dealer finances USD 100 million of securities in repo. How much additional equity funding does it need?
-+ USD {{= 10 ; 0}} million | Le financement passe de 98 à 88.
++ USD {{= 10 ; 0}} million | Le prêteur avançait 98 pour 100 de titres, il n'en avance plus que 88. Le négociateur doit trouver la différence.
 - USD {{= 12 ; 0}} million | C'est la décote totale, pas son augmentation.
 - USD {{= 6 ; 0}} million | L'augmentation est de 10 points, elle n'est pas divisée.
 - USD {{= 88 ; 0}} million | C'est le montant qui reste financé par le prêteur.
@@ -147,35 +147,35 @@ A trading surveillance system flags 90% of fraudulent trades and 3% of legitimat
 
 # Q1
 Events A and B are independent, with P(A) = 0.3 and P(B) = 0.5. What is the probability that at least one occurs?
-+ {{= 0.65 ; 2}} | 0,3 + 0,5 − 0,15.
++ {{= 0.65 ; 2}} | On additionne, puis on retire le cas compté deux fois, 0,3 × 0,5 : 0,3 + 0,5 − 0,15.
 - {{= 0.8 ; 2}} | Ce calcul compte deux fois le cas où les deux se produisent.
 - {{= 0.15 ; 2}} | C'est la probabilité que les deux se produisent.
 - {{= 0.35 ; 2}} | C'est la probabilité qu'aucun ne se produise.
 
 # Q2
 X has mean 5 and standard deviation 2. What are the mean and variance of Y = 3X − 4?
-+ 11 and 36 | 3 × 5 − 4 ; 3² × 2².
++ 11 and 36 | La moyenne suit la formule, 3 × 5 − 4. La variance ignore le −4 et prend le carré du 3 : 3² × 2².
 - 11 and 12 | La constante multiplicative doit être élevée au carré.
 - 11 and 32 | La constante soustraite ne change pas la variance.
 - 15 and 36 | La moyenne doit tenir compte de la constante.
 
 # Q3
 Operational incidents follow a Poisson distribution with an average of 4 per year. What is the probability of exactly 2 incidents in a given year?
-+ {{= poissonMass(4,2)*100 ; 1}}% | 4² e^−4^ ÷ 2.
++ {{= poissonMass(4,2)*100 ; 1}}% | C'est la formule de Poisson avec λ = 4 et k = 2 : 4² × e^−4^ ÷ 2.
 - {{= poissonMass(4,0)*100 ; 1}}% | C'est la probabilité de n'en avoir aucun.
 - {{= (poissonMass(4,0)+poissonMass(4,1)+poissonMass(4,2))*100 ; 1}}% | C'est la probabilité d'en avoir au plus deux.
 - {{= 50 ; 1}}% | Deux est la moitié de la moyenne, ce qui ne donne pas une probabilité.
 
 # Q3
 A bond portfolio holds 20 independent bonds, each with a 3% default probability. What is the probability of at least one default?
-+ {{= (1-0.97**20)*100 ; 1}}% | 1 − 0,97²⁰.
++ {{= (1-0.97**20)*100 ; 1}}% | Le contraire est « aucun défaut », qui vaut 0,97²⁰. On le retire de 1.
 - {{= 60 ; 1}}% | Les probabilités ne s'additionnent pas ainsi.
 - {{= 0.97**20*100 ; 1}}% | C'est la probabilité qu'il n'y ait aucun défaut.
 - {{= binomialMass(20,1,0.03)*100 ; 1}}% | C'est la probabilité d'exactement un défaut.
 
 # Q4
 Two assets have variances of 0.0225 and 0.0400 and a correlation of 0.3. What is their covariance?
-+ {{= 0.3*0.15*0.2 ; 4}} | 0,3 × 0,15 × 0,20.
++ {{= 0.3*0.15*0.2 ; 4}} | Les écarts types sont les racines des variances, 0,15 et 0,20 : 0,3 × 0,15 × 0,20.
 - {{= 0.3*0.0225*0.04 ; 4}} | Il faut multiplier par les écarts types, pas par les variances.
 - {{= 0.15*0.2 ; 4}} | Ce calcul oublie la corrélation.
 - {{= 0.3*(0.0225+0.04) ; 4}} | Les variances ne s'additionnent pas ici.
@@ -189,7 +189,7 @@ Which property does the sample variance have when it is computed with a divisor 
 
 # Q6
 A sample of 81 daily returns has a mean of 0.12% and a standard deviation of 0.45%. What is the t-statistic for the null hypothesis that the true mean is zero?
-+ {{= 0.12/0.05 ; 2}} | 0,12 ÷ (0,45 ÷ 9).
++ {{= 0.12/0.05 ; 2}} | L'erreur type vaut 0,45 ÷ √81 = 0,05. La moyenne en est éloignée de 0,12 ÷ 0,05 fois.
 - {{= 0.12/0.45 ; 2}} | L'écart type doit être divisé par la racine de 81.
 - {{= 0.12/(0.45/81) ; 2}} | On divise par la racine de n, pas par n.
 - {{= 0.05/0.12 ; 2}} | Le rapport est inversé.
@@ -211,7 +211,7 @@ A 95% confidence interval for a fund's mean monthly excess return is [−0.10%, 
 # Q7
 A regression of a fund on its benchmark uses 62 observations. The slope is 0.88 with a standard error of 0.05. Which statement is correct at the 5% level (critical value 2.00)?
 + The slope differs significantly from 1. | (0,88 − 1) ÷ 0,05 = −2,4, au-delà de 2 en valeur absolue.
-- The slope does not differ significantly from 1. | La statistique vaut −2,4.
+- The slope does not differ significantly from 1. | La statistique vaut (0,88 − 1) ÷ 0,05 = −2,4, au-delà du seuil de 2,00 en valeur absolue.
 - The slope does not differ significantly from 0. | 0,88 ÷ 0,05 = 17,6, très loin de zéro.
 - The slope cannot be tested without the R². | L'erreur type suffit.
 
@@ -224,7 +224,7 @@ Adding an irrelevant explanatory variable to an OLS regression will most likely:
 
 # Q9
 A variance inflation factor of 12.5 for one regressor implies that regressing it on the other regressors gives an R² of:
-+ {{= 0.92 ; 2}} | 1 − 1 ÷ 12,5.
++ {{= 0.92 ; 2}} | Le VIF est 1 ÷ (1 − R²). On le retourne : R² = 1 − 1 ÷ 12,5.
 - {{= 0.08 ; 2}} | C'est 1 ÷ 12,5, la part non expliquée.
 - {{= 0.875 ; 3}} | Ce calcul ne découle pas de la définition du VIF.
 - {{= 0.125 ; 3}} | Le VIF n'est pas un pourcentage.
@@ -233,7 +233,7 @@ A variance inflation factor of 12.5 for one regressor implies that regressing it
 For which values of φ is the AR(1) process Y~t~ = δ + φY~t−1~ + ε~t~ covariance stationary?
 + −1 < φ < 1 | La mémoire du passé doit s'éteindre.
 - φ = 1 | C'est une marche aléatoire, non stationnaire.
-- φ > 1 | Le processus explose.
+- φ > 1 | Chaque choc serait amplifié au lieu de s'éteindre : le processus explose.
 - Any value of φ | Seuls les MA sont toujours stationnaires.
 
 # Q10
@@ -252,7 +252,7 @@ An augmented Dickey-Fuller test on a price series does not reject the null hypot
 
 # Q12
 A stock's daily volatility is 1.4%. Assuming i.i.d. returns and 252 trading days, what is its annual volatility?
-+ {{= 1.4*sqrt(252) ; 1}}% | 1,4 × √252.
++ {{= 1.4*sqrt(252) ; 1}}% | La volatilité grandit avec la racine du temps : 1,4 × √252.
 - {{= 1.4*252 ; 1}}% | La volatilité croît comme la racine du temps.
 - {{= 1.4*sqrt(365) ; 1}}% | L'énoncé donne 252 jours.
 - {{= 1.4*12 ; 1}}% | Ce calcul mélange jours et mois.
@@ -273,7 +273,7 @@ Which statement about regularization is correct?
 
 # Q15
 A default model produces 60 true positives, 40 false negatives, 20 false positives and 880 true negatives. What are its precision and recall?
-+ {{= 75 ; 0}}% and {{= 60 ; 0}}% | 60 ÷ 80 et 60 ÷ 100.
++ {{= 75 ; 0}}% and {{= 60 ; 0}}% | Précision : 60 alertes justes sur 80. Rappel : 60 défauts trouvés sur 100.
 - {{= 60 ; 0}}% and {{= 75 ; 0}}% | Les deux mesures sont inversées.
 - {{= 94 ; 0}}% and {{= 60 ; 0}}% | 94 % est l'exactitude globale.
 - {{= 75 ; 0}}% and {{= 98 ; 0}}% | 98 % est la part des entreprises saines bien classées.
@@ -287,7 +287,7 @@ In a best efforts public offering, who bears the risk that some securities remai
 
 # M2
 An insurer has a loss ratio of 74%, an expense ratio of 29%, policyholder dividends of 2% and investment income of 6% of premiums. What is its operating ratio?
-+ {{= 99 ; 0}}% | 74 + 29 + 2 − 6.
++ {{= 99 ; 0}}% | Sinistres, frais et dividendes s'ajoutent, les revenus de placement se retranchent : 74 + 29 + 2 − 6.
 - {{= 103 ; 0}}% | C'est le ratio combiné.
 - {{= 105 ; 0}}% | Ce calcul oublie les revenus de placement.
 - {{= 111 ; 0}}% | Les revenus de placement se retranchent.
@@ -322,7 +322,7 @@ What is the main advantage of trading derivatives over the counter rather than o
 
 # M6
 Three dealers have the following bilateral exposures: A owes B 40, B owes C 30, and C owes A 25. After multilateral netting through a CCP, what is A's net position?
-+ A pays {{= 15 ; 0}} | A doit 40 et reçoit 25.
++ A pays {{= 15 ; 0}} | A doit 40 à B et attend 25 de C : la chambre ne lui réclame que la différence.
 - A pays {{= 40 ; 0}} | Ce calcul oublie ce que C lui doit.
 - A receives {{= 25 ; 0}} | Ce calcul oublie ce que A doit à B.
 - A pays {{= 65 ; 0}} | Une dette et une créance se compensent, elles ne s'ajoutent pas.
@@ -336,14 +336,14 @@ A trader buys 5 gold futures (100 oz each) at USD 2,400. The initial margin is U
 
 # M8
 A portfolio of USD 36 million has a beta of 1.25. An index futures contract has a value of USD 180,000. How many contracts reduce the beta to 0.75?
-+ Sell {{= 100 ; 0}} | (0,75 − 1,25) × 36 000 000 ÷ 180 000.
++ Sell {{= 100 ; 0}} | On multiplie l'écart de bêta par la taille du portefeuille en contrats : (0,75 − 1,25) × 36 000 000 ÷ 180 000. Le signe négatif veut dire vendre.
 - Buy {{= 100 ; 0}} | Réduire le bêta demande de vendre.
 - Sell {{= 250 ; 0}} | Cela ramènerait le bêta à zéro.
 - Sell {{= 150 ; 0}} | Ce calcul utilise le bêta visé au lieu de l'écart.
 
 # M8
 The standard deviation of spot price changes is 0.42, that of futures price changes is 0.56, and their correlation is 0.8. What is the minimum variance hedge ratio?
-+ {{= 0.8*0.42/0.56 ; 2}} | 0,8 × 0,42 ÷ 0,56.
++ {{= 0.8*0.42/0.56 ; 2}} | La corrélation multipliée par le rapport des écarts types, comptant sur futures : 0,8 × 0,42 ÷ 0,56.
 - {{= 0.8*0.56/0.42 ; 2}} | Le rapport des écarts types est inversé.
 - {{= 0.8 ; 2}} | Ce calcul oublie le rapport des écarts types.
 - {{= 0.64 ; 2}} | C'est l'efficacité de la couverture, le carré de la corrélation.
@@ -364,21 +364,21 @@ A US parent must convert the balance sheet of its Japanese subsidiary into dolla
 
 # M10
 A stock trades at USD 50 and will pay a dividend of USD 1 in three months. The continuously compounded risk-free rate is 4%. What is the six-month forward price?
-+ {{= (50-exp(-0.01))*exp(0.02) ; 2}} | (50 − e^−0,01^) e^0,02^.
++ {{= (50-exp(-0.01))*exp(0.02) ; 2}} | On retire la valeur présente du dividende, puis on capitalise six mois : (50 − e^−0,01^) e^0,02^.
 - {{= 50*exp(0.02) ; 2}} | Ce calcul oublie le dividende.
 - {{= (50+exp(-0.01))*exp(0.02) ; 2}} | Le dividende réduit le prix à terme.
 - {{= 50-exp(-0.01) ; 2}} | Il manque la capitalisation sur six mois.
 
 # M10
 A forward contract to sell an asset at USD 72 has nine months remaining. The current nine-month forward price is USD 68 and the continuous risk-free rate is 5%. What is the value of this short position?
-+ USD {{= 4*exp(-0.0375) ; 2}} | (72 − 68) e^−0,05×0,75^ : le vendeur gagne.
++ USD {{= 4*exp(-0.0375) ; 2}} | Le vendeur a promis de céder à 72 ce qui se cède maintenant à 68 : il gagne 4, à actualiser sur neuf mois.
 - USD {{= -4*exp(-0.0375) ; 2}} | C'est la valeur pour l'acheteur.
 - USD {{= 4 ; 2}} | L'écart doit être actualisé.
 - USD {{= 4*exp(0.0375) ; 2}} | On actualise, on ne capitalise pas.
 
 # M11
 Crude oil trades at USD 84 spot. The one-year futures price is USD 81, the risk-free rate 4.5% and storage costs 1.5% per year, both continuous. What is the implied convenience yield?
-+ {{= (0.06-ln(81/84))*100 ; 2}}% | 4,5 % + 1,5 % − ln(81 ÷ 84).
++ {{= (0.06-ln(81/84))*100 ; 2}}% | Taux et stockage devraient faire monter le prix de 6 %, et pourtant il baisse. Le confort de détenir le pétrole explique tout l'écart : 6 % − ln(81 ÷ 84).
 - {{= (0.06+ln(81/84))*100 ; 2}}% | La baisse du prix à terme augmente le rendement d'opportunité.
 - {{= (0.045-ln(81/84))*100 ; 2}}% | Ce calcul oublie le stockage.
 - {{= -ln(81/84)*100 ; 2}}% | Ce calcul oublie le taux et le stockage.
@@ -392,7 +392,7 @@ A company announces a 2-for-1 stock split. How is an exchange-traded call on 100
 
 # M13
 A non-dividend-paying stock trades at USD 64. A one-year European call with a strike of USD 60 costs USD 9.50. The continuous risk-free rate is 5%. What is the price of the European put with the same terms?
-+ USD {{= 9.5+60*exp(-0.05)-64 ; 2}} | p = c + K e^−rT^ − S.
++ USD {{= 9.5+60*exp(-0.05)-64 ; 2}} | La parité donne p = c + K e^−rT^ − S, soit 9,50 + 60 e^−0,05^ − 64.
 - USD {{= 9.5+60-64 ; 2}} | Il manque l'actualisation du prix d'exercice.
 - USD {{= 9.5-60*exp(-0.05)+64 ; 2}} | Les signes de l'action et du prix d'exercice sont inversés.
 - USD {{= 64-60*exp(-0.05) ; 2}} | C'est la borne inférieure du *call*, S − K e^−rT^.
@@ -434,7 +434,7 @@ Why is an Asian option on the average price usually cheaper than an otherwise id
 
 # M16
 Continuously compounded zero rates are 2.8% for one year and 3.4% for three years. What is the forward rate between year one and year three?
-+ {{= (3.4*3-2.8)/2 ; 2}}% | (3,4 × 3 − 2,8 × 1) ÷ 2.
++ {{= (3.4*3-2.8)/2 ; 2}}% | Trois ans à 3,4 % moins un an à 2,8 %, répartis sur les deux années restantes : (3,4 × 3 − 2,8 × 1) ÷ 2.
 - {{= (3.4+2.8)/2 ; 2}}% | Une moyenne ne respecte pas l'absence d'arbitrage.
 - {{= 4 ; 2}}% | Ce calcul ajoute simplement l'écart des taux.
 - {{= (3.4*3-2.8)/3 ; 2}}% | La période dure deux ans.
@@ -448,7 +448,7 @@ An issuer can redeem its bond at par before maturity. Relative to an identical n
 
 # M18
 A mortgage pool has a balance of USD 50 million at the start of the month. The scheduled principal payment is USD 60,000 and the SMM is 0.6%. What is the prepayment amount for the month?
-+ USD {{= 0.006*(50e6-60000) ; 0}} | 0,6 % × (50 000 000 − 60 000).
++ USD {{= 0.006*(50e6-60000) ; 0}} | Le SMM s'applique au solde après le paiement prévu : 0,6 % × (50 000 000 − 60 000).
 - USD {{= 0.006*50e6 ; 0}} | On retire d'abord le capital prévu.
 - USD {{= 0.006*50e6+60000 ; 0}} | C'est à peu près le capital total, prévu et anticipé.
 - USD {{= 0.006*50e6/12 ; 0}} | Le SMM est déjà mensuel.
@@ -469,14 +469,14 @@ A trader is short 300 three-month SOFR futures. The quoted price falls from 95.6
 
 # M19
 The Treasury bond futures price is 112.50. A deliverable bond has a conversion factor of 0.9200 and accrued interest of 1.35. What does the short party receive on delivery, per 100 of face value?
-+ {{= 112.5*0.92+1.35 ; 2}} | 112,50 × 0,92 + 1,35.
++ {{= 112.5*0.92+1.35 ; 2}} | Le vendeur reçoit le prix du futures corrigé par le facteur, plus l'intérêt couru : 112,50 × 0,92 + 1,35.
 - {{= 112.5*0.92 ; 2}} | Il manque l'intérêt couru.
 - {{= (112.5+1.35)*0.92 ; 2}} | Le facteur ne s'applique pas à l'intérêt couru.
 - {{= 112.5/0.92+1.35 ; 2}} | On multiplie par le facteur de conversion.
 
 # M20
 Company X can borrow at 5.0% fixed or SOFR + 0.2%. Company Y can borrow at 6.4% fixed or SOFR + 0.8%. What is the total gain available from an interest rate swap between them?
-+ {{= 0.8 ; 1}}% | (6,4 − 5,0) − (0,8 − 0,2).
++ {{= 0.8 ; 1}}% | X est meilleure de 1,4 en fixe et de 0,6 en variable. Le gain à partager est la différence des deux.
 - {{= 1.4 ; 1}}% | C'est l'écart sur le seul taux fixe.
 - {{= 0.6 ; 1}}% | C'est l'écart sur le seul taux variable.
 - {{= 2 ; 1}}% | Les deux écarts se soustraient.
@@ -491,7 +491,7 @@ Compared with an interest rate swap of the same notional, a currency swap usuall
 # V1
 Which property, required of a coherent risk measure, can value at risk violate?
 + Subadditivity | La VaR d'un ensemble peut dépasser la somme des VaR.
-- Monotonicity | La VaR la respecte.
+- Monotonicity | Un portefeuille qui rapporte toujours plus a une VaR plus basse : la VaR respecte cette règle.
 - Homogeneity | Doubler la position double la VaR.
 - Translation invariance | Ajouter des liquidités réduit la VaR d'autant.
 
@@ -504,14 +504,14 @@ A portfolio's one-day losses beyond the 97.5% VaR, in USD thousands, are 410, 45
 
 # V2
 A position worth USD 20 million has a daily volatility of 1.1%. Assuming normal returns with zero mean, what is the 10-day 99% VaR?
-+ USD {{= 20*0.011*2.326*sqrt(10) ; 2}} million | 20 × 1,1 % × 2,326 × √10.
-- USD {{= 20*0.011*1.645*sqrt(10) ; 2}} million | 1,645 correspond à 95 %.
++ USD {{= 20*0.011*2.326*sqrt(10) ; 2}} million | Montant × volatilité × seuil, puis la racine du temps pour passer à 10 jours : 20 × 1,1 % × 2,326 × √10.
+- USD {{= 20*0.011*1.645*sqrt(10) ; 2}} million | 1,645 est le seuil à 95 %, et l'on demande 99 %.
 - USD {{= 20*0.011*2.326*10 ; 2}} million | L'horizon intervient par sa racine.
 - USD {{= 20*0.011*2.326 ; 2}} million | C'est la VaR à un jour.
 
 # V2
 A trader is short options and has a delta of zero and a gamma of −800. The underlying moves by USD 5. What is the approximate change in the portfolio's value?
-+ USD {{= 0.5*-800*25 ; 0}} | ½ × (−800) × 5².
++ USD {{= 0.5*-800*25 ; 0}} | Le delta est nul, il ne reste que l'effet du gamma : ½ × (−800) × 5².
 - USD {{= 0.5*800*25 ; 0}} | Un gamma négatif donne une perte.
 - USD {{= -800*25 ; 0}} | Il manque le facteur un demi.
 - USD {{= -800*5 ; 0}} | Le mouvement doit être élevé au carré.
@@ -519,7 +519,7 @@ A trader is short options and has a delta of zero and a gamma of −800. The und
 # V3
 {{let v = 0.94*0.012**2+0.06*0.025**2}}
 Using an EWMA model with λ = 0.94, yesterday's volatility estimate was 1.2% and yesterday's return was −2.5%. What is the updated volatility?
-+ {{= sqrt(v)*100 ; 2}}% | √(0,94 × 0,012² + 0,06 × 0,025²).
++ {{= sqrt(v)*100 ; 2}}% | On mélange les deux variances, 94 % pour l'ancienne et 6 % pour la nouvelle, puis on prend la racine : √(0,94 × 0,012² + 0,06 × 0,025²).
 - {{= sqrt(0.06*0.012**2+0.94*0.025**2)*100 ; 2}}% | Les poids sont inversés.
 - {{= 0.94*1.2+0.06*2.5 ; 2}}% | La moyenne porte sur les variances.
 - {{= 1.2 ; 2}}% | Un choc de cette taille fait monter l'estimation.
@@ -533,7 +533,7 @@ A GARCH(1,1) model has ω = 0.000005, α = 0.10 and β = 0.85. The current volat
 
 # V4
 Cumulative default rates for a rating class are 0.9% after one year and 2.3% after two years. What is the probability of default in year two, conditional on surviving year one?
-+ {{= 1.4/99.1*100 ; 2}}% | (2,3 − 0,9) ÷ (100 − 0,9).
++ {{= 1.4/99.1*100 ; 2}}% | 1,4 % tombent la deuxième année, parmi les 99,1 % encore debout : (2,3 − 0,9) ÷ (100 − 0,9).
 - {{= 1.4 ; 2}}% | C'est la probabilité inconditionnelle.
 - {{= 2.3 ; 2}}% | C'est le cumul sur deux ans.
 - {{= 1.15 ; 2}}% | C'est une simple moyenne annuelle.
@@ -555,7 +555,7 @@ Which statement about sovereign credit spreads relative to sovereign ratings is 
 # V6
 {{let L = 5e6*0.5*sqrt(0.03*0.97)}}
 A USD 5 million loan has a default probability of 3% and a loss given default of 50%. What is the standard deviation of the loss?
-+ USD {{= L ; 0}} | 5 000 000 × 50 % × √(0,03 × 0,97).
++ USD {{= L ; 0}} | La perte possible multipliée par l'écart type d'un défaut : 5 000 000 × 50 % × √(0,03 × 0,97).
 - USD {{= 5e6*0.5*0.03 ; 0}} | C'est la perte attendue.
 - USD {{= 2*L ; 0}} | Ce calcul oublie la perte en cas de défaut.
 - USD {{= 5e6*0.5*0.03*0.97 ; 0}} | Il manque la racine carrée.
@@ -569,14 +569,14 @@ In the one-factor Gaussian copula model used to compute credit capital, defaults
 
 # V6
 A bank's portfolio has an exposure of USD 2 billion, a PD of 1%, an LGD of 45% and a 99.9% worst-case default rate of 11%. What is the required capital?
-+ USD {{= 2000*0.45*0.1 ; 0}} million | (11 % − 1 %) × 45 % × 2 000.
++ USD {{= 2000*0.45*0.1 ; 0}} million | Le capital couvre ce qui dépasse la perte attendue : (11 % − 1 %) × 45 % × 2 000.
 - USD {{= 2000*0.45*0.11 ; 0}} million | La perte attendue doit être retirée.
 - USD {{= 2000*0.1 ; 0}} million | Il manque la perte en cas de défaut.
 - USD {{= 2000*0.45*0.01 ; 0}} million | C'est la perte attendue.
 
 # V7
 Under the basic indicator approach, a bank had gross income of USD 200 million, −USD 50 million and USD 260 million over the last three years. What is the operational risk capital charge?
-+ USD {{= 0.15*230 ; 1}} million | 15 % × (200 + 260) ÷ 2.
++ USD {{= 0.15*230 ; 1}} million | L'année négative disparaît du total et du nombre d'années : 15 % × (200 + 260) ÷ 2.
 - USD {{= 0.15*410/3 ; 1}} million | L'année négative doit être exclue.
 - USD {{= 0.15*460/3 ; 1}} million | Elle doit aussi être exclue du nombre d'années.
 - USD {{= 0.15*460 ; 1}} million | Il faut une moyenne, pas une somme.
@@ -597,7 +597,7 @@ What is the defining feature of reverse stress testing?
 
 # V9
 Discount factors are 0.9750 for one year and 0.9430 for two years. What is the price of a two-year bond with a 6% annual coupon, per 100 of face value?
-+ {{= 6*0.975+106*0.943 ; 2}} | 6 × 0,9750 + 106 × 0,9430.
++ {{= 6*0.975+106*0.943 ; 2}} | Chaque flux est multiplié par le facteur de sa date : 6 × 0,9750 + 106 × 0,9430.
 - {{= 112*0.943 ; 2}} | Ce calcul reporte le premier coupon à la deuxième année.
 - {{= 106*0.943 ; 2}} | Ce calcul oublie le premier coupon.
 - {{= 3*0.975+103*0.943 ; 2}} | Le coupon est annuel : 6, et non 3.
@@ -605,7 +605,7 @@ Discount factors are 0.9750 for one year and 0.9430 for two years. What is the p
 # V10
 {{let d = 0.955}}
 The one-year discount factor is 0.9550. What is the one-year zero rate with semiannual compounding?
-+ {{= 2*((1/d)**0.5-1)*100 ; 2}}% | 2 × [(1 ÷ 0,955)^1/2^ − 1].
++ {{= 2*((1/d)**0.5-1)*100 ; 2}}% | On cherche le taux d'un semestre, appliqué deux fois, puis on le double : 2 × [(1 ÷ 0,955)^1/2^ − 1].
 - {{= (1/d-1)*100 ; 2}}% | C'est le taux en composition annuelle.
 - {{= (1-d)*100 ; 2}}% | C'est un taux d'escompte.
 - {{= ((1/d)**0.5-1)*100 ; 2}}% | C'est le taux d'une demi-année, à multiplier par deux.
@@ -619,14 +619,14 @@ A bond's coupon rate is lower than its yield to maturity. If the yield stays con
 
 # V11
 An investor buys a bond at 101.50, receives a coupon of 4.00 and sells it one year later at 100.20. What is the gross realized return?
-+ {{= (104.2/101.5-1)*100 ; 2}}% | (100,20 + 4,00) ÷ 101,50 − 1.
++ {{= (104.2/101.5-1)*100 ; 2}}% | Ce que l'on a en fin d'année, coupon compris, rapporté au prix d'achat : (100,20 + 4,00) ÷ 101,50 − 1.
 - {{= 4/101.5*100 ; 2}}% | Ce calcul oublie la baisse du prix.
 - {{= (100.2/101.5-1)*100 ; 2}}% | Ce calcul oublie le coupon.
 - {{= (104.2/100.2-1)*100 ; 2}}% | On divise par le prix d'achat.
 
 # V12
 A bond priced at 98.40 falls to 97.15 when yields rise by 20 basis points and rises to 99.70 when they fall by 20 basis points. What is its effective duration?
-+ {{= (99.7-97.15)/(2*98.4*0.002) ; 2}} | (99,70 − 97,15) ÷ (2 × 98,40 × 0,002).
++ {{= (99.7-97.15)/(2*98.4*0.002) ; 2}} | On divise l'écart entre les deux prix par deux fois le mouvement et par le prix : (99,70 − 97,15) ÷ (2 × 98,40 × 0,002).
 - {{= (99.7-97.15)/(98.4*0.002) ; 2}} | Il manque la division par deux.
 - {{= (99.7-98.4)/(2*98.4*0.002) ; 2}} | On utilise les deux prix extrêmes.
 - {{= (99.7-97.15)/(2*98.4*0.02) ; 2}} | Vingt points de base font 0,002.
@@ -634,7 +634,7 @@ A bond priced at 98.40 falls to 97.15 when yields rise by 20 basis points and ri
 # V12
 A portfolio worth USD 150 million has a duration of 5.4 and a convexity of 38. Yields fall by 50 basis points. What is the approximate change in value?
 {{let r = 5.4*0.005+0.5*38*0.005**2}}
-+ USD {{= 150*r ; 2}} million | 150 × (5,4 × 0,005 + ½ × 38 × 0,005²).
++ USD {{= 150*r ; 2}} million | Les taux baissent : la duration et la convexité font toutes deux gagner. 150 × (5,4 × 0,005 + ½ × 38 × 0,005²).
 - USD {{= -150*r ; 2}} million | Une baisse des taux fait monter le prix.
 - USD {{= 150*(5.4*0.005-0.5*38*0.005**2) ; 2}} million | La convexité positive s'ajoute au gain.
 - USD {{= 150*(5.4*0.05+0.5*38*0.05**2) ; 2}} million | Cinquante points de base font 0,005.
@@ -651,7 +651,7 @@ A portfolio is hedged so that its total DV01 is zero, using a single 5-year bond
 A stock at USD 40 will move up by 12% or down by 10% over six months. The continuous risk-free rate is 4%. What is the value of a six-month European put with a strike of USD 41?
 + USD {{= exp(-0.02)*(1-p)*5 ; 2}} | p = (e^0,02^ − 0,90) ÷ 0,22 = {{= p ; 4}} ; le *put* rapporte 41 − 36 = 5 en cas de baisse.
 - USD {{= exp(-0.02)*p*5 ; 2}} | On a utilisé la probabilité de hausse.
-- USD {{= (1-p)*5 ; 2}} | Il manque l'actualisation.
+- USD {{= (1-p)*5 ; 2}} | Le gain n'arrive que dans six mois : il manque l'actualisation, e^−0,02^.
 - USD {{= exp(-0.02)*0.5*5 ; 2}} | La probabilité risque-neutre n'est pas de 50 %.
 
 # V14
@@ -665,13 +665,13 @@ When pricing an option on a futures contract with a binomial tree, the risk-neut
 In the Black-Scholes-Merton formula, N(d~2~) can be interpreted as:
 + the risk-neutral probability that the call is exercised. | C'est la probabilité que S~T~ dépasse K dans le monde risque-neutre.
 - the actual probability that the call is exercised. | Elle dépendrait du rendement attendu de l'action.
-- the sensitivity of the call price to volatility. | C'est le *vega*.
-- the number of shares needed to hedge the call. | C'est N(d~1~).
+- the sensitivity of the call price to volatility. | La sensibilité à la volatilité s'appelle le *vega*.
+- the number of shares needed to hedge the call. | Le nombre d'actions de la couverture est le delta, N(d~1~).
 
 # V15
 {{let b = BS({S:80,K:85,r:0.03,sigma:0.3,T:1})}}
 A non-dividend-paying stock trades at USD 80. A one-year European call has a strike of USD 85, volatility is 30% and the continuous risk-free rate is 3%. Given N(0.0479) = {{= N(0.0479) ; 4}} and N(−0.2521) = {{= N(-0.2521) ; 4}}, what is the call price?
-+ USD {{= b.call ; 2}} | 80 N(d~1~) − 85 e^−0,03^ N(d~2~).
++ USD {{= b.call ; 2}} | Ce que l'on reçoit moins ce que l'on paie, actualisé : 80 N(d~1~) − 85 e^−0,03^ N(d~2~).
 - USD {{= b.put ; 2}} | C'est le prix du *put*.
 - USD {{= 80*N(0.0479)-85*N(-0.2521) ; 2}} | Il manque l'actualisation du prix d'exercice.
 - USD {{= 80*N(0.0479)-80*N(-0.2521) ; 2}} | Le second terme utilise le prix d'exercice actualisé, pas le cours.
@@ -681,7 +681,7 @@ A trader has sold 50 call contracts, each on 100 shares, with a delta of 0.44. W
 + Buy {{= 2200 ; 0}} shares | Son delta est de −5 000 × 0,44.
 - Sell {{= 2200 ; 0}} shares | Cela doublerait son exposition à la hausse.
 - Buy {{= 5000 ; 0}} shares | Ce calcul suppose un delta de 1.
-- Buy {{= 2800 ; 0}} shares | Ce calcul utilise 1 − 0,44.
+- Buy {{= 2800 ; 0}} shares | 1 − 0,44 est le delta d'un *put*, au signe près ; ici, on a vendu des *calls*.
 
 # V16
 A delta-neutral portfolio has a large positive gamma. What is most likely true about its theta?
@@ -693,8 +693,8 @@ A delta-neutral portfolio has a large positive gamma. What is most likely true a
 # V13
 What do key rate 01s measure?
 + The change in value when one point of the yield curve moves. | On déplace un seul taux clé, et l'effet s'estompe jusqu'au suivant.
-- The change in value when the whole curve moves in parallel. | C'est la DV01 ordinaire.
-- The change in value when implied volatility rises by 1%. | C'est le *vega*.
+- The change in value when the whole curve moves in parallel. | Quand toute la courbe bouge ensemble, on mesure la DV01 ordinaire.
+- The change in value when implied volatility rises by 1%. | L'effet de la volatilité sur une option s'appelle le *vega*.
 - The change in value when one day passes and rates are stable. | C'est un effet de portage, ou le thêta d'une option.
 
 # V16

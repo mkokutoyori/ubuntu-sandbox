@@ -379,7 +379,7 @@ Ici, presque toutes les questions demandent **la prochaine étape**. Avant de r�
 
 **A** : Il évalue si l'action répond au risque.\
 **C** : Il répond de la qualité de la mission, pas des actions.\
-**D** : Il surveille l'avancement.
+**D** : Le comité d'audit surveille l'avancement des actions ; il ne les choisit pas et ne les réalise pas.
 :::
 
 ::: exam-answer
@@ -410,7 +410,7 @@ Ici, presque toutes les questions demandent **la prochaine étape**. Avant de r�
 **Question 17, réponse A** *(E4, Norme 11.3)*. Avant toute diffusion à l'extérieur, il prend conseil, sauf si la loi en dispose autrement.
 
 **B** : Une diffusion externe est possible, dans un cadre précis.\
-**C** : Il n'a pas ce pouvoir.\
+**C** : La diffusion d'un rapport à l'extérieur ne dépend pas de l'auditeur qui l'a écrit.\
 **D** : La décision de diffuser n'est pas encore prise.
 :::
 

@@ -1,12 +1,24 @@
 ## TP : le portefeuille de Camille
 
-Camille revient avec une nouvelle : elle vient d'hériter de 60 000 euros en actions de l'entreprise où elle travaille. « C'est une société formidable, je la connais bien ! » Prenez deux minutes. Qu'allez-vous lui dire ?
+La politique d'investissement de Camille est signée. Quelques semaines plus tard, elle rappelle son conseiller. Elle vient d'hériter de 60 000 € en actions, et ce sont justement les actions de l'entreprise où elle travaille.
+
+« C'est une société formidable, je la connais bien ! Je vais tout garder. »
+
+Avant de lire la suite, prenez deux minutes et une feuille. Que lui répondriez-vous ? Cherchez dans les chapitres 87, 90 et 91.
 
 ::: info
-**Une réponse possible.** Son salaire et son épargne dépendent maintenant de la **même** entreprise : le risque spécifique est énorme, et il n'est pas payé. Trois biais parlent à sa place : l'**illusion de contrôle** (« je la connais »), la **dotation** (« c'est à moi ») et l'**effet de halo** (belle société = bon placement). Proposition : vendre par étapes, selon un calendrier écrit et la fiscalité, puis mettre l'**IPS** à jour, car sa richesse et sa capacité de risque ont changé.
+**Une réponse possible**
+
+**Le problème.** Camille possède maintenant 160 000 €, dont 60 000 dans une seule entreprise, soit 37,5 % de son épargne. C'est aussi cette entreprise qui lui verse son salaire. Si elle fait faillite, Camille perd les deux le même jour. Or ce risque est spécifique : il disparaîtrait en diversifiant, et le marché ne la paie donc pas pour le porter (chapitre 87).
+
+**Les biais.** « Je la connais bien » exprime une **illusion de contrôle** : travailler dans une société ne permet pas d'en maîtriser le cours. « Une société formidable » fait penser à l'**effet de halo** : une bonne entreprise n'est pas toujours un bon placement. Enfin, elle aurait sûrement refusé d'acheter 60 000 € de ces actions avec son propre argent. Si elle les garde, c'est aussi parce qu'elles sont à elle : c'est l'**effet de dotation** (chapitre 91).
+
+**La proposition.** Vendre par étapes, à des dates fixées à l'avance, en tenant compte des impôts et des règles qui s'appliquent aux salariés de l'entreprise. Réinvestir l'argent selon l'allocation prévue. Puis relire la politique d'investissement, car sa richesse a changé, et peut-être aussi sa capacité à prendre du risque (chapitre 90).
 :::
 
-**Seize questions**, **24 minutes**.
+Si vous avez trouvé le problème de concentration et au moins un biais, c'est déjà très bien.
+
+Voici maintenant **seize questions**, à faire en **24 minutes**. Elles couvrent toute la partie, du chapitre 86 au chapitre 92.
 
 ::: exam-question
 **Question 1.** Un investisseur neutre au risque doit choisir entre A (8 %, σ de 25 %) et B (7 %, σ de 5 %). Que prend-il ?
@@ -146,7 +158,7 @@ Camille revient avec une nouvelle : elle vient d'hériter de 60 000 euros en act
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(P1)*. √(0,5² × 20² × 2).
+**Question 2, réponse A** *(P1)*. La corrélation étant nulle, le terme croisé disparaît : √(0,5² × 20² + 0,5² × 20²) = √200.
 
 **B** : Ce serait le cas avec une corrélation de 1.\
 **C** : On a divisé par deux au lieu de diviser par √2.
@@ -160,14 +172,14 @@ Camille revient avec une nouvelle : elle vient d'hériter de 60 000 euros en act
 :::
 
 ::: exam-answer
-**Question 4, réponse C** *(P2)*. 0,018 ÷ 0,015.
+**Question 4, réponse C** *(P2)*. Le bêta est la covariance avec le marché, divisée par la variance du marché : 0,018 ÷ 0,015.
 
 **A** : Le rapport est inversé.\
 **B** : On a soustrait au lieu de diviser.
 :::
 
 ::: exam-answer
-**Question 5, réponse B** *(P2)*. 0,4 × 0,5 + 0,4 × 1,5 + 0,2 × 0.
+**Question 5, réponse B** *(P2)*. On pondère les bêtas par les parts. Celui des bons du Trésor est nul : 0,4 × 0,5 + 0,4 × 1,5 + 0,2 × 0.
 
 **A** : On a oublié la part sans risque.\
 **C** : On a fait la moyenne simple des trois bêtas.
@@ -188,7 +200,7 @@ Camille revient avec une nouvelle : elle vient d'hériter de 60 000 euros en act
 :::
 
 ::: exam-answer
-**Question 8, réponse A** *(P3)*. (10 − 2,5) ÷ 1,25.
+**Question 8, réponse A** *(P3)*. On divise le rendement au-dessus du taux sans risque par le bêta : (10 − 2,5) ÷ 1,25.
 
 **B** : On a oublié de retirer le taux sans risque.\
 **C** : On a multiplié par le bêta.
@@ -237,7 +249,7 @@ Camille revient avec une nouvelle : elle vient d'hériter de 60 000 euros en act
 :::
 
 ::: exam-answer
-**Question 15, réponse B** *(P7)*. Il force à choisir où prendre le risque.
+**Question 15, réponse B** *(P7)*. La limite totale est partagée entre les équipes. Celle qui veut plus de risque doit en obtenir d'une autre.
 
 **A** : Rien à voir avec un budget de rémunération.\
 **C** : Aucune mesure ne garantit un maximum.
@@ -249,3 +261,13 @@ Camille revient avec une nouvelle : elle vient d'hériter de 60 000 euros en act
 **A** : Il vient de la difficulté à vendre sans décote.\
 **B** : Il vient des mouvements de prix.
 :::
+
+### Que faire de votre score ?
+
+| Score | Ce que cela veut dire |
+|:-----:|-----------------------|
+| 13 à 16 | Vous maîtrisez cette partie. Continuez. |
+| 9 à 12 | Regardez le code de chaque erreur : P1 et P2 renvoient aux chapitres 86 et 87, P3 au 88, P5 au 90, P6 au 91, P7 au 92. |
+| 0 à 8 | Relisez les chapitres 87 et 90 en priorité, puis refaites la série dans une semaine. |
+
+Dix des onze parties prévues sont derrière vous, et toutes parlaient d'argent, de prix et de risque. Il manque pourtant une question. Camille ne sait pas vérifier ce que fait son conseiller. Pourquoi lui confierait-elle ses économies ? La partie suivante parle de la confiance, et des règles écrites pour la mériter.

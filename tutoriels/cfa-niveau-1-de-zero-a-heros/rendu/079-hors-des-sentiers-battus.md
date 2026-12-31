@@ -41,7 +41,7 @@ Le fonds est le plus souvent une **société en commandite** (chapitre 40). Le g
 
 La caisse promet 10 millions. Elle ne les verse pas tout de suite, car le gérant n'a encore rien à acheter. Sa promesse s'appelle le **capital engagé** (*committed capital*). Quand il trouve une entreprise, il lui demande par exemple 2 millions : c'est un **appel de capital** (*capital call*, ou *drawdown*). L'argent promis mais pas encore appelé porte un surnom, la « poudre sèche » (*dry powder*).
 
-Le contrat signé par tous est le *limited partnership agreement*. Un gros investisseur obtient parfois des conditions particulières, dans une lettre séparée (*side letter*). Il peut y demander la clause de la **nation la plus favorisée** (*most-favored nation*) : si un autre obtient de meilleures conditions, il les aura aussi.
+Le contrat signé par tous est le *limited partnership agreement*. Tout le monde n'obtient pourtant pas les mêmes conditions. Une grande caisse qui promet 200 millions demande des frais de 1,5 % au lieu de 2, et le gérant accepte dans une lettre séparée (*side letter*). La caisse de Nadia peut s'en protéger. Elle fait ajouter la clause de la **nation la plus favorisée** (*most-favored nation*) : si un autre investisseur obtient de meilleures conditions, elle peut les demander aussi.
 
 ### Que veut dire « 2 et 20 » ?
 
@@ -89,7 +89,7 @@ Au-dessus, il existe deux versions. Prenons 100 millions investis, qui deviennen
 **Question 3.** Un investisseur institutionnel participe directement à une acquisition, aux côtés d'un fonds dont il est déjà client. Comment s'appelle cette méthode ?
 
 **A.** Un co-investissement\
-**B.** Un fonds de fonds\
+**B.** Un simple engagement dans le fonds\
 **C.** Un investissement direct pur
 :::
 
@@ -101,7 +101,7 @@ Au-dessus, il existe deux versions. Prenons 100 millions investis, qui deviennen
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(L1)*. 20 % × (30 − 20).
+**Question 2, réponse B** *(L1)*. Avec un seuil dur, la commission porte seulement sur le gain qui dépasse 10 % de 200 : 20 % × (30 − 20).
 
 **A** : On a pris 20 % du seuil au lieu de l'excédent.\
 **C** : On a pris 20 % de tout le gain, comme avec un seuil souple.
@@ -110,7 +110,7 @@ Au-dessus, il existe deux versions. Prenons 100 millions investis, qui deviennen
 ::: exam-answer
 **Question 3, réponse A** *(L1)*. Il réduit les frais et apprend le métier.
 
-**B** : Il regroupe des parts de plusieurs fonds.\
+**B** : Il laisserait le gérant choisir seul, et ne porterait pas sur une opération précise.\
 **C** : Il se ferait sans le fonds.
 :::
 

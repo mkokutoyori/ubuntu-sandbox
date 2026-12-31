@@ -64,11 +64,19 @@ export interface PolicyRouteProbe {
   readonly sourcePort: number;
   readonly destinationPort: number;
   readonly tos?: number;
+  readonly icmpType?: number;
+  readonly icmpCode?: number;
+}
+
+export interface SteeredMark {
+  readonly dscp?: number;
+  readonly dontFragment?: boolean;
 }
 
 export interface PolicyRouteDecision {
-  readonly route: PolicyRoute;
-  readonly action: PolicyRouteAction;
+  readonly route: Pick<PolicyRoute, 'id'>;
+  readonly action: PolicyRouteAction | 'discard';
+  readonly mark?: SteeredMark;
   readonly outputDevice?: string;
   readonly gateway?: string;
 }

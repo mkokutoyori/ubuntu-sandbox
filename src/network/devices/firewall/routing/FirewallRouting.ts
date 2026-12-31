@@ -5,7 +5,7 @@ import {
   IPAddress, MACAddress, RIP_METRIC_INFINITY, SubnetMask,
   type EthernetFrame, type IPv4Packet, type RIPPacket,
 } from '../../../core/types';
-import { inSameSubnet, ipToUint32, networkAddress } from '../../../core/ip';
+import { inSameSubnet, ipToUint32, isMulticastIpv4, networkAddress } from '../../../core/ip';
 import type { OSPFEngine } from '../../../ospf/OSPFEngine';
 import type { OSPFInterface, OSPFPacket } from '../../../ospf/types';
 
@@ -16,7 +16,7 @@ import {
   type AccessList, type PrefixList,
 } from './AccessList';
 import { IpPrefixListStore } from '../../router/policy/IpPrefixList';
-import { RoutePolicyStore } from '../../router/policy/RoutePolicy';
+import { RoutePolicyStore, type RoutePolicyApply } from '../../router/policy/RoutePolicy';
 import { AsPathListStore } from '../../router/policy/AsPathList';
 import { CommunityListStore } from '../../router/policy/CommunityList';
 import type { IEventBus } from '../../../../events/EventBus';
@@ -32,7 +32,7 @@ import type { EigrpPacket } from '../../../eigrp/packets';
 import { FirewallOspf, highestAddress } from './FirewallOspf';
 import { FirewallOspf6, type FirewallOspf6Deps } from './FirewallOspf6';
 import type { FirewallRoute } from '../l3/RouteTable';
-import { redistributableRoutes } from './redistribution';
+import { redistributableRoutes, type RedistributableRoute } from './redistribution';
 
 export interface RoutingPortFacts {
   readonly name: string;
@@ -64,6 +64,7 @@ export interface FirewallRoutingDeps {
   readonly withdrawRoute: (source: RoutingSource, network: string, mask: string) => void;
   readonly removeRoutes: (source: RoutingSource) => void;
   readonly resolvedMac: (ip: string, iface: string) => MACAddress | undefined;
+  readonly nextHopTowards: (ip: string) => { readonly iface: string; readonly nextHop: string; readonly route?: FirewallRoute } | undefined;
   readonly tcp: () => TcpStack;
   readonly egressToward?: (ip: string) => { localIp: string; localIface: string } | null;
   readonly listenBgp: (accept: (socket: TcpSocket) => void) => void;
@@ -121,6 +122,7 @@ export class FirewallRouting {
       bus: deps.bus,
       tcp: deps.tcp,
       egressToward: deps.egressToward,
+      nextHopTowards: deps.nextHopTowards,
       ports: deps.ports,
       connectedRoutes: deps.connectedRoutes,
       selectedRoutes: deps.selectedRoutes,
@@ -135,6 +137,7 @@ export class FirewallRouting {
       },
       listen: deps.listenBgp,
       prefixLists: () => this.prefixLists,
+      judgeRoute: (name, route) => this.judgeRoute(name, route),
       routePolicies: () => this.routePolicies,
       asPathLists: () => this.asPathLists,
       communityLists: () => this.communityLists,
@@ -149,6 +152,7 @@ export class FirewallRouting {
       routesOfProcess: (processId) => this.ospfRoutesOf(processId),
       replaceRoutes: (routes) => { deps.replaceRoutes('eigrp', routes); },
       removeRoutes: () => { deps.removeRoutes('eigrp'); },
+      judgeRoute: (name, route) => this.judgeRoute(name, route),
       routesChanged: () => { this.redistributeAfterChangeOf('eigrp'); },
     });
     this.ospf6Service = new FirewallOspf6({
@@ -217,7 +221,7 @@ export class FirewallRouting {
     for (const entry of config.redistribute) {
       const source = sources.find(candidate => candidate === entry.source);
       if (source === undefined) continue;
-      if (entry.processId === undefined && entry.keepsMetric !== true) engine.setRedistribution(source, entry.metric === 0 ? undefined : entry.metric, entry.routeMap);
+      if (entry.processId === undefined && entry.keepsMetric !== true && entry.routeMap === undefined) engine.setRedistribution(source, entry.metric === 0 ? undefined : entry.metric);
       else engine.setRedistributionSeed(source, ({ network, mask }) => this.ripMetricOf(entry, network.toString(), mask.toString()));
     }
     this.redistributeAfterChangeOf('rip');
@@ -228,7 +232,9 @@ export class FirewallRouting {
     const route = redistributableRoutes(entry, { selectedRoutes: this.deps.selectedRoutes, routesOfProcess: (processId) => this.ospfRoutesOf(processId) })
       .find((candidate) => candidate.network === network && candidate.mask === mask);
     if (route === undefined) return null;
-    const metric = entry.keepsMetric === true ? route.metric ?? 0 : entry.metric;
+    const applied = entry.routeMap === undefined ? {} : this.judgeRoute(entry.routeMap, route);
+    if (applied === null) return null;
+    const metric = applied.cost ?? (entry.keepsMetric === true ? route.metric ?? 0 : entry.metric);
     return Math.min(Math.max(metric, 1), RIP_METRIC_INFINITY);
   }
 
@@ -248,11 +254,12 @@ export class FirewallRouting {
   ospfProcess(processId = SINGLE_OSPF_PROCESS): FirewallOspf {
     const known = this.ospfProcesses.get(processId);
     if (known !== undefined) return known;
-    const { deviceId, bus, ports, selectedRoutes, sendFrame, resolvedMac, ensureBfdSession } = this.deps;
+    const { deviceId, bus, ports, selectedRoutes, sendFrame, resolvedMac, ensureBfdSession, sendArpAware, nextHopTowards } = this.deps;
     const created = new FirewallOspf({
-      processId, deviceId, bus, ports, selectedRoutes, sendFrame, resolvedMac, ensureBfdSession,
-      routeMapPermits: (name, network, mask) => this.routeMapPermits(name, network, mask),
+      processId, deviceId, bus, ports, selectedRoutes, sendFrame, resolvedMac, ensureBfdSession, sendArpAware, nextHopTowards,
+      judgeRoute: (name, route) => this.judgeRoute(name, route),
       inboundFilterPermits: (name, network, mask) => this.inboundFilterPermits(name, network, mask),
+      prefixListPermits: (name, network, mask) => this.prefixListPermits(name, network, mask),
       routesOfProcess: (other) => this.ospfRoutesOf(other),
       routesChanged: () => {
         this.installOspfRoutes();
@@ -291,10 +298,21 @@ export class FirewallRouting {
 
   getPrefixLists(): IpPrefixListStore { return this.prefixLists; }
 
+  getAsPathLists(): AsPathListStore { return this.asPathLists; }
+
+  getCommunityLists(): CommunityListStore { return this.communityLists; }
+
   getRoutePolicies(): RoutePolicyStore { return this.routePolicies; }
 
   routeMapPermits(name: string, network: string, mask: string): boolean {
     return this.routePolicyPermits(name, network, maskPrefixLength(mask));
+  }
+
+  judgeRoute(name: string, { network, mask, nextHop, iface, metric, routeType }: RedistributableRoute): RoutePolicyApply | null {
+    const verdict = this.routePolicies.get(name)?.evaluate(
+      { network, prefixLength: maskPrefixLength(mask), asPath: [], communities: [], nextHop, iface, metric, routeType },
+      this.prefixLists, this.asPathLists, this.communityLists);
+    return verdict === undefined || verdict.action === 'deny' ? null : verdict.apply ?? {};
   }
 
   private routePolicyPermits(name: string, network: string, prefixLength: number): boolean {
@@ -489,6 +507,18 @@ export class FirewallRouting {
       .filter(({ processId, route }) => best.get(`${route.network}/${route.mask}`)?.processId === processId)
       .map(({ route }) => route));
   }
+
+  private prefixListPermits(name: string, network: string, mask: string): boolean {
+    const list = this.prefixLists.get(name);
+    return list === undefined || list.evaluate(network, maskPrefixLength(mask)) === 'permit';
+  }
+
+  hears(packet: IPv4Packet): boolean {
+    const destination = packet.destinationIP.toString();
+    return isMulticastIpv4(destination) || this.deps.ports().some((port) => port.ip === destination);
+  }
+
+  refreshOspfPolicies(): void { for (const process of this.ospfProcesses.values()) process.refreshPolicies(); }
 
   private inboundFilterPermits(named: string, network: string, mask: string): boolean {
     const length = maskPrefixLength(mask);

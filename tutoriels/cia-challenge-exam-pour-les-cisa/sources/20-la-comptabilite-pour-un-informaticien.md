@@ -16,14 +16,24 @@ Actif = Passif exigible (dettes) + Capitaux propres
 - les **dettes** (*liabilities*) : ce qu'elle **doit** ;
 - les **capitaux propres** (*equity*) : ce qui reste aux propriétaires.
 
-Lucas ouvre un salon de thé. Il apporte 10 000 et emprunte 5 000 : le salon a 15 000 en banque. Actif 15 000 = dettes 5 000 + capitaux propres 10 000. Il achète un four à 3 000, payé comptant : la banque baisse de 3 000, le matériel monte de 3 000. Le total n'a pas bougé. L'égalité tient.
+Lucas ouvre un salon de thé. Suivons ses trois premières opérations.
 
-C'est la **partie double** : chaque opération s'écrit au moins deux fois, une fois au **débit**, une fois au **crédit**, pour le même montant.
+| Opération | Actif | Dettes | Capitaux propres |
+|---|---|---|---|
+| il apporte 10 000 de sa poche | banque 10 000 | 0 | 10 000 |
+| il emprunte 5 000 à la banque | banque 15 000 | 5 000 | 10 000 |
+| il achète un four à 3 000, payé comptant | banque 12 000 + four 3 000 | 5 000 | 10 000 |
+
+À chaque ligne, l'actif est égal à la somme des deux autres colonnes. L'emprunt a fait grossir l'actif **et** les dettes : Lucas a plus d'argent, mais il n'est pas plus riche. L'achat du four n'a changé aucun total : l'argent est devenu un four.
+
+Chaque opération touche donc au moins deux comptes. C'est la **partie double**. On écrit le montant une fois au **débit** d'un compte, une fois au **crédit** d'un autre. Ces deux mots ne veulent dire ni « bien » ni « mal » : ce sont les noms de la colonne de gauche et de la colonne de droite. La règle est une convention :
 
 | Compte | Augmente au… | Diminue au… |
 |--------|--------------|-------------|
 | Actif, charges | débit | crédit |
 | Dettes, capitaux propres, produits | crédit | débit |
+
+Appliquons-la au four. Le compte « matériel » est un actif qui augmente : 3 000 au débit. Le compte « banque » est un actif qui diminue : 3 000 au crédit. Et quand un client paie son thé 5 en espèces, la caisse augmente (5 au débit) et les ventes, qui sont un produit, augmentent aussi (5 au crédit). Dans les deux cas, le total des débits est égal au total des crédits. Si ce n'est pas le cas, il y a une erreur : voilà la contrainte d'intégrité.
 
 ::: warning
 « Débit = perte, crédit = gain » : oubliez votre relevé bancaire ! Sur ce relevé, c'est la **banque** qui écrit, de son point de vue. Votre argent est une dette pour elle, donc elle le note au crédit.
@@ -38,30 +48,49 @@ On range l'actif et les dettes par **durée**. La frontière est à un an, en g�
 | **Actif** | trésorerie, créances clients, stocks, charges payées d'avance | immobilisations (*fixed assets*) : bâtiments, matériel ; brevets, logiciels ; placements durables |
 | **Dettes** | fournisseurs, salaires et impôts à payer, part de l'emprunt due dans l'année | emprunts à plus d'un an, obligations émises |
 
-Le **fonds de roulement** (*working capital*) est la différence entre l'actif à court terme et les dettes à court terme. Positif, l'entreprise peut payer ce qui arrive. Négatif, il faudra trouver de l'argent.
+À quoi sert cette frontière ? À répondre à une question de survie : Lucas pourra-t-il payer ses factures des prochains mois ? On compare ce qui va devenir de l'argent bientôt avec ce qu'il faudra payer bientôt.
+
+- Il a 12 000 en banque et 1 500 de farine en stock : son actif à court terme est de 13 500. Le four n'y est pas, car Lucas ne compte pas le vendre pour payer son loyer.
+- Il doit 1 500 au meunier et 500 de loyer : ses dettes à court terme sont de 2 000. L'emprunt n'y est pas, car il se rembourse dans plusieurs années.
+- Différence : 13 500 − 2 000 = **11 500**.
+
+Cette différence s'appelle le **fonds de roulement** (*working capital*). Ici, il est positif : Lucas peut voir venir. S'il n'avait plus que 200 en banque, son actif à court terme serait de 1 700 pour 2 000 à payer. Le fonds de roulement serait de −300, et il lui faudrait trouver de l'argent.
 
 ### Les trois états, et le film
 
 - Le **bilan** (*balance sheet*) est une **photo**, à une date.
 - Le **compte de résultat** (*income statement*) est un **film** : ce qu'on a gagné (*revenues*) et dépensé (*expenses*) pendant une période.
-- Le **tableau des flux de trésorerie** (*cash flow statement*) suit l'**argent** : exploitation, investissement, financement.
+- Le **tableau des flux de trésorerie** (*cash flow statement*) suit l'**argent** qui entre et qui sort, rangé en trois origines : l'**exploitation** (les thés vendus, la farine payée), l'**investissement** (l'achat du four) et le **financement** (l'emprunt, l'apport de Lucas).
 
 ::: question
 Si le film est bénéficiaire, l'entreprise a forcément de l'argent ?
 :::
 
-Eh non, et c'est la surprise du chapitre. On enregistre une vente quand elle est **réalisée**, pas quand elle est payée. C'est la comptabilité d'**engagement** (*accrual basis*). Une entreprise peut afficher un magnifique bénéfice et ne plus pouvoir payer ses salaires, parce que ses clients ne règlent pas.
+Eh non, et c'est la surprise du chapitre. Regardez trois opérations de Lucas, au mois de décembre :
+
+1. Il livre pour 1 000 de gâteaux à un hôtel, qui paiera en février. Le travail est fait : la vente compte **en décembre**, alors qu'aucun argent n'est entré. Lucas inscrit une **créance** : l'hôtel lui doit 1 000.
+2. Une cliente lui verse 600 pour un anniversaire qu'il préparera en février. L'argent est là, mais il n'a encore rien fait. Ce n'est **pas une vente** : il doit à cette cliente un anniversaire. Il inscrit donc une **dette** de 600, qui deviendra une vente en février.
+3. Il paie d'avance 2 400 de loyer pour l'année suivante. Ce n'est pas une charge de cette année : il possède le droit d'occuper le local l'an prochain. Il inscrit un **actif**, la **charge payée d'avance** (*prepaid expense*).
+
+On enregistre donc une vente quand elle est **réalisée**, pas quand elle est payée, et une charge quand elle est **consommée**. C'est la comptabilité d'**engagement** (*accrual basis*).
+
+La conséquence intéresse beaucoup l'auditeur. Une entreprise peut afficher un magnifique bénéfice et ne plus pouvoir payer ses salaires, parce que ses clients ne règlent pas. Et celui qui veut embellir son année peut inscrire tout de suite les 600 de l'anniversaire en ventes : le bénéfice est alors trop haut, et les dettes sont trop basses.
 
 ### L'usure des choses
 
-Le four à 3 000 durera cinq ans. Il serait absurde de compter 3 000 de charges cette année et zéro les suivantes. On répartit : c'est l'**amortissement** (*depreciation*). En méthode linéaire, 3 000 ÷ 5 = **600 par an**. Après deux ans, le four vaut 1 800 dans les livres : c'est sa **valeur nette comptable** (*book value*).
+Le four à 3 000 durera cinq ans. Il serait absurde de compter 3 000 de charges cette année et zéro les suivantes. On répartit : c'est l'**amortissement** (*depreciation*). Si l'on compte la même somme chaque année (méthode **linéaire**), 3 000 ÷ 5 = **600 par an**. Après deux ans, le four vaut 3 000 − 2 × 600 = 1 800 dans les livres : c'est sa **valeur nette comptable** (*book value*).
+
+Deux questions pratiques complètent l'exemple :
+
+- *Et si Lucas compte revendre le four 500 au bout de cinq ans ?* Il n'en consomme que 2 500. On répartit donc (3 000 − 500) ÷ 5 = **500 par an**. Les 500 de la fin s'appellent la **valeur résiduelle** (*salvage value*).
+- *Et s'il le vend 2 000 au bout de deux ans, alors qu'il vaut 1 800 dans les livres ?* Il reçoit 2 000 d'argent et perd un bien de 1 800. Il n'a gagné que la différence : **200**. C'est ce gain, et non le prix de vente, qui augmente ses capitaux propres.
 
 Dépense ou investissement ? Voilà une question d'audit classique :
 
 - une **charge** (*expense*) est consommée tout de suite : réparer le four ;
 - un **investissement** (*capital expenditure*) sert plusieurs années : acheter le four.
 
-Le dirigeant qui veut embellir son résultat est tenté d'inscrire des réparations comme des investissements. La charge disparaît, le bénéfice monte. Gardez cette idée pour le chapitre 22.
+Le dirigeant qui veut embellir son résultat est tenté d'inscrire des réparations comme des investissements. Supposons 1 000 de réparations, et un bénéfice de 4 000 une fois cette charge comptée. En les inscrivant avec le matériel, il fait disparaître la charge : le bénéfice affiché passe à 5 000 (un peu moins, une fois l'amortissement retiré), et l'actif gagne 1 000 qui n'existent pas. Gardez cette idée pour le chapitre 22.
 
 ### Les stocks
 
@@ -75,20 +104,51 @@ On vend une baguette : laquelle a-t-on vendue, celle d'hier ou celle de ce matin
 
 Exemple : on achète 10 unités à 5, puis 10 unités à 7. On en vend 10. Avec PEPS, elles ont coûté 50 ; avec DEPS, 70 ; en moyenne, 60. Le **même** commerce, trois bénéfices. Les normes internationales (IFRS) interdisent DEPS ; les règles américaines l'acceptent.
 
-Une erreur sur le stock final se propage au résultat : stock final **surévalué**, coût des ventes trop bas, bénéfice **trop élevé**. Et l'an prochain, l'effet s'inverse.
+Pourquoi l'auditeur s'intéresse-t-il autant au comptage de fin d'année ? Parce que le stock final sert à calculer le bénéfice. Lucas ne note pas la farine à chaque gâteau. En fin d'année, il fait ce calcul : ce que j'avais, plus ce que j'ai acheté, moins ce qui reste, c'est ce que j'ai utilisé.
+
+| | Comptage exact | Stock final surévalué de 500 |
+|---|---|---|
+| stock au 1ᵉʳ janvier | 1 000 | 1 000 |
+| + achats de l'année | 5 000 | 5 000 |
+| − stock au 31 décembre | 2 000 | **2 500** |
+| = **coût des ventes** | 4 000 | **3 500** |
+| ventes | 9 000 | 9 000 |
+| ventes − coût des ventes | 5 000 | **5 500** |
+
+En comptant 500 de farine qui n'existe pas, Lucas affiche 500 de bénéfice en trop. Stock final **surévalué**, coût des ventes trop bas, bénéfice **trop élevé** : les trois vont toujours ensemble. L'an prochain, l'effet s'inverse, car il commencera l'année avec un stock trop haut.
 
 ### Les créances
 
-Tous les clients ne paieront pas. On enregistre une **provision pour créances douteuses** (*allowance for doubtful accounts*). L'outil de l'auditeur est la **balance âgée** (*aging schedule*) : les créances classées par retard. Plus c'est vieux, moins on y croit.
+Des hôtels et des bureaux doivent 4 000 à Lucas. Peut-il compter sur ces 4 000 ? Pas tout à fait : certains ne paieront jamais. Pour estimer la perte, il classe ses créances par retard, et il applique à chaque tranche la part qu'il s'attend à perdre, d'après son expérience :
+
+| Retard | Montant dû | Part jugée perdue | Perte attendue |
+|---|---|---|---|
+| pas encore à payer | 2 500 | 1 % | 25 |
+| 1 à 30 jours | 1 000 | 5 % | 50 |
+| 31 à 90 jours | 300 | 30 % | 90 |
+| plus de 90 jours | 200 | 80 % | 160 |
+| **total** | **4 000** | | **325** |
+
+Ce tableau est une **balance âgée** (*aging schedule*). Plus une créance est vieille, moins on y croit. Les 325 sont la **provision pour créances douteuses** (*allowance for doubtful accounts*) : Lucas les compte en charge dès maintenant, et ses créances n'apparaissent plus que pour 3 675 dans son bilan.
+
+Pour l'auditeur, une provision trop faible est un signal : elle rend l'actif et le bénéfice plus beaux qu'ils ne sont.
 
 ### Les placements et le capital
 
-- Une **action** (*share*) donne une part de l'entreprise, un vote, et parfois un **dividende**, qui n'est jamais garanti.
-- Une **obligation** (*bond*) est un prêt : intérêt convenu, remboursement à l'échéance.
+Lucas veut agrandir. Il lui manque 2 000, et deux personnes proposent chacune 1 000.
 
-L'entreprise qui émet des actions augmente ses capitaux propres ; celle qui émet des obligations augmente ses dettes. Quand les taux d'intérêt du marché **montent**, la valeur des anciennes obligations, moins généreuses, **baisse**.
+- **Sa cousine** veut devenir copropriétaire. Elle reçoit une part du salon et une voix dans les décisions. Si l'année est bonne, elle touchera peut-être une part du bénéfice, le **dividende** ; si l'année est mauvaise, rien. Elle a acheté une **action** (*share*). Le salon ne lui doit rien : ses 1 000 vont dans les **capitaux propres**.
+- **Son voisin** préfère prêter. Il recevra 3 % par an, soit 30, puis ses 1 000 à la date convenue, que l'année soit bonne ou mauvaise. Il a acheté une **obligation** (*bond*). Le salon devra le rembourser : ses 1 000 vont dans les **dettes**.
 
-Le **capital** a aussi un coût : les prêteurs veulent un intérêt, les actionnaires un rendement. Un projet n'a d'intérêt que s'il rapporte plus que ce coût. C'est l'idée de la **valeur actuelle nette** (*net present value*, NPV) : on ramène les recettes futures à leur valeur d'aujourd'hui, on retire l'investissement. Positive, le projet crée de la valeur. Négative, il en détruit.
+Une obligation peut se revendre avant la fin. À quel prix ? Il reste un an au voisin : son papier rapportera 1 000 + 30 = 1 030. Entre-temps, les taux ont monté, et n'importe quelle obligation neuve rapporte maintenant 5 %. Qui paierait 1 000 pour toucher 30, quand on peut toucher 50 ailleurs ? Personne. L'acheteur ne donnera que 981 environ, parce que 981 placés à 5 % donnent 1 030 au bout d'un an. Retenez le sens : quand les taux du marché **montent**, la valeur des anciennes obligations **baisse**. Et l'inverse est vrai aussi.
+
+Dernière question : l'agrandissement vaut-il la peine ? Une machine à glaces coûte 1 000 aujourd'hui. Elle rapportera 660 dans un an et 605 dans deux ans, soit 1 265 en tout. Le gain paraît évident. Mais l'argent de Lucas a un coût : ceux qui le lui fournissent attendent, disons, 10 % par an. Et 660 reçus dans un an valent moins que 660 reçus aujourd'hui. On ramène donc chaque recette à sa valeur d'aujourd'hui :
+
+- 660 dans un an : 660 ÷ 1,10 = **600** ;
+- 605 dans deux ans : 605 ÷ 1,10 ÷ 1,10 = **500** ;
+- total 1 100, moins les 1 000 de la machine : **+100**.
+
+Ce résultat est la **valeur actuelle nette**, ou VAN (*net present value*, NPV). Positive, elle dit que le projet rapporte plus que ce que coûte l'argent : il crée de la valeur. Si la machine ne rapportait que 440 la première année, on aurait 400 + 500 − 1 000 = **−100** : Lucas récupérerait sa mise, mais moins que ce que ses apporteurs d'argent attendent. Le projet détruirait de la valeur.
 
 ### Un peu de coûts
 
@@ -103,7 +163,9 @@ Le **seuil de rentabilité** (*break-even point*) est le volume à partir duquel
 Seuil (en unités) = coûts fixes ÷ (prix de vente − coût variable unitaire)
 ```
 
-Lucas paie 2 000 de charges fixes, vend son thé 5 et chaque tasse lui coûte 1 : 2 000 ÷ (5 − 1) = **500 tasses**. La différence, 4 par tasse, s'appelle la **marge sur coût variable** (*contribution margin*).
+Lucas paie 2 000 de charges fixes, vend son thé 5 et chaque tasse lui coûte 1. Chaque tasse vendue lui laisse donc 4 pour payer le loyer : c'est la **marge sur coût variable** (*contribution margin*). Combien de fois faut-il 4 pour couvrir 2 000 ? 2 000 ÷ (5 − 1) = **500 tasses**. À la 501ᵉ, il commence à gagner de l'argent.
+
+Et s'il veut gagner 1 000 ? Les tasses doivent alors couvrir le loyer **et** ce bénéfice : (2 000 + 1 000) ÷ 4 = **750 tasses**.
 
 ### Ce que l'auditeur en fait
 
@@ -117,7 +179,20 @@ Vous ne referez pas les comptes : c'est le métier de la comptabilité, puis de 
 | les fournisseurs | dettes oubliées en fin d'année, paiements en double |
 | le chiffre d'affaires | ventes enregistrées trop tôt ou fictives |
 
-Et ces questions-là ont un nom en anglais, les **assertions** : existence, exhaustivité (*completeness*), évaluation, droits, bonne période (*cutoff*), présentation. Pour les dettes, on craint surtout qu'il en **manque** ; pour les actifs, qu'il y en ait **trop**.
+Quand Lucas écrit « matériel : 3 000 » dans son bilan, il affirme en fait plusieurs choses à la fois. L'auditeur les vérifie une par une. On les appelle les **assertions** (*assertions*) :
+
+| Assertion | La question posée | Pour le four de Lucas |
+|---|---|---|
+| **existence** | la chose est-elle réelle ? | je vais voir le four dans la cuisine |
+| **droits** (*rights*) | est-elle bien à l'entreprise ? | je lis la facture à son nom ; il pourrait être loué |
+| **exhaustivité** (*completeness*) | n'a-t-on rien oublié ? | un second four, livré hier, est-il inscrit ? |
+| **évaluation** (*valuation*) | le montant est-il juste ? | l'amortissement a-t-il été retiré ? |
+| **bonne période** (*cutoff*) | est-ce la bonne année ? | un four livré en janvier ne compte pas en décembre |
+| **présentation** | est-ce rangé au bon endroit ? | dans le matériel, pas dans les stocks |
+
+Remarquez qu'une seule preuve ne répond pas à toutes les questions. Voir le four prouve qu'il existe ; cela ne prouve pas qu'il appartient à Lucas.
+
+Pour les dettes, on craint surtout qu'il en **manque**, car une dette oubliée embellit les comptes ; pour les actifs, qu'il y en ait **trop**, pour la même raison.
 
 ### À l'examen
 
@@ -125,10 +200,12 @@ Et ces questions-là ont un nom en anglais, les **assertions** : existence, exha
 
 ::: summary
 - **Actif = dettes + capitaux propres.** Le bilan est une photo, le compte de résultat un film, les flux suivent l'argent.
-- **Bénéfice n'est pas trésorerie** : on enregistre à la réalisation, pas au paiement.
+- **Bénéfice n'est pas trésorerie** : on enregistre à la réalisation, pas au paiement. Argent reçu d'avance = **dette** ; charge payée d'avance = **actif**.
+- **Amortissement linéaire** = (coût − valeur résiduelle) ÷ durée.
 - **Fonds de roulement** = actif à court terme − dettes à court terme.
 - Traiter une charge en investissement **gonfle** le bénéfice. Un stock final surévalué aussi.
 - Prix qui montent : **PEPS** donne le bénéfice le plus élevé.
-- Action = propriété ; obligation = prêt. **VAN positive** = le projet crée de la valeur. Seuil = fixes ÷ marge unitaire.
+- Action = propriété ; obligation = prêt, dont la valeur baisse quand les taux montent. **VAN positive** = le projet crée de la valeur. Seuil = fixes ÷ marge unitaire ; pour viser un bénéfice, on l'ajoute aux coûts fixes.
+- **Assertions** : existence, droits, exhaustivité, évaluation, bonne période, présentation.
 - Actifs : on craint l'excès. Dettes : on craint l'oubli.
 :::

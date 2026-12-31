@@ -14,7 +14,7 @@ Une banque veut se financer grâce à ses prêts immobiliers, mais accepte de le
 
 # F4
 Avec une même contrepartie, une banque a quatre contrats, de valeurs +9, −4, +6 et −8 millions. De combien la compensation réduit-elle son exposition ?
-+ {{= 12 ; 0}} millions | L'exposition passe de 9 + 6 = 15 à 9 − 4 + 6 − 8 = 3.
++ {{= 12 ; 0}} millions | Sans compensation, on additionne les contrats gagnants : 9 + 6 = 15. Avec elle, tout se mélange : 9 − 4 + 6 − 8 = 3. L'exposition baisse de 12.
 - {{= 3 ; 0}} millions | C'est l'exposition qui reste après compensation.
 - {{= 15 ; 0}} millions | C'est l'exposition avant compensation.
 - {{= 27 ; 0}} millions | On n'additionne pas les valeurs sans tenir compte de leur signe.

@@ -6,7 +6,7 @@ Un retraité vit de son seul portefeuille, tout juste suffisant, mais adore la s
 
 # P5
 Dans une IPS, où range-t-on le refus d'investir dans l'armement ?
-+ Dans les circonstances particulières | C'est une préférence propre au client.
++ Dans la situation particulière du client (*unique*) | C'est une préférence propre à ce client, qui n'entre dans aucune des quatre autres contraintes.
 - Dans l'horizon de placement | Il concerne la durée.
 - Dans les besoins de liquidité | Ils concernent les retraits.
 

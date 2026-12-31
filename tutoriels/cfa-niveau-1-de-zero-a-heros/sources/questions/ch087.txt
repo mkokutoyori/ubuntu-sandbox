@@ -1,6 +1,6 @@
 # P2
 Une action a un écart type de 30 %, une corrélation de 0,5 avec le marché, dont l'écart type est de 20 %. Quel est son bêta ?
-+ 0,75 | 0,5 × 30 ÷ 20.
++ 0,75 | On multiplie la corrélation par le rapport des écarts types : 0,5 × 30 ÷ 20.
 - 1,50 | On a oublié la corrélation.
 - 0,33 | Le rapport des écarts types est inversé.
 

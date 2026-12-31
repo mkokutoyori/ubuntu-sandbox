@@ -1,6 +1,6 @@
 # Q2
 Le taux à un an est de 2,0 %, le taux à deux ans de 3,0 % par an. Quel est le taux à un an, dans un an ?
-+ {{= (1.03**2/1.02-1)*100 ; 2}} % | 1,03² ÷ 1,02 − 1.
++ {{= (1.03**2/1.02-1)*100 ; 2}} % | Deux ans à 3,0 % doivent rapporter autant qu'un an à 2,0 % suivi d'un an au taux cherché : 1,03² ÷ 1,02 − 1.
 - {{= 2.5 ; 2}} % | C'est la moyenne des deux taux, qui ne répond pas à la question.
 - {{= (1.03/1.02-1)*100 ; 2}} % | Il faut le carré : le placement direct dure deux ans.
 

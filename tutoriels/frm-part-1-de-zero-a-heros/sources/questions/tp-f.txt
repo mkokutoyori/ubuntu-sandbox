@@ -57,7 +57,7 @@ Quel est l'avantage principal d'une démarche de gestion des risques à l'échel
 
 # F4
 Une banque achète un CDS de 30 millions sur une entreprise. Celle-ci fait défaut et ses obligations se négocient à 25 % du nominal. Le vendeur de protection paie. Quel montant reçoit la banque ?
-+ {{= 30*0.75 ; 1}} millions | 30 × (1 − 25 %).
++ {{= 30*0.75 ; 1}} millions | La protection verse la part perdue : 30 × (1 − 25 %).
 - {{= 30*0.25 ; 1}} millions | C'est la valeur de recouvrement.
 - {{= 30 ; 1}} millions | Le nominal entier ne serait dû que si l'obligation ne valait plus rien.
 - {{= 30*0.75*0.25 ; 1}} millions | Ce calcul multiplie la perte et le recouvrement.
@@ -79,7 +79,7 @@ Dans une titrisation, la corrélation entre les défauts des emprunteurs augment
 # F5
 {{let s = sqrt(0.25*0.0225+0.25*0.0625+2*0.25*0.2*0.15*0.25)}}
 Un portefeuille est composé à parts égales de deux actifs, de volatilités 15 % et 25 %, avec une corrélation de 0,2. Quelle est sa volatilité ?
-+ {{= s*100 ; 1}} % | √(0,25 × 0,0225 + 0,25 × 0,0625 + 2 × 0,25 × 0,2 × 0,15 × 0,25).
++ {{= s*100 ; 1}} % | La variance additionne deux termes propres et un terme de covariance : √(0,25 × 0,0225 + 0,25 × 0,0625 + 2 × 0,25 × 0,2 × 0,15 × 0,25).
 - {{= 20 ; 1}} % | C'est la moyenne des volatilités, exacte seulement si la corrélation vaut 1.
 - {{= sqrt(0.25*0.0225+0.25*0.0625)*100 ; 1}} % | Ce calcul oublie la covariance.
 - {{= s*s*100 ; 1}} % | C'est la variance : il manque la racine carrée.
@@ -87,7 +87,7 @@ Un portefeuille est composé à parts égales de deux actifs, de volatilités 15
 # F5
 {{let b = 0.5*24/16}}
 Une action a une volatilité de 24 % et une corrélation de 0,5 avec un marché de volatilité 16 %. Quel est son bêta ?
-+ {{= b ; 2}} | 0,5 × 24 ÷ 16.
++ {{= b ; 2}} | Le bêta est la corrélation multipliée par le rapport des volatilités : 0,5 × 24 ÷ 16.
 - {{= 0.5*16/24 ; 2}} | Le rapport des volatilités est inversé.
 - {{= 24/16 ; 2}} | Ce calcul oublie la corrélation.
 - {{= 0.5 ; 2}} | C'est la corrélation elle-même.
@@ -115,7 +115,7 @@ Un fonds a battu son indice de 2,4 % par an en moyenne. L'écart type de cette d
 
 # F6
 Taux sans risque 2 %, prime de marché 6 %, prime SMB 2,5 %, prime HML 3 %. Un fonds a des bêtas de 0,9, 0,6 et 0,5. Quel rendement attend-on ?
-+ {{= 2+0.9*6+0.6*2.5+0.5*3 ; 1}} % | 2 + 0,9 × 6 + 0,6 × 2,5 + 0,5 × 3.
++ {{= 2+0.9*6+0.6*2.5+0.5*3 ; 1}} % | On ajoute au taux sans risque chaque sensibilité multipliée par sa prime : 2 + 0,9 × 6 + 0,6 × 2,5 + 0,5 × 3.
 - {{= 0.9*6+0.6*2.5+0.5*3 ; 1}} % | Il manque le taux sans risque.
 - {{= 2+0.9*6 ; 1}} % | C'est le résultat du MEDAF, avec un seul facteur.
 - {{= 2+6+2.5+3 ; 1}} % | Ce calcul oublie les sensibilités.

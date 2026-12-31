@@ -6,7 +6,7 @@ Une action rapportera 20 % avec une probabilité de 0,3, 5 % avec une probabilit
 
 # Q4
 La probabilité d'une récession est de 20 %. En cas de récession, le bénéfice attendu est de 1 euro ; sinon, de 3 euros. Quel est le bénéfice espéré ?
-+ {{= 0.2+0.8*3 ; 2}} euros | 0,20 × 1 + 0,80 × 3.
++ {{= 0.2+0.8*3 ; 2}} euros | On pondère chaque bénéfice par sa probabilité : 0,20 × 1 + 0,80 × 3.
 - {{= 2 ; 2}} euros | C'est la moyenne simple, qui donne le même poids aux deux scénarios.
 - {{= 0.8+0.2*3 ; 2}} euro | Les deux probabilités sont inversées.
 

@@ -56,6 +56,8 @@ function keysOf(peer: IKEv2KeyringPeer, read: SecretReader): Ikev2KeyPair {
   return { signing: secretOf(peer.localKey ?? symmetric, read), verifying: secretOf(peer.remoteKey ?? symmetric, read) };
 }
 
+export const keyPairOf = (local: Ikev2KeyText, remote: Ikev2KeyText, read: SecretReader): Ikev2KeyPair => ({ signing: secretOf(local, read), verifying: secretOf(remote, read) });
+
 export function ikev2KeySlots({ name, peers }: IKEv2Keyring): SecretSlot[] {
   return [...peers.values()].flatMap((peer) => (['sharedKey', 'localKey', 'remoteKey'] as const).flatMap((side) => {
     const key = peer[side];

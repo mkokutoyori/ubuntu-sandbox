@@ -92,7 +92,8 @@ export interface TcpListenerChangedPayload extends TcpDeviceRef {
 export type TcpDropReason =
   | 'no-listener' | 'no-socket' | 'bad-state' | 'no-egress' | 'no-source-ip' | 'disabled'
   | 'bad-checksum' | 'no-ephemeral' | 'addr-in-use' | 'listen-ignores-segment'
-  | 'non-unicast-destination' | 'invalid-source' | 'icmp-out-of-window' | 'ttl-below-floor';
+  | 'non-unicast-destination' | 'invalid-source' | 'icmp-out-of-window' | 'ttl-below-floor'
+  | 'missing-md5-digest' | 'invalid-md5-digest' | 'unexpected-md5-digest';
 
 export interface TcpSegmentDroppedPayload extends TcpDeviceRef {
   sourceIp: string;

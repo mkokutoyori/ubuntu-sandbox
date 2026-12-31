@@ -54,7 +54,7 @@ Le *put* ? Inutile de recommencer : la parité donne 5,88 + 58 e^−0,02^ − 60
 - Montants connus : remplacer S par **S − valeur présente des dividendes**.
 - Rendement continu *q* : remplacer S par **S e^−qT^**, et r par r − q dans d~1~. Pour une devise, *q* est le taux étranger (c'est le modèle de **Garman-Kohlhagen**). Pour un futures, le modèle de **Black** remplace S par F e^−rT^.
 
-Pour un *call* américain sur une action à dividende, l'approximation de **Black** compare deux européennes : celle qui va jusqu'au bout, et celle qui s'arrête juste avant le dernier dividende. On prend la plus chère.
+Pour un *call* américain sur une action à dividende, le bon moment pour exercer est juste avant le détachement, ou jamais avant la fin (chapitre 25). L'approximation de **Black** calcule donc deux options européennes : celle qui va jusqu'au bout, à 4,10 par exemple, et celle qui s'arrête juste avant le dernier dividende, à 4,35. L'investisseur choisira la meilleure : l'option vaut environ **4,35**.
 
 ### Les warrants
 
@@ -144,7 +144,7 @@ Pour l'historique, on utilise les rendements logarithmiques, on **retire** le jo
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(V15)*. 45 × 0,62 − 44 e^−0,04^ × 0,54.
+**Question 1, réponse A** *(V15)*. Ce que l'on reçoit moins ce que l'on paie, actualisé : 45 × 0,62 − 44 e^−0,04^ × 0,54.
 
 **B** : Ce calcul oublie d'actualiser le prix d'exercice.\
 **C** : C'est le prix du *put*.\
@@ -160,10 +160,10 @@ Pour l'historique, on utilise les rendements logarithmiques, on **retire** le jo
 :::
 
 ::: exam-answer
-**Question 3, réponse D** *(V15)*. 0,4 × 200 × 0,30 × √0,25.
+**Question 3, réponse D** *(V15)*. Le raccourci à la monnaie est 0,4 × S × σ × √T, et trois mois font un quart d'année : 0,4 × 200 × 0,30 × √0,25.
 
 **A** : Il manque la racine de la durée.\
-**B** : Il manque le facteur 0,4.\
+**B** : Il manque le facteur 0,4, la hauteur de la cloche en son centre.\
 **C** : On prend la racine de la durée, pas la durée.
 :::
 

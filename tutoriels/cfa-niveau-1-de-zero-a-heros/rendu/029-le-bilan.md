@@ -102,7 +102,16 @@ Si l'obligation est seulement **possible**, comme un procès dont l'issue est tr
 
 ### Du côté des propriétaires
 
-Les capitaux propres se composent de plusieurs morceaux : l'argent apporté par les actionnaires, les bénéfices non distribués et l'OCI accumulé. On retire la valeur des actions que l'entreprise a rachetées (*treasury stock*). Enfin, quand une entreprise possède 80 % d'une filiale, elle inscrit la totalité de ses biens au bilan ; les 20 % qui appartiennent à d'autres apparaissent sous le nom d'**intérêts minoritaires** (*non-controlling interests*).
+Le bilan de Merisier résume les capitaux propres en une ligne. Celui d'une grande entreprise en montre plusieurs. Construisons-les un par un, en millions d'euros.
+
+- Les actionnaires ont apporté 40 à la création et lors des augmentations de capital : c'est le **capital apporté** (*contributed capital*).
+- Depuis, l'entreprise a gagné de l'argent et en a gardé 37 : ce sont les **bénéfices non distribués**, que nous venons de voir. Total : 77.
+- Certains de ses titres ont perdu 2, sans passer par le résultat : c'est l'**OCI accumulé** (*accumulated other comprehensive income*). Total : 75.
+- Elle a racheté pour 5 de ses propres actions. Cet argent est retourné aux actionnaires qui ont vendu, donc on le retire : ce sont les **actions propres** (*treasury stock*). Total : **70**.
+
+Ces 70 millions appartiennent à ses actionnaires. Il manque encore une ligne. L'entreprise possède 80 % d'une filiale dont l'actif net est de 10. Comme elle la dirige, elle inscrit à son bilan **toutes** les machines et toutes les dettes de cette filiale, comme si elle en possédait 100 %. Or 20 % de ces 10 millions, soit 2, appartiennent à quelqu'un d'autre. Pour que les comptes restent justes, on l'indique : ce sont les **intérêts minoritaires** (*non-controlling interests*). Le total des capitaux propres est donc de 72, dont 70 pour les actionnaires de l'entreprise.
+
+L'analyste s'en sert de deux façons. Il compare les deux premières lignes : une entreprise dont les capitaux propres viennent surtout de bénéfices accumulés s'est développée par son travail ; si tout vient des apports, elle n'a peut-être encore rien gagné. Et il retire les minoritaires quand il calcule ce qui revient à une action.
 
 ### À l'examen
 
@@ -139,7 +148,7 @@ Les capitaux propres se composent de plusieurs morceaux : l'argent apporté par 
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(C3)*. 120 − (150 − 60).
+**Question 1, réponse A** *(C3)*. Le goodwill est ce que l'on paie en plus de la juste valeur de l'actif net : 120 − (150 − 60).
 
 **B** : C'est la juste valeur de l'actif net, pas l'excédent payé.\
 **C** : Le prix dépasse l'actif net : l'écart est bien un goodwill.
@@ -160,7 +169,7 @@ Les capitaux propres se composent de plusieurs morceaux : l'argent apporté par 
 :::
 
 ::: exam-answer
-**Question 4, réponse A** *(C3)*. 200 + 50 − 5 − D = 230.
+**Question 4, réponse A** *(C3)*. Le résultat et l'OCI modifient les capitaux propres, et les dividendes les réduisent : 200 + 50 − 5 − D = 230.
 
 **B** : On a ajouté la perte d'OCI au lieu de la retrancher.\
 **C** : On a oublié la perte passée en OCI.

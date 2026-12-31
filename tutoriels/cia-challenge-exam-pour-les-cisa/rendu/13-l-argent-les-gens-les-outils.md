@@ -108,12 +108,12 @@ Avant d'acheter un outil d'audit, on se pose les questions que vous posez d'habi
 - s'entend-il avec nos systèmes, et protège-t-il nos données ?
 - qui saura s'en servir ?
 
-Un logiciel de cent mille euros que personne n'a appris à utiliser est un très beau presse-papiers.
+Un logiciel de soixante millions de francs que personne n'a appris à utiliser est un très beau presse-papiers.
 
 ### À l'examen
 
 ::: exam-question
-**Question.** Une fonction d'audit interne compte assez d'heures pour réaliser son plan, mais aucun auditeur ne sait évaluer les contrats dérivés qui y figurent. Comment qualifier ses ressources humaines ?
+**Question.** Une fonction d'audit interne compte assez d'heures pour réaliser son plan, mais aucun auditeur ne sait évaluer la sécurité des applications mobiles, qui y figure. Comment qualifier ses ressources humaines ?
 
 **A.** Suffisantes, mais pas appropriées.\
 **B.** Appropriées, mais pas suffisantes.\

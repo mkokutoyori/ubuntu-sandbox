@@ -87,14 +87,14 @@ Voici votre première question. Elle ne demande aucun calcul, mais elle demande 
 ::: exam-question
 **Question 1.** Un importateur doit payer 2 millions de dollars dans trois mois. Il vend en euros. Sans rien faire, à quel risque est-il principalement exposé ?
 
-**A.** Au risque de crédit, car il doit de l'argent.\
-**B.** À aucun risque, puisque le montant est connu.\
-**C.** Au risque opérationnel, car un virement est à faire.\
-**D.** Au risque de marché, par le taux de change.
+**A.** À la faillite de son fournisseur, à qui il doit cet argent.\
+**B.** À aucun risque, puisque le montant à payer est connu.\
+**C.** À une erreur de saisie au moment d'envoyer le virement.\
+**D.** À une hausse du dollar, qui coûterait des euros en plus.
 :::
 
 ::: exam-question
-**Question 2.** À l'examen, une question vous donne un taux de 6 % « *semiannually compounded* » et une durée de 18 mois. Combien de périodes faut-il compter, et à quel taux ?
+**Question 2.** À l'examen, une question vous donne un taux de 6 % « *semiannually compounded* » et une durée de 18 mois. Ces mots signifient que les intérêts sont ajoutés deux fois par an. Combien de périodes faut-il compter, et à quel taux ?
 
 **A.** 1,5 période à 6 %\
 **B.** 3 périodes à 6 %\
@@ -121,11 +121,11 @@ Voici votre première question. Elle ne demande aucun calcul, mais elle demande 
 :::
 
 ::: exam-answer
-**Question 1, réponse D** *(F1)*. La valeur de sa dette en euros varie avec le cours du dollar : c'est un prix de marché.
+**Question 1, réponse D** *(F1)*. La valeur de sa dette en euros varie avec le cours du dollar : on appelle cela un risque de marché.
 
-**A** : Le risque de crédit est celui de ne pas être payé ; ici, c'est lui qui paie.\
+**A** : C'est lui qui paie. Le risque de ne pas être payé, le risque de crédit, est pour le fournisseur.\
 **B** : Le montant est connu en dollars, pas en euros.\
-**C** : Une erreur de virement est possible, mais ce n'est pas le risque principal.
+**C** : C'est possible, et cela s'appelle un risque opérationnel, mais ce n'est pas le principal.
 :::
 
 ::: exam-answer

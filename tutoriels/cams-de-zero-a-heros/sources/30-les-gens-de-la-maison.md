@@ -30,7 +30,7 @@ La menace vient parfois de l'intérieur. Un complice au guichet vaut plus, pour 
 - **congés obligatoires**, car une fraude survit mal à l'absence de son auteur ;
 - accès informatiques limités au nécessaire, et retirés au départ.
 
-Quelques signaux : un train de vie sans rapport avec le salaire, le refus de prendre des congés, un client « réservé » que personne d'autre ne doit toucher, des alertes systématiquement classées par la même personne.
+Quelques signaux : un train de vie sans rapport avec le salaire, le refus de prendre des congés ou d'accepter une promotion qui l'éloignerait de son poste, un client « réservé » que personne d'autre ne doit toucher, des alertes systématiquement classées par la même personne.
 
 ### Le canal interne
 

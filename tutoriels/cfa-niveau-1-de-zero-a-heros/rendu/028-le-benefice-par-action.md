@@ -122,21 +122,21 @@ De la même façon, il est utile de rapprocher les marges vues au chapitre 27. U
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(C2)*. (2 000 000 + 600 000 × 8/12) × 2 : la division s'applique à toute l'année.
+**Question 1, réponse C** *(C2)*. Les nouvelles actions n'ont existé que huit mois. La division s'applique en revanche à toute l'année : (2 000 000 + 600 000 × 8/12) × 2.
 
 **A** : On a pondéré la division sur trois mois, alors qu'elle est rétroactive.\
 **B** : On a oublié la division.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(C2)*. (6 + 0,3 × 0,70) ÷ 2,2.
+**Question 2, réponse A** *(C2)*. Après conversion, l'entreprise n'aurait plus à payer les intérêts, mais elle aurait plus d'actions : (6 + 0,3 × 0,70) ÷ 2,2.
 
 **B** : On a oublié de remettre les intérêts supprimés par la conversion.\
 **C** : On a oublié de retirer l'économie d'impôt sur les intérêts.
 :::
 
 ::: exam-answer
-**Question 3, réponse B** *(C2)*. 100 000 × (40 − 25) ÷ 40.
+**Question 3, réponse B** *(C2)*. Les options rapportent 2 500 000 euros, qui permettent de racheter 62 500 actions à 40 euros. Il en reste 100 000 − 62 500.
 
 **A** : On a oublié le rachat financé par le prix d'exercice.\
 **C** : C'est le nombre d'actions que l'entreprise rachèterait avec l'argent reçu.

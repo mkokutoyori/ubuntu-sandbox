@@ -4030,36 +4030,22 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     const pimAgent = this.getPimAgent();
     if (!pimAgent) return;
     const group = ipPkt.destinationIP.toString();
-    const mroute = pimAgent.getMroute(group);
-    if (!mroute || mroute.outgoingInterfaces.size === 0) return;
-
-    const rpfIface = mroute.incomingInterface ?? this.lookupRoute(ipPkt.sourceIP)?.iface;
-    if (rpfIface && rpfIface !== inPort) {
+    const forwarding = pimAgent.forwardData(inPort, ipPkt);
+    if (forwarding.kind === 'wrong-interface') {
       Logger.info(this.id, 'router:mcast-rpf-fail',
-        `${this.name}: RPF failure for ${ipPkt.sourceIP} → ${group} on ${inPort} (expected ${rpfIface})`);
-      return;
+        `${this.name}: RPF failure for ${ipPkt.sourceIP} → ${group} on ${inPort} (expected ${forwarding.expected})`);
     }
+  }
 
-    const mcastDecision = decrementForForwarding(ipPkt);
-    if (mcastDecision.kind === 'expired') return;
-    const fwdPktBase: IPv4Packet = mcastDecision.packet;
-    const dstMAC = new MACAddress(ipv4MulticastToMac(group));
-
-    for (const oif of mroute.outgoingInterfaces) {
-      if (oif === inPort) continue;
-      const outPort = this.ports.get(oif);
-      if (!outPort || !outPort.getIsUp() || !outPort.isConnected()) continue;
-      this.counters.ipForwDatagrams++;
-      this.counters.ifOutOctets += fwdPktBase.totalLength;
-      // Each OIF gets its own packet object — sendFrame() hands the same
-      // reference all the way to the receiving device's handleFrame(), so
-      // sharing one object across multiple egress ports would let one
-      // receiver's in-place mutation (or a future one) leak into another's.
-      this.sendFrame(oif, {
-        srcMAC: outPort.getMAC(), dstMAC,
-        etherType: ETHERTYPE_IPV4, payload: { ...fwdPktBase },
-      });
-    }
+  protected emitMulticast(iface: string, packet: IPv4Packet): void {
+    const outPort = this.ports.get(iface);
+    if (!outPort || !outPort.getIsUp() || !outPort.isConnected()) return;
+    this.counters.ipForwDatagrams++;
+    this.counters.ifOutOctets += packet.totalLength;
+    this.sendFrame(iface, {
+      srcMAC: outPort.getMAC(), dstMAC: new MACAddress(ipv4MulticastToMac(packet.destinationIP.toString())),
+      etherType: ETHERTYPE_IPV4, payload: packet,
+    });
   }
 
   // ─── ICMP Error Generation (Control Plane) ────────────────────

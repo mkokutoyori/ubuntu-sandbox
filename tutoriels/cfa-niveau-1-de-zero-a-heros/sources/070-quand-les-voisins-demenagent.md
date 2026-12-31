@@ -30,7 +30,12 @@ $$ CPR = 1 - (1 - SMM)^{12} $$
 
 Une convention américaine décrit une évolution type. Une famille qui vient d'emménager ne déménage pas tout de suite. On suppose donc un CPR de 0,2 % le premier mois, 0,4 % le deuxième, et ainsi de suite jusqu'à **6 %** le trentième mois, puis stable. Ce rythme s'appelle **100 PSA**. Deux fois plus vite, c'est 200 PSA.
 
-Deux moyennes décrivent enfin l'ensemble des crédits : le taux moyen (**WAC**, *weighted average coupon*) et la durée restante moyenne (**WAM**, *weighted average maturity*).
+Un titre rassemble mille crédits différents. Comment le décrire en deux nombres ? On fait des moyennes, en donnant plus de poids aux gros crédits. Prenons seulement deux crédits : 200 000 euros à 4 %, sur 240 mois encore, et 100 000 euros à 7 %, sur 330 mois.
+
+- Taux moyen : (200 × 4 + 100 × 7) ÷ 300 = **{{= (200*4+100*7)/300 ; 0}} %**. C'est le **WAC** (*weighted average coupon*).
+- Durée restante moyenne : (200 × 240 + 100 × 330) ÷ 300 = **{{= (200*240+100*330)/300 ; 0}} mois**. C'est la **WAM** (*weighted average maturity*).
+
+Le premier vous dit si les familles auront envie de renégocier : si le WAC est de 5 % et que les banques prêtent à 3 %, attendez-vous à des remboursements rapides.
 
 ### Perdre dans les deux sens
 
@@ -48,11 +53,15 @@ Peut-on en débarrasser au moins une partie des investisseurs ? Au chapitre pré
 
 **Les tranches à calendrier garanti.** Certains investisseurs veulent des dates presque sûres. On leur propose une tranche **PAC** (*planned amortization class*), qui suit un calendrier annoncé tant que les remboursements restent dans une certaine fourchette, par exemple entre 100 et 250 PSA. Mais les remboursements réels ne suivent aucun calendrier. Quelqu'un doit donc encaisser les écarts. C'est le rôle de la tranche **support** (*companion*). Si les familles remboursent beaucoup, elle reçoit le surplus. Si elles remboursent peu, elle attend. La première est calme parce que la seconde ne l'est pas, et la seconde demande un rendement bien plus élevé.
 
-D'autres découpages existent.
+D'autres découpages existent. Chacun répond au besoin d'un investisseur particulier.
 
-- Une **Z-tranche** ne reçoit rien pendant longtemps ; ses intérêts s'ajoutent à son capital.
-- On peut séparer les intérêts (*interest-only*, IO) du capital (*principal-only*, PO). La PO, achetée à prix réduit, profite des remboursements rapides. L'IO en souffre : un crédit remboursé ne verse plus d'intérêts. Quand les taux montent, les familles gardent leur crédit et l'IO continue de recevoir des intérêts : c'est l'un des rares titres à taux fixe dont le prix peut monter avec les taux.
-- Un taux fixe peut être divisé en deux taux variables opposés, *floater* et *inverse floater* : quand l'un monte, l'autre baisse.
+**« Je n'ai besoin de rien avant dix ans. »** On lui propose une **Z-tranche**. Elle ne verse rien pendant longtemps ; ses intérêts s'ajoutent à son capital, et tout arrive à la fin.
+
+**« Je crois que les familles vont rembourser très vite. »** On peut séparer ce que paient les familles en deux titres. L'un reçoit tout le capital (*principal-only*, PO), l'autre tous les intérêts (*interest-only*, IO). Prenons 100 euros de crédits. Le PO, acheté 70 euros, en rendra 100. Plus il les rend tôt, mieux c'est : son porteur aime les remboursements rapides. L'IO reçoit des intérêts tant que les crédits existent. Une famille qui rembourse ne lui verse plus rien : son porteur redoute les remboursements rapides.
+
+L'IO a donc un comportement étonnant. Quand les taux montent, les familles gardent leur crédit et l'IO reçoit des intérêts plus longtemps. C'est l'un des rares titres à taux fixe dont le prix peut monter avec les taux.
+
+**« Je veux un taux variable. »** Mais les familles paient un taux fixe, 5 % par exemple. On crée alors deux titres de même taille. Le premier verse le MRR + 1 %, le second 9 % − MRR. Si le MRR est de 3 %, ils versent 4 % et 6 % ; s'il est de 5 %, ils versent 6 % et 4 %. La moyenne est toujours de 5 %. Le premier est un *floater*, le second un *inverse floater* : il baisse quand les taux montent.
 
 ::: remember
 Aucun de ces découpages ne fait disparaître le risque. Ils le donnent à celui qui accepte de le porter, contre un meilleur rendement.
@@ -64,7 +73,12 @@ Un **CMBS** (*commercial mortgage-backed security*) rassemble des prêts qui fin
 
 On ne regarde pas le salaire d'une personne, mais ce que rapporte **l'immeuble**. Prenons-en un qui encaisse 5,0 millions de loyers et paie 1,4 million de charges d'exploitation. Son revenu net est de 3,6 millions. Il doit 2,7 millions par an à la banque. Son ratio de couverture, le DSCR du chapitre 68, est de 3,6 ÷ 2,7 = **{{= 3.6/2.7 ; 2}}**. On calcule aussi sa LTV.
 
-Le remboursement anticipé y est beaucoup plus rare, car le contrat en protège l'investisseur (*call protection*). Il peut l'**interdire** pendant quelques années (*lockout*), prévoir une **pénalité** (*prepayment penalty*), dont une version compense exactement les intérêts perdus (*yield maintenance*), ou obliger l'emprunteur à **remplacer** l'immeuble par des titres d'État qui verseront les mêmes sommes (*defeasance*).
+Et si les taux baissent, le propriétaire de l'immeuble remboursera-t-il plus tôt, comme une famille ? Beaucoup plus rarement, car le contrat protège l'investisseur. Cette protection s'appelle *call protection*, et elle prend quatre formes :
+
+- le contrat **interdit** de rembourser pendant quelques années (*lockout*) ;
+- il l'autorise, contre une **pénalité** (*prepayment penalty*) ;
+- cette pénalité est calculée pour compenser exactement les intérêts que l'investisseur perd (*yield maintenance*) ;
+- l'emprunteur récupère son immeuble, mais il doit le **remplacer** par des titres d'État qui verseront les mêmes sommes aux mêmes dates (*defeasance*). L'investisseur continue donc à recevoir ce qui était prévu.
 
 En revanche, un autre risque apparaît. Ces prêts ne remboursent qu'une petite partie du capital en chemin. Le reste, énorme, est dû à la fin. Pour le payer, l'emprunteur compte réemprunter. Si les banques refusent, il ne peut pas rembourser à la date prévue, et l'on prolonge le prêt. C'est le **risque de ballon** (*balloon risk*), une autre forme du risque d'extension.
 

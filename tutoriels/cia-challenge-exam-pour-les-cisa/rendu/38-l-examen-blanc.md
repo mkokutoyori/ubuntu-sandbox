@@ -1178,7 +1178,7 @@ Respirez. Le minuteur part… maintenant.
 ::: exam-question
 **Question 130.** Quel document prouve le mieux que le Conseil a approuvé le mandat de l'audit interne ?
 
-**A.** La lettre d'engagement du responsable de l'audit interne.\
+**A.** Le contrat de travail du responsable de l'audit interne.\
 **B.** Le courriel du directeur général annonçant la charte au personnel.\
 **C.** L'organigramme de l'organisation, publié sur son site interne.\
 **D.** Le procès-verbal de la réunion où la charte a été approuvée.

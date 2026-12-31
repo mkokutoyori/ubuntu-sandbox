@@ -18,6 +18,10 @@ $$ E(R_i) = R_f + \beta_i\,[E(R_m) - R_f] $$
 
 E(R~i~) est le rendement que l'on doit exiger, R~f~ le taux sans risque, et E(R~m~) − R~f~ ce que le marché rapporte en plus du taux sans risque. Avec un bêta de 1, on exige autant que le marché. Merisier, à 1,3, demande davantage : les ventes de vélos haut de gamme souffrent en période de crise. Une compagnie d'eau, avec un bêta de 0,5, demande moins. Un bêta négatif, rare, signifie que l'action monte quand le marché baisse : on l'accepte même avec un faible rendement, comme une assurance.
 
+Une fois le rendement exigé connu, on le compare à celui que l'on prévoit. Si l'on exige 9,5 % et que l'on prévoit 11 %, l'action rapporterait 1,5 % de plus que nécessaire. Cet écart est l'**alpha attendu** (*expected alpha*). Positif, il indique une action bon marché ; négatif, une action trop chère.
+
+Il existe aussi une méthode plus rapide, pour une entreprise qui a émis des obligations. L'actionnaire passe après le prêteur, donc il exige davantage. Si la dette de Merisier rapporte 6 %, on ajoute par exemple 3 ou 4 %, et l'on obtient environ 9 à 10 %. C'est la méthode du **rendement de la dette plus une prime** (*bond yield plus risk premium*). Le choix de la prime reste une affaire de jugement.
+
 ### D'où viennent les trois nombres ?
 
 **Le taux sans risque** est celui d'une obligation d'un État solide, dont la durée ressemble à celle de l'investissement.
@@ -74,7 +78,7 @@ Cette théorie demande moins d'hypothèses que le CAPM : quelques facteurs expli
 
 D'autres les ont donc cherchés. On en distingue trois sortes. Les facteurs **macroéconomiques** sont des surprises sur la croissance ou l'inflation. Les facteurs **fondamentaux** sont des caractéristiques de l'entreprise, comme sa taille. Les facteurs **statistiques** sont extraits des données par un calcul, et l'on ne sait pas toujours leur donner un nom.
 
-Le modèle le plus connu est celui d'Eugene Fama et Kenneth French. Il en retient trois : le marché ; la **taille**, car les petites entreprises rapportent plus que les grandes ; la **valeur**, car les actions bon marché rapportent plus que les chères. D'autres y ont ajouté l'**élan** (*momentum*) : ce qui a monté continue souvent de monter un peu.
+Le modèle le plus connu est celui d'Eugene Fama et Kenneth French. Il en retient trois : le marché ; la **taille**, car les petites entreprises ont rapporté plus que les grandes ; la **valeur**, car les actions bon marché ont rapporté plus que les chères. À l'examen, le facteur de taille s'écrit **SMB** (*small minus big*, « petites moins grandes ») et celui de valeur **HML** (*high minus low*, « ratio élevé moins ratio faible », le ratio étant la valeur comptable divisée par le cours). D'autres y ont ajouté l'**élan** (*momentum*) : ce qui a monté continue souvent de monter un peu.
 
 Ces modèles servent à fixer un rendement exigé, mais aussi à comprendre un gérant. S'il bat le marché parce qu'il achète des petites entreprises, il n'a pas forcément du talent : il est exposé au facteur « taille ». Certains fonds visent ouvertement un facteur, sans gérant qui choisisse les actions : on parle de *smart beta*.
 
@@ -117,28 +121,28 @@ En fouillant cinquante ans de données, on finit toujours par trouver des régul
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(A12)*. 2 + 0,8 × (8 − 2).
+**Question 1, réponse B** *(A12)*. C'est le CAPM. L'énoncé donne le rendement du marché, il faut donc calculer la prime : 2 + 0,8 × (8 − 2).
 
 **A** : On a utilisé le rendement du marché au lieu de sa prime.\
 **C** : On a oublié le taux sans risque.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(A12)*. 1,5 ÷ (1 + 0,8 × 1,0).
+**Question 2, réponse A** *(A12)*. On retire l'effet de la dette, après impôt : 1,5 ÷ (1 + 0,8 × 1,0).
 
 **B** : On a ajouté l'effet de la dette au lieu de le retirer.\
 **C** : On a oublié l'effet de l'impôt.
 :::
 
 ::: exam-answer
-**Question 3, réponse C** *(A12)*. Le CAPM n'en a qu'un : le marché.
+**Question 3, réponse C** *(A12)*. Le CAPM n'a qu'un facteur, le marché. L'APT en accepte plusieurs, mais la théorie ne dit pas lesquels choisir.
 
 **A** : C'est le CAPM qui repose sur le portefeuille de marché.\
 **B** : Dans les deux modèles, ce risque se diversifie et n'est pas payé.
 :::
 
 ::: exam-answer
-**Question 4, réponse A** *(A12)*. 1 − 1,2 × 3 : la nouvelle a déçu.
+**Question 4, réponse A** *(A12)*. Le modèle prévoyait 1,2 × 3 = 3,6 %. L'action n'a gagné que 1 % : la nouvelle a déçu.
 
 **B** : C'est le rendement total, sans retirer l'effet du marché.\
 **C** : On a retiré le rendement du marché sans tenir compte du bêta.

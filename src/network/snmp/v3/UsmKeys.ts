@@ -73,6 +73,7 @@ function extendByLocalizing(protocol: UsmAuthProtocol, localized: Uint8Array, en
 export interface UsmCredentials {
   readonly auth?: { readonly protocol: UsmAuthProtocol; readonly passphrase: string };
   readonly priv?: { readonly protocol: UsmPrivProtocol; readonly passphrase: string };
+  readonly localized?: UsmLocalizedKeys;
 }
 
 export interface UsmLocalizedKeys {
@@ -83,6 +84,7 @@ export interface UsmLocalizedKeys {
 const localizedKeys = new Map<string, UsmLocalizedKeys>();
 
 export function localizeCredentials(credentials: UsmCredentials, engineId: Uint8Array): UsmLocalizedKeys {
+  if (credentials.localized !== undefined) return credentials.localized;
   const id = JSON.stringify([credentials.auth ?? null, credentials.priv ?? null, [...engineId]]);
   const known = localizedKeys.get(id);
   if (known !== undefined) return known;

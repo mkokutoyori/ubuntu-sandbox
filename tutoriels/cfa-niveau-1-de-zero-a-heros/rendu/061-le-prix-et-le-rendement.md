@@ -141,28 +141,28 @@ Vous cherchez le prix d'une obligation notée BBB, de 4 ans, au coupon de 5 %. V
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(O5)*. N = 8, I/Y = 5, PMT = 4, FV = 100.
+**Question 1, réponse B** *(O5)*. On cherche la valeur actuelle des flux : N = 8, I/Y = 5, PMT = 4, FV = 100, puis PV. Le coupon est sous le rendement, donc le prix est sous 100.
 
 **A** : On a inversé le coupon et le rendement.\
 **C** : On a oublié les coupons.
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(O5)*. PV = −110, PMT = 8, FV = 100, N = 10, puis I/Y.
+**Question 2, réponse C** *(O5)*. On cherche le taux qui égalise le prix et les flux : PV = −110, PMT = 8, FV = 100, N = 10, puis I/Y. Le prix dépasse 100, donc le rendement est sous le coupon.
 
 **A** : C'est le taux du coupon.\
-**B** : C'est le rendement courant : il oublie la perte de 10 à l'échéance.
+**B** : On a seulement divisé le coupon par le prix, en oubliant la perte de 10 à l'échéance.
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(O5)*. La plus longue et le plus petit coupon.
+**Question 3, réponse A** *(O5)*. C'est celle dont l'argent revient le plus tard : la plus longue, avec le plus petit coupon.
 
 **B** : Un gros coupon rend une partie de l'argent plus tôt.\
 **C** : Une échéance courte réduit la sensibilité.
 :::
 
 ::: exam-answer
-**Question 4, réponse A** *(O5)*. 104,20 − 9 × 60/360.
+**Question 4, réponse A** *(O5)*. Le prix affiché ne comprend pas les intérêts courus, soit 60 jours sur 360 : 104,20 − 9 × 60/360.
 
 **B** : On a ajouté les intérêts courus au lieu de les retirer.\
 **C** : C'est le montant réellement payé.

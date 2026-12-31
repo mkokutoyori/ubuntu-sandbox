@@ -26,6 +26,8 @@ export const mask = (name: string, description: string, optional = false): Argum
   name, type: 'SUBNET_MASK', description, ...(optional ? { optional: true } : {}),
 });
 
+export const ROUTE_MAP: OptionSpec = { keyword: 'route-map', description: 'Route map reference', argument: word('route-map', 'Name of the route map') };
+
 export function asaSpec(
   id: string, path: readonly CommandStep[], description: string, modes: readonly string[],
   run: (args: AsaArgs) => string, undo?: (args: AsaArgs) => string, options?: readonly OptionSpec[],

@@ -89,17 +89,30 @@ Regardez maintenant la partie de la courbe située **en dessous** de ce point. P
 
 ### Ajouter un placement sans risque
 
-Camille peut aussi laisser une partie de son argent sur un placement sans risque à 3 %, par exemple un prêt à court terme à un État solide. Son écart type est nul, et il ne varie avec rien. Mélangeons-le avec un portefeuille risqué P.
+Le mélange 60/40 de Camille a un risque de 11,5 %. C'est trop pour elle. Que peut-elle faire ? Elle pourrait changer les proportions d'actions et d'obligations. Mais il existe plus simple : garder ce mélange, et n'y placer qu'**une partie** de son argent. Le reste va sur un placement sans risque à 3 %, par exemple un prêt à court terme à un État solide.
 
-La formule de la variance se simplifie, car deux des trois termes disparaissent : le risque du mélange est simplement la part mise dans P, multipliée par le risque de P. Avec la moitié de l'argent dans P, on a la moitié de son risque et on se trouve à mi-chemin entre les deux rendements. Tous ces mélanges se trouvent donc sur une **droite**, qui part de 3 % et passe par P.
+Essayons plusieurs doses. Le placement sans risque a un écart type nul, donc le risque total est simplement la part mise dans le mélange, multipliée par 11,5 %.
+
+| Part dans le mélange 60/40 | Rendement attendu | Risque |
+|:---:|:---:|:---:|
+| 0 % | 3,0 % | 0,0 % |
+| 50 % | 5,0 % | 5,8 % |
+| 100 % | 7,0 % | 11,5 % |
+| 130 %, en empruntant 30 % | 8,2 % | 15,0 % |
+
+À chaque point de risque accepté correspond toujours la même quantité de rendement en plus : (7 − 3) ÷ 11,5 = **0,35**. Placés sur un dessin, ces mélanges forment donc une **droite**, qui part de 3 %. On l'appelle la **droite d'allocation du capital** (*capital allocation line*, CAL) :
 
 $$ E(R) = R_f + \frac{E(R_P) - R_f}{\sigma_P}\,\sigma $$
 
-R~f~ est le taux sans risque et σ le risque que l'on accepte. La fraction est la pente de la droite. Elle dit combien de rendement supplémentaire on obtient pour chaque point de risque. On l'appelle le **ratio de Sharpe**, et la droite s'appelle la **droite d'allocation du capital** (*capital allocation line*, CAL).
+R~f~ est le taux sans risque, P le portefeuille risqué que l'on dose, et σ le risque que l'on accepte. La fraction est le nombre que nous venons de calculer. Elle dit combien on est payé pour chaque point de risque, et s'appelle le **ratio de Sharpe**.
 
-Quel portefeuille risqué choisir ? Celui qui donne la droite la plus raide, puisqu'on est alors mieux payé pour chaque unité de risque. Sur le dessin, on fait pivoter la droite autour du point « sans risque », vers le haut, jusqu'à ce qu'elle ne touche plus la courbe bleue qu'en un seul point. C'est la droite verte.
+::: question
+Le mélange 60/40 est-il le meilleur portefeuille à doser ainsi ?
+:::
 
-Supposons enfin que tous les investisseurs aient les mêmes informations et fassent le même calcul. Tous trouveront le même point de contact, et tous voudront posséder ce portefeuille risqué-là. Il contient donc l'ensemble des titres existants : c'est le **portefeuille de marché**. La droite correspondante prend le nom de **droite de marché des capitaux** (*capital market line*, CML).
+Comparons-le avec un portefeuille contenant uniquement des actions : 9 % de rendement et 18 % de risque. Son ratio de Sharpe est (9 − 3) ÷ 18 = **0,33**, un peu moins que 0,35. Pour un même risque final, Camille gagne donc davantage en dosant le 60/40. Le meilleur portefeuille risqué est celui dont le ratio de Sharpe est le plus **élevé**, c'est-à-dire celui dont la droite est la plus raide. Sur le dessin précédent, on fait pivoter la droite vers le haut jusqu'à ce qu'elle ne touche plus la courbe bleue qu'en un seul point. C'est la droite verte.
+
+Faisons un pas de plus. Si tous les investisseurs avaient les mêmes informations, tous feraient ce calcul et tous voudraient ce même portefeuille. Or chaque action existante appartient bien à quelqu'un. Ce portefeuille contiendrait donc toutes les actions et tous les titres existants : on l'appelle le **portefeuille de marché**. Et la droite qui passe par lui, la plus raide de toutes, s'appelle la **droite de marché des capitaux** (*capital market line*, CML). La CML est donc une CAL particulière, celle du portefeuille de marché.
 
 ### À chacun sa dose de risque
 
@@ -109,15 +122,27 @@ Si tout le monde choisit le même portefeuille risqué, un jeune célibataire et
 La **séparation en deux fonds** (*two-fund separation*) : en théorie, tous les investisseurs détiennent le même portefeuille risqué. Seule change la **proportion** entre ce portefeuille et le placement sans risque.
 :::
 
-Pour décrire les goûts d'une personne, on utilise un nombre, son **aversion au risque** (*risk aversion*), noté A. Plus A est élevé, moins elle aime le risque. On calcule alors la satisfaction que lui apporte un portefeuille, appelée **utilité** :
+Reste à choisir la proportion. Comment traduire « je suis prudente » en un nombre ? Les économistes ont eu une idée simple : partir du rendement, qui fait plaisir, et retirer une **pénalité** pour le risque, plus lourde pour une personne prudente.
 
 $$ U = E(R) - \frac{1}{2} A \sigma^2 $$
 
-Les rendements y sont écrits en décimales (7 % s'écrit 0,07). La formule part du rendement, qui fait plaisir, et retire une pénalité pour le risque, d'autant plus forte que la personne est prudente. A est positif pour la plupart des gens, nul pour quelqu'un que le risque laisse indifférent, négatif pour quelqu'un qui le recherche.
+Le résultat U s'appelle l'**utilité** : c'est la satisfaction que procure le portefeuille. A est l'**aversion au risque** (*risk aversion*) de la personne. Plus il est grand, plus elle craint le risque. Les rendements s'écrivent en décimales (7 % s'écrit 0,07).
 
-Comparons deux personnes devant le portefeuille 60/40. Pour une personne peu inquiète, avec A = 2, l'utilité est de 0,0567. Pour une personne très prudente, avec A = 8, elle tombe à 0,0169. Un placement sûr à 3 % a une utilité de 0,0300 pour tout le monde, puisqu'il n'a pas de risque. La première préfère donc le portefeuille, et la seconde le placement sûr. Aucune des deux n'a tort : elles n'ont pas les mêmes préférences.
+Prenons la retraitée, très prudente, avec A = 8, et le jeune, peu inquiet, avec A = 2. Calculons leur satisfaction pour plusieurs doses du portefeuille 60/40.
 
-Les économistes dessinent les combinaisons de risque et de rendement qui donnent la même satisfaction à une personne. Ces lignes s'appellent des **courbes d'indifférence**. Le point où l'une d'elles touche la droite d'allocation du capital est le meilleur choix pour cette personne, son **portefeuille optimal**.
+| Part dans le 60/40 | Retraitée (A = 8) | Jeune (A = 2) |
+|:---:|:---:|:---:|
+| 0 % | 0,0300 | 0,0300 |
+| 25 % | 0,0367 | 0,0392 |
+| 38 % | **0,0375** | 0,0433 |
+| 50 % | 0,0367 | 0,0467 |
+| 100 % | 0,0169 | **0,0567** |
+
+La satisfaction de la retraitée monte, atteint un maximum vers 38 %, puis redescend : au-delà, le rendement supplémentaire ne compense plus son inquiétude. Tout mettre dans le 60/40 lui conviendrait même moins que le placement sûr. Celle du jeune augmente encore à 100 %. Aucun des deux n'a tort : ils n'ont pas les mêmes goûts. La dose qui donne à une personne la plus grande satisfaction forme son **portefeuille optimal**.
+
+Les économistes en font un dessin. Ils relient par une ligne toutes les combinaisons de risque et de rendement qui donnent à une personne la **même** satisfaction : c'est une **courbe d'indifférence**. Pour la retraitée, un rendement de 3 % sans risque vaut autant que 4,3 % avec un risque de 5,8 %. Le portefeuille optimal est l'endroit où la plus haute de ces courbes touche la droite d'allocation du capital.
+
+A est positif chez presque tout le monde. Il serait nul pour quelqu'un que le risque laisse indifférent, et négatif pour un joueur qui le recherche.
 
 ### À l'examen
 
@@ -146,7 +171,7 @@ Les économistes dessinent les combinaisons de risque et de rendement qui donnen
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(Q6)*. Racine de 14² + 3² + 2 × 14 × 3 × 0,3.
+**Question 1, réponse A** *(Q6)*. On applique la formule à deux actifs. Les parts de risque sont 0,7 × 20 = 14 et 0,3 × 10 = 3 : √(14² + 3² + 2 × 14 × 3 × 0,3).
 
 **B** : On a oublié le terme croisé, comme si la corrélation était nulle.\
 **C** : C'est la moyenne pondérée des écarts types, juste seulement si la corrélation vaut 1.

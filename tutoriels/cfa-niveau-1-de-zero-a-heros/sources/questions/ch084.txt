@@ -1,6 +1,6 @@
 # L6
 Un hedge fund achète les actions d'une société visée par une offre et vend celles de l'acheteur. Quelle est sa stratégie ?
-+ L'arbitrage de fusion | Il gagne si l'opération se conclut.
++ L'arbitrage de fusion | Il gagne la petite différence entre le cours et le prix de l'offre, si l'opération se conclut.
 - L'arbitrage de convertibles | Il joue une obligation convertible contre l'action du même émetteur.
 - Le *global macro* | Il parie sur les taux, les monnaies et les économies.
 

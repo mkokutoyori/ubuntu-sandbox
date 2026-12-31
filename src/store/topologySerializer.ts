@@ -88,7 +88,7 @@ import { downloadBlob } from '@/lib/download';
 import { diffDirectory, promotionKind, type DirectoryPromotion } from '@/network/devices/windows/server/ad/DirectoryDelta';
 import type { DirectoryDelta, DirectorySnapshot } from '@/network/devices/windows/server/ad/DirectoryStore';
 import { resetForestRegistry, withIsolatedForestRegistry, type ForestFsmoRoles } from '@/network/devices/windows/server/ad/forest/Forest';
-import { captureCiscoPki, restoreCiscoKeyPairs, restoreCiscoTrustpoints, type CiscoPkiState } from './ciscoPki';
+import { captureCiscoPki, pkiStateOf, restoreCiscoKeyPairs, restoreCiscoTrustpoints, restoreKeyPairs, restoreTrustpoints, type CiscoPkiState } from './ciscoPki';
 import { captureHuaweiKeyPairs, restoreHuaweiKeyPairs } from './huaweiKeyPairs';
 import { captureWindowsCertificates, restoreWindowsCertificates, type WindowsCertificateState } from './windowsCertificates';
 import { captureWindowsSecurityPolicy, restoreWindowsSecurityPolicy, type WindowsSecurityPolicyState } from './windowsSecurityPolicy';
@@ -411,6 +411,7 @@ interface TopologyDeviceExport {
   huaweiKeyPairs?: ReturnType<typeof captureHuaweiKeyPairs>;
   /** Saved NVRAM text (`write memory`/`save`), if any. */
   startupConfigText?: string;
+  flashFiles?: Array<{ name: string; content?: string; modifiedMs: number; directory?: boolean }>;
 }
 
 interface TopologyConnectionExport {
@@ -613,6 +614,10 @@ function underLogRoot(path: string): boolean {
   return path.startsWith(`${LOG_ROOT}/`);
 }
 
+function isJournal(path: string): boolean {
+  return underLogRoot(path) && path.endsWith(JOURNAL_SUFFIX);
+}
+
 function savedMetadata(vfs: VirtualFileSystem, inode: INode, moment: boolean): Omit<TopologyFileExport, 'path' | 'content'> {
   return {
     uid: inode.uid, gid: inode.gid, mode: inode.permissions, ...(moment ? { mtime: inode.mtime } : {}),
@@ -642,7 +647,8 @@ function captureLinuxFiles(device: LinuxMachine, twin: LinuxMachine, entries: re
   const out: TopologyFileExport[] = [];
   for (const { path, inode } of entries) {
     if (inode.type !== 'file' || inode.generator) continue;
-    if (isContentDeferred(inode) && sameMetadata(pristine.resolveInode(path), inode)) continue;
+    const ofTheMoment = moment && underLogRoot(path);
+    if (!ofTheMoment && isContentDeferred(inode) && sameMetadata(pristine.resolveInode(path), inode)) continue;
     const packed = packedTextOf(inode);
     if (packed !== null) {
       out.push({ path, ...(inode.size === packed.bytes ? {} : { size: inode.size }), content: packed.packed, encoding: 'deflate', ...savedMetadata(vfs, inode, moment) });
@@ -653,7 +659,7 @@ function captureLinuxFiles(device: LinuxMachine, twin: LinuxMachine, entries: re
     if (content === null) continue;
     const baseline = pristine.resolveInode(path);
     const attributes = vfs.inodeFlags(inode);
-    const unchanged = baseline !== null && sameMetadata(baseline, inode)
+    const unchanged = !ofTheMoment && baseline !== null && sameMetadata(baseline, inode)
       && (typeof content === 'string' ? pristine.readFile(path) === content : equalBytes(pristine.readBytesAt(path, 0, Infinity) ?? new Uint8Array(0), content))
       && pristine.inodeFlags(baseline) === attributes;
     if (unchanged) continue; // unmodified from a fresh boot — nothing to persist
@@ -677,9 +683,10 @@ function collapseUnderRemoved(paths: string[], separator: string): string[] {
   return removed;
 }
 
-function captureLinuxRemovals(device: LinuxMachine, pristine: readonly DiskEntry[]): string[] {
+function captureLinuxRemovals(device: LinuxMachine, pristine: readonly DiskEntry[], moment: boolean): string[] {
   const vfs = linuxVfs(device);
-  const missing = pristine.filter(({ path, inode, configured }) => (configured || inode.type === 'directory') && !vfs.existsNoFollow(path));
+  const saved = ({ path, inode, configured }: DiskEntry): boolean => configured || inode.type === 'directory' || (moment && !isJournal(path));
+  const missing = pristine.filter((entry) => saved(entry) && !vfs.existsNoFollow(entry.path));
   return collapseUnderRemoved(missing.map(({ path }) => path), '/');
 }
 
@@ -1527,7 +1534,7 @@ function captureDevice(device: Equipment, twin: Equipment, capture: Capture): To
         files: captureLinuxFiles(device, twin, kept, capture),
         directories: captureLinuxDirectories(device, twin, kept),
         symlinks: captureLinuxSymlinks(twin, kept),
-        removed: captureLinuxRemovals(device, shipped),
+        removed: captureLinuxRemovals(device, shipped, moment),
         hardLinks: captureHardLinks(kept, shipped),
         inodes: installedAt === undefined ? undefined : captureInodeTable(kept, installedAt),
       };
@@ -1623,6 +1630,11 @@ function captureDevice(device: Equipment, twin: Equipment, capture: Capture): To
     if (text && !sameText(text, twin.getRunningConfig())) entry.runningConfigText = text;
     const saved = device.savedConfiguration();
     if (saved !== null) entry.startupConfigText = saved;
+    const held = device.certificateStore();
+    const heldState = held === undefined ? {} : pkiStateOf(held);
+    if (Object.keys(heldState).length > 0) entry.ciscoPki = heldState;
+    const files = device.flashFiles();
+    if (files.some(({ content }) => content !== undefined) || files.length !== twin.flashFiles().length) entry.flashFiles = files.map((file) => ({ ...file }));
   }
   if ((belongsTo('Router', device) && belongsTo('Router', twin)) || (belongsTo('Switch', device) && belongsTo('Switch', twin))) {
     const running = device.getRunningConfig();
@@ -1764,7 +1776,7 @@ function restoreLinuxFiles(
     if (current !== null) vfs.rmrf(link.path);
     vfs.createSymlink(link.path, link.target, link.uid, link.gid);
   }
-  restoreFileContents(vfs, files.filter((file) => !holdsFormerResolverState(file) && !vfs.isBackedFile(file.path)));
+  restoreFileContents(vfs, files.filter((file) => !holdsFormerResolverState(file) && !vfs.isBackedFile(file.path) && !isJournal(file.path)));
   for (const d of directories) if (d.attributes !== undefined) vfs.setInodeFlags(d.path, d.attributes);
 }
 
@@ -1951,7 +1963,8 @@ function restoreLinuxMachine(device: LinuxMachine, devData: TopologyDeviceExport
   // before the manager can be asked to enable or start it.
   if (devData.linuxServices) restoreLinuxServices(device, devData.linuxServices);
   if (devData.linuxBonds) restoreLinuxBonds(device, devData.linuxBonds);
-  device.bootFromRestoredDisk(startsAgain ? () => restoreLinuxLogs(device, devData) : undefined);
+  if (startsAgain) device.bootFromRestoredDisk(() => restoreLinuxLogs(device, devData));
+  else device.bootFromRestoredDisk(undefined, [...(devData.files ?? []).map(({ path }) => path), ...(devData.removedPaths ?? [])].filter(underLogRoot));
   restoreIptables(device, devData.iptablesRules, devData.ip6tablesRules);
   return restoreInodes;
 }
@@ -2211,10 +2224,17 @@ async function rebuiltTopology(json: TopologyExport): Promise<ImportResult> {
     if (devData.oracleControlFile) oraclePlatform().restoreOracleControlFile(device.getId(), devData.oracleControlFile);
     if (belongsTo('WindowsPC', device)) restoreWindowsMachine(device, devData, idMap);
     if (belongsTo('Firewall', device) && devData.startupConfigText) device.keepSavedConfiguration(devData.startupConfigText);
+    if (belongsTo('Firewall', device) && devData.flashFiles) device.restoreFlashFiles(devData.flashFiles);
+    const heldCertificates = belongsTo('Firewall', device) ? device.certificateStore() : undefined;
+    if (heldCertificates !== undefined && devData.ciscoPki) restoreKeyPairs(heldCertificates, devData.ciscoPki);
     if (belongsTo('Firewall', device) && devData.runningConfigText) {
       for (const rejected of await device.replayConfig(devData.runningConfigText)) {
         warnings.push(`${device.getName()}: ${rejected.line} -> ${rejected.reply}`);
       }
+    }
+    if (heldCertificates !== undefined && devData.ciscoPki) {
+      restoreTrustpoints(heldCertificates, devData.ciscoPki);
+      heldCertificates.restored();
     }
     if (belongsTo('Router', device) || belongsTo('Switch', device)) {
       for (const name of devData.removedAccounts ?? []) device.getCredentialStore().remove(name);

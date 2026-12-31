@@ -43,11 +43,12 @@ export interface SqlMetadata {
   currentSchema(): string;
   schemas(): readonly string[];
   relations(schema: string): readonly RelationInfo[];
+  publicRelations?(): readonly RelationInfo[];
   dictionaryViews(): readonly string[];
   dictionaryViewComment?(name: string): string;
   columns(schema: string, name: string): readonly ColumnInfo[];
   foreignKeys(schema: string, name: string): readonly ForeignKeyInfo[];
-  synonymTarget(schema: string, name: string): { readonly schema: string; readonly name: string } | null;
+  synonymTarget(schema: string | null, name: string): { readonly schema: string; readonly name: string } | null;
   functions(): readonly FunctionInfo[];
   sequences(schema: string): readonly string[];
   writableColumns?(schema: string, name: string, privilege: 'INSERT' | 'UPDATE'): readonly ColumnInfo[] | null;
