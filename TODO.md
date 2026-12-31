@@ -761,6 +761,12 @@ juste que pour une trame encore en vol PENDANT l'avance, ce que la livraison
 synchrone ne produit pas. L'ecart de 35 ms sur 45 min est donc cause, pas
 defaut ; ne ferme que si la livraison devient asynchrone.
 
+### [ipv6-dad] aucune machine ne detecte une adresse IPv6 en double
+**Constat.** RFC 4862 section 5.4 : une adresse nait `tentative`, la machine envoie des sollicitations de voisin depuis `::` et ne s'en sert qu'ensuite. Ici elle est utilisable a l'instant ou elle est posee, sur tous les equipements ; deux machines qui portent la meme adresse ne le remarquent pas. Consequences visibles : `ip -6 addr add ... nodad` et `optimistic` sont refuses (`Operation not supported`), `/proc/sys/net/ipv6/conf/*/dad_transmits` et `ipv6 nd dad attempts` (ASA) sont ranges sans effet. **Raison du report** : un etat par adresse dans `Port`, lu par la selection de source, la reponse aux sollicitations et chaque vue (`ip addr`, `show ipv6 interface`, `netsh`), et une seconde d'attente que des centaines de labs ne prevoient pas : c'est un chantier a part.
+
+### [arp] un routeur et une interface de VLAN apprennent d'une requete qui ne leur est pas destinee
+**Constat.** RFC 826 (« Packet Reception ») : une machine met a jour l'entree de l'emetteur si elle existe deja, et n'en CREE une que si elle est la cible de la requete. L'hote (`EndHost.handleARP`) suit cette regle ; `Router.handleARP` et `SwitchSvi.intercept` creent une entree pour toute requete diffusee du segment, donc `show ip arp` et `display arp` montrent des voisins a qui l'equipement n'a jamais parle. **Mesure** : lecture des trois receptions, releves de la table ARP pendant la copie d'etat de l'ASA. **Raison du report** : ce que font IOS et VRP d'une requete gratuite ou destinee a un tiers n'est pas atteste par une capture (la RFC ne suffit pas a trancher pour ces deux plateformes), et les livres montrent des tables ARP qu'il faudrait regenerer dans le meme lot.
+
 ### [ip] l'option Timestamp : ce que les extremites non Linux ecrivent n'est pas atteste
 L'option est maintenant reelle de bout en bout : `Ipv4Options` la construit
 (`buildTimestampOption`, drapeaux 0/1/3), l'ecrit (`recordTimestamp`,
