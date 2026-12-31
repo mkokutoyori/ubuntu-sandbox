@@ -3,6 +3,8 @@
  * Mirrors the shape of ../dhcp/types.ts for the v4 engine.
  */
 
+import type { Dhcpv6ServiceInformation } from './DHCPv6Packet';
+
 export type DHCPv6MessageType =
   | 'SOLICIT' | 'ADVERTISE' | 'REQUEST' | 'CONFIRM' | 'RENEW' | 'REBIND'
   | 'REPLY' | 'RELEASE' | 'DECLINE' | 'RECONFIGURE' | 'INFORMATION-REQUEST'
@@ -35,6 +37,9 @@ export interface DHCPv6PoolConfig {
   serverUnicast: string | null;
   reconfigure: boolean;
   informationRefreshTime: number;
+  informationOnly?: boolean;
+  domainNames?: readonly string[];
+  services?: Dhcpv6ServiceInformation;
 }
 
 export interface DHCPv6Reservation {

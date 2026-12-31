@@ -8,7 +8,7 @@ import { logFactsOf } from '../../logging/logFacts';
 import type { PacketContext } from '../../pipeline/PacketContext';
 import { AsaDropCounters } from './asp/AsaDropCounters';
 import { AsaCaptures } from './capture/AsaCaptures';
-import { IPAddress, IP_PROTO_ICMP, IP_PROTO_UDP, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet, type IPv6Address, type NDPRouterAdvertisement } from '../../../../core/types';
+import { IPAddress, IP_PROTO_ICMP, IP_PROTO_UDP, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet, type IPv6Address, type IPv6Packet, type NDPRouterAdvertisement, type UDPPacket } from '../../../../core/types';
 import { certificateMapPermits } from '@/network/devices/router/pki/CertificateMap';
 import type { SshHostKey, SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
 import { Firewall, type FirewallOptions, type ReplayRejection } from '../../Firewall';
@@ -66,7 +66,12 @@ import { AsaDeviceClock } from './time/AsaDeviceClock';
 import type { FirewallSnmpIdentity } from '../../mgmt/FirewallSnmp';
 import { AsaSnmp } from './snmp/AsaSnmp';
 import { asaSnmpIdentity } from './snmp/AsaSnmpObjects';
+import { AsaBfd } from './bfd/AsaBfd';
+import type { BfdAgent } from '@/network/bfd/BfdAgent';
+import type { BgpConfiguration } from '../../routing/DynamicRoutingTypes';
 import { AsaDhcp } from './dhcp/AsaDhcp';
+import { AsaDhcp6 } from './dhcp/AsaDhcp6';
+import type { Dhcpv6RelayBindings, Dhcpv6RelayDestination } from '@/network/dhcpv6/Dhcpv6RelayBindings';
 import { AsaFailover } from './failover/AsaFailover';
 import { serialNumberOf } from '../../ha/FirewallHa';
 import { AsaRouting } from './routing/AsaRouting';
@@ -256,6 +261,29 @@ export class AsaFirewall extends Firewall {
   private failoverUnit?: AsaFailover;
 
   dhcpService(): AsaDhcp { return this.dhcpConfiguration; }
+
+  private dhcp6State?: AsaDhcp6;
+  dhcp6Service(): AsaDhcp6 { return (this.dhcp6State ??= new AsaDhcp6(this)); }
+
+  protected override claimsDhcpv6(iface: string, packet: IPv6Packet, udp: UDPPacket): boolean { return this.dhcp6Service().claims(iface, packet, udp); }
+
+  protected override dhcpv6RelayTo(iface: string): readonly Dhcpv6RelayDestination[] { return this.dhcp6Service().relayDestinations(iface); }
+
+  protected override dhcpv6RelayBindings(): Dhcpv6RelayBindings { return this.dhcp6Service().relay; }
+
+  private bfdState?: AsaBfd;
+  bfdSettings(): AsaBfd { return (this.bfdState ??= new AsaBfd(this)); }
+
+  protected override countsUnexpectedBfd(): boolean { return true; }
+
+  override applyBgpWithBfd(config: BgpConfiguration): string | undefined {
+    const settings = this.bfdSettings();
+    const failure = super.applyBgpWithBfd(settings.withMultihopPeers(config));
+    if (settings.runs()) settings.prune();
+    return failure;
+  }
+
+  protected override watchBgpPeer(agent: BfdAgent, ip: string): void { this.bfdSettings().watch(agent, ip); }
 
   failover(): AsaFailover { return (this.failoverUnit ??= new AsaFailover(this)); }
 

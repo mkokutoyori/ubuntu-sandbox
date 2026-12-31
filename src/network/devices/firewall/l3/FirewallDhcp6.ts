@@ -57,6 +57,13 @@ export class FirewallDhcp6 {
     this.rebuild();
   }
 
+  private readonly declared = new Map<string, string>();
+
+  servePool(iface: string, pool: string | undefined): void {
+    if (pool === undefined) this.declared.delete(iface);
+    else this.declared.set(iface, pool);
+  }
+
   getScopes(): readonly Dhcp6Scope[] { return [...this.scopes.values()]; }
 
   private serving(): Dhcp6Scope[] {
@@ -96,6 +103,8 @@ export class FirewallDhcp6 {
   }
 
   poolOfInterface(iface: string): string | undefined {
+    const declared = this.declared.get(iface);
+    if (declared !== undefined) return declared;
     const scope = this.serving().find(entry => entry.iface === iface);
     return scope ? this.poolName(scope) : undefined;
   }

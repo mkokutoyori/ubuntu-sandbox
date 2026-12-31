@@ -58,6 +58,8 @@ export const ASA_MODES: ModeHierarchy = Object.freeze({
   'config-router-ospf6': { parent: 'config' },
   'config-keychain': { parent: 'config' },
   'config-keychain-key': { parent: 'config-keychain' },
+  'config-bfd': { parent: 'config' },
+  'config-dhcpv6': { parent: 'config' },
 });
 
 export const ASA_PROMPTS: PromptMap = Object.freeze({
@@ -117,6 +119,8 @@ export const ASA_PROMPTS: PromptMap = Object.freeze({
   'config-router-ospf6': '{host}(config-rtr)#',
   'config-keychain': '{host}(config-keychain)#',
   'config-keychain-key': '{host}(config-keychain-key)#',
+  'config-bfd': '{host}(config-bfd)#',
+  'config-dhcpv6': '{host}(config-dhcpv6)#',
 });
 
 export const ASA_TOP_LEVEL = 'exec';
