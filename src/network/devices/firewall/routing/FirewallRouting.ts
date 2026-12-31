@@ -582,6 +582,13 @@ export class FirewallRouting {
       },
       updateRoute: (_network: IPAddress, _mask: SubnetMask, route: RipRibRoute) => { this.holdRipRoute(route); },
       getRipVersion: () => this.ripConfig.version,
+      permitsRoute: (direction: 'in' | 'out', iface: string, network: IPAddress, mask: SubnetMask, source?: string) =>
+        (this.ripConfig.distributions ?? []).every((held) => held.direction !== direction || (held.iface !== undefined && held.iface !== iface)
+          || (held.source !== undefined && held.source !== source) || held.filter.permits(network.toString(), mask.toString())),
+      originatesDefault: () => {
+        const map = this.ripConfig.defaultRouteMap;
+        return map === undefined || this.deps.selectedRoutes().some((route) => this.judgeRoute(map, route) !== null);
+      },
       evaluateRoutePolicy: (name: string, network: IPAddress, mask: SubnetMask) =>
         this.routePolicies.get(name) === undefined ? null
           : (this.routeMapPermits(name, network.toString(), mask.toString()) ? 'permit' as const : 'deny' as const),

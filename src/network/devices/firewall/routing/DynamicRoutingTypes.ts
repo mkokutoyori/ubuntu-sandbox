@@ -4,7 +4,7 @@ import type { BgpPrefixLimit } from '../../../bgp/BGPEngine';
 import type { BgpBestPathPolicy } from '../../../bgp/bestPath';
 import type { ExternalSummary } from '../../../ospf/ExternalSummary';
 import type { OspfKeyRing } from '../../../ospf/types';
-import { EIGRP_EXTERNAL_AD, EIGRP_INTERNAL_AD, type EigrpDefaultRouteExchange, type EigrpSeedMetric } from '../../../eigrp/EIGRPEngine';
+import { EIGRP_EXTERNAL_AD, EIGRP_INTERNAL_AD, type EigrpDefaultRouteExchange, type EigrpSeedMetric, type EigrpStubConfig, type EigrpSummary } from '../../../eigrp/EIGRPEngine';
 
 export interface RoutedPrefix {
   readonly prefix: string;
@@ -55,6 +55,8 @@ export interface RipConfiguration {
   readonly redistribute: readonly RipRedistribution[];
   readonly autoSummary?: boolean;
   readonly addsHopOnReceipt?: boolean;
+  readonly defaultRouteMap?: string;
+  readonly distributions?: readonly RouteDistribution[];
 }
 
 export interface RipRedistribution extends RedistributedSource {
@@ -76,6 +78,14 @@ export interface EigrpInterfaceSettings {
   readonly holdSec?: number;
   readonly splitHorizon: boolean;
   readonly authentication?: { readonly key?: { readonly id: number; readonly key: string } };
+  readonly summaries?: readonly EigrpSummary[];
+}
+
+export interface RouteDistribution {
+  readonly direction: 'in' | 'out';
+  readonly iface?: string;
+  readonly source?: string;
+  readonly filter: NamedRouteFilter;
 }
 
 export interface EigrpConfiguration {
@@ -90,6 +100,9 @@ export interface EigrpConfiguration {
   readonly defaultMetric?: EigrpSeedMetric;
   readonly redistribute: readonly EigrpRedistribution[];
   readonly interfaces: readonly EigrpInterfaceSettings[];
+  readonly stub?: EigrpStubConfig;
+  readonly staticNeighbors?: readonly { readonly address: string; readonly iface: string }[];
+  readonly distributions?: readonly RouteDistribution[];
 }
 
 export interface OspfInterfaceSettings {

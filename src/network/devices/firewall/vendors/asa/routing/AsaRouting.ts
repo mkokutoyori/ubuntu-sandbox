@@ -50,7 +50,11 @@ export class AsaRouting {
   accessListsUsed(): readonly string[] { return [...this.routeMaps.accessListsUsed(), ...this.filteringLists()]; }
 
   private filteringLists(): readonly string[] {
-    return [...(this.state.bgp === undefined ? [] : bgpAccessLists(this.state.bgp))];
+    const { bgp, eigrp, rip } = this.state;
+    return [
+      ...(bgp === undefined ? [] : bgpAccessLists(bgp)), ...(eigrp?.distributions ?? []).map(({ acl }) => acl),
+      ...(eigrp?.defaultLists.values() ?? []), ...(rip?.distributions ?? []).map(({ acl }) => acl),
+    ];
   }
 
   private compileFilters(): void {
@@ -98,7 +102,8 @@ export class AsaRouting {
 
   applyEigrp(): void {
     const process = this.state.eigrp;
-    this.fw.getRouting().applyEigrp(process === undefined ? EIGRP_DEFAULTS : eigrpConfigurationOf(process, this.ports(), this.state.eigrpInterfaces, this.running()));
+    this.compileFilters();
+    this.fw.getRouting().applyEigrp(process === undefined ? EIGRP_DEFAULTS : eigrpConfigurationOf(process, this.ports(), this.state.eigrpInterfaces, this.running(), (acl) => this.routeFilter(acl)));
   }
 
   applyOspf6(): void {
@@ -114,8 +119,9 @@ export class AsaRouting {
 
   applyRip(): void {
     const process = this.state.rip;
+    this.compileFilters();
     this.fw.getRouting().applyRip(process === undefined ? RIP_DEFAULTS
-      : ripConfigurationOf(process, this.ports(), this.state.ripInterfaces, this.running()));
+      : ripConfigurationOf(process, this.ports(), this.state.ripInterfaces, this.running(), (acl) => this.routeFilter(acl)));
   }
 
   applyBgp(): void {

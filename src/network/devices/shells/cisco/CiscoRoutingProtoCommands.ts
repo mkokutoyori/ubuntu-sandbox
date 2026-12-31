@@ -29,8 +29,7 @@ import { collectRegistrations, specsFromTrieRegistrations }
 import { showIpProtocols } from './CiscoShowCommands';
 import {
   showIpEigrpNeighbors, showIpEigrpNeighborsDetail,
-  showIpEigrpTopology, showIpEigrpInterfaces, eigrpProtocolBlock,
-} from './CiscoEigrpShow';
+  showIpEigrpTopology, showIpEigrpInterfaces, eigrpProtocolBlock, eigrpTrafficLines } from './CiscoEigrpShow';
 import { BGP_WEIGHT_MAX, BGP_HOLD_TIME_MAX as BGP_TIMER_MAX } from '@/network/bgp/attributes';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
@@ -1354,14 +1353,9 @@ export function registerRoutingProtoShow(
   trie.registerGreedy('show ip eigrp traffic', 'Display EIGRP traffic statistics', () => {
     const e = eigrpE();
     if (!e.isEnabled()) return '';
-    const t = e.traffic;
     return [
       `IP-EIGRP Traffic Statistics for AS ${e.getConfig().asn}`,
-      `  Hellos sent/received: ${t.helloSent}/${t.helloRcvd}`,
-      `  Updates sent/received: ${t.updateSent}/${t.updateRcvd}`,
-      `  Queries sent/received: ${t.querySent}/${t.queryRcvd}`,
-      `  Replies sent/received: ${t.replySent}/${t.replyRcvd}`,
-      `  Acks sent/received: ${t.ackSent}/${t.ackRcvd}`,
+      ...eigrpTrafficLines(e),
       `  SIA-Queries sent/received: 0/0`,
       `  SIA-Replies sent/received: 0/0`,
       `  Hello Process ID: 0`,

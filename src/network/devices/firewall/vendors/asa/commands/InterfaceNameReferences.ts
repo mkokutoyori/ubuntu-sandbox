@@ -31,6 +31,7 @@ const NAME_POSITION: Readonly<Record<string, (words: readonly string[]) => numbe
   tunnel: (words) => (words[1] === 'source' && words[2] === 'interface' ? 3 : -1),
   logging: (words) => (words[1] === 'host' ? 2 : words[1] === 'device-id' && words[2] === 'ipaddress' ? 3 : -1),
   'passive-interface': () => 1,
+  'distribute-list': (words) => words.indexOf('interface') + 1,
   neighbor: (words) => (words[2] === 'interface' ? 3 : -1),
   no: (words) => (words[1] === 'passive-interface' ? 2 : -1),
 };
