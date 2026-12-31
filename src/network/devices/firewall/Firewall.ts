@@ -165,6 +165,7 @@ import { DeviceInventory, observationOf, type DetectedDevice } from './identity/
 import type { TcpConnectOptions, TcpSocket, TcpStack } from '../../tcp/TcpStack';
 import type { TcpInfo } from '../../tcp/TcpInfo';
 import { buildFirewallAgents } from './FirewallAgents';
+import { isBgpSegment } from './routing/FirewallBgp';
 import { AccessMatrix, SUPER_ADMIN } from './authz/AccessMatrix';
 import { AuthPortal, type RemoteAuthOutcome } from './auth/AuthPortal';
 import type { FirewallPortals, PortalPorts } from './auth/FirewallPortals';
@@ -466,8 +467,8 @@ export class Firewall extends Equipment {
     deliverUdp: (iface, packet, udp) => this.bfdClaims(iface, packet.sourceIP.withScopeId(null).toString(), udp, packet.hopLimit) || this.claimsDhcpv6(iface, packet, udp) || this.dnsServer.handleUdp(iface, packet, udp),
     dhcpv6RelayTo: (iface) => this.dhcpv6RelayTo(iface),
     dhcpv6RelayBindings: () => this.dhcpv6RelayBindings(),
-    deliverTcp: (iface, packet) => { if (answersProxiedConnection(this.tcp, packet)) this.tcp.handleIp6(iface, packet.sourceIP, packet); },
-    deliverOspfv3: (iface, packet) => { if (this.runsRoutingDaemons()) this.l3.routingForInterface(iface).getOspf6().receive(iface, packet); },
+    deliverTcp: (iface, packet) => { if (answersProxiedConnection(this.tcp, packet) || (isBgpSegment(packet) && this.runsRoutingDaemons())) this.tcp.handleIp6(iface, packet.sourceIP, packet); },
+    deliverOspfv3: (iface, packet) => { if (this.runsRoutingDaemons()) this.l3.routingForInterface(iface).receiveOspf6(iface, packet); },
     nat64Forward: (ingress, packet) => this.nat64.forward6(ingress, packet) || this.nat46.forward6(ingress, packet),
     nat66Ingress: (packet, ingress) => this.nat66.ingress(packet, ingress),
     onRouterAdvertisement: (iface, router, advertisement) => this.routerAdvertised(iface, router, advertisement),
@@ -579,7 +580,7 @@ export class Firewall extends Equipment {
   private readonly ntp: FirewallNtp;
   private readonly captivePortal: CaptivePortalRedirect;
   private authPortalSecureHttp = false;
-  private readonly modeCfg = new ModeCfgPool();
+  private readonly modeCfg = new ModeCfgPool(() => this.now());
   private readonly proxiedSessions = new ProxiedSessions();
   private readonly deepInspection = new SslDeepInspection({
     tcp: () => this.tcp,
@@ -4325,7 +4326,7 @@ export class Firewall extends Equipment {
     if (address === UNSPECIFIED_IPV6) return false;
     const configured = this.ipv6.dataPlane()
       .configureInterface(iface, new IPv6Address(address), prefixLength);
-    if (configured) this.l3.routingForInterface(iface).getOspf6().refreshInterfaces();
+    if (configured) this.l3.routingForInterface(iface).refreshOspf6Interfaces();
     return configured;
   }
 
@@ -4364,7 +4365,7 @@ export class Firewall extends Equipment {
     entry.ad = route.distance;
     entry.priority = route.priority;
     this.ipv6Routes.set(route.id, entry);
-    this.l3.routingForInterface(route.iface).getOspf6().refreshRedistribution();
+    this.l3.routingForInterface(route.iface).refreshOspf6Redistribution();
   }
 
   removeIpv6StaticRoute(id: string): void {
@@ -4374,7 +4375,7 @@ export class Firewall extends Equipment {
     this.ipv6.dataPlane().setRoutingTable(
       this.ipv6.dataPlane().getRoutingTableInternal()
         .filter(route => route !== removed));
-    for (const routing of this.l3.routings()) routing.getOspf6().refreshRedistribution();
+    for (const routing of this.l3.routings()) routing.refreshOspf6Redistribution();
   }
 
   getRealServerPool(name: string): RealServerPool | undefined {

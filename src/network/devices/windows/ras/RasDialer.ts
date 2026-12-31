@@ -132,7 +132,7 @@ export class RasDialer {
     return [...this.connections.values()].map((connection) => connection.name);
   }
 
-  dial(phonebook: VpnPhonebookEntry, serverName: string, server: IPAddress, user: string, password: string): RasDialOutcome {
+  async dial(phonebook: VpnPhonebookEntry, serverName: string, server: IPAddress, user: string, password: string): Promise<RasDialOutcome> {
     const engine = this.ensureEngine();
     const key = phonebook.name.toLowerCase();
     if (this.connections.has(key)) this.hangUp(phonebook.name);
@@ -145,7 +145,7 @@ export class RasDialer {
     });
     engine.forgetConfigRequestFor(peer);
     engine.requestConfigFor(peer, { wantAddress: true });
-    engine.initiateTunnel(peer, entry, egress.interfaceName);
+    await engine.bringUpClientTunnel(peer, entry, egress.interfaceName);
     const sa = engine.getIPSecSAs(peer)[0];
     if (!engine.hasIkeSA(peer) || sa === undefined) {
       const refusal = this.refusal(engine.ikeFailureReason(peer), engine.hasIkeSA(peer));

@@ -47,7 +47,7 @@ export interface IPv6RouteEntry {
   prefixLength: number;
   nextHop: IPv6Address | null;
   iface: string;
-  type: 'connected' | 'static' | 'default' | 'ospf';
+  type: 'connected' | 'static' | 'default' | 'ospf' | 'bgp';
   ad: number;
   metric: number;
   priority?: number;

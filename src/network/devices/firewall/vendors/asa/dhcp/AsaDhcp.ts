@@ -12,6 +12,8 @@ const CLIENT_ROUTE_DISTANCE = 1;
 const SHORTEST_NAME_TTL = 600;
 const NAME_TTL_SHARE = 3;
 
+export function nameLifetime(leaseSeconds = 0): number { return Math.max(SHORTEST_NAME_TTL, Math.floor(leaseSeconds / NAME_TTL_SHARE)); }
+
 export interface AsaDhcpOption {
   readonly code: number;
   readonly form: 'ascii' | 'ip' | 'hex';
@@ -222,7 +224,7 @@ export class AsaDhcp {
       dnsServers: pick('dns') ?? learned?.dnsServers ?? [], winsServers: pick('wins') ?? learned?.netbiosServers ?? [],
       domain, leaseTimeSec,
       ddns: updates === undefined ? undefined : {
-        enabled: true, override: updates.override, ttl: Math.max(SHORTEST_NAME_TTL, Math.floor(leaseTimeSec / NAME_TTL_SHARE)), auth: 'disable', keyName: '', key: '',
+        enabled: true, override: updates.override, ttl: nameLifetime(leaseTimeSec), auth: 'disable', keyName: '', key: '',
         records: updates.both ? ['A', 'PTR'] : ['PTR'], domain: () => domain || this.fw.dnsDomain(), nameServer: () => this.fw.reachableDnsServers()[0],
       },
       ranges: [{ startIp: range.first, endIp: range.last }],

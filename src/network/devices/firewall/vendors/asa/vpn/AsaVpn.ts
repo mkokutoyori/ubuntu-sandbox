@@ -1,6 +1,8 @@
 import type { IkeCertAuthConfig, IkePeerVerifier } from '@/network/ipsec/IkeCertAuthConfig';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { peerAddress, type IPSecEngine } from '@/network/ipsec/IPSecEngine';
+import { AsaRemoteAccess, type AsaRemoteAccessHost } from './AsaRemoteAccess';
+import type { AsaMinutes } from './AsaGroupPolicies';
 import { ConnectionProfiles } from './ConnectionProfiles';
 import { subnetsOfRange } from '../../../../../core/ip';
 import { IPAddress, type IPv4Packet } from '../../../../../core/types';
@@ -14,7 +16,7 @@ import type { AsaAddress } from '../acl/AsaAddress';
 import { asaProtocolNumber } from '../acl/AsaLiterals';
 import {
   AsaVpnConfiguration, DUMMY_TRAFFIC_RANGES, type AsaDfBit, type AsaDummyTraffic, DEFAULT_IPSEC_LIMITS, DEFAULT_KEEPALIVE,
-  type AsaCryptoMapEntry, type AsaIpsecChoices, type AsaIpsecProfile, type AsaMinutes, type AsaTunnelGroup, type AsaTunnelInterface, type IkeVersion,
+  type AsaCryptoMapEntry, type AsaIpsecChoices, type AsaIpsecProfile, type AsaTunnelGroup, type AsaTunnelInterface, type IkeVersion,
 } from './AsaVpnConfiguration';
 
 const KEEPALIVE_ATTEMPTS = 3;
@@ -52,7 +54,7 @@ function networksOf(address: AsaAddress): readonly { readonly network: string; r
   }
 }
 
-export interface AsaVpnHost {
+export interface AsaVpnHost extends Omit<AsaRemoteAccessHost, 'configuration' | 'networksOf' | 'withinHours'> {
   engine(): IPSecEngine;
   tunnelTable(): IpsecTunnelTable;
   accessPolicy(): AsaAccessPolicy;
@@ -62,6 +64,7 @@ export interface AsaVpnHost {
   announcedName(): string;
   flowOf(packet: IPv4Packet): TreatedFlow;
   mayInitiate(): boolean;
+  localNow(): number;
   setTunnelState(name: string, up: boolean): void;
   every(milliseconds: number, run: () => void): () => void;
   transmit(legs: readonly { readonly iface: string; readonly packet: IPv4Packet }[]): void;
@@ -73,11 +76,18 @@ export interface AsaVpnHost {
 export class AsaVpn implements CryptoMapPolicy {
   readonly configuration = new AsaVpnConfiguration();
   private readonly groups = new ConnectionProfiles(this.configuration, (map, index, certificate) => this.host.certificateRulePermits(map, index, certificate));
+  readonly remoteAccess: AsaRemoteAccess;
   private stopKeepingUp?: () => void;
   private readonly policedPorts: string[] = [];
   private readonly dummyTimers = new Map<string, () => void>();
 
-  constructor(private readonly host: AsaVpnHost) {}
+  constructor(private readonly host: AsaVpnHost) {
+    this.remoteAccess = new AsaRemoteAccess({
+      engine: () => host.engine(), configuration: () => this.configuration, pools: () => host.pools(), nameifTowards: (peer) => host.nameifTowards(peer),
+      proves: (method, user, password, from) => host.proves(method, user, password, from), eapConversation: (method) => host.eapConversation(method), networksOf: (list) => this.splitNetworks(list),
+      withinHours: (range) => host.accessPolicy().withinHours(range, host.localNow()),
+    });
+  }
 
   protects(accessList: string, packet: IPv4Packet): boolean {
     return this.host.accessPolicy().classifies(accessList, this.host.flowOf(packet), false);
@@ -107,7 +117,7 @@ export class AsaVpn implements CryptoMapPolicy {
   bypassesInterfaceRules(): boolean { return this.configuration.permitsTunnelled; }
 
   admitsTunnelled(peer: string, flowFromPeer: TreatedFlow): boolean {
-    const { filter } = this.configuration.policyOf(this.groupOf(peer));
+    const { filter } = this.remoteAccess.clientOf(peer)?.policy ?? this.configuration.policyOf(this.groupOf(peer));
     return filter === null || this.host.accessPolicy().classifies(filter, flowFromPeer, false);
   }
 
@@ -168,6 +178,15 @@ export class AsaVpn implements CryptoMapPolicy {
   }
 
   groupOf(peer: string): string { return this.host.engine().negotiatedEntryFor(peer)?.connectionProfile ?? this.configuration.groupNameServing(peerAddress(peer)); }
+
+  private splitNetworks(name: string): readonly string[] {
+    const { lists } = this.host.accessPolicy();
+    const addresses = (lists.get(name)?.entries ?? []).flatMap(({ entry }) => {
+      if (entry.kind === 'remark' || entry.action !== 'permit') return [];
+      return entry.kind === 'standard' ? [entry.destination] : lists.elementsOf(entry).map(({ source }) => source.address);
+    });
+    return addresses.flatMap(networksOf).map(({ network, mask }) => `${network}/${mask}`);
+  }
 
   private programDynamicMaps(): void {
     const engine = this.host.engine();
@@ -292,6 +311,7 @@ export class AsaVpn implements CryptoMapPolicy {
       if (name === usual) return null;
       const patch = {} as CryptoMapEntry;
       this.programProfile(patch, choices, name);
+      if (this.configuration.tunnelGroups.get(name)?.type === 'remote-access') this.programRemoteAccess(patch, name, facts.address);
       return patch;
     };
   }
@@ -316,6 +336,17 @@ export class AsaVpn implements CryptoMapPolicy {
     this.programAuthentication(target, choices, group);
     target.liveness = keepalive.disabled || keepalive.threshold === 'infinite' ? null
       : { interval: keepalive.threshold, retries: KEEPALIVE_ATTEMPTS, mode: 'periodic', retryInterval: keepalive.retry };
+  }
+
+  private programRemoteAccess(target: CryptoMapEntry, name: string, peer: string): void {
+    const { userAuthentication, eap } = this.configuration.tunnelGroups.get(name)!;
+    const nameif = this.host.nameifTowards(peer);
+    target.narrowsToAssigned = true;
+    target.reverseRoute = { enabled: true };
+    target.requireXauth = (userAuthentication?.get(nameif) ?? userAuthentication?.get('') ?? 'xauth') === 'xauth';
+    if (eap === undefined) return;
+    target.ikev2Methods = [...target.ikev2Methods ?? [], 'eap'];
+    target.eapServer = this.remoteAccess.eapServer(name, peer);
   }
 
   private programAuthentication(target: CryptoMapEntry | DynamicCryptoMapEntry, choices: AsaIpsecChoices, group: AsaTunnelGroup): void {

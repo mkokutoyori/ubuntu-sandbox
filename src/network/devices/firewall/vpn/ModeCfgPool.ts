@@ -10,10 +10,15 @@ function toAddress(value: number): string {
   return [value >>> 24, (value >>> 16) & 255, (value >>> 8) & 255, value & 255].join('.');
 }
 
+export type AddressPoolSource = Pick<Phase1Tunnel, 'name' | 'modeCfg' | 'poolStart' | 'poolEnd' | 'poolNetmask' | 'splitInclude' | 'dnsServers'>;
+
 export class ModeCfgPool {
   private readonly assigned = new Map<string, ModeCfgAssignment>();
+  private readonly resting = new Map<string, number>();
 
-  configuredFor(tunnel: Phase1Tunnel): boolean {
+  constructor(private readonly nowMs: () => number) {}
+
+  configuredFor(tunnel: AddressPoolSource): boolean {
     return tunnel.modeCfg === true
       && (tunnel.poolStart ?? '').length > 0
       && (tunnel.poolEnd ?? '').length > 0;
@@ -38,8 +43,16 @@ export class ModeCfgPool {
     return Object.freeze(out);
   }
 
-  release(tunnel: string, peer: string): boolean {
+  release(tunnel: string, peer: string, restingMs = 0): boolean {
+    const held = this.assignmentOf(tunnel, peer);
+    if (held !== undefined && restingMs > 0) this.resting.set(`${tunnel}|${held.address}`, this.nowMs() + restingMs);
     return this.assigned.delete(`${tunnel}|${peer}`);
+  }
+
+  restingIn(tunnel: string): readonly string[] {
+    const now = this.nowMs();
+    for (const [key, untilMs] of this.resting) if (untilMs <= now) this.resting.delete(key);
+    return [...this.resting.keys()].filter(key => key.startsWith(`${tunnel}|`)).map(key => key.slice(tunnel.length + 1));
   }
 
   releaseTunnel(tunnel: string): void {
@@ -49,7 +62,7 @@ export class ModeCfgPool {
   }
 
   assign(
-    tunnel: Phase1Tunnel, peer: string, user?: string,
+    tunnel: AddressPoolSource, peer: string, user?: string,
   ): ModeCfgAssignment | 'exhausted' | undefined {
     if (!this.configuredFor(tunnel)) return undefined;
 
@@ -60,7 +73,7 @@ export class ModeCfgPool {
     const last = toNumber(tunnel.poolEnd!);
     if (Number.isNaN(first) || Number.isNaN(last) || last < first) return 'exhausted';
 
-    const taken = new Set(this.assignmentsOf(tunnel.name).map(entry => entry.address));
+    const taken = new Set([...this.assignmentsOf(tunnel.name).map(entry => entry.address), ...this.restingIn(tunnel.name)]);
     for (let candidate = first; candidate <= last; candidate++) {
       const address = toAddress(candidate);
       if (taken.has(address)) continue;

@@ -214,7 +214,7 @@ export class AsaIpv6 {
       ],
     });
     if (advertises) engine.advertiseOnInterface(name);
-    this.fw.getRouting().getOspf6().refreshInterfaces();
+    this.fw.getRouting().refreshOspf6Interfaces();
     this.fw.dhcp6Service().attach(name);
   }
 

@@ -16,6 +16,7 @@ import { asaNatFamily, type AsaNatHost } from './asaNatFamily';
 import { asaConnectionFamily, type AsaConnectionHost } from './asaConnectionFamily';
 import { asaTroubleshootingFamily, type AsaTroubleshootingHost } from './asaTroubleshootingFamily';
 import { asaDhcpFamily, type AsaDhcpHost } from './asaDhcpFamily';
+import { asaDynamicDnsFamily, type AsaDynamicDnsHost } from './asaDynamicDnsFamily';
 import { asaFailoverFamily, type AsaFailoverHost } from './asaFailoverFamily';
 import { asaAaaFamily, type AsaAaaHost } from './asaAaaFamily';
 import { asaTimeFamily, type AsaBannerHost, type AsaTimeHost } from './asaTimeFamily';
@@ -70,6 +71,7 @@ export interface AsaSocleHosts {
   readonly connections: () => AsaConnectionHost;
   readonly troubleshooting: () => AsaTroubleshootingHost;
   readonly dhcp: () => AsaDhcpHost;
+  readonly ddns: () => AsaDynamicDnsHost;
   readonly failover: () => AsaFailoverHost;
   readonly aaa: () => AsaAaaHost;
   readonly time: () => AsaTimeHost;
@@ -132,6 +134,7 @@ export class AsaSocle {
     for (const spec of asaConnectionFamily(hosts.connections)) this.table.declare(spec);
     for (const spec of asaTroubleshootingFamily(hosts.troubleshooting)) this.table.declare(spec);
     for (const spec of asaDhcpFamily(hosts.dhcp)) this.table.declare(spec);
+    for (const spec of asaDynamicDnsFamily(hosts.ddns)) this.table.declare(spec);
     for (const spec of asaFailoverFamily(hosts.failover)) this.table.declare(spec);
     for (const spec of asaAaaFamily(hosts.aaa)) this.table.declare(spec);
     for (const spec of asaTimeFamily(hosts.time, hosts.banners)) this.table.declare(spec);

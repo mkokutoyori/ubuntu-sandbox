@@ -20,6 +20,7 @@ export const ASA_MODES: ModeHierarchy = Object.freeze({
   'config-router-rip': { parent: 'config' },
   'config-router-bgp': { parent: 'config' },
   'config-router-bgp-af': { parent: 'config-router-bgp' },
+  'config-router-bgp-af6': { parent: 'config-router-bgp' },
   'config-cmap': { parent: 'config' },
   'config-pmap': { parent: 'config' },
   'config-pmap-c': { parent: 'config-pmap' },
@@ -60,6 +61,7 @@ export const ASA_MODES: ModeHierarchy = Object.freeze({
   'config-keychain': { parent: 'config' },
   'config-keychain-key': { parent: 'config-keychain' },
   'config-dhcpv6': { parent: 'config' },
+  'config-ddns-method': { parent: 'config' },
 });
 
 export const ASA_PROMPTS: PromptMap = Object.freeze({
@@ -81,6 +83,7 @@ export const ASA_PROMPTS: PromptMap = Object.freeze({
   'config-router-rip': '{host}(config-router)#',
   'config-router-bgp': '{host}(config-router)#',
   'config-router-bgp-af': '{host}(config-router-af)#',
+  'config-router-bgp-af6': '{host}(config-router-af)#',
   'config-cmap': '{host}(config-cmap)#',
   'config-pmap': '{host}(config-pmap)#',
   'config-pmap-c': '{host}(config-pmap-c)#',
@@ -121,6 +124,7 @@ export const ASA_PROMPTS: PromptMap = Object.freeze({
   'config-keychain': '{host}(config-keychain)#',
   'config-keychain-key': '{host}(config-keychain-key)#',
   'config-dhcpv6': '{host}(config-dhcpv6)#',
+  'config-ddns-method': '{host}(DDNS-update-method)#',
 });
 
 export const ASA_TOP_LEVEL = 'exec';

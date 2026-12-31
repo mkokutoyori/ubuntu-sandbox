@@ -1,6 +1,6 @@
 import type { RIPVersion } from '../../../../../rip/RIPEngine';
-import type { RipConfiguration } from '../../../routing/DynamicRoutingTypes';
-import { routedNetworkLine, type AsaRoutedNetwork } from './AsaEigrpState';
+import type { NamedRouteFilter, RipConfiguration } from '../../../routing/DynamicRoutingTypes';
+import { distributionLine, distributionsOf, routedNetworkLine, type AsaRouteDistribution, type AsaRoutedNetwork } from './AsaEigrpState';
 import { matchWords, routeMapWords, passiveLines, passivePorts, type AsaNamedPort, type AsaOspfMatchable } from './AsaOspfState';
 import { redistributedSource, type AsaRunningRouters } from './redistributedSource';
 
@@ -20,6 +20,8 @@ export class AsaRipProcess {
   readonly passive = new Set<string>();
   readonly active = new Set<string>();
   originatesDefault = false;
+  defaultRouteMap?: string;
+  readonly distributions: AsaRouteDistribution[] = [];
   readonly redistribute = new Map<string, AsaRipRedistribution>();
 }
 
@@ -32,7 +34,7 @@ export interface AsaRipInterface {
 
 export function ripConfigurationOf(
   process: AsaRipProcess, ports: readonly AsaNamedPort[], settings: ReadonlyMap<string, AsaRipInterface>,
-  running: AsaRunningRouters,
+  running: AsaRunningRouters, filterNamed: (acl: string) => NamedRouteFilter,
 ): RipConfiguration {
   const typed = process.version === undefined ? undefined : [process.version];
   return {
@@ -41,6 +43,8 @@ export function ripConfigurationOf(
     networks: process.networks.map(({ network, mask }) => ({ prefix: network, mask })),
     passiveInterfaces: passivePorts(process, ports),
     defaultInformationOriginate: process.originatesDefault,
+    defaultRouteMap: process.defaultRouteMap,
+    distributions: distributionsOf(process.distributions, ports, filterNamed),
     autoSummary: process.autoSummary,
     addsHopOnReceipt: false,
     interfaces: ports.map(({ port }) => {
@@ -71,7 +75,8 @@ export function ripRouterLines(process: AsaRipProcess): string[] {
     ...process.networks.map(routedNetworkLine),
     ...passiveLines(process),
     ...[...process.redistribute].map(([from, entry]) => [` redistribute ${from}`, ...matchWords(entry), ...metricWords(entry.metric), ...routeMapWords(entry)].join(' ')),
-    ...(process.originatesDefault ? [' default-information originate'] : []),
+    ...(process.originatesDefault ? [` default-information originate${process.defaultRouteMap === undefined ? '' : ` route-map ${process.defaultRouteMap}`}`] : []),
+    ...process.distributions.map(distributionLine),
     ...(process.version === undefined ? [] : [` version ${process.version}`]),
     ...(process.autoSummary ? [] : [' no auto-summary']),
     '!',

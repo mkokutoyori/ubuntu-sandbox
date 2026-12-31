@@ -7,6 +7,8 @@
  * projected by the show family. A lone device has no peers, so BGP
  * neighbours stay Idle and EIGRP shows 0 neighbours — the true state.
  */
+import { BGP_TABLE_LEGEND, bgpPathColumns, bgpPathTail } from '../cli/bgpPathColumns';
+import { decryptType7 } from '@/crypto/passwords/ciscoType7';
 import { formatIosElapsed } from './iosElapsed';
 import { IPAddress, SubnetMask } from '../../../core/types';
 import { isValidIPv4 } from '../../../core/ip';
@@ -29,8 +31,7 @@ import { collectRegistrations, specsFromTrieRegistrations }
 import { showIpProtocols } from './CiscoShowCommands';
 import {
   showIpEigrpNeighbors, showIpEigrpNeighborsDetail,
-  showIpEigrpTopology, showIpEigrpInterfaces, eigrpProtocolBlock,
-} from './CiscoEigrpShow';
+  showIpEigrpTopology, showIpEigrpInterfaces, eigrpProtocolBlock, eigrpTrafficLines } from './CiscoEigrpShow';
 import { BGP_WEIGHT_MAX, BGP_HOLD_TIME_MAX as BGP_TIMER_MAX } from '@/network/bgp/attributes';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
@@ -106,6 +107,14 @@ export function routerKeywordBelongsTo(keyword: string, proto: Proto): boolean {
 /** Refuse au caret un mot-clé qui n'appartient pas au protocole courant. */
 function requireProto(ctx: CiscoShellContext, keyword: string): void {
   if (!routerKeywordBelongsTo(keyword, curProto(ctx).proto)) throw new CliInvalidInput();
+}
+
+const NEIGHBOR_PASSWORD = /(?:^|\s)password\s/;
+
+function typedPassword(words: readonly string[]): string {
+  if (words.length < 2 || !/^[0-7]$/.test(words[0])) return words.join(' ');
+  const secret = words.slice(1).join(' ');
+  return words[0] === '7' ? decryptType7(secret) : secret;
 }
 
 const OFF_LINK_ATTRIBUTES: readonly string[] = ['ebgp-multihop', 'disable-connected-check'];
@@ -922,6 +931,10 @@ function buildRouterSubmodeOn(
         bgpEng().neighborTransportChanged(a[0]);
       } else if (a[1] === 'fall-over') {
         bn.fallsOverWithBfd = true;
+      } else if (a[1] === 'password') {
+        if (n) n.attrs = n.attrs.filter((line, at) => at === n.attrs.length - 1 || !NEIGHBOR_PASSWORD.test(line));
+        bn.password = typedPassword(a.slice(2));
+        bgpEng().neighborTransportChanged(a[0]);
       } else if (OFF_LINK_ATTRIBUTES.includes(a[1])) {
         bn.mayBeOffLink = true;
         bgpEng().neighborTransportChanged(a[0]);
@@ -1167,6 +1180,7 @@ function buildRouterSubmodeOn(
         proc.neighbors.delete(a[0]);
         proc.peerGroups.delete(a[0]);
         bgpEng().getConfig().neighbors.delete(a[0]);
+        bgpEng().neighborTransportChanged(a[0]);
       } else {
         const n = proc.neighbors.get(a[0]);
         if (n && a[1] === 'activate') n.activated = false;
@@ -1181,6 +1195,11 @@ function buildRouterSubmodeOn(
           if (n) n.attrs = n.attrs.filter((line) => !line.includes('fall-over'));
           engineNeighbour.fallsOverWithBfd = false;
           bgpEng().forwardingLost(a[0], false);
+        }
+        if (engineNeighbour && a[1] === 'password') {
+          if (n) n.attrs = n.attrs.filter((line) => !NEIGHBOR_PASSWORD.test(line));
+          engineNeighbour.password = undefined;
+          bgpEng().neighborTransportChanged(a[0]);
         }
         if (engineNeighbour && OFF_LINK_ATTRIBUTES.includes(a[1])) {
           if (n) n.attrs = n.attrs.filter((line) => !line.includes(a[1]));
@@ -1223,24 +1242,17 @@ export function registerRoutingProtoShow(
     live();
     return bgpSummaryText(e, () => true);
   });
-  const BGP_TABLE_HEAD = '     Network          Next Hop            Metric LocPrf Weight Path';
-  const bgpTableRows = (rows: ReturnType<ReturnType<typeof bgpE>['getBgpTable']>): string[] =>
-    rows.map((r) => {
-      const prefix = `${r.network}/${r.mask.toCIDR()}`;
-      const nextHop = String(r.nextHop ?? '0.0.0.0');
-      const path = r.asPath.length ? `${r.asPath.join(' ')} i` : 'i';
-      return `*>   ${padToWidth(prefix, 17)}${padToWidth(nextHop, 20)}`
-        + `0         ${padToWidth(String(r.weight), 5, 'right')} ${path}`;
-    });
-
-  const ORIGIN_CODES = { igp: 'i', egp: 'e', incomplete: '?' } as const;
+  const announcedPaths = (engine: ReturnType<typeof bgpE>, peer: string): ReturnType<ReturnType<typeof bgpE>['pathTable']> => {
+    const announced = new Set(engine.advertisedTo(peer).map(({ nlri }) => `${nlri.network}/${nlri.prefixLength}`));
+    return engine.pathTable().filter((path) => path.best && announced.has(`${path.network}/${path.prefixLength}`));
+  };
   const bgpPathRows = (paths: ReturnType<ReturnType<typeof bgpE>['pathTable']>): string[] =>
     paths.map((path, position) => {
       const prefix = `${path.network}/${path.prefixLength}`;
       const previous = paths[position - 1];
-      const repeated = previous !== undefined && `${previous.network}/${previous.prefixLength}` === prefix;
-      return `${path.best ? '*>' : '* '}   ${padToWidth(repeated ? '' : prefix, 17)}${padToWidth(path.nextHop, 20)}`
-        + `${padToWidth(String(path.med ?? 0), 10)}${padToWidth(String(path.weight), 5, 'right')} ${[...path.asPath, ORIGIN_CODES[path.origin]].join(' ')}`;
+      const internal = path.source === 'ibgp';
+      const cells = { ...path, internal, med: path.med ?? 0, localPref: internal ? path.localPref : undefined };
+      return `${bgpPathColumns(previous !== undefined && `${previous.network}/${previous.prefixLength}` === prefix ? '' : prefix, cells)} ${bgpPathTail(cells)}`;
     });
 
   trie.registerGreedy('show ip bgp neighbors', 'Display BGP neighbors', (a) => {
@@ -1260,11 +1272,11 @@ export function registerRoutingProtoShow(
     if (sub === 'advertised-routes' || sub === 'routes') {
       if (!wanted) throw new CliIncomplete();
       const rows = sub === 'advertised-routes'
-        ? e.getAdvertisedRoutes(wanted)
-        : e.getBgpTable().filter((r) => String(r.nextHop ?? '') === wanted);
+        ? announcedPaths(e, wanted)
+        : e.pathsFrom(wanted, 'accepted');
       const head = `Total number of prefixes ${rows.length}`;
       return rows.length
-        ? [BGP_TABLE_HEAD, ...bgpTableRows(rows), head].join('\n')
+        ? [...BGP_TABLE_LEGEND, ...bgpPathRows(rows), head].join('\n')
         : head;
     }
     const out: string[] = [];
@@ -1291,8 +1303,8 @@ export function registerRoutingProtoShow(
       if (table.length === 0) return '% Network not in table';
     }
     const rows = [
-      `BGP table version is 1, local router ID is ${bgpE().getRouterId()}`,
-      BGP_TABLE_HEAD,
+      `BGP table version is ${Math.max(1, e.bgpTableCounts().version)}, local router ID is ${bgpE().getRouterId()}`,
+      ...BGP_TABLE_LEGEND,
       ...bgpPathRows(table),
     ];
     return rows.join('\n');
@@ -1354,14 +1366,9 @@ export function registerRoutingProtoShow(
   trie.registerGreedy('show ip eigrp traffic', 'Display EIGRP traffic statistics', () => {
     const e = eigrpE();
     if (!e.isEnabled()) return '';
-    const t = e.traffic;
     return [
       `IP-EIGRP Traffic Statistics for AS ${e.getConfig().asn}`,
-      `  Hellos sent/received: ${t.helloSent}/${t.helloRcvd}`,
-      `  Updates sent/received: ${t.updateSent}/${t.updateRcvd}`,
-      `  Queries sent/received: ${t.querySent}/${t.queryRcvd}`,
-      `  Replies sent/received: ${t.replySent}/${t.replyRcvd}`,
-      `  Acks sent/received: ${t.ackSent}/${t.ackRcvd}`,
+      ...eigrpTrafficLines(e),
       `  SIA-Queries sent/received: 0/0`,
       `  SIA-Replies sent/received: 0/0`,
       `  Hello Process ID: 0`,

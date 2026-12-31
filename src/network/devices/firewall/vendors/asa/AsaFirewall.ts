@@ -21,6 +21,7 @@ import { AsaAccessPolicy } from './acl/AsaAccessPolicy';
 import { AsaServicePolicies } from './mpf/AsaServicePolicies';
 import { transportPorts } from '../../policy/probeFields';
 import { AsaVpn } from './vpn/AsaVpn';
+import { peerAddress } from '@/network/ipsec/IPSecEngine';
 import { AsaVpnSessions } from './vpn/AsaVpnSessions';
 import { ASA_PROFILE } from './AsaProfile';
 import { matchesAsaPassword } from './commands/AsaAdministration';
@@ -76,6 +77,7 @@ import type { BfdAgent } from '@/network/bfd/BfdAgent';
 import type { BgpConfiguration } from '../../routing/DynamicRoutingTypes';
 import { AsaDhcp } from './dhcp/AsaDhcp';
 import type { IpsecTunnelReplica } from '../../../../ipsec/IPSecEngine';
+import { AsaDynamicDns } from './ddns/AsaDynamicDns';
 import { AsaDhcp6 } from './dhcp/AsaDhcp6';
 import type { Dhcpv6RelayBindings, Dhcpv6RelayDestination } from '@/network/dhcpv6/Dhcpv6RelayBindings';
 import { AsaFailover } from './failover/AsaFailover';
@@ -154,6 +156,10 @@ export class AsaFirewall extends Firewall {
     certificateFrom: (trustpoint, withChain) => this.pki().authenticationWith(trustpoint, withChain),
     certificateRulePermits: (map, index, certificate) => certificateMapPermits(this.pki().certificateMaps.filter(({ sequence }) => sequence === index), map, certificate),
     peerVerifier: () => this.pki().peerVerifier(),
+    pools: () => this.getModeCfgPool(),
+    nameifTowards: (peer) => this.getZoneTable().zoneOf(this.egressInterfaceOf(peerAddress(peer)) ?? '') ?? '',
+    proves: (method, user, password, from) => this.administrators().provesUser(method, user, password, from),
+    eapConversation: ({ group }) => { const servers = this.aaaServers().groups.get(group ?? ''); return servers?.protocol === 'radius' ? this.aaaServers().eapConversation(servers) : null; },
     flowOf: (packet) => {
       const { sourcePort = 0, destPort = 0, icmpType, icmpCode } = transportPorts(packet);
       return {
@@ -162,13 +168,14 @@ export class AsaFirewall extends Firewall {
       };
     },
     mayInitiate: () => this.failover().isActive(),
+    localNow: () => this.localNow(),
     setTunnelState: (name, up) => { this.getInterfaceTable().setUp(name, up); },
     every: (milliseconds, run) => this.every(milliseconds, run),
     transmit: (legs) => { for (const { iface, packet } of legs) this.forward(iface, packet); },
   });
 
   private readonly tunnelSessions = new AsaVpnSessions({
-    engine: () => this.getIpsecEngine(), now: () => this.now(), groupOf: (peer) => this.vpn.groupOf(peer),
+    engine: () => this.getIpsecEngine(), now: () => this.now(), groupOf: (peer) => this.vpn.groupOf(peer), clientOf: (peer) => this.vpn.remoteAccess.clientOf(peer),
   });
 
   constructor(
@@ -194,7 +201,9 @@ export class AsaFirewall extends Firewall {
     this.factoryName = name;
     this.treatFlowsWith((flow) => this.policies.treat(flow));
     this.protectTrafficWith(this.vpn);
+    this.getIpsecEngine().setConfigMethod((peer, request, negotiated) => this.vpn.remoteAccess.answer(peer, request, negotiated));
     this.dhcpConfiguration.watch();
+    this.dynamicNames.watch();
     this.snmpServer.watch();
     const mine = (event: { payload: { deviceId: string } }): boolean => event.payload.deviceId === this.id;
     this.getBus().subscribe('ipsec.ike.sa-installed', (event) => {
@@ -206,6 +215,7 @@ export class AsaFirewall extends Firewall {
       if (!mine(event)) return;
       this.reportTunnel(event.payload.peerIp, false);
       this.tunnelSessions.closed(event.payload.peerIp, event.payload.reason);
+      if (event.payload.reason !== 'replaced') this.vpn.remoteAccess.release(event.payload.peerIp);
     });
     this.getBus().subscribe('ipsec.sa.installed', (event) => {
       if (!mine(event)) return;
@@ -270,6 +280,10 @@ export class AsaFirewall extends Firewall {
   private failoverUnit?: AsaFailover;
 
   dhcpService(): AsaDhcp { return this.dhcpConfiguration; }
+
+  private readonly dynamicNames = new AsaDynamicDns(this);
+
+  dynamicDns(): AsaDynamicDns { return this.dynamicNames; }
 
   private dhcp6State?: AsaDhcp6;
   dhcp6Service(): AsaDhcp6 { return (this.dhcp6State ??= new AsaDhcp6(this)); }
@@ -407,6 +421,7 @@ export class AsaFirewall extends Firewall {
     }
     this.vpn.followSecurityAssociations();
     this.dhcpConfiguration.apply();
+    this.dynamicNames.settle();
   }
 
   learnedNeighbours(family: 4 | 6): readonly (ReplicatedNeighbour & { readonly learnedAt: number })[] {
@@ -797,6 +812,7 @@ export class AsaFirewall extends Firewall {
     this.multicastState?.apply();
     this.vpn?.addressChanged();
     this.dhcpConfiguration?.apply();
+    this.dynamicNames?.settle();
   }
 
   private readonly managementClosed = true;
