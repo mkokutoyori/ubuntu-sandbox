@@ -974,14 +974,19 @@ export class AsaFirewall extends Firewall {
     return this.getShell().tabComplete(input);
   }
 
-  applyDnsConfiguration(): void {
-    const group = this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP);
-    const reachable = (group?.servers ?? []).filter((server) => {
+  dnsDomain(): string { return this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP)?.domain ?? ''; }
+
+  reachableDnsServers(): readonly string[] {
+    return (this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP)?.servers ?? []).filter((server) => {
       const port = this.egressInterfaceOf(server);
       const nameif = port === undefined ? undefined : this.getZoneTable().zoneOf(port);
       return nameif !== undefined && this.state.dnsLookupInterfaces.has(nameif);
     });
-    this.getDnsClient().applySettings({ primary: reachable[0] ?? '', secondary: reachable[1] ?? '', domain: group?.domain ?? '' });
+  }
+
+  applyDnsConfiguration(): void {
+    const [primary = '', secondary = ''] = this.reachableDnsServers();
+    this.getDnsClient().applySettings({ primary, secondary, domain: this.dnsDomain() });
   }
 
   trackChanged(track: number, up: boolean): void {

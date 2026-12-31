@@ -5209,6 +5209,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     if (pkt.op === 2) relayDhcpReply(this.dhcpRelayHost(), pkt);
   }
 
+  protected trustsRelayInformation(_iface: string): boolean { return true; }
+
   private dhcpRelayHost(): DhcpRelayHost {
     return {
       deviceId: this.id,
@@ -5236,6 +5238,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
         this.sendDhcpFrameOnPort(iface, reply, to.address, to.mac, DHCP_CLIENT_PORT);
       },
       relayInformationOption: () => this.dhcpServer.isRelayInformationOptionEnabled(),
+      trustsRelayInformation: (iface) => this.trustsRelayInformation(iface),
       countForward: () => this.dhcpServer.countRelayForward(),
       countReply: () => this.dhcpServer.countRelayReply(),
       countDrop: () => this.dhcpServer.countRelayDrop(),

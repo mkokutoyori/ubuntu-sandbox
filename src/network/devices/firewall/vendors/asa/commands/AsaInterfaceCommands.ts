@@ -149,7 +149,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
     const takesRoute = words.accept('setroute');
     words.finish();
     const nameif = this.fw.getZoneTable().zoneOf(iface);
-    if (this.fw.tunnelInterface(iface) || (nameif !== undefined && this.fw.dhcpService().isRelayServerSide(nameif))) return ASA_INVALID_INPUT;
+    if (this.fw.tunnelInterface(iface) || this.fw.dhcpService().interfaceRelayServers.has(iface) || (nameif !== undefined && this.fw.dhcpService().isRelayServerSide(nameif))) return ASA_INVALID_INPUT;
     this.fw.failover().forgetAddress(iface);
     this.fw.runningState().addressMethods.set(iface, 'DHCP');
     this.fw.dhcpService().startClient(iface, takesRoute);
