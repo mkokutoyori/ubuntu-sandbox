@@ -42,7 +42,18 @@ export interface BgpPathCandidate {
   readonly isEbgp: boolean;
   readonly peerRouterId: string;
   readonly peerIp: string;
+  readonly medIsSet?: boolean;
+  readonly receivedRank?: number;
 }
+
+export interface BgpBestPathPolicy {
+  readonly alwaysCompareMed?: boolean;
+  readonly missingMedIsWorst?: boolean;
+  readonly prefersOldestExternal?: boolean;
+  readonly deterministicMed?: boolean;
+}
+
+const WORST_MED = 4294967294;
 
 function compareIpStrings(a: string, b: string): number {
   const ao = a.split('.').map(Number);
@@ -59,7 +70,7 @@ function compareIpStrings(a: string, b: string): number {
  * neighbouring AS (first AS of the path), per §9.1.2.2 c).
  */
 export function compareBgpPaths(
-  a: BgpPathCandidate, b: BgpPathCandidate,
+  a: BgpPathCandidate, b: BgpPathCandidate, policy: BgpBestPathPolicy = {},
 ): number {
   if (a.weight !== b.weight) return b.weight - a.weight;
   if (a.localPref !== b.localPref) return b.localPref - a.localPref;
@@ -74,8 +85,10 @@ export function compareBgpPaths(
   }
   const sameNeighbouringAs = a.asPath[0] !== undefined
     && a.asPath[0] === b.asPath[0];
-  if (sameNeighbouringAs && a.med !== b.med) return a.med - b.med;
+  const medOf = (path: BgpPathCandidate): number => (policy.missingMedIsWorst === true && path.medIsSet === false ? WORST_MED : path.med);
+  if ((sameNeighbouringAs || policy.alwaysCompareMed === true) && medOf(a) !== medOf(b)) return medOf(a) - medOf(b);
   if (a.isEbgp !== b.isEbgp) return a.isEbgp ? -1 : 1;
+  if (policy.prefersOldestExternal === true && a.isEbgp && a.receivedRank !== b.receivedRank) return (a.receivedRank ?? 0) - (b.receivedRank ?? 0);
   const byRouterId = compareIpStrings(a.peerRouterId, b.peerRouterId);
   if (byRouterId !== 0) return byRouterId;
   return compareIpStrings(a.peerIp, b.peerIp);

@@ -1,6 +1,7 @@
 import { SubnetMask } from '@/network/core/types';
 import type { RoutePolicyApply, RoutePolicyRouteInput, RoutePolicyStore } from '../../../../router/policy/RoutePolicy';
 import type { IpPrefixListStore } from '../../../../router/policy/IpPrefixList';
+import { communityTyped } from './AsaBgpLists';
 import { MICROSECONDS_PER_DELAY_UNIT } from './AsaEigrpState';
 
 export type AsaRouteMapAction = 'permit' | 'deny';
@@ -15,9 +16,16 @@ export interface AsaRouteMapMatch {
   ports: string[];
   metric?: number;
   routeTypes: string[];
+  asPathLists: string[];
+  communityLists: string[];
+  exactCommunities: boolean;
 }
 
+export type AsaRouteOrigin = { readonly code: 'igp' | 'egp' | 'incomplete'; readonly asn?: number };
+
 export interface AsaRouteMapSet {
+  communities?: { readonly typed: readonly string[]; readonly additive: boolean };
+  origin?: AsaRouteOrigin;
   nextHops: string[];
   verified: AsaVerifiedHop[];
   recursive?: string;
@@ -46,6 +54,8 @@ export interface RouteMapWorld {
   readonly addressPasses: (acl: string, address: string, mask: string) => boolean;
   readonly prefixLists: () => IpPrefixListStore;
   readonly nameOf: (port: string) => string | undefined;
+  readonly asPathPasses: (list: string, asPath: readonly number[]) => boolean;
+  readonly communitiesPass: (list: string, communities: readonly string[], exact: boolean) => boolean;
 }
 
 const HOST_MASK = '255.255.255.255';
@@ -65,12 +75,12 @@ const ROUTE_TYPES: Readonly<Record<string, readonly string[]>> = {
 
 const emptyClause = (sequence: number, action: AsaRouteMapAction): AsaRouteMapClause => ({
   sequence, action,
-  match: { accessLists: [], prefixLists: [], nextHopLists: [], nextHopPrefixLists: [], ports: [], routeTypes: [] },
+  match: { accessLists: [], prefixLists: [], nextHopLists: [], nextHopPrefixLists: [], ports: [], routeTypes: [], asPathLists: [], communityLists: [], exactCommunities: false },
   set: { nextHops: [], verified: [], ports: [], discards: false, adaptive: [], defaultHops: [], discardsUnrouted: false, prepend: [] },
 });
 
 export const matchesOnlyPackets = ({ match }: AsaRouteMapClause): boolean => match.prefixLists.length + match.nextHopLists.length + match.nextHopPrefixLists.length
-  + match.ports.length + match.routeTypes.length === 0 && match.metric === undefined;
+  + match.ports.length + match.routeTypes.length + match.asPathLists.length + match.communityLists.length === 0 && match.metric === undefined;
 
 export class AsaRouteMaps {
   private readonly maps = new Map<string, AsaRouteMapClause[]>();
@@ -130,6 +140,8 @@ export class AsaRouteMaps {
         || (nextHop !== undefined && (match.nextHopLists.some((acl) => this.world.addressPasses(acl, nextHop, HOST_MASK)) || passes(match.nextHopPrefixLists, nextHop, HOST_LENGTH))),
       ({ iface }) => match.ports.length === 0 || (iface !== undefined && match.ports.includes(iface)),
       ({ metric }) => match.metric === undefined || metric === match.metric,
+      ({ asPath }) => match.asPathLists.length === 0 || (asPath !== undefined && match.asPathLists.some((list) => this.world.asPathPasses(list, asPath))),
+      ({ communities }) => match.communityLists.length === 0 || match.communityLists.some((list) => this.world.communitiesPass(list, communities ?? [], match.exactCommunities)),
       ({ routeType }) => match.routeTypes.length === 0 || match.routeTypes.some((type) => ROUTE_TYPES[type].includes(routeType ?? '')),
     ];
   }
@@ -142,6 +154,9 @@ export class AsaRouteMaps {
       ...(set.metricType === undefined ? {} : { metricType: set.metricType }),
       ...(set.localPreference === undefined ? {} : { localPreference: set.localPreference }),
       ...(set.weight === undefined ? {} : { weight: set.weight }),
+      ...(set.origin === undefined ? {} : { origin: set.origin.code }),
+      ...(set.communities === undefined ? {} : { communities: set.communities.typed.map((word) => communityTyped(word) ?? word), communityAdditive: set.communities.additive }),
+      ...(set.nextHops.length === 0 ? {} : { ipNextHop: set.nextHops[0] }),
       ...(set.prepend.length === 0 ? {} : { asPathEdit: { action: 'prepend' as const, asns: set.prepend } }),
     };
   }
@@ -149,6 +164,7 @@ export class AsaRouteMaps {
   matchLines({ match }: AsaRouteMapClause): string[] {
     const listed = (words: string, names: readonly string[]): string[] => (names.length === 0 ? [] : [`${words} ${names.join(' ')}`]);
     return [
+      ...listed('as-path', match.asPathLists), ...listed('community', [...match.communityLists, ...(match.exactCommunities ? ['exact'] : [])]),
       ...listed('ip address', match.accessLists), ...listed('ip address prefix-list', match.prefixLists),
       ...listed('ip next-hop', match.nextHopLists), ...listed('ip next-hop prefix-list', match.nextHopPrefixLists),
       ...listed('interface', this.named(match.ports)), ...(match.metric === undefined ? [] : [`metric ${match.metric}`]), ...match.routeTypes.map((type) => `route-type ${type}`),
@@ -160,6 +176,8 @@ export class AsaRouteMaps {
     const given = (words: string, value: string | number | undefined): string[] => (value === undefined ? [] : [`${words} ${value}`]);
     return [
       ...listed('metric', set.metric ?? []), ...given('metric-type', set.metricType), ...given('local-preference', set.localPreference), ...given('weight', set.weight),
+      ...given('origin', set.origin === undefined ? undefined : `${set.origin.code}${set.origin.asn === undefined ? '' : ` ${set.origin.asn}`}`),
+      ...given('community', set.communities === undefined ? undefined : [...(set.communities.typed.length === 0 ? ['none'] : set.communities.typed), ...(set.communities.additive ? ['additive'] : [])].join(' ')),
       ...listed('as-path prepend', set.prepend), ...listed('ip next-hop', set.nextHops),
       ...set.verified.map(({ address, sequence, track }) => `ip next-hop verify-availability ${address} ${sequence} track ${track}`),
       ...given('ip next-hop recursive', set.recursive), ...listed('interface', [...this.named(set.ports), ...(set.discards ? ['Null0'] : [])]),

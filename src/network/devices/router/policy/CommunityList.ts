@@ -25,12 +25,12 @@ export class CommunityList {
     this.rules = [...rules].sort((a, b) => a.id - b.id);
   }
 
-  evaluate(communities: readonly string[]): PrefixAction | null {
+  evaluate(communities: readonly string[], exact = false): PrefixAction | null {
     const held = new Set(communities.map(value => value.toLowerCase()));
     const text = communities.join(' ');
     for (const rule of this.rules) {
       const matched = rule.kind === 'standard'
-        ? rule.communities.length > 0 && rule.communities.every(value => held.has(value.toLowerCase()))
+        ? rule.communities.length > 0 && (!exact || held.size === rule.communities.length) && rule.communities.every(value => held.has(value.toLowerCase()))
         : regexpOf(rule.regexp)?.test(text) === true;
       if (matched) return rule.action;
     }

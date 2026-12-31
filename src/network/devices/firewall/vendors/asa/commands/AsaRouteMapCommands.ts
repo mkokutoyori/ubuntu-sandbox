@@ -7,6 +7,7 @@ import type { IpPrefixEntry, IpPrefixList } from '../../../../router/policy/IpPr
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';
+import { communityTyped } from '../routing/AsaBgpLists';
 import type { AsaRouteMapAction, AsaRouteMapClause } from '../routing/AsaRouteMaps';
 
 const FIRST_SEQUENCE = 5;
@@ -80,6 +81,14 @@ export class AsaRouteMapCommands implements AsaRouteMapHost {
       return change(match.routeTypes, [type === undefined ? kind : `${kind} ${type}`], present) ? this.settle() : ASA_INVALID_INPUT;
     }
     if (which === 'interface') return this.changePorts(match.ports, words, present);
+    if (which === 'as-path' || which === 'community') {
+      const names = [words.take(), ...words.rest().split(' ').filter(Boolean)];
+      const exact = which === 'community' && names.length > 1 && names.at(-1) === 'exact';
+      if (exact) names.pop();
+      if (!change(which === 'as-path' ? match.asPathLists : match.communityLists, names, present)) return ASA_INVALID_INPUT;
+      if (which === 'community') match.exactCommunities = present && exact;
+      return this.settle();
+    }
     const byPrefix = words.accept('prefix-list');
     const held = which === 'ip address' ? (byPrefix ? match.prefixLists : match.accessLists) : byPrefix ? match.nextHopPrefixLists : match.nextHopLists;
     const names = [words.take(), ...words.rest().split(' ').filter(Boolean)];
@@ -120,6 +129,23 @@ export class AsaRouteMapCommands implements AsaRouteMapHost {
         const asns: number[] = [];
         while (!words.done()) asns.push(words.require(whole(1, LARGEST)));
         set.prepend = present ? asns : [];
+        break;
+      }
+      case 'origin': {
+        if (!present) { set.origin = undefined; break; }
+        const code = words.require(oneOf('igp', 'egp', 'incomplete'));
+        set.origin = { code, ...(code === 'egp' ? { asn: words.require(whole(1, 65535)) } : {}) };
+        words.finish();
+        break;
+      }
+      case 'community': {
+        if (!present) { set.communities = undefined; break; }
+        const typed = words.rest().split(' ');
+        const additive = typed.length > 1 && typed.at(-1) === 'additive';
+        if (additive) typed.pop();
+        const removes = typed.length === 1 && typed[0] === 'none' && !additive;
+        if (!removes && typed.some((word) => communityTyped(word) === undefined)) return ASA_INVALID_INPUT;
+        set.communities = { typed: removes ? [] : typed, additive };
         break;
       }
       case 'ip df': set.dontFragment = single(oneOf('0', '1')) === undefined ? undefined : text?.trim() === '1'; break;
