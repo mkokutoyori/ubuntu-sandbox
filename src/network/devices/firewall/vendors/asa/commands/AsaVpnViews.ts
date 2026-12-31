@@ -171,7 +171,8 @@ export class AsaVpnViews {
       ...(scope.what === 'identity' ? [] : [
         `      local crypto endpt.: ${sa.localIP}/${port}, remote crypto endpt.: ${sa.peerIP}/${port}`,
         `      path mtu ${sa.pathMTU}, ipsec overhead ${overhead.largest}(${overhead.headers}), media mtu ${this.fw.getPort(view.interfaceName)?.getMTU() ?? 1500}`,
-        '      PMTU time remaining (sec): 0, DF policy: copy-df', '      ICMP error validation: disabled, TFC packets: disabled',
+        `      PMTU time remaining (sec): 0, DF policy: ${sa.dfBitPolicy}-df`,
+        `      ICMP error validation: ${sa.validatesIcmpErrors ? 'enabled' : 'disabled'}, TFC packets: ${this.fw.siteToSite().sendsDummies(sa.peerIP) ? 'enabled' : 'disabled'}`,
         `      current outbound spi: ${hex(sa.spiOut)}`, `      current inbound spi : ${hex(sa.spiIn)}`, '',
         ...half('inbound'), ...half('outbound'), '',
       ]),

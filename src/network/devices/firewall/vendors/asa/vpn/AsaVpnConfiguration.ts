@@ -37,7 +37,18 @@ export interface AsaIpsecProfile extends AsaIpsecChoices { responderOnly: boolea
 
 export type AsaConnectionType = 'answer-only' | 'bidirectional' | 'originate-only';
 
+export type AsaDfBit = 'clear-df' | 'copy-df' | 'set-df';
+export type AsaFragmentation = 'after-encryption' | 'before-encryption';
+
+export const DUMMY_TRAFFIC_RANGES: Readonly<Record<keyof AsaDummyTraffic, readonly [number, number]>> = { burst: [1, 16], payload: [64, 1024], timeout: [10, 60] };
+
+export interface AsaDummyTraffic { burst: number | 'auto'; payload: number | 'auto'; timeout: number | 'auto' }
+
 export interface AsaCryptoMapEntry extends AsaIpsecChoices {
+  dfBit?: AsaDfBit;
+  natTDisabled?: boolean;
+  dummyTraffic?: AsaDummyTraffic;
+  validatesIcmpErrors?: boolean;
   acl?: string;
   peers: string[];
   connectionType: AsaConnectionType;
@@ -148,6 +159,8 @@ export class AsaVpnConfiguration {
   readonly maps = new Map<string, Map<number, AsaCryptoMapEntry>>();
   readonly dynamicMaps = new Map<string, Map<number, AsaCryptoMapEntry>>();
   readonly applied = new Map<string, string>();
+  readonly dfBits = new Map<string, AsaDfBit>();
+  readonly fragmentations = new Map<string, AsaFragmentation>();
   readonly tunnelGroups = new Map<string, AsaTunnelGroup>(Object.entries(BUILT_IN_TUNNEL_GROUPS).map(([name, type]) => [name, { type }]));
   readonly groupPolicies = new Map<string, AsaGroupPolicy>([[DEFAULT_GROUP_POLICY, {}]]);
   readonly tunnels = new Map<string, AsaTunnelInterface>();
@@ -210,6 +223,8 @@ export class AsaVpnConfiguration {
         `crypto ipsec profile ${name}`, ...profileWords(profile).map((line) => ` ${line}`),
       ]),
       ...limitWords(this.limits).map((words) => `crypto ipsec security-association ${words}`),
+      ...[...this.dfBits].map(([nameif, policy]) => `crypto ipsec df-bit ${policy} ${nameif}`),
+      ...[...this.fragmentations].map(([nameif, point]) => `crypto ipsec fragmentation ${point} ${nameif}`),
       ...[...this.dynamicMaps.keys()].flatMap((map) => this.dynamicMapLines(map)),
       ...[...this.maps.keys()].flatMap((map) => this.mapLines(map)),
       ...this.identityLines(),
@@ -248,6 +263,9 @@ export class AsaVpnConfiguration {
       ...protectionWords(entry),
       ...(entry.trustpoint === undefined ? [] : [`set trustpoint ${entry.trustpoint}${entry.sendsChain ? ' chain' : ''}`]),
       ...limitWords(entry).map((words) => `set security-association ${words}`),
+      ...(entry.natTDisabled ? ['set nat-t-disable'] : []), ...(entry.dfBit === undefined ? [] : [`set df-bit ${entry.dfBit}`]),
+      ...(entry.dummyTraffic === undefined ? [] : [`set tfc-packets burst ${entry.dummyTraffic.burst} payload-size ${entry.dummyTraffic.payload} timeout ${entry.dummyTraffic.timeout}`]),
+      ...(entry.validatesIcmpErrors ? ['set validate-icmp-errors'] : []),
       ...(entry.reverseRoute === undefined ? [] : [`set reverse-route${entry.reverseRoute === 'dynamic' ? ' dynamic' : ''}`]),
     ];
   }

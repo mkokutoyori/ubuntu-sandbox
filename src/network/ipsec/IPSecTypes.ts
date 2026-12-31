@@ -108,6 +108,9 @@ export interface CryptoMapEntry {
   tailoredTo?: (peer: IkePeerFacts) => Partial<CryptoMapEntry> | null;
   derivedFrom?: CryptoMapEntry;
   narrowsToAssigned?: boolean;
+  dfBit?: DfBitPolicy;
+  natTDisabled?: boolean;
+  validatesIcmpErrors?: boolean;
   connectionProfile?: string;
   ikev2Keys?: { readonly local: import('./Ikev2Keyring').Ikev2KeyText; readonly remote: import('./Ikev2Keyring').Ikev2KeyText };
   ppk?: PostQuantumPresharedKey;
@@ -185,7 +188,7 @@ export interface ISAKMPProfile {
 
 export interface DynamicCryptoMapEntry extends Partial<Pick<CryptoMapEntry,
   'versionTransformSets' | 'localIdentity' | 'liveness' | 'idleTimeSeconds' | 'sessionTimeSeconds' | 'peers' | 'ikeAuthentication' | 'ikeCertAuth'
-  | 'tailoredTo' | 'narrowsToAssigned' | 'connectionProfile' | 'ikev2Keys' | 'presharedKey' | 'versionCertAuth' | 'ikev2Methods' | 'ikev2PeerVerifier' | 'eapServer' | 'requireXauth'>> {
+  | 'dfBit' | 'natTDisabled' | 'validatesIcmpErrors' | 'tailoredTo' | 'narrowsToAssigned' | 'connectionProfile' | 'ikev2Keys' | 'presharedKey' | 'versionCertAuth' | 'ikev2Methods' | 'ikev2PeerVerifier' | 'eapServer' | 'requireXauth'>> {
   seq: number;
   identityName?: string;
   transformSets: string[];
@@ -372,6 +375,7 @@ export interface IkeOfferMessage {
   rekeyedSpi?: number;
   additionalChild?: boolean;
   natTHint: boolean;
+  natTRefused?: boolean;
   authMode?: 'psk' | 'x509' | 'rsa-encr' | 'eap';
   rsaNonce?: string;
   certPayload?: X509CertPayload;
@@ -744,6 +748,7 @@ export interface IPSec_SA {
    *   - 'clear' : always clear DF in outer header
    */
   dfBitPolicy: DfBitPolicy;
+  validatesIcmpErrors?: boolean;
   idleTimeSec?: number;
   lastActivityMs: number;
   lastSentMs?: number;

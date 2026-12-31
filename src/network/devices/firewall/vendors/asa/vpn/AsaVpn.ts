@@ -4,7 +4,7 @@ import { peerAddress, type IPSecEngine } from '@/network/ipsec/IPSecEngine';
 import { ConnectionProfiles } from './ConnectionProfiles';
 import { subnetsOfRange } from '../../../../../core/ip';
 import { IPAddress, type IPv4Packet } from '../../../../../core/types';
-import type { CryptoMapEntry, DynamicCryptoMapEntry } from '../../../../../ipsec/IPSecTypes';
+import type { CryptoMapEntry, DfBitPolicy, DynamicCryptoMapEntry } from '../../../../../ipsec/IPSecTypes';
 import type { TreatedFlow } from '../../../session/FlowTreatment';
 import type { CryptoAccessEntry, CryptoAccessList, CryptoMapPolicy } from '../../../vpn/CryptoMapDataPlane';
 import { bringUpTunnel, cryptoMapName } from '../../../vpn/IpsecProgramming';
@@ -13,13 +13,14 @@ import type { AsaAccessPolicy } from '../acl/AsaAccessPolicy';
 import type { AsaAddress } from '../acl/AsaAddress';
 import { asaProtocolNumber } from '../acl/AsaLiterals';
 import {
-  AsaVpnConfiguration, DEFAULT_IPSEC_LIMITS, DEFAULT_KEEPALIVE,
+  AsaVpnConfiguration, DUMMY_TRAFFIC_RANGES, type AsaDfBit, type AsaDummyTraffic, DEFAULT_IPSEC_LIMITS, DEFAULT_KEEPALIVE,
   type AsaCryptoMapEntry, type AsaIpsecChoices, type AsaIpsecProfile, type AsaMinutes, type AsaTunnelGroup, type AsaTunnelInterface, type IkeVersion,
 } from './AsaVpnConfiguration';
 
 const KEEPALIVE_ATTEMPTS = 3;
 const TUNNEL_RETRY_MS = 10_000;
 const FIRST_ENTRY = 1;
+const DF_POLICIES: Readonly<Record<AsaDfBit, DfBitPolicy>> = { 'clear-df': 'clear', 'copy-df': 'copy', 'set-df': 'set' };
 const NO_KEY = { text: '', hex: false };
 const ANY = { network: '0.0.0.0', mask: '0.0.0.0' };
 
@@ -63,6 +64,7 @@ export interface AsaVpnHost {
   mayInitiate(): boolean;
   setTunnelState(name: string, up: boolean): void;
   every(milliseconds: number, run: () => void): () => void;
+  transmit(legs: readonly { readonly iface: string; readonly packet: IPv4Packet }[]): void;
   certificateFrom(trustpoint: string | undefined, withChain: boolean): IkeCertAuthConfig | undefined;
   peerVerifier(): IkePeerVerifier;
   certificateRulePermits(map: string, index: number, certificate: X509Certificate): boolean;
@@ -72,6 +74,8 @@ export class AsaVpn implements CryptoMapPolicy {
   readonly configuration = new AsaVpnConfiguration();
   private readonly groups = new ConnectionProfiles(this.configuration, (map, index, certificate) => this.host.certificateRulePermits(map, index, certificate));
   private stopKeepingUp?: () => void;
+  private readonly policedPorts: string[] = [];
+  private readonly dummyTimers = new Map<string, () => void>();
 
   constructor(private readonly host: AsaVpnHost) {}
 
@@ -113,6 +117,8 @@ export class AsaVpn implements CryptoMapPolicy {
     this.programTransforms();
     this.programMaps();
     this.programTunnels();
+    this.programPacketPolicies();
+    this.keepDummyTraffic();
     this.forgetStrangers();
     this.host.engine().refreshReverseRoutes();
   }
@@ -173,6 +179,7 @@ export class AsaVpn implements CryptoMapPolicy {
         target.peers = this.addressesOf(entry);
         target.aclName = entry.acl;
         target.reverseRoute = this.reverseRouteOf(entry);
+        this.programTreatment(target, entry);
       }
     }
   }
@@ -181,6 +188,53 @@ export class AsaVpn implements CryptoMapPolicy {
 
   private reverseRouteOf({ reverseRoute }: AsaCryptoMapEntry): CryptoMapEntry['reverseRoute'] {
     return reverseRoute === undefined ? undefined : { enabled: true, permanent: reverseRoute === 'static' };
+  }
+
+  private programPacketPolicies(): void {
+    const engine = this.host.engine();
+    const { dfBits, fragmentations } = this.configuration;
+    for (const port of this.policedPorts.splice(0)) { engine.setDfBit(null, port); engine.setFragmentationPoint(null, port); }
+    for (const nameif of new Set([...dfBits.keys(), ...fragmentations.keys()])) {
+      const port = this.host.portNamed(nameif);
+      if (port === undefined) continue;
+      const policy = dfBits.get(nameif);
+      engine.setDfBit(policy === undefined ? null : DF_POLICIES[policy], port);
+      engine.setFragmentationPoint(fragmentations.get(nameif) ?? null, port);
+      this.policedPorts.push(port);
+    }
+  }
+
+  private dummyTrafficTowards(peer: string): AsaDummyTraffic | undefined {
+    const { maps, dynamicMaps } = this.configuration;
+    const entries = [...maps.values(), ...dynamicMaps.values()].flatMap((map) => [...map.values()]);
+    const acl = this.host.engine().getIPSecSAs(peer)[0]?.aclName;
+    const declared = entries.filter(({ dummyTraffic, dynamicMap }) => dummyTraffic !== undefined && dynamicMap === undefined);
+    return (declared.find((entry) => this.addressesOf(entry).includes(peerAddress(peer))) ?? declared.find((entry) => entry.peers.length === 0 && (entry.acl ?? '') === acl))?.dummyTraffic;
+  }
+
+  sendsDummies(peer: string): boolean { return this.dummyTimers.has(peer); }
+
+  private keepDummyTraffic(): void {
+    const engine = this.host.engine();
+    const protectedPeers = new Set(engine.ipsecSecurityAssociations().map(({ sa }) => sa.peerIP));
+    for (const [peer, stop] of this.dummyTimers) if (!protectedPeers.has(peer) || this.dummyTrafficTowards(peer) === undefined) { stop(); this.dummyTimers.delete(peer); }
+    for (const peer of protectedPeers) if (!this.dummyTimers.has(peer) && this.dummyTrafficTowards(peer) !== undefined) this.scheduleDummies(peer);
+  }
+
+  private scheduleDummies(peer: string): void {
+    const settings = this.dummyTrafficTowards(peer);
+    if (settings === undefined) return;
+    const drawn = (setting: keyof AsaDummyTraffic): number => {
+      const [least, most] = DUMMY_TRAFFIC_RANGES[setting];
+      const wanted = settings[setting];
+      return wanted === 'auto' ? least + Math.floor(Math.random() * (most - least + 1)) : wanted;
+    };
+    const stop = this.host.every(drawn('timeout') * 1000, () => {
+      stop();
+      this.host.transmit(this.host.engine().dummyPacketsTowards(peer, Array.from({ length: drawn('burst') }, () => drawn('payload'))));
+      this.scheduleDummies(peer);
+    });
+    this.dummyTimers.set(peer, stop);
   }
 
   private programMaps(): void {
@@ -221,6 +275,13 @@ export class AsaVpn implements CryptoMapPolicy {
     target.connectionType = entry.connectionType;
     target.initiatedExchangeMode = entry.aggressiveGroup === undefined ? 'main' : 'aggressive';
     target.reverseRoute = this.reverseRouteOf(entry);
+    this.programTreatment(target, entry);
+  }
+
+  private programTreatment(target: CryptoMapEntry | DynamicCryptoMapEntry, { dfBit, natTDisabled, validatesIcmpErrors }: AsaCryptoMapEntry): void {
+    target.dfBit = dfBit === undefined ? undefined : DF_POLICIES[dfBit];
+    target.natTDisabled = natTDisabled;
+    target.validatesIcmpErrors = validatesIcmpErrors;
   }
 
   private programChoices(target: CryptoMapEntry | DynamicCryptoMapEntry, choices: AsaIpsecChoices, peer: string): void {
@@ -332,12 +393,17 @@ export class AsaVpn implements CryptoMapPolicy {
   }
 
   followSecurityAssociations(): void {
+    this.keepDummyTraffic();
     for (const name of this.configuration.tunnels.keys()) this.host.setTunnelState(name, this.tunnelIsUp(name));
   }
 
   private forgetStrangers(): void {
     const engine = this.host.engine();
     const known = new Set(engine.configuredCryptoMapEntries().flatMap(({ peers }) => peers));
-    for (const { remoteAddress } of engine.ikeSecurityAssociations()) if (!known.has(remoteAddress)) engine.clearSAsForPeer(remoteAddress);
+    for (const { remoteAddress } of engine.ikeSecurityAssociations()) {
+      const negotiated = engine.negotiatedEntryFor(remoteAddress);
+      const served = known.has(remoteAddress) || (negotiated !== undefined && engine.interfaceApplying(negotiated) !== undefined);
+      if (!served) engine.clearSAsForPeer(remoteAddress);
+    }
   }
 }

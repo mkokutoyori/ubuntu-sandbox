@@ -134,6 +134,7 @@ export class AsaFirewall extends Firewall {
     mayInitiate: () => this.failover().isActive(),
     setTunnelState: (name, up) => { this.getInterfaceTable().setUp(name, up); },
     every: (milliseconds, run) => this.every(milliseconds, run),
+    transmit: (legs) => { for (const { iface, packet } of legs) this.forward(iface, packet); },
   });
 
   private readonly tunnelSessions = new AsaVpnSessions({

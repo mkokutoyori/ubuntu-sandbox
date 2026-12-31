@@ -24,7 +24,7 @@ import { findIpsecTransform, isCombinedModeAuthentication, sameIpsecTransforms }
 import {
   IPAddress, SubnetMask,
   IPv4Packet, ESPPacket, AHPacket, UDPPacket,
-  IP_PROTO_ESP, IP_PROTO_AH, IP_PROTO_UDP,
+  IP_PROTO_ESP, IP_PROTO_AH, IP_PROTO_ICMP, IP_PROTO_UDP, type ICMPPacket,
   UDP_PORT_IKE, UDP_PORT_IKE_NAT_T,
   createIPv4Packet, computeIPv4Checksum, nextIPv4Id,
 } from '../core/types';
@@ -65,6 +65,7 @@ import {
   aesGcmEncrypt, aesGcmDecrypt, chacha20Poly1305Encrypt, chacha20Poly1305Decrypt,
 } from '@/crypto';
 import { encodePacket, decodePacket } from './packetCodec';
+import { dummyPacket, isDummyPacket } from './TfcDummy';
 import { IP_PROTO_GRE } from '../gre/types';
 import { computeOuterTos, ecnOnDecapsulatedTos } from './DscpTunnelMarker';
 import type { IProtocolEngine } from '../core/interfaces';
@@ -667,6 +668,12 @@ function pairCovers(selector: SATrafficSelector, pkt: IPv4Packet): boolean {
   return sideCovers(selector.srcAddress, selector.srcWildcard, pkt.sourceIP.toString())
     && sideCovers(selector.dstAddress, selector.dstWildcard, pkt.destinationIP.toString())
     && (selector.protocol === 0 || selector.protocol === pkt.protocol);
+}
+
+function reportsProtectedPacket({ trafficSelectors }: IPSec_SA, packet: IPv4Packet): boolean {
+  const error = packet.payload as ICMPPacket | undefined;
+  if (packet.protocol !== IP_PROTO_ICMP || error?.originalPacket === undefined) return true;
+  return selectorsCover(trafficSelectors, error.originalPacket) && error.originalPacket.sourceIP.equals(packet.destinationIP);
 }
 
 function sameSide(a: { base: number; wildcard: number }, b: { base: number; wildcard: number }): boolean {
@@ -1896,7 +1903,8 @@ export class IPSecEngine implements IProtocolEngine {
     this.natTraversalPolicy = policy;
   }
 
-  private natTraversalDecision(detected: boolean): boolean {
+  private natTraversalDecision(detected: boolean, entries: readonly CryptoMapEntry[]): boolean {
+    if (entries.length > 0 && entries.every(({ natTDisabled }) => natTDisabled === true)) return false;
     if (this.natTraversalPolicy === 'disable') return false;
     if (this.natTraversalPolicy === 'forced') return true;
     return detected;
@@ -2070,7 +2078,7 @@ export class IPSecEngine implements IProtocolEngine {
       transformSets: declared.transformSets, aclName: declared.aclName ?? '', pfsGroup: declared.pfsGroup, identityName: declared.identityName,
       saLifetimeSeconds: declared.saLifetimeSeconds, saLifetimeKilobytes: declared.saLifetimeKilobytes,
       ikev2ProfileName: declared.ikev2ProfileName, isakmpProfileName: declared.isakmpProfileName, reverseRoute: declared.reverseRoute,
-      tailoredTo: declared.tailoredTo, narrowsToAssigned: declared.narrowsToAssigned, connectionProfile: declared.connectionProfile, ikev2Keys: declared.ikev2Keys, presharedKey: declared.presharedKey,
+      dfBit: declared.dfBit, natTDisabled: declared.natTDisabled, validatesIcmpErrors: declared.validatesIcmpErrors, tailoredTo: declared.tailoredTo, narrowsToAssigned: declared.narrowsToAssigned, connectionProfile: declared.connectionProfile, ikev2Keys: declared.ikev2Keys, presharedKey: declared.presharedKey,
       versionCertAuth: declared.versionCertAuth, ikev2Methods: declared.ikev2Methods, ikev2PeerVerifier: declared.ikev2PeerVerifier, eapServer: declared.eapServer,
       requireXauth: declared.requireXauth, versionTransformSets: declared.versionTransformSets, localIdentity: declared.localIdentity, liveness: declared.liveness,
       ikeAuthentication: declared.ikeAuthentication, ikeCertAuth: declared.ikeCertAuth,
@@ -3548,6 +3556,19 @@ export class IPSecEngine implements IProtocolEngine {
   /**
    * Check if an SA has expired based on time or kilobyte lifetime.
    */
+  dummyPacketsTowards(peerIP: string, sizes: readonly number[]): { readonly iface: string; readonly packet: IPv4Packet }[] {
+    const sa = this.getBestIPSecSA(peerIP);
+    if (sa === null || !sa.hasESP) return [];
+    const iface = sa.outIface || (this.router._ipsecEgressInterfaceFor(peerAddress(peerIP)) ?? '');
+    const { lastActivityMs } = sa;
+    const packets = sizes.flatMap((size) => {
+      const packet = this.encapsulate(dummyPacket(size), sa, iface, true);
+      return packet === null ? [] : [{ iface, packet }];
+    });
+    sa.lastActivityMs = lastActivityMs;
+    return packets;
+  }
+
   private isSAExpired(sa: IPSec_SA): boolean {
     // Time-based expiration
     const elapsedSec = Math.floor((simulationNowMs() - sa.created) / 1000);
@@ -4071,11 +4092,13 @@ export class IPSecEngine implements IProtocolEngine {
 
     sa.pktsDecaps++;
 
-    sa.lastActivityMs = simulationNowMs();
-    sa.lastReceivedMs = sa.lastActivityMs;
+    sa.lastReceivedMs = simulationNowMs();
+    if (!isDummyPacket(inner)) sa.lastActivityMs = sa.lastReceivedMs;
     sa.bytesDecaps += (inner?.totalLength || 0);
 
     if (inner && !this.acceptsEcnOnDecap(outerPkt, inner, sa)) return null;
+    if (isDummyPacket(inner)) return null;
+    if (sa.validatesIcmpErrors === true && !reportsProtectedPacket(sa, inner)) { sa.recvErrors++; return null; }
 
     if (this.debugIpsec) {
       Logger.info(this.router.id, 'debug:ipsec',
@@ -4324,7 +4347,7 @@ export class IPSecEngine implements IProtocolEngine {
     cryptoKeys: SACryptoKeys; inboundKeys: SACryptoKeys; lifetime: number; lifetimeKB: number;
     mode: 'Tunnel' | 'Transport'; trafficSelectors: SATrafficSelector;
     transforms: string[]; aclName: string; pfsGroup?: string; natT: boolean;
-    outIface: string; hasESP: boolean; hasAH: boolean; idleTimeSec?: number;
+    outIface: string; hasESP: boolean; hasAH: boolean; idleTimeSec?: number; entry?: CryptoMapEntry;
   }): IPSec_SA {
     const now = simulationNowMs();
     const pathMTU = DEFAULT_PATH_MTU;
@@ -4339,7 +4362,7 @@ export class IPSecEngine implements IProtocolEngine {
       lifetime: p.lifetime, lifetimeKB: p.lifetimeKB,
       mode: p.mode, trafficSelectors: p.trafficSelectors,
       statefulFragCheck: p.mode === 'Tunnel' && (p.trafficSelectors.srcPort !== 0 || p.trafficSelectors.dstPort !== 0),
-      dfBitPolicy: this.resolveDfBit(p.outIface), dscpEcnConfig: defaultDscpEcnConfig(),
+      dfBitPolicy: p.entry?.dfBit ?? this.resolveDfBit(p.outIface), validatesIcmpErrors: p.entry?.validatesIcmpErrors, dscpEcnConfig: defaultDscpEcnConfig(),
       idleTimeSec: p.idleTimeSec ?? this.idleTimeGlobalSec ?? undefined, lastActivityMs: now,
       pathMTU,
       ipMTU: largestInnerLength(pathMTU, {
@@ -4542,7 +4565,7 @@ export class IPSecEngine implements IProtocolEngine {
       lifetimeSec: entry.saLifetimeSeconds ?? this.globalSALifetimeSeconds,
       lifetimeKB: entry.saLifetimeKilobytes ?? this.globalSALifetimeKB,
       ipsecSpiIn: spiInitIn,
-      natTHint: this.natTraversalDecision(apparentSrcIP !== localIP),
+      natTHint: this.natTraversalDecision(apparentSrcIP !== localIP, [entry]), natTRefused: entry.natTDisabled,
       ppkIdentity: entry.ppk && entry.ppk.mode !== 'disable' && entry.ppk.secret.length > 0 ? entry.ppk.identity : undefined,
       trafficSelectors: childSelectors ?? this.selectorsForEntry(entry), ...succession,
       configRequest: this.configRequests.get(peerIP)
@@ -4651,7 +4674,7 @@ export class IPSecEngine implements IProtocolEngine {
     }
     const opening: IkeOfferPart = {
       version: 1, exchangeMode: offer.exchangeMode, policies: offer.policies, destination: offer.destination,
-      authMode: offer.authMode, natTHint: offer.natTHint,
+      authMode: offer.authMode, natTHint: offer.natTHint, natTRefused: offer.natTRefused,
     };
     const vendorIds = [VENDOR_ID.natTraversal, VENDOR_ID.deadPeerDetection];
     if (offer.exchangeMode === 'main') {
@@ -4687,7 +4710,7 @@ export class IPSecEngine implements IProtocolEngine {
       header: this.initiatorHeader(pending, 0), kind: 'sa-init', number: 1,
       offer: {
         version: 2, ikev2Proposals: offer.ikev2Proposals, keyExchange: offer.keyExchange, destination: offer.destination,
-        natSource: offer.natSource, natTHint: offer.natTHint, authMode: offer.authMode,
+        natSource: offer.natSource, natTHint: offer.natTHint, natTRefused: offer.natTRefused, authMode: offer.authMode,
       },
     });
     return true;
@@ -5182,7 +5205,7 @@ export class IPSecEngine implements IProtocolEngine {
       mode: accept.chosenTransform.mode === 'transport' ? 'Transport' : 'Tunnel',
       trafficSelectors: accept.narrowedSelectors ?? pending.offer.trafficSelectors ?? this.selectorsForEntry(pending.entry),
       transforms, aclName: pending.entry.aclName,
-      pfsGroup: pending.entry.pfsGroup, natT: pending.natT, outIface: pending.egressIface, idleTimeSec: pending.entry.idleTimeSeconds,
+      pfsGroup: pending.entry.pfsGroup, natT: pending.natT, outIface: pending.egressIface, idleTimeSec: pending.entry.idleTimeSeconds, entry: pending.entry,
       hasESP: transforms.some((t) => t.startsWith('esp')), hasAH: transforms.some((t) => t.startsWith('ah')),
     }), pending.offer, 'spiIn');
     Logger.info(this.router.id, 'ipsec:sa-up',
@@ -5342,8 +5365,8 @@ export class IPSecEngine implements IProtocolEngine {
 
   private detectsNat(srcIp: string, session: ResponderNegotiation): boolean {
     const { offer, dstIp } = session;
-    return this.natTraversalDecision(
-      offer.natTHint || (offer.natSource !== undefined && peerAddress(srcIp) !== offer.natSource) || dstIp !== offer.destination);
+    return offer.natTRefused !== true && this.natTraversalDecision(
+      offer.natTHint || (offer.natSource !== undefined && peerAddress(srcIp) !== offer.natSource) || dstIp !== offer.destination, this.entriesForPeer(offer.identity, srcIp));
   }
 
   private deriveResponderSecret(session: ResponderNegotiation, received: IkeKeyExchangePayload | undefined): string | null {
@@ -5822,7 +5845,7 @@ export class IPSecEngine implements IProtocolEngine {
       ...this.childKeys(context, transforms, spiRespIn, offer.ipsecSpiIn ?? 0, pfsSecret),
       lifetime: lifetimeSec, lifetimeKB, mode: chosen.mode === 'transport' ? 'Transport' : 'Tunnel',
       trafficSelectors: selectors, transforms, aclName: entry?.aclName || '',
-      pfsGroup: entry?.pfsGroup ?? offer.pfsGroup, natT: context.natT, outIface: this.findInterfaceForPeer(srcIp) || '', idleTimeSec: entry?.idleTimeSeconds,
+      pfsGroup: entry?.pfsGroup ?? offer.pfsGroup, natT: context.natT, outIface: this.findInterfaceForPeer(srcIp) || '', idleTimeSec: entry?.idleTimeSeconds, entry,
       hasESP: transforms.some((t) => t.startsWith('esp')), hasAH: transforms.some((t) => t.startsWith('ah')),
     }), offer, 'spiOut');
     this.childFailures.delete(srcIp);

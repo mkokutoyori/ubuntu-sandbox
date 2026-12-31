@@ -4,7 +4,7 @@ import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';
 import {
-  BUILT_IN_TUNNEL_GROUPS, DEFAULT_GROUP_METHODS, DEFAULT_GROUP_POLICY, DEFAULT_KEEPALIVE, type AsaGroupMethod,
+  BUILT_IN_TUNNEL_GROUPS, DEFAULT_GROUP_METHODS, DEFAULT_GROUP_POLICY, DEFAULT_KEEPALIVE, DUMMY_TRAFFIC_RANGES, type AsaDfBit, type AsaDummyTraffic, type AsaFragmentation, type AsaGroupMethod,
   type AsaCryptoMapEntry, type AsaGroupPolicy, type AsaIkev1Policy, type AsaIkev2Policy, type AsaIpsecChoices, type AsaIpsecProfile, type AsaIpsecProposal,
   type AsaMinutes, type AsaTunnelGroup, type AsaTunnelInterface, type AsaVpnConfiguration, type IkeVersion, type SecurityAssociationLimits,
 } from '../vpn/AsaVpnConfiguration';
@@ -32,6 +32,8 @@ const PROPOSAL_CHOICES: Readonly<Record<'encryption' | 'integrity', readonly str
 const ESP_CIPHERS = ['esp-aes', 'esp-aes-192', 'esp-aes-256', 'esp-null'];
 const ESP_HASHES = ['esp-sha-hmac', 'esp-none'];
 const GROUP_METHODS: readonly AsaGroupMethod[] = ['ike-id', 'ou', 'peer-ip', 'rules'];
+const DF_BITS: readonly AsaDfBit[] = ['clear-df', 'copy-df', 'set-df'];
+const FRAGMENTATION_POINTS: readonly AsaFragmentation[] = ['after-encryption', 'before-encryption'];
 const TUNNEL_GROUP_TYPES = ['ipsec-l2l', 'remote-access'];
 
 const freshIkev1Policy = (): AsaIkev1Policy => ({ authentication: 'pre-share', encryption: 'aes', hash: 'sha', group: 14, lifetime: 86400 });
@@ -335,13 +337,40 @@ export class AsaVpnCommands implements AsaVpnHost {
     } else if (words.accept('reverse-route')) {
       const dynamic = words.accept('dynamic');
       entry.reverseRoute = !present ? undefined : dynamic ? 'dynamic' : 'static';
-    } else if (words.peek() === 'ikev1' && words.after(1) === 'phase1-mode') {
+    } else if (words.accept('nat-t-disable')) entry.natTDisabled = present;
+    else if (words.accept('validate-icmp-errors')) entry.validatesIcmpErrors = present;
+    else if (words.accept('df-bit')) {
+      const policy = !present && words.done() ? undefined : words.require((word) => DF_BITS.find((each) => each === word));
+      entry.dfBit = present ? policy : undefined;
+    } else if (words.accept('tfc-packets')) entry.dummyTraffic = this.dummyTraffic(words, present);
+    else if (words.peek() === 'ikev1' && words.after(1) === 'phase1-mode') {
       words.take();
       words.take();
       const aggressive = words.done() && !present ? false : words.require(among(['main', 'aggressive'])) === 'aggressive';
       const group = aggressive && !words.done() ? words.require(groupTyped) : 'default';
       entry.aggressiveGroup = present && aggressive ? group : undefined;
     } else this.choose(words, entry, present);
+  }
+
+  private dummyTraffic(words: WordCursor, present: boolean): AsaDummyTraffic | undefined {
+    const chosen: AsaDummyTraffic = { burst: 'auto', payload: 'auto', timeout: 'auto' };
+    const settings = [['burst', 'burst'], ['payload-size', 'payload'], ['timeout', 'timeout']] as const;
+    for (const [keyword, setting] of settings) {
+      if (words.accept(keyword)) chosen[setting] = words.require<number | 'auto'>((word) => (word === 'auto' ? word : wholeWithin(...DUMMY_TRAFFIC_RANGES[setting])(word)));
+    }
+    return present ? chosen : undefined;
+  }
+
+  packetPolicy(setting: 'df-bit' | 'fragmentation', text: string, present: boolean): string {
+    const { dfBits, fragmentations } = this.configuration;
+    const words = WordCursor.of(text);
+    const policy = setting === 'df-bit' ? DF_BITS.find((each) => words.accept(each)) ?? 'copy-df' : words.require((word) => FRAGMENTATION_POINTS.find((each) => each === word));
+    const nameif = words.require((word) => (!present || this.fw.portNamed(word) !== undefined ? word : undefined));
+    words.finish();
+    const held: Map<string, string> = setting === 'df-bit' ? dfBits : fragmentations;
+    if (present) held.set(nameif, policy);
+    else if (!held.delete(nameif)) return ASA_INVALID_INPUT;
+    return this.settled();
   }
 
   private peers(words: WordCursor, entry: AsaCryptoMapEntry, present: boolean): void {
@@ -583,6 +612,8 @@ export class AsaVpnCommands implements AsaVpnHost {
         configuration.proposals.clear();
         for (const each of [...configuration.profiles.keys()]) if (!configuration.profileInUse(each)) configuration.profiles.delete(each);
         configuration.limits.seconds = configuration.limits.kilobytes = undefined;
+        configuration.dfBits.clear();
+        configuration.fragmentations.clear();
       },
     };
     if (name !== undefined && !(name in emptied)) return ASA_INVALID_INPUT;

@@ -5007,7 +5007,7 @@ export class Firewall extends Equipment {
 
   dosAnomalyDefaults(): ReadonlyMap<string, number> { return anomalyDefaultThresholds(); }
 
-  private forward(
+  protected forward(
     egressPort: string, packet: IPv4Packet, gateway?: string, bridged?: BridgedFrame,
   ): void {
     if (this.greAgentInstance?.getTunnel(egressPort) !== undefined) {

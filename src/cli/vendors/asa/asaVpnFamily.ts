@@ -21,6 +21,7 @@ export interface AsaVpnHost {
   responderOnly(only: boolean): string;
   globalLimits(text: string, present: boolean): string;
   cryptoMap(text: string, present: boolean): string;
+  packetPolicy(setting: 'df-bit' | 'fragmentation', text: string, present: boolean): string;
   dynamicMap(text: string, present: boolean): string;
   tunnelGroupLine(name: string, text: string | undefined, present: boolean): string;
   defaultGroupPolicy(name: string | undefined): string;
@@ -54,6 +55,11 @@ const rest = (name: string, description: string, alternatives: readonly EnumValu
 });
 
 const word = (name: string, description: string): ArgumentSpec => ({ name, type: 'WORD', description });
+
+const PACKET_POLICIES = [
+  ['df-bit', 'DF bit policy of an interface', [['clear-df', 'Clear the DF bit of the outer header'], ['copy-df', 'Copy the DF bit of the original packet'], ['set-df', 'Set the DF bit of the outer header']]],
+  ['fragmentation', 'Fragmentation policy of an interface', [['after-encryption', 'Fragment after encryption'], ['before-encryption', 'Fragment before encryption']]],
+] as const;
 
 const KEY = rest('key', 'Enter an alphanumeric string between 1-128 characters', keywords([['hex', 'Hexadecimal pre-shared key']]));
 
@@ -151,6 +157,8 @@ export function asaVpnFamily(host: () => AsaVpnHost): CommandSpec[] {
       () => host().responderOnly(true), () => host().responderOnly(false)),
     spec('ipsec-lifetime', ['crypto', 'ipsec', 'security-association', rest('lifetime', 'Security association lifetime', keywords([['lifetime', 'Security association lifetime']]))],
       'Set security association parameters', ['config'], (args) => host().globalLimits(args.lifetime ?? '', true), (args) => host().globalLimits(args.lifetime ?? '', false)),
+    ...PACKET_POLICIES.map(([setting, description, values]) => spec(`ipsec-${setting}`, ['crypto', 'ipsec', setting, rest('policy', description, keywords(values))], description, ['config'],
+      (args) => host().packetPolicy(setting, args.policy ?? '', true), (args) => host().packetPolicy(setting, args.policy ?? '', false))),
     spec('crypto-dynamic-map', ['crypto', 'dynamic-map', rest('map', 'Dynamic crypto map name, sequence and settings')], 'Configure a dynamic crypto map', ['config'],
       (args) => host().dynamicMap(args.map ?? '', true), (args) => host().dynamicMap(args.map ?? '', false)),
     spec('crypto-map', ['crypto', 'map', rest('map', 'Crypto map name, sequence and settings')], 'Configure a crypto map', ['config'],
