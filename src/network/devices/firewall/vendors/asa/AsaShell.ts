@@ -2,7 +2,7 @@ import { parsePipeFilter, applyPipeFilter } from '../../../shells/cli-utils';
 import { IMPLEMENTED_CIPHERS, IMPLEMENTED_MACS } from '../../../../protocols/ssh/transport/SshAlgorithms';
 import {
   ASA_DEFAULT_DNS_GROUP, DNS_DEFAULT_RETRIES, DNS_DEFAULT_TIMEOUT, ASA_KEY_EXCHANGE_GROUPS, ASA_SSH_DEFAULT_TIMEOUT_MINUTES,
-  type AsaManagementService, type AsaManagementSource, type AsaRunningState,
+  SSH_CIPHER_LEVELS, type SshCipherLevel, type AsaManagementService, type AsaManagementSource, type AsaRunningState,
 } from './AsaRunningState';
 import type { AsaFirewall } from './AsaFirewall';
 import { IPAddress } from '../../../../core/types';
@@ -832,7 +832,10 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   private sshCipher(rest: string[], negated: boolean): string {
     const family = rest[0];
     if (family !== 'encryption' && family !== 'integrity') return ASA_INVALID_INPUT;
-    if (negated) {
+    const level = rest[1] as SshCipherLevel;
+    if (negated || level in SSH_CIPHER_LEVELS[family]) {
+      if (negated) this.state.sshLevels.delete(family);
+      else this.state.sshLevels.set(family, level);
       if (family === 'encryption') this.state.sshEncryptionCustom = [];
       else this.state.sshIntegrityCustom = [];
     } else {
@@ -840,6 +843,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
       const names = rest[2].split(':');
       const known = family === 'encryption' ? IMPLEMENTED_CIPHERS : IMPLEMENTED_MACS;
       if (names.some((name) => !known.includes(name))) return ASA_INVALID_INPUT;
+      this.state.sshLevels.delete(family);
       if (family === 'encryption') this.state.sshEncryptionCustom = names;
       else this.state.sshIntegrityCustom = names;
     }

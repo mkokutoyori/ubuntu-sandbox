@@ -145,6 +145,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...fw.servicePolicies().timeouts.lines(),
       ...this.aaa.lines(),
       ...this.aaa.trafficLines(),
+      ...this.utilities().administrationLines(),
       ...administration.late,
       ...this.aaa.accountingLines(),
       ...this.snmp.lines(),
@@ -253,6 +254,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...(state.sshScopy ? ['ssh scopy enable'] : []),
       ...(state.sshKeyExchangeGroup === null ? [] : [`ssh key-exchange group ${state.sshKeyExchangeGroup}`]),
       ...(state.sshHostKeyType === null ? [] : [`ssh key-exchange hostkey ${state.sshHostKeyType}`]),
+      ...[...state.sshLevels].map(([family, level]) => `ssh cipher ${family} ${level}`),
       ...(state.sshEncryptionCustom.length === 0 ? [] : [`ssh cipher encryption custom ${state.sshEncryptionCustom.join(':')}`]),
       ...(state.sshIntegrityCustom.length === 0 ? [] : [`ssh cipher integrity custom ${state.sshIntegrityCustom.join(':')}`]),
     ];
@@ -328,7 +330,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.routeMaps().clear('prefix-list', undefined);
     this.siteToSite.clearAll();
     this.fw.servicePolicies().restoreDefaults();
-    for (const section of ['command-alias', 'fragment', 'sysopt', 'access-group', 'access-list', 'nat', 'route', 'object-group', 'object', 'time-range']) {
+    for (const section of ['command-alias', 'fragment', 'sysopt', 'quota', 'service', 'access-group', 'access-list', 'nat', 'route', 'object-group', 'object', 'time-range']) {
       if (NAMED_SECTIONS.includes(section)) this.access.clearConfiguration(section, undefined);
       else this.clearSection(section);
     }
@@ -363,6 +365,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (section === 'track' || section === 'sla') { this.reachability.clear(section); return; }
     if (section === 'ftp') { state.ftpPassive = true; return; }
     if (section === 'tftp-server') { state.tftpServer = undefined; return; }
+    if (section === 'service') { state.housekeeping.resets.reset(); return; }
     if (section === 'icmp') { state.icmp.clear(); return; }
     if (section === 'management-access') { state.managementAccess = null; return; }
     if (section === 'pager') { state.pagerLines = ASA_DEFAULT_PAGE; return; }
@@ -371,7 +374,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (section === 'clock') { this.time.clearClock(); return; }
     if (section === 'ntp') { this.time.clearNtp(); return; }
     if (section === 'interface') { this.clearInterfaces(); return; }
-    this.replay(this.section([section]).map((line) => `no ${line.trim()}`));
+    this.replay(this.section([section]).map((line) => (line.startsWith('no ') ? line.slice(3) : `no ${line.trim()}`)));
   }
 
   private clearInterfaces(keepsLinks = false): void {

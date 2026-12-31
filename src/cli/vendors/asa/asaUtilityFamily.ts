@@ -12,6 +12,11 @@ export interface AsaUtilityHost {
   showFragments(nameif: string | undefined): string;
   clearFragments(): string;
   macAddress(typed: string | undefined): string;
+  service(way: string, nameif: string | undefined, present: boolean): string;
+  loginHistory(days: string | undefined, present: boolean): string;
+  showLoginHistory(user: string | undefined): string;
+  quota(kind: string | undefined, most: string, present: boolean): string;
+  showQuota(kind: string | undefined, user: string | undefined): string;
   showTerminal(): string;
   testRegex(input: string, pattern: string): string;
   showTraffic(): string;
@@ -21,6 +26,7 @@ export interface AsaUtilityHost {
 }
 
 const kept = (spec: CommandSpec): CommandSpec => ({ ...spec, undoOmitsArguments: false }) as CommandSpec;
+const RESETS = [['resetinbound', 'Send TCP resets for denied inbound connections'], ['resetoutbound', 'Send TCP resets for denied outbound connections']] as const;
 const ALIAS_MODES = [['exec', 'User and privileged EXEC modes'], ['configure', 'Global configuration mode'], ['interface', 'Interface configuration mode']] as const;
 
 export function asaUtilityFamily(host: () => AsaUtilityHost): CommandSpec[] {
@@ -43,6 +49,18 @@ export function asaUtilityFamily(host: () => AsaUtilityHost): CommandSpec[] {
     asaSpec('show-fragment', ['show', 'fragment', word('nameif', 'Name of the interface', true)], 'Display the IP fragment database', ASA_ENABLED_MODES, ({ nameif }) => host().showFragments(nameif)),
     asaSpec('clear-fragment', ['clear', 'fragment', { ...choice([['statistics', 'Clear the statistics']], 'what') }], 'Clear the IP fragment statistics', ASA_ENABLED_MODES, () => host().clearFragments()),
     asaSpec('mac-address', ['mac-address', word('address', 'MAC address, H.H.H')], 'Assign a MAC address to the interface', ['config-if', 'config-subif'], ({ address }) => host().macAddress(address), () => host().macAddress(undefined)),
+    ...RESETS.flatMap(([way, description]) => [
+      asaSpec(`service-${way}`, ['service', way], description, ['config'], () => host().service(way, undefined, true), () => host().service(way, undefined, false)),
+      kept(asaSpec(`service-${way}-interface`, ['service', way, 'interface', word('nameif', 'Name of the interface')], description, ['config'], ({ nameif }) => host().service(way, nameif, true), ({ nameif }) => host().service(way, nameif, false))),
+    ]),
+    asaSpec('aaa-login-history', ['aaa', 'authentication', 'login-history', 'duration', number('days', 'Days of login history', [1, 365])], 'Set the duration of the login history', ['config'], ({ days }) => host().loginHistory(days, true), () => host().loginHistory(undefined, false)),
+    asaSpec('aaa-login-history-default', ['aaa', 'authentication', 'login-history'], 'Keep the login history', ['config'], () => host().loginHistory(undefined, true), () => host().loginHistory(undefined, false)),
+    asaSpec('show-login-history', ['show', 'aaa', 'login-history', word('user', 'Name of the user', true)], 'Display the login history', ASA_ENABLED_MODES, ({ user }) => host().showLoginHistory(user)),
+    kept(asaSpec('quota', ['quota', 'management-session', number('most', 'Maximum number of sessions', [1, 15])], 'Limit the administrative sessions', ['config'], ({ most }) => host().quota(undefined, most ?? '', true), ({ most }) => host().quota(undefined, most ?? '', false))),
+    ...(['ssh', 'telnet', 'user'] as const).map((kind) => kept(asaSpec(`quota-${kind}`, ['quota', 'management-session', kind, number('most', 'Maximum number of sessions', [1, 5])], `Limit the sessions ${kind === 'user' ? 'of a user' : `in ${kind}`}`, ['config'],
+      ({ most }) => host().quota(kind, most ?? '', true), ({ most }) => host().quota(kind, most ?? '', false)))),
+    asaSpec('show-quota', ['show', 'quota', 'management-session', { ...choice([['ssh', 'SSH sessions'], ['telnet', 'Telnet sessions']], 'kind'), optional: true }], 'Display the administrative sessions', ASA_ENABLED_MODES, ({ kind }) => host().showQuota(kind, undefined)),
+    asaSpec('show-quota-user', ['show', 'quota', 'management-session', 'username', word('user', 'Name of the user')], 'Display the sessions of a user', ASA_ENABLED_MODES, ({ user }) => host().showQuota('username', user)),
     asaSpec('show-terminal', ['show', 'terminal'], 'Display the terminal settings', ASA_ENABLED_MODES, () => host().showTerminal()),
     asaSpec('test-regex', ['test', 'regex', word('input', 'Text to match'), word('pattern', 'Regular expression')], 'Test a regular expression', ASA_ENABLED_MODES, ({ input, pattern }) => host().testRegex(input ?? '', pattern ?? '')),
     asaSpec('show-traffic', ['show', 'traffic'], 'Display the interface traffic', ASA_ENABLED_MODES, () => host().showTraffic()),

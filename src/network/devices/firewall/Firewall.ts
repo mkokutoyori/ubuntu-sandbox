@@ -4741,7 +4741,7 @@ export class Firewall extends Equipment {
       TCP_BASE_HEADER_BYTES + segmentPayloadSize(segment)), route.nextHop);
   }
 
-  private sendDenyReply(ingressPort: string, packet: IPv4Packet): void {
+  protected sendDenyReply(ingressPort: string, packet: IPv4Packet): void {
     if (packet.protocol === IP_PROTO_UDP) {
       this.sendIcmpError(ingressPort, packet, 'destination-unreachable', ICMP_UNREACH_PORT, {});
       return;
