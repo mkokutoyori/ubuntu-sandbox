@@ -122,6 +122,7 @@ export interface FirewallServices {
   sessionTimeouts?: SessionTimeoutProfile;
   sessionHelperFor?: (protocol: number, port: number) => string | undefined;
   treatmentFor?: FlowTreatmentReader;
+  segmentBounds?: () => { readonly maximum: number; readonly minimum: number };
   discardTimeoutSec?: number;
   refusesNewSessions?: () => boolean;
   proxyInspectionPosture?: () => 'normal' | 'bypass' | 'block';
@@ -279,7 +280,7 @@ export function createCoreStages(services: FirewallServices): PipelineStage[] {
     authCheckStage(services),
     utmInspectStage(services),
     natSourceStage(services),
-    tcpMssStage(),
+    tcpMssStage(services),
     diffservStage(),
     shaperStage(services),
     vpnFilterStage(services),
@@ -881,7 +882,7 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
       const expired = transitTtl(services, context, 'session-lookup');
       if (expired) return expired;
 
-      clampMss(context, carried);
+      clampMss(services, context, carried);
       rewriteDiffserv(context, carried, found.direction, found.session.originalTos);
       if (found.direction === 'c2s') markSteered(context, found.session.steeredMark);
       if (!context.simulated && found.session.treatment?.admits?.(found.direction, packet.totalLength) === false) return deny(context, 'session-lookup', 'rate-exceeded', found.session.policyId);
@@ -1390,11 +1391,18 @@ function trackProgress(
   sessions.trackSequence(session, direction, segment.sequence + consumed);
 }
 
-function clampMss(context: PacketContext, rule: SecurityRule | undefined): string {
+function clampMss(services: FirewallServices, context: PacketContext, rule: SecurityRule | undefined): string {
   const packet = ipv4(context);
   const segment = packet?.payload as TcpSegment | undefined;
   if (!packet || packet.protocol !== IP_PROTO_TCP || segment?.type !== 'tcp' || !segment.flags.syn) {
     return 'not-syn';
+  }
+  const bounds = services.segmentBounds?.();
+  if (bounds !== undefined) {
+    const bounded = clampSynMss(packet, bounds.maximum || Number.POSITIVE_INFINITY, bounds.minimum);
+    if (bounded === packet) return 'within';
+    context.packet = bounded;
+    return 'bounded';
   }
   const ceiling = segment.flags.ack ? rule?.tcpMssReceiver : rule?.tcpMssSender;
   if (ceiling === undefined || ceiling <= 0) return 'unset';
@@ -1517,11 +1525,11 @@ function diffservStage(): PipelineStage {
   };
 }
 
-function tcpMssStage(): PipelineStage {
+function tcpMssStage(services: FirewallServices): PipelineStage {
   return {
     name: 'tcp-mss',
     apply(context) {
-      return proceed(context, 'tcp-mss', clampMss(context, context.matchedPolicy));
+      return proceed(context, 'tcp-mss', clampMss(services, context, context.matchedPolicy));
     },
   };
 }

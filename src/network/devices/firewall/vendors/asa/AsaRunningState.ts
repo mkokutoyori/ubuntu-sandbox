@@ -1,3 +1,4 @@
+import { AsaHousekeeping } from './utilities/AsaHousekeeping';
 import type { DefaultTftpServer } from './files/AsaFileUrl';
 import { AsaIcmpRules } from './AsaIcmpRules';
 import { AsaBanners } from './AsaBanners';
@@ -78,6 +79,7 @@ export class AsaRunningState {
   readonly natInstalledAt = new Map<string, number>();
   mostXlates = 0;
   readonly banners = new AsaBanners();
+  readonly housekeeping = new AsaHousekeeping();
   readonly icmp = new AsaIcmpRules();
   managementAccess: string | null = null;
   pagerLines = ASA_DEFAULT_PAGE;

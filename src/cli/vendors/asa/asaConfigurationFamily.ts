@@ -7,7 +7,6 @@ export interface AsaConfigurationHost {
   writeMemory(): string;
   writeErase(): string;
   mergeStartup(): string;
-  reload(): string;
   clearConfigure(section: readonly string[]): string;
 }
 
@@ -21,6 +20,8 @@ export const ASA_CONFIGURATION_SECTIONS: readonly EnumValue[] = Object.freeze([
   { keyword: 'arp', description: 'Show static ARP entries' },
   { keyword: 'banner', description: 'Show login/session banners' },
   { keyword: 'clock', description: 'Show time zone and summer time configuration' },
+  { keyword: 'command-alias', description: 'Show command aliases' },
+  { keyword: 'fragment', description: 'Show fragment configuration' },
   { keyword: 'crypto', description: 'Show IPsec and IKE configuration' },
   { keyword: 'ddns', description: 'Show dynamic DNS update methods' },
   { keyword: 'dhcpd', description: 'Show DHCP server configuration' },
@@ -83,6 +84,8 @@ const CLEARABLE: readonly EnumValue[] = Object.freeze([
   { keyword: 'track', description: 'Clear tracking configuration' },
   { keyword: 'snmp-server', description: 'Clear SNMP configuration' },
   { keyword: 'ntp', description: 'Clear NTP configuration' },
+  { keyword: 'command-alias', description: 'Clear command aliases' },
+  { keyword: 'fragment', description: 'Clear fragment configuration' },
   { keyword: 'crypto', description: 'Clear IPsec and IKE configuration' },
   { keyword: 'ddns', description: 'Clear dynamic DNS update methods' },
   { keyword: 'dhcpd', description: 'Clear DHCP server configuration' },
@@ -153,10 +156,6 @@ export function asaConfigurationFamily(host: () => AsaConfigurationHost): Comman
     {
       id: 'write-erase', path: ['write', 'erase'], description: 'Clear flash memory configuration',
       modes: ASA_ENABLED_MODES, minPrivilege: 15, run: () => host().writeErase(),
-    },
-    {
-      id: 'reload', path: ['reload'], description: 'Halt and reload system',
-      modes: ASA_ENABLED_MODES, minPrivilege: 15, run: () => host().reload(),
     },
     {
       id: 'clear-configure', path: ['clear', 'configure', { name: 'section', type: 'REST', description: 'Configuration to clear', alternatives: CLEARABLE, formsAreExhaustive: true, leadingOnly: true }],

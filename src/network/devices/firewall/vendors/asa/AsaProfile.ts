@@ -18,6 +18,7 @@ export const ASA_PIPELINE: readonly string[] = Object.freeze([
   'egress-policy',
   'nat-source',
   'vpn-filter',
+  'tcp-mss',
   'session-install',
 ]);
 

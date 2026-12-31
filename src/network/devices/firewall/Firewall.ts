@@ -2783,6 +2783,14 @@ export class Firewall extends Equipment {
 
   protected refusesNewConnections(): boolean { return this.load.refusesNewSessions(); }
 
+  protected boundSegmentsWith(reader: () => { readonly maximum: number; readonly minimum: number }): void { this.services.segmentBounds = reader; }
+
+  protected abandonFragments(fragment: IPv4Packet): void { this.fragments.abandon(fragment); }
+
+  protected admitsFragment(_iface: string, _packet: IPv4Packet): boolean { return true; }
+
+  protected ageArpAfter(seconds: number): void { this.arp.setAging(seconds); }
+
   protected treatFlowsWith(reader: FlowTreatmentReader): void { this.services.treatmentFor = reader; }
 
   setSessionTimers(timers: Partial<SessionTimeoutProfile>): void {
@@ -4533,6 +4541,7 @@ export class Firewall extends Equipment {
       if (options.dropOverlappedFragment && this.fragments.overlaps(packet)) return;
     }
 
+    if (!this.admitsFragment(portName, packet)) return;
     const recolle = this.fragments.accept(packet, this.services.now(), portName);
     if (recolle === null) return;
     packet = recolle;

@@ -67,6 +67,14 @@ export class FragmentReassembly {
     });
   }
 
+  abandon(packet: IPv4Packet): void {
+    const key = fragmentKey(packet);
+    if (!this.held.has(key)) return;
+    this.release(key);
+    this.engine.forget(key);
+    this.reasmFails++;
+  }
+
   overlaps(packet: IPv4Packet): boolean {
     return this.engine.overlaps(packet);
   }

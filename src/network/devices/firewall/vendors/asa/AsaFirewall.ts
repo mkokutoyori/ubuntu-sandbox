@@ -6,7 +6,7 @@ import { logFactsOf } from '../../logging/logFacts';
 import type { PacketContext } from '../../pipeline/PacketContext';
 import { AsaDropCounters } from './asp/AsaDropCounters';
 import { AsaCaptures } from './capture/AsaCaptures';
-import { IPAddress, IP_PROTO_ICMP, IP_PROTO_UDP, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet, type IPv6Address, type IPv6Packet, type NDPRouterAdvertisement, type UDPPacket } from '../../../../core/types';
+import { IPAddress, MACAddress, IP_PROTO_ICMP, IP_PROTO_UDP, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet, type IPv6Address, type IPv6Packet, type NDPRouterAdvertisement, type UDPPacket } from '../../../../core/types';
 import { certificateMapPermits } from '@/network/devices/router/pki/CertificateMap';
 import type { SshHostKey, SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
 import { Firewall, type FirewallOptions, type ReplayRejection } from '../../Firewall';
@@ -35,6 +35,8 @@ import { TrafficAccess } from './aaa/TrafficAccess';
 import type { Nat66Rules } from '../../nat/FirewallNat66';
 import { AsaNat64 } from './nat/AsaNat64';
 import { AsaNat6 } from './nat/AsaNat6';
+import { AsaPerformance } from './utilities/AsaPerformance';
+import { AsaFragments, DEFAULT_FRAGMENT_LIMITS, type FragmentLimits } from './utilities/AsaFragments';
 import { AsaPki } from './pki/AsaPki';
 import { AsaMulticast, type AsaRegisterFilter } from './multicast/AsaMulticast';
 import { isDenyAction, type SecurityRule } from '../../model/SecurityRule';
@@ -188,6 +190,8 @@ export class AsaFirewall extends Firewall {
     for (const port of this.getPorts()) this.closeManagement(port.getName());
     this.factoryName = name;
     this.treatFlowsWith((flow) => this.policies.treat(flow));
+    this.boundSegmentsWith(() => ({ maximum: this.state.housekeeping.maximumSegment, minimum: this.state.housekeeping.minimumSegment }));
+    this.applyArpTimeout();
     this.protectTrafficWith(this.vpn);
     this.getIpsecEngine().setConfigMethod((peer, request, negotiated) => this.vpn.remoteAccess.answer(peer, request, negotiated));
     this.dhcpConfiguration.watch();
@@ -628,9 +632,63 @@ export class AsaFirewall extends Firewall {
 
   protected override nat66Rules(): Nat66Rules { return this.nat6; }
 
-  protected override connectionIntercepted(context: PacketContext, arrived: IPv4Packet): void { this.threatDetection?.intercepted(context, arrived); }
+  protected override connectionIntercepted(context: PacketContext, arrived: IPv4Packet): void { this.performance().note('TCP Intercept'); this.threatDetection?.intercepted(context, arrived); }
 
   protected override routerAdvertised(iface: string, router: IPv6Address, advertisement: NDPRouterAdvertisement): void { this.ipv6Settings().advertised(iface, router, advertisement); }
+
+  private fragmentsHere?: AsaFragments;
+
+  fragmentLimits(iface: string): FragmentLimits { return { ...DEFAULT_FRAGMENT_LIMITS, ...this.state.housekeeping.fragments.get(iface) }; }
+
+  fragmentGate(): AsaFragments { return (this.fragmentsHere ??= new AsaFragments((iface) => this.fragmentLimits(iface), () => this.now(), (fragment) => this.abandonFragments(fragment))); }
+
+  protected override admitsFragment(iface: string, packet: IPv4Packet): boolean { return this.fragmentGate().admits(iface, packet); }
+
+  applyArpTimeout(): void { this.ageArpAfter(this.state.housekeeping.arpTimeoutSec); }
+
+  private readonly factoryMacs = new Map<string, string>();
+
+  applyMacAddress(name: string): void {
+    const port = this.getPort(name);
+    if (port === undefined) return;
+    if (!this.factoryMacs.has(name)) this.factoryMacs.set(name, port.getMAC().toString());
+    const chosen = this.state.housekeeping.macAddresses.get(name);
+    port.setMAC(new MACAddress(chosen === undefined ? this.factoryMacs.get(name)! : chosen.replace(/\./g, '').match(/../g)!.join(':')));
+    this.announceAddresses();
+  }
+
+  private measures?: AsaPerformance;
+
+  performance(): AsaPerformance { return (this.measures ??= new AsaPerformance(() => this.now(), () => this.now() - this.getUptimeMs())); }
+
+  private stopPerformance?: () => void;
+
+  watchPerformance(): void {
+    this.stopPerformance?.();
+    const performance = this.performance();
+    this.stopPerformance = performance.verbose ? this.every(performance.intervalSec * 1000, () => { for (const line of performance.lines()) this.consolePrinter?.(line); }) : undefined;
+  }
+
+  private consolePrinter?: (line: string) => void;
+
+  printOnConsole(sink: ((line: string) => void) | undefined): void { this.consolePrinter = sink; }
+
+  private pendingReload?: { readonly atMs: number; readonly stop: () => void };
+
+  scheduledReload(): number | undefined { return this.pendingReload?.atMs; }
+
+  scheduleReload(atMs: number): void {
+    this.cancelReload();
+    const stop = this.every(1000, () => { if (this.getSystemClockMs() >= atMs) { this.cancelReload(); this.rebootNow(); } });
+    this.pendingReload = { atMs, stop };
+  }
+
+  cancelReload(): boolean {
+    const held = this.pendingReload;
+    held?.stop();
+    this.pendingReload = undefined;
+    return held !== undefined;
+  }
 
   protected override policyMatched(rule: SecurityRule): void {
     const line = this.accessPolicy().compiler.lineOf(rule.id);
@@ -821,6 +879,9 @@ export class AsaFirewall extends Firewall {
   }
 
   override powerOff(): void {
+    this.cancelReload();
+    this.stopPerformance?.();
+    this.measures = undefined;
     super.powerOff();
     this.failover().powerLost();
   }
