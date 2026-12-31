@@ -118,6 +118,7 @@ interface PendingDatagram {
   fragments: PendingFragment[];
   lastOffsetSeen: number | null;
   ingressPort?: string;
+  timeoutMs: number;
 }
 
 /**
@@ -145,7 +146,7 @@ export class IPv4Reassembler {
    * `null` while the set is still incomplete.
    */
   add(
-    pkt: IPv4Packet, nowMs: number = simulationNowMs(), ingressPort?: string,
+    pkt: IPv4Packet, nowMs: number = simulationNowMs(), ingressPort?: string, timeoutMs: number = REASSEMBLY_TIMEOUT_MS,
   ): IPv4Packet | null {
     if (!isIPv4Fragment(pkt)) return pkt;
 
@@ -154,7 +155,7 @@ export class IPv4Reassembler {
     const key = this.key(pkt);
     let entry = this.pending.get(key);
     if (!entry) {
-      entry = { firstSeenMs: nowMs, fragments: [], lastOffsetSeen: null, ingressPort };
+      entry = { firstSeenMs: nowMs, fragments: [], lastOffsetSeen: null, ingressPort, timeoutMs };
       this.pending.set(key, entry);
     }
     const headerBytes = pkt.ihl * 4;
@@ -182,6 +183,10 @@ export class IPv4Reassembler {
       held.offsetBytes !== start
       && start < held.offsetBytes + held.lengthBytes
       && held.offsetBytes < end);
+  }
+
+  holdsSamePart(pkt: IPv4Packet): boolean {
+    return this.pending.get(this.key(pkt))?.fragments.some((held) => held.pkt.fragmentOffset === pkt.fragmentOffset) === true;
   }
 
   private isComplete(entry: PendingDatagram): boolean {
@@ -217,7 +222,7 @@ export class IPv4Reassembler {
   /** Drop fragment sets idle for longer than the reassembly timeout. */
   purgeExpired(nowMs: number = simulationNowMs()): void {
     for (const [key, entry] of this.pending) {
-      if (nowMs - entry.firstSeenMs > REASSEMBLY_TIMEOUT_MS) {
+      if (nowMs - entry.firstSeenMs > entry.timeoutMs) {
         this.pending.delete(key);
         const firstFrag = entry.fragments.find(f => f.offsetBytes === 0)?.pkt ?? null;
         this.onExpire?.(firstFrag, entry.ingressPort);

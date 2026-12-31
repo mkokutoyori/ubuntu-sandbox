@@ -57,11 +57,11 @@ export interface TcpMssCarrier {
   options?: TcpOptionLike[];
 }
 
-export function clampSynMss<P extends IPv4Packet | IPv6Packet>(packet: P, ceiling: number): P {
+export function clampSynMss<P extends IPv4Packet | IPv6Packet>(packet: P, ceiling: number, floor = 0): P {
   const segment = packet.payload as TcpSegment | undefined;
   const protocol = packet.type === 'ipv6' ? packet.nextHeader : packet.protocol;
   if (protocol !== IP_PROTO_TCP || segment?.type !== 'tcp' || !segment.flags.syn) return packet;
-  const options = segment.options.map((option) => (option.kind === 'mss' && option.value > ceiling ? { ...option, value: ceiling } : option));
+  const options = segment.options.map((option) => (option.kind === 'mss' && (option.value > ceiling || option.value < floor) ? { ...option, value: Math.max(Math.min(option.value, ceiling), floor) } : option));
   if (options.every((option, index) => option === segment.options[index])) return packet;
   const rewritten: TcpSegment = { ...segment, options, checksum: 0 };
   rewritten.checksum = computeTcpChecksum(rewritten, packet.sourceIP.toString(), packet.destinationIP.toString());

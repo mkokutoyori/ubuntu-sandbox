@@ -242,7 +242,7 @@ export class FirewallIpv6 {
     session.tcpState = machine.state;
     sessions.recordTraffic(session, direction, bytes);
     session.progress.observe(direction, datagramOfIpv6(packet));
-    if (machine.state === 'closed' && machine.timeoutSec === 0) sessions.close(session, flags.rst ? 'tcp-rst' : 'tcp-fin');
+    if (machine.released) sessions.close(session, flags.rst ? 'tcp-rst' : 'tcp-fin');
     else sessions.setTimeout(session, machine.timeoutSec);
     return true;
   }
