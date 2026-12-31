@@ -1,7 +1,9 @@
-import type { IkeCertAuthConfig } from '@/network/ipsec/IkeCertAuthConfig';
+import type { IkeCertAuthConfig, IkePeerVerifier } from '@/network/ipsec/IkeCertAuthConfig';
+import type { X509Certificate } from '@/network/pki/X509Certificate';
+import { peerAddress, type IPSecEngine } from '@/network/ipsec/IPSecEngine';
+import { ConnectionProfiles } from './ConnectionProfiles';
 import { subnetsOfRange } from '../../../../../core/ip';
 import { IPAddress, type IPv4Packet } from '../../../../../core/types';
-import type { IPSecEngine } from '../../../../../ipsec/IPSecEngine';
 import type { CryptoMapEntry, DynamicCryptoMapEntry } from '../../../../../ipsec/IPSecTypes';
 import type { TreatedFlow } from '../../../session/FlowTreatment';
 import type { CryptoAccessEntry, CryptoAccessList, CryptoMapPolicy } from '../../../vpn/CryptoMapDataPlane';
@@ -11,13 +13,14 @@ import type { AsaAccessPolicy } from '../acl/AsaAccessPolicy';
 import type { AsaAddress } from '../acl/AsaAddress';
 import { asaProtocolNumber } from '../acl/AsaLiterals';
 import {
-  AsaVpnConfiguration, DEFAULT_IPSEC_LIMITS, DEFAULT_KEEPALIVE, DEFAULT_L2L_GROUP,
-  type AsaCryptoMapEntry, type AsaIpsecChoices, type AsaIpsecProfile, type AsaMinutes, type AsaTunnelInterface, type IkeVersion,
+  AsaVpnConfiguration, DEFAULT_IPSEC_LIMITS, DEFAULT_KEEPALIVE,
+  type AsaCryptoMapEntry, type AsaIpsecChoices, type AsaIpsecProfile, type AsaMinutes, type AsaTunnelGroup, type AsaTunnelInterface, type IkeVersion,
 } from './AsaVpnConfiguration';
 
 const KEEPALIVE_ATTEMPTS = 3;
 const TUNNEL_RETRY_MS = 10_000;
 const FIRST_ENTRY = 1;
+const NO_KEY = { text: '', hex: false };
 const ANY = { network: '0.0.0.0', mask: '0.0.0.0' };
 
 const ISAKMP_CIPHERS: Readonly<Record<string, string>> = { aes: 'aes', 'aes-192': 'aes 192', 'aes-256': 'aes 256' };
@@ -60,13 +63,15 @@ export interface AsaVpnHost {
   mayInitiate(): boolean;
   setTunnelState(name: string, up: boolean): void;
   every(milliseconds: number, run: () => void): () => void;
-  certificateFrom(trustpoint: string | undefined): IkeCertAuthConfig | undefined;
+  certificateFrom(trustpoint: string | undefined, withChain: boolean): IkeCertAuthConfig | undefined;
+  peerVerifier(): IkePeerVerifier;
+  certificateRulePermits(map: string, index: number, certificate: X509Certificate): boolean;
 }
 
 export class AsaVpn implements CryptoMapPolicy {
   readonly configuration = new AsaVpnConfiguration();
+  private readonly groups = new ConnectionProfiles(this.configuration, (map, index, certificate) => this.host.certificateRulePermits(map, index, certificate));
   private stopKeepingUp?: () => void;
-  private readonly keyedIdentities: string[] = [];
 
   constructor(private readonly host: AsaVpnHost) {}
 
@@ -98,7 +103,7 @@ export class AsaVpn implements CryptoMapPolicy {
   bypassesInterfaceRules(): boolean { return this.configuration.permitsTunnelled; }
 
   admitsTunnelled(peer: string, flowFromPeer: TreatedFlow): boolean {
-    const { filter } = this.configuration.policyServing(peer);
+    const { filter } = this.configuration.policyOf(this.groupOf(peer));
     return filter === null || this.host.accessPolicy().classifies(filter, flowFromPeer, false);
   }
 
@@ -106,7 +111,6 @@ export class AsaVpn implements CryptoMapPolicy {
     this.host.accessPolicy().refresh();
     this.programPhaseOne();
     this.programTransforms();
-    this.programKeys();
     this.programMaps();
     this.programTunnels();
     this.forgetStrangers();
@@ -157,22 +161,7 @@ export class AsaVpn implements CryptoMapPolicy {
       : proposal!.integrity.flatMap((hash) => (hash === 'null' ? [] : [[ESP_CIPHERS[cipher], ESP_HASHES[hash]]]))));
   }
 
-  private programKeys(): void {
-    const engine = this.host.engine();
-    for (const identity of this.keyedIdentities.splice(0)) engine.removePreSharedKey(identity);
-    const keyring = engine.getOrCreateIKEv2Keyring('tunnel-groups');
-    keyring.peers.clear();
-    for (const [name, group] of this.configuration.tunnelGroups) {
-      if (group.type !== 'ipsec-l2l') continue;
-      const address = name === DEFAULT_L2L_GROUP ? ANY.network : name;
-      engine.addPreSharedKey(address, group.ikev1Key ?? '');
-      this.keyedIdentities.push(address);
-      keyring.peers.set(name, {
-        name, address, preSharedKey: '',
-        localKey: { text: group.localKey ?? '', hex: false }, remoteKey: { text: group.remoteKey ?? '', hex: false },
-      });
-    }
-  }
+  groupOf(peer: string): string { return this.host.engine().negotiatedEntryFor(peer)?.connectionProfile ?? this.configuration.groupNameServing(peerAddress(peer)); }
 
   private programDynamicMaps(): void {
     const engine = this.host.engine();
@@ -235,9 +224,21 @@ export class AsaVpn implements CryptoMapPolicy {
   }
 
   private programChoices(target: CryptoMapEntry | DynamicCryptoMapEntry, choices: AsaIpsecChoices, peer: string): void {
-    const { configuration } = this;
-    const policy = configuration.policyServing(peer);
-    const keepalive = configuration.groupServing(peer).keepalive ?? DEFAULT_KEEPALIVE;
+    const usual = this.configuration.groupNameServing(peer);
+    this.programProfile(target, choices, usual);
+    target.tailoredTo = (facts) => {
+      const name = this.groups.nameFor(facts);
+      if (name === usual) return null;
+      const patch = {} as CryptoMapEntry;
+      this.programProfile(patch, choices, name);
+      return patch;
+    };
+  }
+
+  private programProfile(target: CryptoMapEntry | DynamicCryptoMapEntry, choices: AsaIpsecChoices, name: string): void {
+    const group = this.configuration.tunnelGroups.get(name)!;
+    const policy = this.configuration.policyOf(name);
+    const keepalive = group.keepalive ?? DEFAULT_KEEPALIVE;
     const serving = (protocol: string, names: () => string[]): string[] => (policy.protocols.includes(protocol) ? names() : []);
     target.versionTransformSets = {
       1: serving('ikev1', () => choices.ikev1Sets.map((name) => `ikev1 ${name}`)),
@@ -250,12 +251,23 @@ export class AsaVpn implements CryptoMapPolicy {
     target.idleTimeSeconds = secondsOf(policy.idleMinutes);
     target.sessionTimeSeconds = secondsOf(policy.sessionMinutes);
     target.localIdentity = this.identityAnnounced();
-    const group = configuration.groupServing(peer);
-    const trustpoint = choices.ikev2Proposals.length > 0 && group.localTrustpoint !== undefined ? group.localTrustpoint : choices.ikev1Sets.length > 0 ? choices.trustpoint ?? group.trustpoint : undefined;
-    target.ikeAuthentication = trustpoint === undefined ? 'pre-share' : 'signature';
-    target.ikeCertAuth = this.host.certificateFrom(trustpoint);
+    target.connectionProfile = name;
+    this.programAuthentication(target, choices, group);
     target.liveness = keepalive.disabled || keepalive.threshold === 'infinite' ? null
       : { interval: keepalive.threshold, retries: KEEPALIVE_ATTEMPTS, mode: 'periodic', retryInterval: keepalive.retry };
+  }
+
+  private programAuthentication(target: CryptoMapEntry | DynamicCryptoMapEntry, choices: AsaIpsecChoices, group: AsaTunnelGroup): void {
+    const chosen = choices.trustpoint;
+    const chain = group.sendsChain === true;
+    target.versionCertAuth = {
+      1: this.host.certificateFrom(chosen ?? group.trustpoint, chosen === undefined ? chain : choices.sendsChain === true),
+      2: this.host.certificateFrom(group.localTrustpoint, chain),
+    };
+    target.presharedKey = group.trustpoint === undefined && chosen === undefined ? group.ikev1Key ?? '' : '';
+    target.ikev2Keys = { local: group.localKey ?? NO_KEY, remote: group.remoteKey ?? NO_KEY };
+    target.ikev2Methods = [...(group.remoteKey === undefined ? [] : ['pre-share' as const]), ...(group.remoteCertificate ? ['certificate' as const] : [])];
+    target.ikev2PeerVerifier = this.host.peerVerifier();
   }
 
   private identityAnnounced(): string | undefined {

@@ -83,6 +83,7 @@ export class AsaRunningState {
   sshVersion: 1 | 2 | null = null;
   sshScopy = false;
   sshKeyExchangeGroup: string | null = null;
+  sshHostKeyType: 'rsa' | 'ecdsa' | 'eddsa' | null = null;
   sshEncryptionCustom: string[] = [];
   sshIntegrityCustom: string[] = [];
   readonly authentication = new Map<AsaConsole, AsaAaaMethod>();

@@ -4,7 +4,7 @@ import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';
 import {
-  BUILT_IN_TUNNEL_GROUPS, DEFAULT_GROUP_POLICY, DEFAULT_KEEPALIVE,
+  BUILT_IN_TUNNEL_GROUPS, DEFAULT_GROUP_METHODS, DEFAULT_GROUP_POLICY, DEFAULT_KEEPALIVE, type AsaGroupMethod,
   type AsaCryptoMapEntry, type AsaGroupPolicy, type AsaIkev1Policy, type AsaIkev2Policy, type AsaIpsecChoices, type AsaIpsecProfile, type AsaIpsecProposal,
   type AsaMinutes, type AsaTunnelGroup, type AsaTunnelInterface, type AsaVpnConfiguration, type IkeVersion, type SecurityAssociationLimits,
 } from '../vpn/AsaVpnConfiguration';
@@ -31,6 +31,7 @@ const PROPOSAL_CHOICES: Readonly<Record<'encryption' | 'integrity', readonly str
 };
 const ESP_CIPHERS = ['esp-aes', 'esp-aes-192', 'esp-aes-256', 'esp-null'];
 const ESP_HASHES = ['esp-sha-hmac', 'esp-none'];
+const GROUP_METHODS: readonly AsaGroupMethod[] = ['ike-id', 'ou', 'peer-ip', 'rules'];
 const TUNNEL_GROUP_TYPES = ['ipsec-l2l', 'remote-access'];
 
 const freshIkev1Policy = (): AsaIkev1Policy => ({ authentication: 'pre-share', encryption: 'aes', hash: 'sha', group: 14, lifetime: 86400 });
@@ -326,6 +327,7 @@ export class AsaVpnCommands implements AsaVpnHost {
     else if (words.accept('trustpoint')) {
       const name = !present && words.done() ? undefined : words.require((word) => (this.fw.pki().pkiTrustpoints.has(word) ? word : undefined));
       entry.trustpoint = present ? name : undefined;
+      entry.sendsChain = words.accept('chain') && present;
     } else if (words.accept('connection-type')) {
       const type = !present && words.done() ? undefined
         : words.require((word) => (word === 'answer-only' || word === 'bidirectional' || word === 'originate-only' ? word : undefined));
@@ -355,10 +357,10 @@ export class AsaVpnCommands implements AsaVpnHost {
     const words = WordCursor.of(text);
     const known = tunnelGroups.get(name);
     if (!present) {
-      if (known === undefined || (name in BUILT_IN_TUNNEL_GROUPS && words.done())) return ASA_INVALID_INPUT;
+      if (known === undefined || (words.done() && this.configuration.groupMapsTo(name)) || (name in BUILT_IN_TUNNEL_GROUPS && words.done())) return ASA_INVALID_INPUT;
       if (words.done() || words.accept('type')) tunnelGroups.delete(name);
       else if (words.accept('general-attributes')) known.policy = undefined;
-      else { words.expect('ipsec-attributes'); known.ikev1Key = known.localKey = known.remoteKey = known.keepalive = known.trustpoint = known.localTrustpoint = known.remoteCertificate = undefined; }
+      else { words.expect('ipsec-attributes'); known.ikev1Key = known.localKey = known.remoteKey = known.keepalive = known.trustpoint = known.localTrustpoint = known.remoteCertificate = known.sendsChain = undefined; }
       return this.settled();
     }
     if (words.accept('type')) {
@@ -382,10 +384,19 @@ export class AsaVpnCommands implements AsaVpnHost {
     return this.settled();
   }
 
-  preSharedKey(side: 'ikev1Key' | 'localKey' | 'remoteKey', key: string | undefined): string {
+  ikev1Key(key: string | undefined): string {
     if (key !== undefined && key.length > KEY_CEILING) return ASA_INVALID_INPUT;
-    this.tunnelGroup![side] = key;
-    if (side === 'localKey' && key !== undefined) this.tunnelGroup!.localTrustpoint = undefined;
+    this.tunnelGroup!.ikev1Key = key;
+    return this.settled();
+  }
+
+  ikev2Key(side: 'localKey' | 'remoteKey', typed: string | undefined): string {
+    const words = WordCursor.of(typed);
+    const hex = words.after(1) !== undefined && words.accept('hex');
+    const text = typed === undefined ? undefined : words.require((word) => (word.length > (hex ? 2 * KEY_CEILING : KEY_CEILING) || (hex && !/^(?:[\da-f]{2})+$/i.test(word)) ? undefined : word));
+    words.finish();
+    this.tunnelGroup![side] = text === undefined ? undefined : { text, hex };
+    if (side === 'localKey' && text !== undefined) this.tunnelGroup!.localTrustpoint = undefined;
     return this.settled();
   }
 
@@ -393,6 +404,35 @@ export class AsaVpnCommands implements AsaVpnHost {
     if (name !== undefined && !this.fw.pki().pkiTrustpoints.has(name)) return ASA_INVALID_INPUT;
     this.tunnelGroup![side] = name;
     if (side === 'localTrustpoint' && name !== undefined) this.tunnelGroup!.localKey = undefined;
+    return this.settled();
+  }
+
+  sendsChain(on: boolean): string { this.tunnelGroup!.sendsChain = on || undefined; return this.settled(); }
+
+  groupMap(text: string, present: boolean): string {
+    const { configuration } = this;
+    const words = WordCursor.of(text);
+    if (words.accept('enable')) {
+      const method = words.require((word) => GROUP_METHODS.find((each) => each === word));
+      words.finish();
+      if (present) configuration.groupMethods.add(method);
+      else configuration.groupMethods.delete(method);
+      return this.settled();
+    }
+    const group = (): string | undefined => (words.done() && !present ? undefined : words.require((word) => (configuration.tunnelGroups.has(word) ? word : undefined)));
+    if (words.accept('default-group')) {
+      const chosen = group();
+      configuration.defaultGroup = present ? chosen : undefined;
+      return this.settled();
+    }
+    const map = words.take();
+    const index = words.require(wholeWithin(1, POLICY_CEILING));
+    const chosen = group();
+    words.finish();
+    const others = configuration.groupRules.filter((rule) => rule.map !== map || rule.index !== index);
+    if (present && !this.fw.pki().certificateMaps.some(({ label, sequence }) => label === map && sequence === index)) return ASA_INVALID_INPUT;
+    if (!present && others.length === configuration.groupRules.length) return ASA_INVALID_INPUT;
+    configuration.groupRules = present ? [...others, { map, index, group: chosen! }] : others;
     return this.settled();
   }
 
@@ -520,6 +560,14 @@ export class AsaVpnCommands implements AsaVpnHost {
       }
       return this.settled();
     }
+    if (section === 'tunnel-group-map') {
+      if (name !== undefined) return ASA_INVALID_INPUT;
+      configuration.groupRules = [];
+      configuration.defaultGroup = undefined;
+      configuration.groupMethods.clear();
+      for (const method of DEFAULT_GROUP_METHODS) configuration.groupMethods.add(method);
+      return this.settled();
+    }
     if (section === 'sysopt') { configuration.permitsTunnelled = true; return this.settled(); }
     const emptied: Readonly<Record<string, () => void>> = {
       map: () => { configuration.maps.clear(); configuration.applied.clear(); },
@@ -543,7 +591,7 @@ export class AsaVpnCommands implements AsaVpnHost {
   }
 
   clearAll(): void {
-    for (const section of ['crypto', 'tunnel-group', 'group-policy', 'sysopt']) this.clearConfiguration(section, undefined);
+    for (const section of ['crypto', 'tunnel-group-map', 'tunnel-group', 'group-policy', 'sysopt']) this.clearConfiguration(section, undefined);
   }
 
   clearIke(version: IkeVersion | undefined, text: string | undefined): string {

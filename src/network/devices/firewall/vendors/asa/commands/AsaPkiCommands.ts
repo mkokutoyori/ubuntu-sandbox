@@ -1,6 +1,6 @@
 import type { AsaPkiHost, AsaTrustpointSetting } from '@/cli/vendors/asa/asaPkiFamily';
 import type { CommandInteractionPlan, InteractionRuntime, InteractionStep } from '@/shell/interaction/CommandInteraction';
-import { bytesToHex } from '@/crypto/encoding';
+import { base64ToBytes, bytesToBase64, bytesToHex } from '@/crypto/encoding';
 import { sha1 } from '@/crypto/hash';
 import { IPAddress } from '@/network/core/types';
 import { encodePublicKeySpki } from '@/network/pki/der/KeyDer';
@@ -12,16 +12,20 @@ import { certificateFingerprints, displayedSerial, iosDate } from '@/network/dev
 import { EC_KEY_SIZES } from '@/network/devices/router/pki/EcKeyPairs';
 import { parseEnrollmentUrl } from '@/network/devices/router/pki/PkiEnrollmentClient';
 import { requestedFqdn } from '@/network/devices/router/pki/EnrollmentRequest';
-import { rsaKeyOf } from '@/network/devices/router/pki/KeyFamilies';
 import {
   acceptCaCertificate, clearCrls, exchangeEnrollment, fetchCaCertificate, installSignedCertificate, issueSelfSigned, pastedCaCertificate, requestCrl, requestText, type OfferedCaCertificate, type TrustpointEnrollmentHost,
 } from '@/network/devices/router/pki/TrustpointEnrollment';
-import type { PkiTrustpoint } from '@/network/devices/router/security/CiscoSecurityConfig';
-import { privateKeyToMaterial } from '@/crypto/rsa';
+import { identityPkcs12, parseTrustpointPkcs12 } from '@/network/devices/router/pki/TrustpointPem';
+import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
+import { ecKeySizeOf } from '@/network/devices/router/pki/EcKeyPairs';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INVALID_INPUT } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';
-import { DEFAULT_EC_KEY, DEFAULT_MODULUS, DEFAULT_RSA_KEY } from '../pki/AsaPki';
+import { certificateChainLines, CertificateReading, hasSerial } from '../pki/AsaCertificateChain';
+import { DEFAULT_KEYS, DEFAULT_MODULUS, type AsaKeyAlgorithm } from '../pki/AsaPki';
+import type { AsaTrustpoint, RevocationMethod } from '../pki/AsaRevocation';
+import { AsaRevocationCommands, revocationLines } from './AsaRevocationCommands';
+import { AsaTrustpoolCommands } from './AsaTrustpoolCommands';
 
 export interface PkiShell { enter(mode: string): void; later(run: Promise<string>): string }
 
@@ -30,7 +34,15 @@ const DEFAULT_CURVE = 384;
 const NAME_CEILING = 128;
 const NOT_RECEIVED = 'ERROR: receiving Certificate Authority certificate: status = FAIL, cert length = 0';
 const ACCEPT = 'Do you accept this certificate? [yes/no]: ';
-const REVOCATION: Readonly<Record<string, PkiTrustpoint['revocationCheck']>> = { none: 'none', crl: 'crl', ocsp: 'ocsp', 'crl ocsp': 'crl-then-ocsp', 'ocsp crl': 'crl-or-ocsp' };
+const METHODS: readonly RevocationMethod[] = ['crl', 'ocsp', 'none'];
+const EDWARDS_BITS = 256;
+const PKCS12_READ = 'INFO: Import PKCS12 operation completed successfully';
+const PKCS12_REFUSED = 'ERROR: Import PKCS12 operation failed';
+const BASE64_ROW = /.{1,64}/g;
+const PASTE_ENDS = 'End with a blank line or the word "quit" on a line by itself';
+const BANNER = /-----[^-]*-----/g;
+
+const sizeWords = (key: PkiPrivateKey, modulus: number | undefined): string => (key.algorithm === 'rsa' ? `Modulus Size (bits): ${modulus}` : key.algorithm === 'ecdsa' ? `EC Size (bits): ${ecKeySizeOf(key)}` : `EdDSA Size (bits): ${EDWARDS_BITS}`);
 
 const asaDate = (milliseconds: number): string => iosDate(milliseconds).replace('GMT', 'UTC');
 const rowsOf = (hex: string): string[] => (hex.match(/.{1,56}/g) ?? []).map((row) => `  ${(row.match(/.{1,8}/g) ?? []).join(' ')}`);
@@ -41,57 +53,66 @@ function attributesOf(certificate: X509Certificate): string {
 }
 
 export class AsaPkiCommands implements AsaPkiHost {
-  private selected?: PkiTrustpoint;
+  private selected?: AsaTrustpoint;
+  private reading?: (line: string) => string | null;
+  readonly revocation: AsaRevocationCommands;
+  readonly trustpool: AsaTrustpoolCommands;
 
-  constructor(private readonly fw: AsaFirewall, private readonly shell: PkiShell) {}
+  constructor(private readonly fw: AsaFirewall, private readonly shell: PkiShell) {
+    this.revocation = new AsaRevocationCommands(fw, () => this.selected!, (mode) => { shell.enter(mode); });
+    this.trustpool = new AsaTrustpoolCommands(fw, (run) => shell.later(run), (certificate) => this.described(certificate, 'CA Certificate', undefined));
+  }
+
+  read(line: string): string | undefined {
+    if (this.reading === undefined) return undefined;
+    const outcome = this.reading(line);
+    if (outcome === null) return '';
+    this.reading = undefined;
+    return outcome;
+  }
 
   private get store() { return this.fw.pki(); }
 
   private get host(): TrustpointEnrollmentHost { return this.store.host(); }
 
-  private named(name: string): PkiTrustpoint | undefined { return this.store.pkiTrustpoints.get(name); }
+  private named(name: string): AsaTrustpoint | undefined { return this.store.pkiTrustpoints.get(name); }
 
-  generateKey(algorithm: 'rsa' | 'ecdsa', text: string | undefined): string {
+  generateKey(algorithm: AsaKeyAlgorithm, text: string | undefined): string {
     const words = WordCursor.of(text);
-    let label = algorithm === 'rsa' ? DEFAULT_RSA_KEY : DEFAULT_EC_KEY;
+    let label = DEFAULT_KEYS[algorithm];
     let size = algorithm === 'rsa' ? DEFAULT_MODULUS : DEFAULT_CURVE;
     while (!words.done()) {
       if (words.accept('label')) label = words.require((word) => (word.length <= NAME_CEILING ? word : undefined));
       else if (algorithm === 'rsa' && words.accept('modulus')) size = words.require((word) => (MODULI.includes(Number(word)) ? Number(word) : undefined));
       else if (algorithm === 'ecdsa' && words.accept('elliptic-curve')) size = words.require((word) => EC_KEY_SIZES.find((each) => String(each) === word));
       else if (algorithm === 'rsa' && words.accept('general-keys')) continue;
+      else if (algorithm === 'eddsa' && words.accept('edwards-curve')) words.require((word) => (word.toLowerCase() === 'ed25519' ? word : undefined));
       else words.expect('noconfirm');
     }
-    if (algorithm === 'rsa') this.store.generateRsa(label, size);
-    else this.store.generateEc(label, EC_KEY_SIZES.find((each) => each === size)!);
+    this.store.generate(algorithm, label, size);
+    this.fw.applySshAlgorithms();
     return `INFO: The name for the keys will be: ${label}\nKeypair generation process begin. Please wait...`;
   }
 
-  zeroizeKey(algorithm: 'rsa' | 'ecdsa', text: string | undefined): string {
+  zeroizeKey(algorithm: AsaKeyAlgorithm, text: string | undefined): string {
     const words = WordCursor.of(text);
     let label: string | undefined;
     while (!words.done()) {
       if (words.accept('label')) label = words.take();
-      else if (words.accept('default')) label = algorithm === 'rsa' ? DEFAULT_RSA_KEY : DEFAULT_EC_KEY;
+      else if (words.accept('default')) label = DEFAULT_KEYS[algorithm];
       else words.expect('noconfirm');
     }
-    const held: readonly { readonly label: string }[] = algorithm === 'rsa' ? this.store.cryptoKeys : this.store.ecKeys;
-    if (label !== undefined && !held.some((key) => key.label === label)) return ASA_INVALID_INPUT;
-    const keeps = (key: { readonly label: string }): boolean => label !== undefined && key.label !== label;
-    if (algorithm === 'rsa') this.store.cryptoKeys = this.store.cryptoKeys.filter(keeps);
-    else this.store.ecKeys = this.store.ecKeys.filter(keeps);
+    if (label !== undefined && !this.store.pairs(algorithm).some((key) => key.label === label)) return ASA_INVALID_INPUT;
+    this.store.forgetKeys(algorithm, label);
+    this.fw.applySshAlgorithms();
     return '';
   }
 
-  showKeys(algorithm: 'rsa' | 'ecdsa'): string {
-    const described = (label: string, generatedAtMs: number, size: string, spki: string): string => [
-      `Key pair was generated at: ${asaDate(generatedAtMs)}`, `Key name: ${label}`, ' Usage: General Purpose Key', ` ${size}`, ' Storage: config', ' Key Data:', '', ...rowsOf(spki),
-    ].join('\n');
-    if (algorithm === 'ecdsa') return this.store.ecKeys.map((key) => described(key.label, key.generatedAtMs, `EC Size (bits): ${key.size}`, bytesToHex(encodePublicKeySpki(publicKeyOf(key.privateKey))))).join('\n');
-    return this.store.cryptoKeys.flatMap((key) => {
-      const pair = rsaKeyOf(this.fw.getName(), key);
-      return pair === null ? [] : [described(key.label, key.generatedAtMs, `Modulus Size (bits): ${key.modulus}`, bytesToHex(encodePublicKeySpki(publicKeyOf({ algorithm: 'rsa', material: privateKeyToMaterial(pair.privateKey) }))))];
-    }).join('\n');
+  showKeys(algorithm: AsaKeyAlgorithm): string {
+    return this.store.pairs(algorithm).map(({ label, generatedAtMs, privateKey }) => [
+      `Key pair was generated at: ${asaDate(generatedAtMs)}`, `Key name: ${label}`, ' Usage: General Purpose Key', ` ${sizeWords(privateKey, this.store.rsaKeyFor('signature', label)?.modulus)}`,
+      ' Storage: config', ' Key Data:', '', ...rowsOf(bytesToHex(encodePublicKeySpki(publicKeyOf(privateKey)))),
+    ].join('\n')).join('\n');
   }
 
   trustpoint(name: string, present: boolean): string {
@@ -113,21 +134,23 @@ export class AsaPkiCommands implements AsaPkiHost {
     if (which === 'subject') trustpoint.subjectName = text;
     else if (which === 'fqdn') trustpoint.fqdn = text;
     else if (which === 'password') trustpoint.password = text;
-    else if (which === 'keypair') { trustpoint.rsaKeypair = text; trustpoint.ecKeypair = this.store.ecKeys.some(({ label }) => label === text) ? text : undefined; }
+    else if (which === 'keypair') { trustpoint.rsaKeypair = text; trustpoint.ecKeypair = [...this.store.ecKeys, ...this.store.edKeys].some(({ label }) => label === text) ? text : undefined; }
     else if (which === 'ipAddress') {
       const address = text === undefined || text === 'none' ? 'none' : IPAddress.tryParse(text);
       if (address === null) return ASA_INVALID_INPUT;
       trustpoint.ipAddress = address;
     } else if (which === 'revocation') {
-      const mode = text === undefined ? 'none' : REVOCATION[text];
-      if (mode === undefined) return ASA_INVALID_INPUT;
-      trustpoint.revocationCheck = mode;
+      const typed = (text ?? 'none').split(/\s+/);
+      const methods = METHODS.filter((method) => typed.includes(method));
+      if (methods.length !== typed.length || (typed.includes('none') && typed[typed.length - 1] !== 'none')) return ASA_INVALID_INPUT;
+      trustpoint.methods = typed as RevocationMethod[];
+      trustpoint.revocationCheck = methods.includes('crl') ? 'crl' : 'none';
     } else return this.enrollment(trustpoint, text);
     this.fw.siteToSite().apply();
     return '';
   }
 
-  private enrollment(trustpoint: PkiTrustpoint, text: string | undefined): string {
+  private enrollment(trustpoint: AsaTrustpoint, text: string | undefined): string {
     const url = text?.startsWith('url ') ? text.slice(4) : undefined;
     if (url !== undefined && parseEnrollmentUrl(url) === null) return ASA_INVALID_INPUT;
     trustpoint.source = text === 'terminal' ? 'terminal' : text === 'self' ? 'selfsigned' : undefined;
@@ -136,20 +159,21 @@ export class AsaPkiCommands implements AsaPkiHost {
   }
 
   lines(): string[] {
-    return [...this.store.pkiTrustpoints.values()].flatMap((each) => [
+    const trustpoints = [...this.store.pkiTrustpoints.values()];
+    return [...trustpoints.flatMap((each) => [
       `crypto ca trustpoint ${each.name}`,
-      ...(each.revocationCheck === undefined || each.revocationCheck === 'none' ? [] : [` revocation-check ${Object.entries(REVOCATION).find(([, mode]) => mode === each.revocationCheck)![0]}`]),
+      ...(each.methods[0] === 'none' ? [] : [` revocation-check ${each.methods.join(' ')}`]),
       ...(each.source === 'terminal' ? [' enrollment terminal'] : each.source === 'selfsigned' ? [' enrollment self'] : each.enrollmentUrl === undefined ? [] : [` enrollment url ${each.enrollmentUrl}`]),
       ...(each.fqdn === undefined ? [] : [` fqdn ${each.fqdn}`]), ...(each.serialNumber === 'included' ? [' serial-number'] : []),
       ...(each.ipAddress === undefined || each.ipAddress === 'none' ? [] : [` ip-address ${each.ipAddress}`]),
       ...(each.password === undefined ? [] : [` password ${each.password}`]), ...(each.subjectName === undefined ? [] : [` subject-name ${each.subjectName}`]),
-      ...(each.rsaKeypair === undefined ? [] : [` keypair ${each.rsaKeypair}`]),
-    ]);
+      ...(each.rsaKeypair === undefined ? [] : [` keypair ${each.rsaKeypair}`]), ...revocationLines(each),
+    ]), ...this.revocation.mapLines(), ...trustpoints.flatMap(certificateChainLines)];
   }
 
   clear(): void { this.store.setAside(); this.fw.siteToSite().apply(); }
 
-  private async offered(trustpoint: PkiTrustpoint): Promise<OfferedCaCertificate> {
+  private async offered(trustpoint: AsaTrustpoint): Promise<OfferedCaCertificate> {
     const offer = await fetchCaCertificate(this.host, trustpoint.name);
     return 'refusal' in offer ? { refusal: NOT_RECEIVED } : offer;
   }
@@ -180,13 +204,13 @@ export class AsaPkiCommands implements AsaPkiHost {
     }));
   }
 
-  private announcements(trustpoint: PkiTrustpoint): string[] {
+  private announcements(trustpoint: AsaTrustpoint): string[] {
     const fqdn = requestedFqdn(this.host, trustpoint);
     return ['% Start certificate enrollment ..', ...(trustpoint.subjectName === undefined ? [] : [`% The subject name in the certificate will be: ${trustpoint.subjectName}`]),
       ...(fqdn === null ? [] : [`% The fully-qualified domain name in the certificate will be: ${fqdn}`]), ...(trustpoint.serialNumber === 'included' ? [`% The serial number in the certificate will be: ${this.host.serialNumber()}`] : [])];
   }
 
-  private ready(name: string): PkiTrustpoint | undefined {
+  private ready(name: string): AsaTrustpoint | undefined {
     const trustpoint = this.named(name);
     if (trustpoint === undefined) return undefined;
     if (trustpoint.rsaKeypair !== undefined && trustpoint.ecKeypair === undefined && this.store.rsaKeyFor('signature', trustpoint.rsaKeypair) === undefined) return undefined;
@@ -194,7 +218,7 @@ export class AsaPkiCommands implements AsaPkiHost {
     return trustpoint.caCert !== undefined && (trustpoint.source === 'terminal' || trustpoint.enrollmentUrl !== undefined) ? trustpoint : undefined;
   }
 
-  private async submitted(trustpoint: PkiTrustpoint): Promise<string> {
+  private async submitted(trustpoint: AsaTrustpoint): Promise<string> {
     const outcome = await exchangeEnrollment(this.host, trustpoint, {});
     if (outcome.kind === 'unreachable') return NOT_RECEIVED.replace(' Certificate Authority', '');
     const sent = '% Certificate request sent to Certificate Authority';
@@ -205,9 +229,16 @@ export class AsaPkiCommands implements AsaPkiHost {
     const trustpoint = this.ready(name);
     if (trustpoint === undefined) return ASA_INVALID_INPUT;
     const announced = this.announcements(trustpoint).join('\n');
+    this.ensureKey(trustpoint);
     if (trustpoint.source === 'selfsigned') { issueSelfSigned(this.host, trustpoint, {}); return announced.split('\n').slice(1).join('\n'); }
     if (trustpoint.source === 'terminal') return `${announced}\n${requestText(this.host, trustpoint, {})}`;
     return this.shell.later(this.submitted(trustpoint).then((said) => `${announced}\n${said}`));
+  }
+
+  private ensureKey({ rsaKeypair }: AsaTrustpoint): void {
+    if (rsaKeypair !== undefined || this.store.rsaKeyFor('signature') !== undefined) return;
+    this.store.generate('rsa', DEFAULT_KEYS.rsa, DEFAULT_MODULUS);
+    this.fw.applySshAlgorithms();
   }
 
   requestCrl(name: string): string {
@@ -220,14 +251,95 @@ export class AsaPkiCommands implements AsaPkiHost {
     return certificate === undefined ? ASA_INVALID_INPUT : `Exported ${name} follows:\n${certToPem(certificate).trimEnd()}`;
   }
 
+  exportPkcs12(name: string, phrase: string): string {
+    const { localCert, localKey, caCert } = this.named(name) ?? {};
+    if (localCert === undefined || localKey === undefined) return ASA_INVALID_INPUT;
+    return ['Exported pkcs12 follows:', '-----BEGIN PKCS12-----', ...bytesToBase64(identityPkcs12(name, localCert, localKey, caCert, phrase)).match(BASE64_ROW)!, '-----END PKCS12-----'].join('\n');
+  }
+
+  private importPkcs12(name: string, phrase: string, pasted: string): string {
+    const trustpoint = this.named(name)!;
+    let bytes: Uint8Array;
+    try { bytes = base64ToBytes(pasted.replace(BANNER, '').replace(/\s+/g, '')); } catch { return PKCS12_REFUSED; }
+    const imported = parseTrustpointPkcs12(bytes, phrase);
+    if (imported.error !== undefined || imported.localKey === undefined) return PKCS12_REFUSED;
+    this.store.keep(name, imported.localKey);
+    trustpoint.rsaKeypair = name;
+    trustpoint.ecKeypair = imported.localKey.algorithm === 'rsa' ? undefined : name;
+    this.store.hold(trustpoint, imported);
+    return PKCS12_READ;
+  }
+
+  importPasted(name: string, kind: 'certificate' | 'pkcs12', phrase: string | undefined): string {
+    if (this.named(name) === undefined) return ASA_INVALID_INPUT;
+    const lines: string[] = [];
+    this.reading = (line) => {
+      if (line.trim() !== 'quit' && line.trim() !== '') { lines.push(line); return null; }
+      return this.received(name, kind, phrase, lines.join('\n'));
+    };
+    return `Enter the base 64 encoded ${kind}.\n${PASTE_ENDS}`;
+  }
+
+  private received(name: string, kind: 'certificate' | 'pkcs12', phrase: string | undefined, pasted: string): string {
+    if (kind === 'pkcs12') return this.importPkcs12(name, phrase!, pasted);
+    return installSignedCertificate(this.host, name, pasted) === null ? 'INFO: Certificate successfully imported' : ASA_INVALID_INPUT;
+  }
+
+  openChain(name: string): string {
+    const trustpoint = this.named(name);
+    if (trustpoint === undefined) return ASA_INVALID_INPUT;
+    this.selected = trustpoint;
+    this.shell.enter('config-cert-chain');
+    return '';
+  }
+
+  chainCertificate(serial: string, authority: boolean): string {
+    if (!/^[\da-f]+$/i.test(serial)) return ASA_INVALID_INPUT;
+    const trustpoint = this.selected!;
+    const reading = new CertificateReading(serial, authority);
+    this.reading = (line) => {
+      const read = reading.take(line);
+      if (read === 'more') return null;
+      if (read === 'unreadable') return ASA_INVALID_INPUT;
+      this.store.hold(trustpoint, authority ? { caCert: read } : { localCert: read });
+      return '';
+    };
+    return '';
+  }
+
+  forgetCertificate(serial: string): string {
+    const trustpoint = this.selected!;
+    if (hasSerial(trustpoint.localCert, serial)) trustpoint.localCert = trustpoint.localKey = undefined;
+    else if (hasSerial(trustpoint.caCert, serial)) trustpoint.caCert = trustpoint.crl = trustpoint.crlOrigin = undefined;
+    else return ASA_INVALID_INPUT;
+    this.fw.siteToSite().apply();
+    return '';
+  }
+
+  clearSection(section: string): boolean {
+    if (section === 'certificate map') this.store.certificateMaps = [];
+    else if (section === '' || section === 'trustpoint') this.clear();
+    else return false;
+    this.fw.siteToSite().apply();
+    return true;
+  }
+
+  sshHostKey(type: AsaKeyAlgorithm | undefined): string {
+    this.fw.runningState().sshHostKeyType = type ?? null;
+    this.fw.applySshAlgorithms();
+    return '';
+  }
+
   dialogue(line: string): CommandInteractionPlan | null {
     const [crypto, ca, verb, name = '', kind, ...rest] = line.trim().split(/\s+/);
     if (crypto !== 'crypto' || ca !== 'ca') return null;
     const trustpoint = this.named(name);
-    if (trustpoint === undefined || rest.length > 0) return null;
-    if (verb === 'import' && kind === 'certificate') {
-      return { steps: [...this.pasted('certificate'), { kind: 'run', run: async (rt) => { rt.output(installSignedCertificate(this.host, name, rt.values.get('pasted') ?? '') === null ? 'INFO: Certificate successfully imported' : ASA_INVALID_INPUT); } }] };
+    if (rest[rest.length - 1] === 'nointeractive') rest.pop();
+    if (trustpoint === undefined) return null;
+    if (verb === 'import' && (kind === 'certificate' || kind === 'pkcs12') && rest.length === (kind === 'pkcs12' ? 1 : 0)) {
+      return { steps: [...this.pasted(kind), { kind: 'run', run: async (rt) => { rt.output(this.received(name, kind, rest[0], rt.values.get('pasted') ?? '')); } }] };
     }
+    if (rest.length > 0) return null;
     if (kind !== undefined) return null;
     if (verb === 'authenticate') {
       if (trustpoint.source === 'terminal') return { steps: [...this.pasted('CA certificate'), ...this.acceptance(trustpoint, async (pasted) => pastedCaCertificate(pasted), ['% Certificate successfully imported'])] };
@@ -239,7 +351,7 @@ export class AsaPkiCommands implements AsaPkiHost {
       steps: [
         { kind: 'output', lines: self ? this.announcements(trustpoint).slice(1) : ['%', ...this.announcements(trustpoint)] },
         this.question(self ? 'Generate Self-Signed Certificate? [yes/no]: ' : 'Request certificate from CA? [yes/no]: ', 'wanted'),
-        { kind: 'run', run: async (rt) => { if (agreed(rt, 'wanted')) { if (self) issueSelfSigned(this.host, trustpoint, {}); else rt.output(await this.submitted(trustpoint)); } } },
+        { kind: 'run', run: async (rt) => { if (agreed(rt, 'wanted')) { this.ensureKey(trustpoint); if (self) issueSelfSigned(this.host, trustpoint, {}); else rt.output(await this.submitted(trustpoint)); } } },
       ],
     };
   }
@@ -250,12 +362,12 @@ export class AsaPkiCommands implements AsaPkiHost {
 
   private pasted(what: string): InteractionStep[] {
     return [
-      { kind: 'output', lines: [`Enter the base 64 encoded ${what}.`, 'End with a blank line or the word "quit" on a line by itself'] },
+      { kind: 'output', lines: [`Enter the base 64 encoded ${what}.`, PASTE_ENDS] },
       { kind: 'collect', prompt: '', storeAs: 'pasted', accept: (line, accumulated) => (line.trim() === 'quit' || line.trim() === '' ? { done: true, body: accumulated.join('\n') } : { done: false }) },
     ];
   }
 
-  private acceptance(trustpoint: PkiTrustpoint, obtain: (pasted: string) => Promise<OfferedCaCertificate>, closing: readonly string[]): InteractionStep[] {
+  private acceptance(trustpoint: AsaTrustpoint, obtain: (pasted: string) => Promise<OfferedCaCertificate>, closing: readonly string[]): InteractionStep[] {
     let offered: X509Certificate | undefined;
     return [
       { kind: 'run', run: async (rt) => {
@@ -271,7 +383,7 @@ export class AsaPkiCommands implements AsaPkiHost {
     ];
   }
 
-  private chosen(name: string | undefined): readonly PkiTrustpoint[] | undefined {
+  private chosen(name: string | undefined): readonly AsaTrustpoint[] | undefined {
     if (name === undefined) return [...this.store.pkiTrustpoints.values()];
     const one = this.named(name);
     return one === undefined ? undefined : [one];
@@ -285,13 +397,13 @@ export class AsaPkiCommands implements AsaPkiHost {
     ]).join('\n\n');
   }
 
-  private described(certificate: X509Certificate, title: string, associated: string): string {
+  private described(certificate: X509Certificate, title: string, associated: string | undefined): string {
     const named = (distinguished: string): string[] => splitDistinguishedName(distinguished).map(({ type, value }) => `    ${type.toLowerCase()}=${value}`);
     const spki = encodePublicKeySpki(certificate.publicKey);
     return [title, '  Status: Available', `  Certificate Serial Number: ${displayedSerial(certificate.serialNumber)}`, `  Certificate Usage: ${title === 'Certificate' ? 'General Purpose' : 'Signature'}`,
-      `  Public Key Type: ${certificate.publicKey.algorithm === 'rsa' ? 'RSA' : 'ECDSA'}`, `  Signature Algorithm: ${certificate.signatureAlgorithm}`, '  Issuer Name:', ...named(certificate.issuer), '  Subject Name:', ...named(certificate.subject),
+      `  Public Key Type: ${certificate.publicKey.algorithm === 'rsa' ? 'RSA' : certificate.publicKey.algorithm === 'ecdsa' ? 'ECDSA' : 'EdDSA'}`, `  Signature Algorithm: ${certificate.signatureAlgorithm}`, '  Issuer Name:', ...named(certificate.issuer), '  Subject Name:', ...named(certificate.subject),
       ...(certificate.extensions?.crlDistributionPoints?.length ? ['  CRL Distribution Points:', ...certificate.extensions.crlDistributionPoints.map((point, at) => `    [${at + 1}]  ${point}`)] : []),
-      '  Validity Date:', `    start date: ${asaDate(certificate.notBefore)}`, `    end   date: ${asaDate(certificate.notAfter)}`, '  Storage: config', `  Associated Trustpoints: ${associated}`,
+      '  Validity Date:', `    start date: ${asaDate(certificate.notBefore)}`, `    end   date: ${asaDate(certificate.notAfter)}`, ...(associated === undefined ? [] : ['  Storage: config', `  Associated Trustpoints: ${associated}`]),
       '  Public Key Hashes:', `    SHA1 PublicKeyInfo hash: ${bytesToHex(sha1(spki))}`].join('\n');
   }
 

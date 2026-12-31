@@ -97,6 +97,7 @@ export interface FirewallCliServerDeps {
   sshAlgorithms(): SshAlgorithmPreferences;
   sshPasswordAllowed(): boolean;
   sshHostKeyAlgorithm(): SshKeyAlgorithm;
+  sshHostKeys(): readonly SshHostKey[];
   runningConfig(): string;
   onLogin(session: AdminLoginFacts): void;
   onLogout(user: string): void;
@@ -150,7 +151,7 @@ export class FirewallCliServer {
 
   private serveSsh(socket: TcpStream): void {
     const context = new FirewallSshServerContext(
-      this.deps, endpointsOf(socket), this.key(), this.rsaKey());
+      this.deps, endpointsOf(socket), this.key(), this.otherKeys());
     new SshServerHandler(context).register(socket, socket.remoteIp);
   }
 
@@ -161,6 +162,8 @@ export class FirewallCliServer {
   }
 
   private key(): SshHostKey {
+    const [declared] = this.deps.sshHostKeys();
+    if (declared !== undefined) return declared;
     const algorithm = this.deps.sshHostKeyAlgorithm();
     if (this.hostKey === null || this.hostKey.algorithm !== algorithm) {
       this.hostKey = SshHostKey.generate(this.deps.hostname(), algorithm, algorithm === 'ssh-rsa' ? 2048 : undefined);
@@ -168,7 +171,9 @@ export class FirewallCliServer {
     return this.hostKey;
   }
 
-  private rsaKey(): SshHostKey[] {
+  private otherKeys(): SshHostKey[] {
+    const declared = this.deps.sshHostKeys();
+    if (declared.length > 0) return declared.slice(1);
     return this.rsaHostKey.keysFor(this.deps.hostname(), this.deps.sshHostKeyAlgorithm(), this.deps.sshAlgorithms().hostKey);
   }
 }

@@ -1,5 +1,5 @@
 import type { X509Certificate } from '@/network/pki/X509Certificate';
-import { splitDistinguishedName } from '@/network/pki/der/DistinguishedName';
+import { canonicalAttributeType, splitDistinguishedName } from '@/network/pki/der/DistinguishedName';
 
 export type NameField = 'subject-name' | 'issuer-name' | 'alt-subject-name' | 'unstructured-subject-name' | 'name' | 'serial-number';
 export type DateField = 'valid-start' | 'expires-on';
@@ -7,7 +7,7 @@ export type NameOperator = 'eq' | 'ne' | 'co' | 'nc';
 export type DateOperator = 'eq' | 'ne' | 'lt' | 'ge';
 
 export type CertificateCriterion =
-  | { readonly kind: 'name'; readonly field: NameField; readonly operator: NameOperator; readonly value: string }
+  | { readonly kind: 'name'; readonly field: NameField; readonly attribute?: string; readonly operator: NameOperator; readonly value: string }
   | { readonly kind: 'date'; readonly field: DateField; readonly operator: DateOperator; readonly value: string; readonly atMs: number };
 
 export interface CertificateMap {
@@ -16,10 +16,13 @@ export interface CertificateMap {
   readonly criteria: CertificateCriterion[];
 }
 
-export const criterionLine = ({ field, operator, value }: CertificateCriterion): string => `${field} ${operator} ${value}`;
+export const criterionLine = (criterion: CertificateCriterion): string => {
+  const attribute = criterion.kind === 'name' && criterion.attribute !== undefined ? ` attr ${criterion.attribute}` : '';
+  return `${criterion.field}${attribute} ${criterion.operator} ${criterion.value}`;
+};
 
-export const certificateMapLines = (maps: readonly CertificateMap[]): string[] =>
-  maps.flatMap((map) => [`crypto pki certificate map ${map.label} ${map.sequence}`, ...map.criteria.map((criterion) => ` ${criterionLine(criterion)}`)]);
+export const certificateMapLines = (maps: readonly CertificateMap[], family: 'pki' | 'ca' = 'pki'): string[] =>
+  maps.flatMap((map) => [`crypto ${family} certificate map ${map.label} ${map.sequence}`, ...map.criteria.map((criterion) => ` ${criterionLine(criterion)}`)]);
 
 const comparable = (text: string): string => text.toLowerCase().replace(/\s*([=,])\s*/g, '$1').trim();
 
@@ -37,9 +40,16 @@ const NAMES: Readonly<Record<NameField, (certificate: X509Certificate) => readon
   'serial-number': ({ serialNumber }) => [serialNumber],
 };
 
+export const NAME_TAGS: Readonly<Record<string, string>> = {
+  dnq: 'dnQualifier', genq: 'generationQualifier', i: 'initials', gn: 'GN', n: 'name', sn: 'SN', ip: 'unstructuredAddress', ser: 'serialNumber', uname: 'unstructuredName',
+  ea: 'emailAddress', t: 'title', o: 'O', l: 'L', sp: 'ST', c: 'C', ou: 'OU', cn: 'CN',
+};
+
 function nameHolds(criterion: CertificateCriterion & { kind: 'name' }, certificate: X509Certificate): boolean {
   const wanted = comparable(criterion.value);
-  const names = NAMES[criterion.field](certificate).map(comparable);
+  const { attribute } = criterion;
+  const names = NAMES[criterion.field](certificate)
+    .flatMap((name) => (attribute === undefined ? [name] : splitDistinguishedName(name).filter(({ type }) => canonicalAttributeType(type) === canonicalAttributeType(NAME_TAGS[attribute] ?? attribute)).map(({ value }) => value))).map(comparable);
   const found = criterion.operator === 'eq' || criterion.operator === 'ne'
     ? names.includes(wanted) : names.some((name) => name.includes(wanted));
   return criterion.operator === 'eq' || criterion.operator === 'co' ? found : !found;

@@ -6,7 +6,7 @@
 
 import { SshFingerprint } from './SshFingerprint';
 import type { RsaPrivateKey } from '@/crypto/rsa';
-import { keygenDeterministicPair, keygenRsaPair, type EcdsaAlgorithm } from '@/network/devices/linux/network/SshKeygenMaterial';
+import { keygenDeterministicPair, keygenPairOf, keygenRsaPair, type EcdsaAlgorithm, type SshPrivateKey } from '@/network/devices/linux/network/SshKeygenMaterial';
 
 export type SshKeyAlgorithm = 'ssh-ed25519' | 'ssh-rsa' | EcdsaAlgorithm;
 
@@ -57,6 +57,11 @@ export class SshHostKey {
   static ofRsa(key: RsaPrivateKey, comment: string): SshHostKey | null {
     const pair = keygenRsaPair(key, comment);
     return pair === null ? null : new SshHostKey('ssh-rsa', pair.pub.split(/\s+/)[1], pair.priv);
+  }
+
+  static ofPrivateKey(key: SshPrivateKey): SshHostKey {
+    const pair = keygenPairOf(key);
+    return new SshHostKey(key.algorithm, pair.pub.split(/\s+/)[1], pair.priv);
   }
 
   static fromFiles(

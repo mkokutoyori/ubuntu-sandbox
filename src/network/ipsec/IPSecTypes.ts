@@ -93,7 +93,23 @@ export interface PostQuantumPresharedKey {
   readonly secret: string;
 }
 
+export type Ikev2PeerMethod = 'pre-share' | 'certificate' | 'eap';
+
+export interface IkePeerFacts {
+  readonly address: string;
+  readonly identity: import('./Ikev2Identity').Ikev2Identity;
+  readonly version: 1 | 2;
+  readonly method: Ikev2PeerMethod;
+  readonly certificate?: import('../pki/X509Certificate').X509Certificate;
+  readonly wantsConfiguration: boolean;
+}
+
 export interface CryptoMapEntry {
+  tailoredTo?: (peer: IkePeerFacts) => Partial<CryptoMapEntry> | null;
+  derivedFrom?: CryptoMapEntry;
+  narrowsToAssigned?: boolean;
+  connectionProfile?: string;
+  ikev2Keys?: { readonly local: import('./Ikev2Keyring').Ikev2KeyText; readonly remote: import('./Ikev2Keyring').Ikev2KeyText };
   ppk?: PostQuantumPresharedKey;
   seq: number;
   type: 'ipsec-isakmp';
@@ -124,6 +140,9 @@ export interface CryptoMapEntry {
   requirePeerIdentity?: boolean;
   ikeAuthentication?: 'pre-share' | 'signature';
   ikeCertAuth?: import('./IkeCertAuthConfig').IkeCertAuthConfig;
+  versionCertAuth?: Readonly<Partial<Record<1 | 2, import('./IkeCertAuthConfig').IkeCertAuthConfig>>>;
+  ikev2Methods?: readonly Ikev2PeerMethod[];
+  ikev2PeerVerifier?: import('./IkeCertAuthConfig').IkePeerVerifier;
   trafficSelectors?: SATrafficSelector;
   identityName?: string;
   managedBy?: 'ezvpn';
@@ -165,7 +184,8 @@ export interface ISAKMPProfile {
 }
 
 export interface DynamicCryptoMapEntry extends Partial<Pick<CryptoMapEntry,
-  'versionTransformSets' | 'localIdentity' | 'liveness' | 'idleTimeSeconds' | 'sessionTimeSeconds' | 'peers' | 'ikeAuthentication' | 'ikeCertAuth'>> {
+  'versionTransformSets' | 'localIdentity' | 'liveness' | 'idleTimeSeconds' | 'sessionTimeSeconds' | 'peers' | 'ikeAuthentication' | 'ikeCertAuth'
+  | 'tailoredTo' | 'narrowsToAssigned' | 'connectionProfile' | 'ikev2Keys' | 'presharedKey' | 'versionCertAuth' | 'ikev2Methods' | 'ikev2PeerVerifier' | 'eapServer' | 'requireXauth'>> {
   seq: number;
   identityName?: string;
   transformSets: string[];
@@ -329,6 +349,7 @@ export interface IkeV2Chosen {
 export interface X509CertPayload {
   readonly cert: unknown;
   readonly authSignature: string;
+  readonly chain?: readonly unknown[];
 }
 
 export interface IkeOfferMessage {

@@ -238,7 +238,7 @@ export class AsaVpnViews {
   }
 
   private ikeTunnel({ ike, index, peer }: AsaVpnSession): string[] {
-    const { filter } = this.fw.siteToSite().configuration.policyServing(peer);
+    const { filter } = this.fw.siteToSite().configuration.policyOf(this.fw.siteToSite().groupOf(peer));
     const auth = ike.authentication === 'pre-share' ? 'preSharedKeys' : 'rsaCertificate';
     return [
       `IKEv${ike.version}:`, `  ${pair(['Tunnel ID', `${index}.1`])}`, `  ${pair(['UDP Src Port', ike.port], ['UDP Dst Port', ike.port])}`,
