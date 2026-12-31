@@ -188,7 +188,7 @@ describe('priv 3des', () => {
   const exchange = async (server: LinuxServer, agent: string, protocol: UsmPrivProtocol): Promise<string> => {
     const host: SnmpClientHost = {
       udpBind: (port, listener, name) => server.udpBind(port, listener, name), udpClose: (port) => { server.udpClose(port); }, hasInterface: () => true,
-      sendUdpDatagram: (request) => server.sendUdpDatagram(request), sendUdpDatagram6: () => false, getScheduler: () => server.getScheduler(),
+      sendUdpDatagram: (request) => server.sendUdpDatagram(request), sendUdpDatagram6: () => false, getScheduler: () => clock,
     };
     const session = SnmpClientSession.open(host, 'probe', { family: 'ipv4', iface: null })!;
     const outcome = await meanwhile(session.exchange({
@@ -212,7 +212,7 @@ describe('priv 3des', () => {
   });
 
   it('an IOS router encrypts with it too', async () => {
-    const router = new CiscoRouter('router-cisco', 'R1', 0, 0);
+    const router = new CiscoRouter('R1', 0, 0);
     const nms = new LinuxServer('linux-server', 'NMS', 0, 0);
     new Cable('r').connect(router.getPorts()[0], nms.getPort('eth0')!);
     await type(nms, 'sudo ip addr add 10.0.1.20/24 dev eth0', 'sudo ip link set eth0 up');
