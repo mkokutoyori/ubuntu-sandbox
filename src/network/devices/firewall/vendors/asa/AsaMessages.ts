@@ -60,3 +60,7 @@ export const ASA_NO_RELAY_SERVER = [
   'No relaying can be done without a server!',
   "Use the 'dhcprelay server <server_ip> <server_interface>' command",
 ].join('\n');
+export const ASA_PASSWORD_AGAINST_POLICY = 'ERROR: Password must contain:\nERROR: a value that complies with the password policy';
+export const ASA_USERNAME_FAILED = 'ERROR: Username addition failed.';
+export const ASA_OWN_PASSWORD = 'ERROR: Changing your own password is prohibited';
+export const ASA_OWN_ACCOUNT = 'ERROR: You cannot delete all usernames because you are not allowed to delete yourself';

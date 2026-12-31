@@ -5,7 +5,7 @@ import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_NAT_SECTIONS, ASA_PROFILE } from '../AsaProfile';
 import { DEFAULT_UNREACHABLE_RATE } from '../AsaIcmpRules';
 import { ASA_DEFAULT_PAGE, ASA_DEFAULT_WIDTH, DNS_DEFAULT_RETRIES, DNS_DEFAULT_TIMEOUT } from '../AsaRunningState';
-import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
+import { ASA_INCOMPLETE, ASA_OWN_ACCOUNT, ASA_INVALID_INPUT } from '../AsaMessages';
 import type { AsaAdministration } from './AsaAdministration';
 import { interfacesBootShutdown } from '@/network/devices/inspection/InterfaceStatusView';
 import type { AsaAccessCommands } from './AsaAccessCommands';
@@ -301,6 +301,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (section === 'ipv6' && name === 'router') return rest.length > 0 ? ASA_INVALID_INPUT : this.ospf6().clearRouters();
     if (section === 'ip') return this.clearReversePath([name, ...rest]);
     if (rest.length > 0) return ASA_INVALID_INPUT;
+    if (section === 'username' && name === undefined && this.administration.deletesItself()) return ASA_OWN_ACCOUNT;
     if (FAILOVER_SECTIONS.includes(section)) return name === undefined ? this.failover.clearConfiguration(section) : ASA_INVALID_INPUT;
     if (section === 'all') { this.clearEverything(); return ''; }
     if (NAMED_SECTIONS.includes(section)) return this.access.clearConfiguration(section, name) ? '' : ASA_INVALID_INPUT;
@@ -360,7 +361,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       if (NAMED_SECTIONS.includes(section)) this.access.clearConfiguration(section, undefined);
       else this.clearSection(section);
     }
-    for (const section of ['track', 'sla', 'icmp', 'management-access', 'pager', 'terminal', 'banner', 'clock', 'ntp', 'dhcprelay', 'dhcpd', 'ssh', 'telnet', 'dns', 'logging', 'smtp-server', 'ftp', 'tftp-server', 'mtu', 'arp', 'aaa', 'username', 'passwd', 'privilege', 'same-security-traffic']) this.clearSection(section);
+    for (const section of ['track', 'sla', 'icmp', 'management-access', 'pager', 'terminal', 'banner', 'clock', 'ntp', 'dhcprelay', 'dhcpd', 'ssh', 'telnet', 'dns', 'logging', 'smtp-server', 'ftp', 'tftp-server', 'mtu', 'arp', 'aaa', 'password-policy', 'username', 'passwd', 'privilege', 'same-security-traffic']) this.clearSection(section);
     this.aaa.clearConfiguration(undefined);
     this.fw.dynamicDns().clear();
     this.clearInterfaces(replicated);
@@ -379,6 +380,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       return;
     }
     if (section === 'fragment' || section === 'service') { this.fw.guards().clear(section); return; }
+    if (section === 'password-policy') { state.passwordPolicy.clear(); return; }
     if (section === 'ddns') { this.fw.dynamicDns().clearMethods(); return; }
     if (section === 'dhcpd') { this.fw.dhcpService().clearServer(); return; }
     if (section === 'dhcprelay') { this.fw.dhcpService().clearRelay(); return; }
