@@ -12,7 +12,8 @@
  * show ospf virtual-links, summary-address, traffic) and, for what a filter
  * list does to an area range, the Cisco IOS OSPF command reference.
  *
- * On the previous sources every case falls but the two witnesses.
+ * On the previous sources 16 of the 18 cases fall. The witness passes either way, and
+ * so does "the backbone is neither an NSSA...", which is made of refusals.
  */
 import { describe, it, expect } from 'vitest';
 import type { AsaFirewall } from '@/network/devices/firewall/vendors/asa/AsaFirewall';

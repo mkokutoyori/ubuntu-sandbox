@@ -31,7 +31,7 @@ import { maskAsaSecrets } from '../vpn/AsaVpnConfiguration';
 
 const NAMED_SECTIONS = ['access-group', 'access-list', 'object', 'object-group', 'time-range'];
 const SERVICE_POLICY_SECTIONS = ['class-map', 'policy-map', 'service-policy', 'timeout'];
-const VPN_SECTIONS = ['crypto', 'tunnel-group', 'group-policy', 'sysopt'];
+const VPN_SECTIONS = ['crypto', 'tunnel-group', 'tunnel-group-map', 'group-policy', 'sysopt'];
 const FAILOVER_SECTIONS = ['failover', 'monitor-interface', 'prompt'];
 const OWN_LINE = /^failover lan unit /;
 const NO_STARTUP = 'No Configuration';
@@ -126,6 +126,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...this.translations.configurationLines(ASA_NAT_SECTIONS.autoAfter),
       ...policy.lists.bindingLines(),
       ...this.routeMaps().prefixLines(),
+      ...fw.dynamicRouting().bgpLists.lines(),
       ...this.routeMaps().routeMapLines(),
       ...this.multicast().pimLines(),
       ...fw.dynamicRouting().keyChains.lines(),
@@ -154,6 +155,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...vpn.groupPolicyLines(),
       ...this.administration.accountLines(),
       ...vpn.tunnelGroupLines(),
+      ...vpn.groupMapLines(),
       '!',
       ...fw.servicePolicies().configurationLines(),
       ...this.events().lines(),
@@ -231,6 +233,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...(state.sshVersion === null ? [] : [`ssh version ${state.sshVersion}`]),
       ...(state.sshScopy ? ['ssh scopy enable'] : []),
       ...(state.sshKeyExchangeGroup === null ? [] : [`ssh key-exchange group ${state.sshKeyExchangeGroup}`]),
+      ...(state.sshHostKeyType === null ? [] : [`ssh key-exchange hostkey ${state.sshHostKeyType}`]),
       ...(state.sshEncryptionCustom.length === 0 ? [] : [`ssh cipher encryption custom ${state.sshEncryptionCustom.join(':')}`]),
       ...(state.sshIntegrityCustom.length === 0 ? [] : [`ssh cipher integrity custom ${state.sshIntegrityCustom.join(':')}`]),
     ];
@@ -265,6 +268,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     const [section, name, ...rest] = words;
     if (section === undefined) return ASA_INCOMPLETE;
     if (section === 'router') return rest.length < 2 && this.fw.dynamicRouting().clear(name, rest[0]) ? '' : ASA_INVALID_INPUT;
+    if (section === 'crypto' && name === 'ca') return this.pki().clearSection(rest.join(' ')) ? '' : ASA_INVALID_INPUT;
     if (section === 'key') { if (name !== 'chain' || rest.length > 1) return ASA_INVALID_INPUT; this.fw.dynamicRouting().keyChains.clear(rest[0]); return ''; }
     if (rest.length > 0) return ASA_INVALID_INPUT;
     if (FAILOVER_SECTIONS.includes(section)) return name === undefined ? this.failover.clearConfiguration(section) : ASA_INVALID_INPUT;
@@ -291,6 +295,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.failover.clearConfiguration('prompt');
     this.fw.dynamicRouting().clear();
     this.fw.dynamicRouting().keyChains.clear();
+    this.fw.dynamicRouting().bgpLists.clear();
     this.events().clear();
     this.threat().clear();
     this.multicast().clear();

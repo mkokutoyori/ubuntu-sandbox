@@ -194,8 +194,11 @@ function trafficSelectorsLength(message: IkeExchangeMessage): number {
 function certificateLength(message: IkeExchangeMessage): number {
   const payload = message.offer?.certPayload ?? message.accept?.certPayload ?? message.certPayload;
   if (payload === undefined) return 0;
-  const { subject = '', issuer = '' } = payload.cert as { subject?: string; issuer?: string };
-  return CERTIFICATE_FIXED_BYTES + subject.length + issuer.length + payload.authSignature.length / 2 + 13;
+  const sizeOf = (certificate: unknown): number => {
+    const { subject = '', issuer = '' } = certificate as { subject?: string; issuer?: string };
+    return CERTIFICATE_FIXED_BYTES + subject.length + issuer.length;
+  };
+  return [payload.cert, ...payload.chain ?? []].reduce<number>((sum, certificate) => sum + sizeOf(certificate), 0) + payload.authSignature.length / 2 + 13;
 }
 
 function encryptedShape(message: IkeExchangeMessage): { first: number; length: number } {

@@ -30,7 +30,7 @@ export const BGP_DEFAULT_KEEPALIVE_SEC = 30;
  */
 export const BGP_DEFAULT_CONNECT_RETRY_SEC = 120;
 
-export type BgpMessageType = 'open' | 'update' | 'keepalive' | 'notification';
+export type BgpMessageType = 'open' | 'update' | 'keepalive' | 'notification' | 'route-refresh';
 
 /**
  * OPEN (RFC 4271 §4.2) — the first message after the TCP connection is
@@ -49,6 +49,8 @@ export interface BgpOpenMessage {
 }
 
 export const AFI_IPV4 = 1;
+export const AFI_IPV6 = 2;
+export const SAFI_UNICAST = 1;
 export const SAFI_MPLS_VPN = 128;
 export const AFI_L2VPN = 25;
 export const SAFI_VPLS = 65;
@@ -62,6 +64,17 @@ export interface BgpAddressFamily {
 export interface BgpCapabilities {
   readonly multiprotocol: readonly BgpAddressFamily[];
   readonly gracefulRestartSec?: number;
+  readonly routeRefresh?: boolean;
+}
+
+export interface BgpRouteRefreshMessage extends BgpAddressFamily {
+  readonly type: 'bgp';
+  readonly message: 'route-refresh';
+}
+
+export interface BgpAggregator {
+  readonly asn: number;
+  readonly routerId: string;
 }
 
 export interface BgpVpnv4Nlri {
@@ -176,6 +189,9 @@ export interface BgpPathAttributes {
   readonly med?: number;                 // §5.1.4 MULTI_EXIT_DISC
   readonly localPref?: number;           // §5.1.5 LOCAL_PREF (iBGP)
   readonly communities?: readonly string[];
+  readonly asSet?: readonly number[];
+  readonly atomicAggregate?: true;
+  readonly aggregator?: BgpAggregator;
 }
 
 /**
@@ -230,6 +246,7 @@ export type BgpMessage =
   | BgpOpenMessage
   | BgpUpdateMessage
   | BgpKeepaliveMessage
+  | BgpRouteRefreshMessage
   | BgpNotificationMessage;
 
 /** NOTIFICATION Error Codes (RFC 4271 §4.5 / §6). */
@@ -243,6 +260,7 @@ export const BGP_ERROR = {
 } as const;
 
 export const CEASE_SUBCODE = {
+  MAXIMUM_PREFIXES_REACHED: 1,
   ADMINISTRATIVE_SHUTDOWN: 2,
   PEER_DECONFIGURED: 3,
   ADMINISTRATIVE_RESET: 4,
@@ -281,7 +299,7 @@ export function isBgpMessage(p: unknown): p is BgpMessage {
   const c = p as { type?: unknown; message?: unknown };
   if (c.type !== 'bgp') return false;
   return c.message === 'open' || c.message === 'update'
-    || c.message === 'keepalive' || c.message === 'notification';
+    || c.message === 'keepalive' || c.message === 'notification' || c.message === 'route-refresh';
 }
 
 /** Build a KEEPALIVE (the only message with no parameters). */

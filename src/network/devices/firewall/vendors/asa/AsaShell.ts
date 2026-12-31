@@ -27,6 +27,7 @@ import { AsaOspf6Commands } from './commands/AsaOspf6Commands';
 import { AsaIpv6Commands } from './commands/AsaIpv6Commands';
 import { AsaFileCommands } from './commands/AsaFileCommands';
 import { AsaEventCommands } from './commands/AsaEventCommands';
+import { AsaBgpListCommands } from './commands/AsaBgpListCommands';
 import { AsaKeyChainCommands } from './commands/AsaKeyChainCommands';
 import { AsaRouteMapCommands } from './commands/AsaRouteMapCommands';
 import { AsaReachabilityCommands } from './commands/AsaReachabilityCommands';
@@ -82,7 +83,7 @@ export type AsaMode = 'exec' | 'privileged' | 'config' | 'config-if' | 'config-s
   | 'config-router-bgp'
   | 'config-router-bgp-af'
   | 'config-cmap' | 'config-pmap' | 'config-pmap-c' | 'config-pmap-p'
-  | 'config-ldap-attribute-map' | 'config-ca-trustpoint' | 'config-ikev1-policy' | 'config-ikev2-policy' | 'config-ipsec-proposal' | 'config-ipsec-profile' | 'config-tunnel-general' | 'config-tunnel-ipsec' | 'config-group-policy'
+  | 'config-ldap-attribute-map' | 'config-ca-trustpoint' | 'config-ca-crl' | 'config-ca-cert-map' | 'config-cert-chain' | 'config-ikev1-policy' | 'config-ikev2-policy' | 'config-ipsec-proposal' | 'config-ipsec-profile' | 'config-tunnel-general' | 'config-tunnel-ipsec' | 'config-group-policy'
   | 'config-aaa-server-group' | 'config-aaa-server-host' | 'config-username' | 'config-sla-monitor' | 'config-sla-monitor-echo' | 'config-route-map' | 'config-applet' | 'config-router-ospf6' | 'config-keychain' | 'config-keychain-key';
 
 const TYPED_SECRETS = [
@@ -135,6 +136,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   private readonly reachability: AsaReachabilityCommands;
   private readonly routeMaps: AsaRouteMapCommands;
   private readonly keyChains: AsaKeyChainCommands;
+  private readonly bgpLists: AsaBgpListCommands;
   private readonly files: AsaFileCommands;
   private readonly ipv6: AsaIpv6Commands;
   private readonly ospf6: AsaOspf6Commands;
@@ -197,6 +199,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     });
     this.flowExport = new AsaFlowExportCommands(fw);
     this.events = new AsaEventCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, later: (run) => { this.pendingAsync = run; return ''; } });
+    this.bgpLists = new AsaBgpListCommands(fw);
     this.keyChains = new AsaKeyChainCommands(fw, (mode) => { this.mode = mode as AsaMode; });
     this.routeMaps = new AsaRouteMapCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, selectedPort: () => this.interfaces.selectedRoutedPort() });
     this.routing = new AsaRoutingCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, selectedPort: () => this.interfaces.selectedRoutedPort() });
@@ -248,7 +251,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     if (!this.socleInstance) {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
-        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, reachability: () => this.reachability, routeMaps: () => this.routeMaps, files: () => this.files, ipv6: () => this.ipv6, ospf6: () => this.ospf6, bfd: () => this.bfd, keyChains: () => this.keyChains, threat: () => this.threat, multicast: () => this.multicast, pki: () => this.pki, flowExport: () => this.flowExport, events: () => this.events, pager: () => this, logging: () => this.logging, terminal: () => this,
+        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, reachability: () => this.reachability, routeMaps: () => this.routeMaps, files: () => this.files, ipv6: () => this.ipv6, ospf6: () => this.ospf6, bfd: () => this.bfd, keyChains: () => this.keyChains, bgpLists: () => this.bgpLists, threat: () => this.threat, multicast: () => this.multicast, pki: () => this.pki, flowExport: () => this.flowExport, events: () => this.events, pager: () => this, logging: () => this.logging, terminal: () => this,
         servicePolicies: () => this.servicePolicies, translations: () => this.translations,
         connections: () => this.connections, troubleshooting: () => this.troubleshooting,
       }, (mode) => { this.mode = mode as AsaMode; });
@@ -306,6 +309,8 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   }
 
   execute(rawLine: string): string {
+    const read = this.pki.read(rawLine);
+    if (read !== undefined) return read;
     const line = rawLine.trim();
     if (line.length === 0) return '';
 

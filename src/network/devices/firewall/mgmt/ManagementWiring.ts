@@ -3,7 +3,7 @@ import type { VdomRoutes } from '../ha/HaRouteSync';
 import type { IPv6DataPlane } from '../../router/IPv6DataPlane';
 import type { EthernetFrame, IPv4Packet } from '../../../core/types';
 import type { SystemClock } from '../../../core/SystemClock';
-import type { SshKeyAlgorithm } from '../../../protocols/ssh/SshHostKey';
+import type { SshHostKey, SshKeyAlgorithm } from '../../../protocols/ssh/SshHostKey';
 import type { SshAlgorithmPreferences } from '../../../protocols/ssh/transport/SshTransport';
 import type { UdpSendRequest } from '../../../layers/transport/UdpEgress';
 import type { IEventBus } from '../../../../events/EventBus';
@@ -74,6 +74,7 @@ export interface ManagementHost {
   sshAlgorithms(): SshAlgorithmPreferences;
   sshPasswordAllowed(): boolean;
   sshHostKeyAlgorithm(): SshKeyAlgorithm;
+  sshHostKeys(): readonly SshHostKey[];
   createManagementCli(user: string, origin: string): ManagementCli | null;
   authenticateAdmin(user: string, password: string, source: string): boolean;
   adminReaches(user: string, localAddress: string): boolean;
@@ -219,6 +220,7 @@ export function buildManagementServices(host: ManagementHost): ManagementService
     sshAlgorithms: () => host.sshAlgorithms(),
     sshPasswordAllowed: () => host.sshPasswordAllowed(),
     sshHostKeyAlgorithm: () => host.sshHostKeyAlgorithm(),
+    sshHostKeys: () => host.sshHostKeys(),
     runningConfig: () => host.runningConfig(),
     onLogin: (session) => { host.onManagementLogin(session); },
     onLogout: (user) => { host.onAdminLogout(user); },

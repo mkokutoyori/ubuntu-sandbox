@@ -4,7 +4,7 @@ import type { ShaperStore } from './model/TrafficShaper';
 import { SdwanRateMeter } from './sdwan/SdwanRateMeter';
 import { PathClock } from '../../core/time/PathClock';
 import { Equipment } from '../../equipment/Equipment';
-import type { SshKeyAlgorithm } from '../../protocols/ssh/SshHostKey';
+import type { SshHostKey, SshKeyAlgorithm } from '../../protocols/ssh/SshHostKey';
 import type { SshAlgorithmPreferences } from '../../protocols/ssh/transport/SshTransport';
 import { LacpAgent } from '@/network/lacp/LacpAgent';
 import type { BgpConfiguration } from './routing/DynamicRoutingTypes';
@@ -70,8 +70,8 @@ import {
 import { isIPv4Fragment } from '../../core/Ipv4Fragmentation';
 import { SessionHelperTable, type SessionHelperEntry } from './session/SessionHelperTable';
 import { IpMacBindings } from './session/IpMacBindings';
-import type { CryptoRsaKey, PkiTrustpoint } from '../router/security/CiscoSecurityConfig';
-import type { CryptoEcKey } from '../router/pki/EcKeyPairs';
+import type { CryptoRsaKey, PkiTrustpoint, PkiTrustpool } from '../router/security/CiscoSecurityConfig';
+import type { CryptoEcKey, CryptoEdKey } from '../router/pki/EcKeyPairs';
 import type { HttpMessage } from '../../http/semantics/types';
 import { MulticastPolicies } from './session/MulticastPolicies';
 import { DnsObservations } from './inspection/DnsObservations';
@@ -393,6 +393,8 @@ export interface FirewallCertificateStore {
   readonly pkiTrustpoints: ReadonlyMap<string, PkiTrustpoint>;
   cryptoKeys: CryptoRsaKey[];
   ecKeys: CryptoEcKey[];
+  edKeys?: CryptoEdKey[];
+  readonly trustpool?: PkiTrustpool;
   ensurePkiTrustpoint(name: string): PkiTrustpoint;
   restored(): void;
 }
@@ -999,6 +1001,7 @@ export class Firewall extends Equipment {
       sshAlgorithms: () => this.management.sshAlgorithms(),
       sshPasswordAllowed: () => this.management.sshPasswordAllowed(),
       sshHostKeyAlgorithm: () => this.managementSshHostKeyAlgorithm(),
+      sshHostKeys: () => this.managementSshHostKeys(),
       runningConfig: () => this.managementRunningConfig(),
       onManagementLogin: (session) => {
         this.management.noteLogin(session.username);
@@ -2798,6 +2801,8 @@ export class Firewall extends Equipment {
   protected managementSshIdentification(): string | undefined { return undefined; }
 
   protected managementSshHostKeyAlgorithm(): SshKeyAlgorithm { return 'ssh-ed25519'; }
+
+  protected managementSshHostKeys(): readonly SshHostKey[] { return []; }
 
   protected createLogging(): LoggingConfig { return new LoggingConfig(); }
 
@@ -5023,7 +5028,7 @@ export class Firewall extends Equipment {
 
   dosAnomalyDefaults(): ReadonlyMap<string, number> { return anomalyDefaultThresholds(); }
 
-  private forward(
+  protected forward(
     egressPort: string, packet: IPv4Packet, gateway?: string, bridged?: BridgedFrame,
   ): void {
     if (this.greAgentInstance?.getTunnel(egressPort) !== undefined) {

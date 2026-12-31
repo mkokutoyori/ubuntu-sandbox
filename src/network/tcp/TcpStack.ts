@@ -161,6 +161,7 @@ import { SackReporter, SACK_MAX_BLOCKS, SACK_MAX_BLOCKS_WITH_TIMESTAMPS } from '
 import { SackScoreboard } from './SackScoreboard';
 import type { TcpDropReason, TcpRetransmitReason } from './events';
 import { AckThrottle } from './AckThrottle';
+import { TcpMd5Keys, md5Refusal, signTcpSegment } from './TcpMd5Signature';
 import { IsnGenerator } from './IsnGenerator';
 import {
   DEFAULT_ETHERNET_MTU, LOOPBACK_MTU, defaultSendMss, mssForMtu,
@@ -1872,6 +1873,10 @@ export class TcpStack {
     return null;
   }
 
+  private readonly md5Keys = new TcpMd5Keys();
+
+  setMd5Secret(peer: string, port: number, secret: string | undefined): void { this.md5Keys.set(peer, port, secret); }
+
   private handleSegment(
     senderIp: string, dstIp: string, seg: TcpSegment, arrival: SegmentArrival,
   ): boolean {
@@ -1883,6 +1888,12 @@ export class TcpStack {
     if (!verifyTcpChecksum(seg, senderIp, dstIp)) {
       this.host.mib?.inError(true, family);
       this.dropped(senderIp, seg.sourcePort, 'bad-checksum');
+      return true;
+    }
+
+    const refusal = md5Refusal(seg, senderIp, dstIp, this.md5Keys.secretFor(senderIp, seg.sourcePort, seg.destinationPort));
+    if (refusal !== null) {
+      this.dropped(senderIp, seg.sourcePort, refusal);
       return true;
     }
 
@@ -3298,6 +3309,8 @@ export class TcpStack {
       socket.sackTrigger = null;
       if (blocks.length > 0) options.push({ kind: 'sack', blocks });
     }
+    const secret = this.md5Keys.secretFor(socket.remoteIp, socket.remotePort, socket.localPort);
+    if (secret !== undefined) options.push({ kind: 'md5-signature', digest: '' });
     const stillUrgent = socket.sndUp !== null && seqLt(sequence, socket.sndUp);
     const urgent = stillUrgent ? (socket.sndUp! - sequence) >>> 0 : 0;
     if (stillUrgent) flags.urg = true;
@@ -3312,6 +3325,7 @@ export class TcpStack {
       urgentPointer: urgent, options, payload,
     };
     const source = sourceAddressOf(socket, egress.srcIp);
+    if (secret !== undefined) signTcpSegment(seg, source, socket.remoteIp, secret);
     seg.checksum = computeTcpChecksum(seg, source, socket.remoteIp);
     this.shipSegment(egress, source, socket.remoteIp, seg, {
       ttl: socket.ttl?.value, tos: socket.diffServ.withEcn(marking.codepoint).value,

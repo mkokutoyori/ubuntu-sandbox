@@ -1,11 +1,13 @@
 import type { AsaArgs } from '@/cli/vendors/asa/asaCommandSpec';
 import type { AsaBgpHost, AsaBgpNeighborSetting, AsaBgpSwitch } from '@/cli/vendors/asa/asaBgpFamily';
-import { isValidIPv4 } from '@/network/core/ip';
+import { classfulMask, isValidIPv4, networkAddress } from '@/network/core/ip';
+import type { BgpClearScope } from '../../../routing/FirewallBgp';
+import { WordCursor } from '../acl/WordCursor';
 import { showBgpNotActive } from '../../../../shells/cisco/CiscoShowCommands';
 import type { AsaBgpFilter } from '../routing/AsaBgpState';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
-import { AsaBgpProcess, type AsaBgpNeighbor, type AsaBgpTimers } from '../routing/AsaBgpState';
+import { AsaBgpProcess, networkKey, type AsaBgpNeighbor, type AsaBgpSelection, type AsaBgpTimers } from '../routing/AsaBgpState';
 import { AsaBgpViews } from './AsaBgpViews';
 import { changeRedistribution, changeRoutedNetwork } from './AsaEigrpCommands';
 import { matchesTyped, NUMBERED_SOURCES, type AsaRoutingShell } from './AsaOspfCommands';
@@ -21,6 +23,15 @@ function timersTyped(args: AsaArgs): AsaBgpTimers {
 
 const minimumAboveHold = ({ holdSec, minHoldSec }: AsaBgpTimers): boolean => minHoldSec !== undefined && minHoldSec > holdSec;
 const timersNotice = ({ holdSec }: AsaBgpTimers): string => (holdSec > 0 && holdSec < SHORT_HOLD_SEC ? FLAPPING_WARNING : '');
+
+const PASSWORD = /^(?:[0-6] )?(?!\d)[^]{1,25}$/;
+
+function scopeTyped(typed: string): BgpClearScope | undefined {
+  if (typed === '*') return { kind: 'all' };
+  if (typed === 'external') return { kind: 'external' };
+  if (isValidIPv4(typed)) return { kind: 'ip', value: typed };
+  return /^\d+$/.test(typed) ? { kind: 'as', value: typed } : undefined;
+}
 
 export class AsaBgpCommands implements AsaBgpHost {
   private readonly views: AsaBgpViews;
@@ -67,6 +78,47 @@ export class AsaBgpCommands implements AsaBgpHost {
     return '';
   }
 
+  bgpSelection(option: AsaBgpSelection, on: boolean): string {
+    const { selection } = this.process();
+    if (on) selection.add(option);
+    else selection.delete(option);
+    return this.settle();
+  }
+
+  bgpLongestPath(count: number | undefined): string {
+    this.process().longestAsPath = count;
+    return this.settle();
+  }
+
+  bgpAggregate(args: AsaArgs, present: boolean): string {
+    const { network, mask } = args;
+    if (network === undefined || mask === undefined) return ASA_INCOMPLETE;
+    const { aggregates } = this.process();
+    const prefix = networkAddress(network, mask);
+    const at = aggregates.findIndex((held) => held.prefix === prefix && held.mask === mask);
+    if (!present && at < 0) return ASA_INVALID_INPUT;
+    if (at >= 0) aggregates.splice(at, 1);
+    if (present) {
+      aggregates.push({
+        prefix, mask, asSet: args['as-set'] !== undefined, summaryOnly: args['summary-only'] !== undefined,
+        suppressMap: args['suppress-map'], advertiseMap: args['advertise-map'], attributeMap: args['attribute-map'],
+      });
+    }
+    return this.settle();
+  }
+
+  bgpDistributeList(filter: { readonly acl?: string; readonly prefixList?: string }, direction: 'in' | 'out', source: string | undefined, instance: string | undefined, present: boolean): string {
+    if (source !== undefined && direction === 'in') return ASA_INVALID_INPUT;
+    if (source !== undefined && NUMBERED_SOURCES.includes(source) && instance === undefined) return ASA_INCOMPLETE;
+    const { distributions } = this.process();
+    const from = source === undefined ? undefined : [source, ...(instance === undefined ? [] : [instance])].join(' ');
+    const at = distributions.findIndex((held) => held.direction === direction && held.source === from);
+    if (!present && (at < 0 || distributions[at].acl !== filter.acl || distributions[at].prefixList !== filter.prefixList)) return ASA_INVALID_INPUT;
+    if (at >= 0) distributions.splice(at, 1);
+    if (present) distributions.push({ ...filter, direction, source: from });
+    return this.settle();
+  }
+
   bgpLocalPreference(preference: number | undefined): string {
     this.process().localPreference = preference;
     return this.settle();
@@ -90,6 +142,9 @@ export class AsaBgpCommands implements AsaBgpHost {
     process.servesIpv4 = false;
     process.neighbors.clear();
     process.networks.length = 0;
+    process.networkMaps.clear();
+    process.aggregates.length = 0;
+    process.distributions.length = 0;
     process.redistribute.clear();
     process.originatesDefault = false;
     process.redistributesInternal = true;
@@ -123,9 +178,16 @@ export class AsaBgpCommands implements AsaBgpHost {
     const timers = setting === 'timers' && present ? timersTyped(args) : undefined;
     if (timers !== undefined && minimumAboveHold(timers)) return MINIMUM_ABOVE_HOLD;
     if (setting === 'description' && present && (args.text ?? '').length > LONGEST_DESCRIPTION) return ASA_INVALID_INPUT;
+    if (present && this.excludes(neighbor, setting, args.direction)) return ASA_INVALID_INPUT;
+    if (setting === 'password' && present && !PASSWORD.test(args.text ?? '')) return ASA_INVALID_INPUT;
     this.change(neighbor, setting, args, present, timers);
     this.settle();
     return timers === undefined ? '' : timersNotice(timers);
+  }
+
+  private excludes(neighbor: AsaBgpNeighbor, setting: AsaBgpNeighborSetting, direction: string | undefined): boolean {
+    const other = setting === 'prefix-list' ? 'distribute-list' : setting === 'distribute-list' ? 'prefix-list' : undefined;
+    return other !== undefined && neighbor.filters[`${other} ${direction as 'in' | 'out'}`] !== undefined;
   }
 
   private change(neighbor: AsaBgpNeighbor, setting: AsaBgpNeighborSetting, args: AsaArgs, present: boolean, timers: AsaBgpTimers | undefined): void {
@@ -136,6 +198,16 @@ export class AsaBgpCommands implements AsaBgpHost {
       case 'description': neighbor.description = present ? args.text : undefined; return;
       case 'weight': neighbor.weight = present ? Number(args.weight) : undefined; return;
       case 'timers': neighbor.timers = timers; return;
+      case 'password': neighbor.password = present ? args.text!.replace(/^[0-6] /, '') : undefined; return;
+      case 'next-hop-self': neighbor.nextHopSelf = present ? true : undefined; return;
+      case 'send-community': neighbor.sendsCommunities = present ? true : undefined; return;
+      case 'ebgp-multihop': neighbor.multihop = !present ? undefined : args.ttl === undefined ? true : Number(args.ttl); return;
+      case 'default-originate': neighbor.originatesDefault = present ? { routeMap: args['route-map'] } : undefined; return;
+      case 'remove-private-as': neighbor.hidesPrivateAs = !present ? undefined : args['replace-as'] !== undefined ? 'all replace-as' : args.all !== undefined ? 'all' : ''; return;
+      case 'maximum-prefix': neighbor.prefixLimit = !present ? undefined : {
+        maximum: Number(args.maximum), warningOnly: args['warning-only'] !== undefined,
+        ...(args.threshold === undefined ? {} : { threshold: Number(args.threshold) }), ...(args.restart === undefined ? {} : { restartMin: Number(args.restart) }),
+      }; return;
       default: {
         const key = `${setting} ${args.direction}` as const as `${AsaBgpFilter} ${'in' | 'out'}`;
         if (present) neighbor.filters[key] = args.name;
@@ -144,9 +216,17 @@ export class AsaBgpCommands implements AsaBgpHost {
     }
   }
 
-  bgpNetwork(network: string, mask: string | undefined, present: boolean): string {
+  bgpNetwork(network: string, mask: string | undefined, routeMap: string | undefined, present: boolean): string {
     if (network === '') return ASA_INCOMPLETE;
-    return changeRoutedNetwork(this.process().networks, network, mask, present) ? this.settle() : ASA_INVALID_INPUT;
+    const { networks, networkMaps } = this.process();
+    const announced = (): Set<string> => new Set(networks.map(networkKey));
+    const before = announced();
+    if (!changeRoutedNetwork(networks, network, mask, present)) return ASA_INVALID_INPUT;
+    const key = networkKey({ network, mask: mask ?? classfulMask(network) });
+    if (present && routeMap !== undefined) networkMaps.set(key, routeMap);
+    else networkMaps.delete(key);
+    for (const gone of before) if (!announced().has(gone)) networkMaps.delete(gone);
+    return this.settle();
   }
 
   bgpRedistribute(source: string, args: AsaArgs, present: boolean): string {
@@ -163,8 +243,16 @@ export class AsaBgpCommands implements AsaBgpHost {
     return this.settle();
   }
 
-  showBgp(): string {
-    return this.fw.dynamicRouting().state.bgp === undefined ? showBgpNotActive() : this.views.table();
+  showBgp(destination?: string, mask?: string): string {
+    if (this.fw.dynamicRouting().state.bgp === undefined) return showBgpNotActive();
+    return destination === undefined ? this.views.table() : this.views.entry(destination, mask);
+  }
+
+  showBgpNeighbors(ip: string | undefined, routes: string | undefined): string {
+    const process = this.fw.dynamicRouting().state.bgp;
+    if (process === undefined) return showBgpNotActive();
+    if (ip !== undefined && !process.neighbors.has(ip)) return ASA_INVALID_INPUT;
+    return routes === undefined ? this.views.neighbors(process, ip) : this.views.neighborRoutes(ip!, routes);
   }
 
   showBgpSummary(): string {
@@ -172,13 +260,16 @@ export class AsaBgpCommands implements AsaBgpHost {
     return process === undefined ? showBgpNotActive() : this.views.summary(process);
   }
 
-  clearBgp(scope: string): string {
+  clearBgp(typed: string, how: string | undefined): string {
     const bgp = this.fw.getRouting().getBgp();
-    if (scope === '*') bgp.clearSessions({ kind: 'all' });
-    else if (scope === 'external') bgp.clearSessions({ kind: 'external' });
-    else if (isValidIPv4(scope)) bgp.clearSessions({ kind: 'ip', value: scope });
-    else if (/^\d+$/.test(scope)) bgp.clearSessions({ kind: 'as', value: scope });
-    else return ASA_INVALID_INPUT;
+    const scope = scopeTyped(typed);
+    if (scope === undefined) return ASA_INVALID_INPUT;
+    const words = WordCursor.of(how);
+    const soft = words.accept('soft');
+    const direction = (['in', 'out'] as const).find((word) => words.accept(word));
+    words.finish();
+    if (!soft && direction === undefined) bgp.clearSessions(scope);
+    else bgp.refreshSessions(scope, { in: direction !== 'out', out: direction !== 'in' });
     return '';
   }
 }

@@ -7,7 +7,8 @@ import type { PacketContext } from '../../pipeline/PacketContext';
 import { AsaDropCounters } from './asp/AsaDropCounters';
 import { AsaCaptures } from './capture/AsaCaptures';
 import { IPAddress, IP_PROTO_ICMP, IP_PROTO_UDP, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet } from '../../../../core/types';
-import type { SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
+import { certificateMapPermits } from '@/network/devices/router/pki/CertificateMap';
+import type { SshHostKey, SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
 import { Firewall, type FirewallOptions, type ReplayRejection } from '../../Firewall';
 import type { FirewallNatEngine, FirewallNatEngineDeps } from '../../nat/FirewallNatEngine';
 import type { TranslationSlot } from '../../nat/TranslationSlots';
@@ -103,7 +104,7 @@ export class AsaFirewall extends Firewall {
       return port === undefined ? undefined : this.getInterfaceTable().get(port)?.ip;
     },
     classLists: () => [
-      ...(this.policies?.accessListsUsed() ?? []), ...(this.packetCaptures?.accessListsUsed() ?? []), ...(this.vpn?.configuration.accessListsUsed() ?? []), ...(this.routing?.routeMaps.accessListsUsed() ?? []), ...(this.multicastState?.accessListsUsed() ?? []), ...(this.traffic?.accessListsUsed() ?? []),
+      ...(this.policies?.accessListsUsed() ?? []), ...(this.packetCaptures?.accessListsUsed() ?? []), ...(this.vpn?.configuration.accessListsUsed() ?? []), ...(this.routing?.accessListsUsed() ?? []), ...(this.multicastState?.accessListsUsed() ?? []), ...(this.traffic?.accessListsUsed() ?? []),
     ],
     firstMatch: (rules, flow) => this.getVdom().evaluator.evaluateExplicit(rules, { ingressZone: '', egressZone: '', ...flow })?.rule,
     applyBindings: ({ ingress, egress, everywhere }) => {
@@ -128,7 +129,9 @@ export class AsaFirewall extends Firewall {
     nameOf: (port) => this.getZoneTable().zoneOf(port) ?? '',
     resolvePeer: (name, retry) => this.resolvedPeer(name, retry),
     announcedName: () => this.announcedName(),
-    certificateFrom: (trustpoint) => this.pki().authenticationWith(trustpoint),
+    certificateFrom: (trustpoint, withChain) => this.pki().authenticationWith(trustpoint, withChain),
+    certificateRulePermits: (map, index, certificate) => certificateMapPermits(this.pki().certificateMaps.filter(({ sequence }) => sequence === index), map, certificate),
+    peerVerifier: () => this.pki().peerVerifier(),
     flowOf: (packet) => {
       const { sourcePort = 0, destPort = 0, icmpType, icmpCode } = transportPorts(packet);
       return {
@@ -139,10 +142,11 @@ export class AsaFirewall extends Firewall {
     mayInitiate: () => this.failover().isActive(),
     setTunnelState: (name, up) => { this.getInterfaceTable().setUp(name, up); },
     every: (milliseconds, run) => this.every(milliseconds, run),
+    transmit: (legs) => { for (const { iface, packet } of legs) this.forward(iface, packet); },
   });
 
   private readonly tunnelSessions = new AsaVpnSessions({
-    engine: () => this.getIpsecEngine(), now: () => this.now(), configuration: () => this.vpn.configuration,
+    engine: () => this.getIpsecEngine(), now: () => this.now(), groupOf: (peer) => this.vpn.groupOf(peer),
   });
 
   constructor(
@@ -865,13 +869,17 @@ export class AsaFirewall extends Firewall {
 
   applySshAlgorithms(): void {
     const kex = this.state.sshKeyExchangeGroup === null ? null : ASA_KEY_EXCHANGE_GROUPS[this.state.sshKeyExchangeGroup];
+    const declared = this.managementSshHostKeys();
+    const rsa = declared.length === 0 || declared.some(({ algorithm }) => algorithm === 'ssh-rsa');
     this.setSshAlgorithms({
-      hostKey: ASA_HOST_KEY_ALGORITHMS,
+      hostKey: [...declared.map(({ algorithm }) => algorithm).filter((algorithm) => algorithm !== 'ssh-rsa'), ...(rsa ? ASA_HOST_KEY_ALGORITHMS : [])],
       ...(kex === null ? {} : { kex: [kex] }),
       ...(this.state.sshEncryptionCustom.length > 0 ? { ciphers: this.state.sshEncryptionCustom } : {}),
       ...(this.state.sshIntegrityCustom.length > 0 ? { macs: this.state.sshIntegrityCustom } : {}),
     });
   }
+
+  protected override managementSshHostKeys(): readonly SshHostKey[] { return this.certificates?.sshHostKeys(this.state.sshHostKeyType) ?? []; }
 
   protected override managementSshHostKeyAlgorithm(): SshKeyAlgorithm { return 'ssh-rsa'; }
 
