@@ -580,7 +580,7 @@ export class Firewall extends Equipment {
   private readonly ntp: FirewallNtp;
   private readonly captivePortal: CaptivePortalRedirect;
   private authPortalSecureHttp = false;
-  private readonly modeCfg = new ModeCfgPool();
+  private readonly modeCfg = new ModeCfgPool(() => this.now());
   private readonly proxiedSessions = new ProxiedSessions();
   private readonly deepInspection = new SslDeepInspection({
     tcp: () => this.tcp,

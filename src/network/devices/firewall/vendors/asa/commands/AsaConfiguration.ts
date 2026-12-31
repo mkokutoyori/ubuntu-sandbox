@@ -144,7 +144,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...this.aaa.accountingLines(),
       ...this.snmp.lines(),
       ...vpn.sysoptLines(),
-      ...vpn.poolLines(),
+      ...vpn.poolLines(), ...vpn.assignmentLines(),
       ...this.reachability.slaLines(),
       ...this.pki().lines(),
       ...vpn.cryptoLines(),

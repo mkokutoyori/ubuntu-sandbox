@@ -156,6 +156,7 @@ export class AsaFirewall extends Firewall {
       };
     },
     mayInitiate: () => this.failover().isActive(),
+    localNow: () => this.localNow(),
     setTunnelState: (name, up) => { this.getInterfaceTable().setUp(name, up); },
     every: (milliseconds, run) => this.every(milliseconds, run),
     transmit: (legs) => { for (const { iface, packet } of legs) this.forward(iface, packet); },

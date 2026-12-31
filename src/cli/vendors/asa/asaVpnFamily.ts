@@ -33,7 +33,7 @@ export interface AsaVpnHost {
   groupMap(text: string, present: boolean): string;
   keepalive(text: string | undefined): string;
   groupPolicyLine(name: string, text: string | undefined, present: boolean): string;
-  namedAttribute(which: 'filter' | 'domain' | 'splitList' | 'groupLock', text: string | undefined): string;
+  namedAttribute(which: 'filter' | 'domain' | 'splitList' | 'groupLock' | 'accessHours', text: string | undefined): string;
   listAttribute(which: 'dnsServers' | 'winsServers' | 'addressPools', text: string | undefined): string;
   splitPolicy(policy: string | undefined): string;
   simultaneousLogins(text: string | undefined): string;
@@ -41,6 +41,7 @@ export interface AsaVpnHost {
   userPolicy(name: string | undefined): string;
   framedAddress(text: string | undefined): string;
   addressPool(text: string, present: boolean): string;
+  addressAssignment(text: string | undefined, present: boolean): string;
   groupAddressPools(text: string, present: boolean): string;
   authenticationServers(text: string, present: boolean): string;
   userAuthentication(text: string, present: boolean): string;
@@ -69,7 +70,7 @@ const rest = (name: string, description: string, alternatives: readonly EnumValu
 const word = (name: string, description: string): ArgumentSpec => ({ name, type: 'WORD', description });
 
 const VALUE_OR_NONE = keywords([['none', 'No value, and none inherited'], ['value', 'Value of the attribute']]);
-const NAMED_ATTRIBUTES = [['vpn-filter', 'filter', 'Enter name of a configured ACL to apply to users'], ['group-lock', 'groupLock', 'Enter name of an existing tunnel-group that the user is required to connect with']] as const;
+const NAMED_ATTRIBUTES = [['vpn-access-hours', 'accessHours', 'Enter name of a configured time-range policy'], ['vpn-filter', 'filter', 'Enter name of a configured ACL to apply to users'], ['group-lock', 'groupLock', 'Enter name of an existing tunnel-group that the user is required to connect with']] as const;
 const POLICY_NAMES = [['default-domain', 'domain', 'Configure the default domain name given to users of this group'], ['split-tunnel-network-list', 'splitList', 'Configure the name of the access list for split tunnels']] as const;
 const LIST_ATTRIBUTES = [['address-pools', 'addressPools', 'Configure list of up to 6 address pools'], ['dns-server', 'dnsServers', 'Configure the primary and secondary DNS servers'], ['wins-server', 'winsServers', 'Configure the primary and secondary WINS servers']] as const;
 
@@ -169,6 +170,9 @@ export function asaVpnFamily(host: () => AsaVpnHost): CommandSpec[] {
     setting('config-username', ['vpn-group-policy'], word('name', 'Name of the group policy'), 'Enter name of a group-policy to inherit attributes from', (name) => host().userPolicy(name)),
     setting('config-username', ['vpn-framed-ip-address'], rest('address', 'IP address and mask'), 'Enter the IP address and the net mask to be assigned to the client', (text) => host().framedAddress(text)),
     both('config', ['ip', 'local', 'pool'], 'Name, first-last addresses, mask', 'Define a local pool of IP addresses', (text, present) => host().addressPool(text, present)),
+    spec('config-vpn-addr-assign', ['vpn-addr-assign', rest('source', 'Source of the addresses', keywords([
+      ['aaa', 'Allow AAA servers to specify an IP address'], ['local', 'Allow local pools to specify an IP address'],
+    ]))], 'Global settings for VPN IP address assignment policy', ['config'], (args) => host().addressAssignment(args.source, true), (args) => host().addressAssignment(args.source, false), true),
     both('config-tunnel-general', ['address-pool'], '(interface) and names of the pools', 'Enter a list of address pools to assign addresses from', (text, present) => host().groupAddressPools(text, present)),
     both('config-tunnel-general', ['authentication-server-group'], '(interface), server group and LOCAL', 'Enter name of the authentication server group', (text, present) => host().authenticationServers(text, present)),
     both('config-tunnel-ipsec', ['ikev1', 'user-authentication'], '(interface) none or xauth', 'Set the IKEv1 user authentication method', (text, present) => host().userAuthentication(text, present)),
