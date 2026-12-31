@@ -39,15 +39,17 @@ export function groupStatistics(shown: readonly MulticastGroup[], routes: number
       ...(each.sources.length === 0 ? [] : [`  Tot. shown: Source count: ${each.sources.length}, pkt count: ${each.shared?.packets ?? 0}`])])].join('\n');
 }
 
-export function activeSources(entries: readonly PimMroutEntry[], kbps: number, nameOf: (address: string) => string): string {
+const UNRESOLVED = '?';
+
+export function activeSources(entries: readonly PimMroutEntry[], kbps: number): string {
   const groups = new Map<string, string[]>();
   for (const { groupAddress, sourceAddress, traffic } of entries) {
     const rates = traffic.rates();
     if (sourceAddress === null || Math.max(rates.kbps, rates.recentKbps) < kbps) continue;
-    groups.set(groupAddress, [...groups.get(groupAddress) ?? [], `   Source: ${sourceAddress} (${nameOf(sourceAddress)})`,
+    groups.set(groupAddress, [...groups.get(groupAddress) ?? [], `   Source: ${sourceAddress} (${UNRESOLVED})`,
       `     Rate: ${rates.packetsPerSecond} pps/${rates.kbps} kbps(1sec), ${rates.recentKbps} kbps(last ${rates.recentSec} secs), ${rates.lifeKbps} kbps(life avg)`]);
   }
-  return [`Active IP Multicast Sources - sending >= ${kbps} kbps`, ...[...groups].flatMap(([group, sources]) => [`Group: ${group}, (${nameOf(group)})`, ...sources])].join('\n');
+  return [`Active IP Multicast Sources - sending >= ${kbps} kbps`, ...[...groups].flatMap(([group, sources]) => [`Group: ${group}, (${UNRESOLVED})`, ...sources])].join('\n');
 }
 
 const LEGEND = [

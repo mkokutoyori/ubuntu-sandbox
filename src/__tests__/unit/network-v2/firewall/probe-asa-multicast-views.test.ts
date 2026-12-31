@@ -77,7 +77,7 @@ describe('the views of the multicast tables', () => {
     expect(await type(fw, 'show mfib active 900')).toBe('Active IP Multicast Sources - sending >= 900 kbps');
     expect(await type(fw, 'show mfib active')).toMatch(/^Active IP Multicast Sources - sending >= 4 kbps/);
     await type(fw, 'names', 'name 10.1.0.10 camera');
-    expect(await type(fw, 'show mfib active 2')).toContain('Source: 10.1.0.10 (camera)');
+    expect(await type(fw, 'show mfib active 2')).toContain('Source: camera (?)');
   });
 
   it('show mfib gives each entry its interfaces and its counters, and clear mfib counters starts them again', async () => {

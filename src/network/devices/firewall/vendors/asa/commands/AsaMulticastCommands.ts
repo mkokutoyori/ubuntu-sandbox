@@ -254,14 +254,12 @@ export class AsaMulticastCommands implements AsaMulticastHost {
     return { group: asked.group, source: asked.source, reserved: asked.reserved === true, view: views[0] === 'verbose' ? undefined : views[0], kbps: Number(asked.kbps ?? DEFAULT_ACTIVE_KBPS) };
   }
 
-  private hostName(address: string): string { return [...this.fw.runningState().names].find(([, held]) => held === address)?.[0] ?? '?'; }
-
   showRoutes(asked: AsaMulticastView): string {
     const query = this.query(asked);
     if (query === undefined) return ASA_INVALID_INPUT;
     if (this.state.running === undefined) return '';
     const entries = this.askedBy(query).filter(({ outgoingInterfaces }) => query.view !== 'pruned' || outgoingInterfaces.size === 0);
-    if (query.view === 'active') return activeSources(entries, query.kbps, (address) => this.hostName(address));
+    if (query.view === 'active') return activeSources(entries, query.kbps);
     if (query.view !== 'count') return this.routes.render(entries, query.view === 'summary');
     const groups = [...new Set(entries.map(({ groupAddress }) => groupAddress))];
     const sources = entries.filter(({ sourceAddress }) => sourceAddress !== null);
@@ -276,7 +274,7 @@ export class AsaMulticastCommands implements AsaMulticastHost {
     if (query === undefined || (asked.active && asked.source !== undefined)) return ASA_INVALID_INPUT;
     if (this.state.running === undefined) return '';
     const entries = this.askedBy(query);
-    if (query.view === 'active') return activeSources(entries, query.kbps, (address) => this.hostName(address));
+    if (query.view === 'active') return activeSources(entries, query.kbps);
     return query.view === 'count' ? this.forwarding.count(entries, query) : this.forwarding.entries(entries, query);
   }
 
