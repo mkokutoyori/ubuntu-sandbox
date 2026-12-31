@@ -2,6 +2,7 @@ import type { RIPVersions } from '../../../rip/RIPEngine';
 import type { RedistributedSource } from './redistribution';
 import type { BgpPrefixLimit } from '../../../bgp/BGPEngine';
 import type { BgpBestPathPolicy } from '../../../bgp/bestPath';
+import type { BgpConnectionMode, BgpLocalAs } from '../../../bgp/neighborOptions';
 import type { ExternalSummary } from '../../../ospf/ExternalSummary';
 import type { OspfKeyRing } from '../../../ospf/types';
 import type { OspfPacing, OspfThrottle } from '../../../ospf/LsaPacing';
@@ -403,6 +404,13 @@ export interface BgpNeighbour {
   readonly originatesDefault?: { readonly routeMap?: string };
   readonly sendsCommunities?: boolean;
   readonly hidesPrivateAs?: 'removed' | 'replaced';
+  readonly conditional?: { readonly advertiseMap: string; readonly watchedMap: string; readonly whenMissing: boolean; readonly everyPath: boolean };
+  readonly advertisementIntervalSec?: number;
+  readonly localAs?: BgpLocalAs;
+  readonly securityHops?: number;
+  readonly connectionMode?: BgpConnectionMode;
+  readonly discoversPathMtu?: boolean;
+  readonly gracefulRestart?: boolean;
 }
 
 export interface AsPathListPatch {

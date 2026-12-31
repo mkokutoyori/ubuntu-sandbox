@@ -15,6 +15,7 @@ import { AsaBgpViews } from './AsaBgpViews';
 import { changeRedistribution, changeRoutedNetwork } from './AsaEigrpCommands';
 import { matchesTyped, NUMBERED_SOURCES, type AsaRoutingShell } from './AsaOspfCommands';
 
+const LOCAL_AS_ORDER = [['replace-as', 'no-prepend'], ['dual-as', 'replace-as']] as const;
 const SHORT_HOLD_SEC = 20;
 const LONGEST_DESCRIPTION = 80;
 const FLAPPING_WARNING = 'A hold time of less than 20 seconds increases the chances of peer flapping';
@@ -234,6 +235,7 @@ export class AsaBgpCommands implements AsaBgpHost {
     if (timers !== undefined && minimumAboveHold(timers)) return MINIMUM_ABOVE_HOLD;
     if (setting === 'description' && present && (args.text ?? '').length > LONGEST_DESCRIPTION) return ASA_INVALID_INPUT;
     if (present && this.excludes(neighbor, setting, args.direction)) return ASA_INVALID_INPUT;
+    if (present && this.contradicts(neighbor, setting, args)) return ASA_INVALID_INPUT;
     if (setting === 'password' && present && !PASSWORD.test(args.text ?? '')) return ASA_INVALID_INPUT;
     this.change(neighbor, setting, args, present, timers);
     this.settle();
@@ -243,6 +245,23 @@ export class AsaBgpCommands implements AsaBgpHost {
   private excludes(neighbor: AsaBgpNeighbor, setting: AsaBgpNeighborSetting, direction: string | undefined): boolean {
     const other = setting === 'prefix-list' ? 'distribute-list' : setting === 'distribute-list' ? 'prefix-list' : undefined;
     return other !== undefined && neighbor.filters[`${other} ${direction as 'in' | 'out'}`] !== undefined;
+  }
+
+  private contradicts({ remoteAs, multihop, securityHops }: AsaBgpNeighbor, setting: AsaBgpNeighborSetting, args: AsaArgs): boolean {
+    const { asn } = this.process();
+    switch (setting) {
+      case 'local-as': return remoteAs === asn || LOCAL_AS_ORDER.some(([word, needed]) => args[word] !== undefined && args[needed] === undefined) || [asn, remoteAs].includes(Number(args['local-as']));
+      case 'ttl-security': return remoteAs === asn || multihop !== undefined;
+      case 'ebgp-multihop': return securityHops !== undefined;
+      default: return false;
+    }
+  }
+
+  bgpGracefulRestart(which: 'restartSec' | 'stalePathSec' | undefined, seconds: string | undefined, present: boolean): string {
+    const process = this.process();
+    if (which === undefined) process.gracefulRestart = present ? process.gracefulRestart ?? {} : undefined;
+    else process.gracefulRestart = { ...process.gracefulRestart, [which]: present ? Number(seconds) : undefined };
+    return this.settle();
   }
 
   private change(neighbor: AsaBgpNeighbor, setting: AsaBgpNeighborSetting, args: AsaArgs, present: boolean, timers: AsaBgpTimers | undefined): void {
@@ -259,6 +278,19 @@ export class AsaBgpCommands implements AsaBgpHost {
       case 'ebgp-multihop': neighbor.multihop = !present ? undefined : args.ttl === undefined ? true : Number(args.ttl); return;
       case 'default-originate': neighbor.originatesDefault = present ? { routeMap: args['route-map'] } : undefined; return;
       case 'remove-private-as': neighbor.hidesPrivateAs = !present ? undefined : args['replace-as'] !== undefined ? 'all replace-as' : args.all !== undefined ? 'all' : ''; return;
+      case 'local-as':
+        neighbor.localAs = !present ? undefined : { asn: Number(args['local-as']), how: ([['dual-as', 'no-prepend replace-as dual-as'], ['replace-as', 'no-prepend replace-as'], ['no-prepend', 'no-prepend']] as const).find(([word]) => args[word] !== undefined)?.[1] ?? '' };
+        return;
+      case 'advertise-map': neighbor.conditional = !present ? undefined : {
+        advertiseMap: args.advertised!, kind: args.kind as 'exist-map' | 'non-exist-map', watchedMap: args.watched!, checksAllPaths: args['check-all-paths'] !== undefined,
+      }; return;
+      case 'advertisement-interval': neighbor.advertisementInterval = present ? Number(args.seconds) : undefined; return;
+      case 'disable-connected-check': neighbor.ignoresAttachment = present ? true : undefined; return;
+      case 'ttl-security': neighbor.securityHops = present ? Number(args.hops) : undefined; return;
+      case 'connection-mode': neighbor.connectionMode = present ? args.mode as 'active' | 'passive' : undefined; return;
+      case 'path-mtu-discovery': neighbor.ignoresPathMtu = present === (args.disable !== undefined) ? true : undefined; return;
+      case 'version': neighbor.version = present ? 4 : undefined; return;
+      case 'ha-mode': neighbor.gracefulRestart = !present ? undefined : args.disable === undefined ? 'enabled' : 'disabled'; return;
       case 'maximum-prefix': neighbor.prefixLimit = !present ? undefined : {
         maximum: Number(args.maximum), warningOnly: args['warning-only'] !== undefined,
         ...(args.threshold === undefined ? {} : { threshold: Number(args.threshold) }), ...(args.restart === undefined ? {} : { restartMin: Number(args.restart) }),

@@ -30,6 +30,9 @@ export interface Ipv6UnicastHost {
   readonly peers: () => readonly Ipv6UnicastPeer[];
   readonly originated: () => readonly Ipv6UnicastOrigin[];
   readonly accepts: (peerIp: string, attributes: BgpPathAttributes) => boolean;
+  readonly withheld: (peerIp: string, best: readonly Ipv6Path[], every: () => readonly Ipv6Path[]) => (path: Ipv6Path) => boolean;
+  readonly mayAdvertise: (peerIp: string) => boolean;
+  readonly advertised: (peerIp: string) => void;
   readonly outgoing: (peerIp: string, path: BgpAnnounceable, localIp: string) => BgpPathAttributes | null;
   readonly injectedDefault: (peerIp: string, localIp: string) => BgpPathAttributes | null;
   readonly incoming: (peerIp: string, path: Ipv6Path) => Ipv6Path | null;
@@ -183,10 +186,15 @@ export class Ipv6UnicastSpeaker {
 
   private advertiseTo(peer: Ipv6UnicastPeer, best: readonly Ipv6Path[]): void {
     const sent = this.advertised.get(peer.ip);
-    if (sent === undefined) return;
+    if (sent === undefined || !this.host.mayAdvertise(peer.ip)) return;
+    const withheld = this.host.withheld(peer.ip, best, () => this.everyPath());
+    const send = (update: BgpUpdateMessage): void => {
+      peer.send(update);
+      this.host.advertised(peer.ip);
+    };
     const wanted = new Map<string, { readonly nlri: BgpNlri; readonly attributes: BgpPathAttributes }>();
     for (const path of best) {
-      if (this.isSuppressed(path)) continue;
+      if (this.isSuppressed(path) || withheld(path)) continue;
       const attributes = this.host.outgoing(peer.ip, path, peer.localIp);
       if (attributes !== null) wanted.set(keyOf(path), { nlri: { network: path.network, prefixLength: path.prefixLength }, attributes });
     }
@@ -195,13 +203,13 @@ export class Ipv6UnicastSpeaker {
 
     const withdrawn = [...sent].filter(([key]) => !wanted.has(key));
     for (const [key] of withdrawn) sent.delete(key);
-    if (withdrawn.length > 0) peer.send({ type: 'bgp', message: 'update', withdrawn: [], announced: [], ipv6Unreach: { nlri: withdrawn.map(([, { nlri }]) => nlri) } });
+    if (withdrawn.length > 0) send({ type: 'bgp', message: 'update', withdrawn: [], announced: [], ipv6Unreach: { nlri: withdrawn.map(([, { nlri }]) => nlri) } });
     for (const [key, { nlri, attributes }] of wanted) {
       const serial = JSON.stringify(attributes);
       if (sent.get(key)?.serial === serial) continue;
       sent.set(key, { nlri, serial });
       const linkLocalNextHop = attributes.nextHop === peer.localIp ? peer.linkLocalIp : undefined;
-      peer.send({ type: 'bgp', message: 'update', withdrawn: [], announced: [], ipv6Reach: { linkLocalNextHop, nlri: [nlri], attributes } });
+      send({ type: 'bgp', message: 'update', withdrawn: [], announced: [], ipv6Reach: { linkLocalNextHop, nlri: [nlri], attributes } });
     }
   }
 

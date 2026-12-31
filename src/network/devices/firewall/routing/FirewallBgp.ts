@@ -1,4 +1,4 @@
-import { TimeToLive } from '../../../core/IpHeaderFields';
+import { TimeToLive, TtlFloor } from '../../../core/IpHeaderFields';
 import { IPAddress, IPv6Address, SubnetMask, type IPv6Packet } from '../../../core/types';
 import { ipToUint32, tryIpToUint32, prefixLengthToMaskUint32 } from '../../../core/ip';
 import type { FirewallRoute } from '../l3/RouteTable';
@@ -14,7 +14,7 @@ import type { CommunityListStore } from '../../router/policy/CommunityList';
 import type { AsPathListStore } from '../../router/policy/AsPathList';
 import type { RoutePolicyStore } from '../../router/policy/RoutePolicy';
 import { bgpTransport } from '../../../bgp/bgpTransport';
-import type { TcpSocket, TcpStack } from '../../../tcp/TcpStack';
+import type { TcpPeerShape, TcpSocket, TcpStack } from '../../../tcp/TcpStack';
 import type { TcpSegment } from '../../../tcp/types';
 import type { IEventBus } from '../../../../events/EventBus';
 import type { ProtocolNeighborView } from '../../../routing/types';
@@ -84,7 +84,7 @@ const ipv6RouteFacts = ({ prefix, prefixLength, nextHop, iface, metric, routeTyp
 
 const policyOf = (peer: BgpNeighbour | undefined): string => JSON.stringify([
   peer?.prefixListIn, peer?.prefixListOut, peer?.routeMapIn, peer?.routeMapOut, peer?.asPathListIn, peer?.asPathListOut, peer?.distributeIn, peer?.distributeOut,
-  peer?.password, peer?.hopLimit, peer?.connectedOnly,
+  peer?.password, peer?.hopLimit, peer?.connectedOnly, peer?.localAs, peer?.securityHops, peer?.connectionMode, peer?.discoversPathMtu, peer?.gracefulRestart,
 ]);
 
 export const AS_NUMBER_MAX = 4294967295;
@@ -140,7 +140,7 @@ export class FirewallBgp {
     if (!config.enabled) {
       this.engine?.disable(CEASE_SUBCODE.PEER_DECONFIGURED);
       this.engine = null;
-      if (previous.enabled) this.signSegments(previous, config);
+      if (previous.enabled) this.shapeSegments(previous, config);
       this.deps.removeRoutes();
       this.installIpv6([]);
       return undefined;
@@ -164,18 +164,20 @@ export class FirewallBgp {
     engine.setIpv6Host({ originated: () => this.originatedIpv6(), routesChanged: (routes) => { this.installIpv6(routes); } });
 
     this.engine = engine;
-    this.signSegments(previous, config);
+    this.shapeSegments(previous, config);
     this.listen();
     engine.enable(this.engineConfig(config));
     this.installRoutes();
     return undefined;
   }
 
-  private signSegments(previous: BgpConfiguration, config: BgpConfiguration): void {
+  private shapeSegments(previous: BgpConfiguration, config: BgpConfiguration): void {
     const tcp = this.deps.tcp();
     const kept = new Set(config.neighbours.filter((peer) => peer.password !== undefined).map((peer) => peer.ip));
     for (const peer of previous.neighbours) if (!kept.has(peer.ip)) tcp.setMd5Secret(peer.ip, BGP_PORT, undefined);
     for (const peer of config.neighbours) if (peer.password !== undefined) tcp.setMd5Secret(peer.ip, BGP_PORT, peer.password);
+    for (const peer of previous.neighbours) tcp.setPeerShape(peer.ip, BGP_PORT, undefined);
+    for (const peer of config.neighbours) tcp.setPeerShape(peer.ip, BGP_PORT, this.segmentShapeOf(peer.ip));
   }
 
   powerLost(): void {
@@ -192,7 +194,7 @@ export class FirewallBgp {
     engine: BGPEngine, previous: BgpConfiguration, config: BgpConfiguration,
   ): void {
     const avant = new Map(previous.neighbours.map(peer => [peer.ip, peer]));
-    this.signSegments(previous, config);
+    this.shapeSegments(previous, config);
     engine.enable(this.engineConfig(config));
     const now = new Map(config.neighbours.map(peer => [peer.ip, peer]));
     engine.resetPeers((ip, cfg) => {
@@ -226,6 +228,7 @@ export class FirewallBgp {
         holdTimeSec: peer.holdTimeSec, keepaliveSec: peer.keepaliveSec, minHoldTimeSec: peer.minHoldTimeSec, keepsReceived: peer.softReconfiguration,
         nextHopSelf: peer.nextHopSelf, sendsCommunities: peer.sendsCommunities, prefixLimit: peer.prefixLimit, hidesPrivateAs: peer.hidesPrivateAs,
         ...(peer.originatesDefault === undefined ? {} : { originatesDefault: () => this.injectedDefault(peer.originatesDefault!.routeMap, peer.ipv6 === true) }),
+        advertisementIntervalSec: peer.advertisementIntervalSec, localAs: peer.localAs, connectionMode: peer.connectionMode, gracefulRestart: peer.gracefulRestart, conditional: this.conditionalOf(peer),
         ...this.filtersOf(peer, config),
       }])),
       defaultLocalPref: config.defaultLocalPreference ?? BGP_DEFAULT_LOCAL_PREF,
@@ -238,11 +241,20 @@ export class FirewallBgp {
     return verdict === undefined || verdict.action === 'deny' ? null : decisionOf(verdict.apply ?? {}, route.network);
   }
 
+  private selecting(map: string): RouteTest {
+    return (network, prefixLength, asPath, communities) => this.judge(map, { network, prefixLength, asPath, communities }) !== null;
+  }
+
+  private conditionalOf({ conditional }: BgpNeighbour): BgpNeighborCfg['conditional'] {
+    if (conditional === undefined) return undefined;
+    const { advertiseMap, watchedMap, whenMissing, everyPath } = conditional;
+    return { selects: this.selecting(advertiseMap), watches: this.selecting(watchedMap), whenMissing, everyPath };
+  }
+
   private aggregationPolicy({ asSet, summaryOnly, suppressMap, advertiseMap, attributeMap }: BgpAggregationSettings, network: string, prefixLength: number): BgpAggregationPolicy {
-    const selects = (map: string): RouteTest => (component, length, asPath, communities) => this.judge(map, { network: component, prefixLength: length, asPath, communities }) !== null;
     return {
       asSet, summaryOnly,
-      ...(suppressMap === undefined ? {} : { suppresses: selects(suppressMap) }), ...(advertiseMap === undefined ? {} : { contributes: selects(advertiseMap) }),
+      ...(suppressMap === undefined ? {} : { suppresses: this.selecting(suppressMap) }), ...(advertiseMap === undefined ? {} : { contributes: this.selecting(advertiseMap) }),
       ...(attributeMap === undefined ? {} : { attributes: this.judge(attributeMap, { network, prefixLength }) ?? {} }),
     };
   }
@@ -487,7 +499,6 @@ export class FirewallBgp {
   private accept(socket: TcpSocket): void {
     const egress = this.linkTo(socket.remoteIp);
     if (!this.mayReach(socket.remoteIp)) { socket.close(); return; }
-    socket.ttl = this.hopLimitTo(socket.remoteIp) ?? socket.ttl;
     this.engine?.acceptInbound({
       neighborIp: socket.remoteIp,
       localIp: egress?.localIp ?? socket.localIp,
@@ -510,8 +521,17 @@ export class FirewallBgp {
     return !peer.connectedOnly && this.deps.nextHopTowards(neighborIp)?.route?.mask !== '0.0.0.0';
   }
 
+  private segmentShapeOf(neighborIp: string): TcpPeerShape {
+    const hops = this.external(neighborIp)?.securityHops;
+    return {
+      ttl: this.hopLimitTo(neighborIp), ttlFloor: hops === undefined ? TtlFloor.NONE : TtlFloor.of(TimeToLive.MAX - hops),
+      discoversPathMtu: this.config.neighbours.find(({ ip }) => ip === neighborIp)?.discoversPathMtu !== false,
+    };
+  }
+
   private hopLimitTo(neighborIp: string): TimeToLive | undefined {
     const peer = this.external(neighborIp);
+    if (peer?.securityHops !== undefined) return new TimeToLive(TimeToLive.MAX);
     return peer?.connectedOnly === undefined ? undefined : new TimeToLive(peer.hopLimit ?? DIRECTLY_CONNECTED_TTL);
   }
 
@@ -519,7 +539,7 @@ export class FirewallBgp {
     const egress = this.linkTo(neighborIp);
     if (!egress || !this.mayReach(neighborIp)) return null;
 
-    const socket = this.deps.tcp().connect(neighborIp, BGP_PORT, { ttl: this.hopLimitTo(neighborIp) });
+    const socket = this.deps.tcp().connect(neighborIp, BGP_PORT, this.segmentShapeOf(neighborIp));
     if (!socket || socket.state !== 'established') { socket?.close(); return null; }
 
     return {

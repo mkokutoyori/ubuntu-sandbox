@@ -1,6 +1,8 @@
 import type { BgpPrefixLimit } from '@/network/bgp/BGPEngine';
 import { BGP_DEFAULTS, type BgpAggregation, type BgpAggregationSettings, type BgpConfiguration, type BgpIpv6Aggregation, type NamedRouteFilter } from '../../../routing/DynamicRoutingTypes';
 import type { AsaRoutedNetwork } from './AsaEigrpState';
+import type { BgpConnectionMode, BgpLocalAs } from '@/network/bgp/neighborOptions';
+import { BGP_GRACEFUL_RESTART_DEFAULTS } from '@/network/bgp/BGPEngine';
 import { matchWords, routeMapWords, routeTypesMatched, type AsaOspfMatchable } from './AsaOspfState';
 import { redistributedSource, type AsaRunningRouters } from './redistributedSource';
 
@@ -27,6 +29,10 @@ export interface AsaBgpDistribution {
 
 export type AsaBgpSelection = 'alwaysCompareMed' | 'missingMedIsWorst' | 'comparesRouterId' | 'deterministicMed';
 
+export interface AsaBgpLocalAs { readonly asn: number; readonly how: '' | 'no-prepend' | 'no-prepend replace-as' | 'no-prepend replace-as dual-as' }
+
+export interface AsaBgpConditional { readonly advertiseMap: string; readonly kind: 'exist-map' | 'non-exist-map'; readonly watchedMap: string; readonly checksAllPaths: boolean }
+
 export interface AsaBgpNeighbor {
   readonly remoteAs: number;
   activated: boolean;
@@ -42,6 +48,15 @@ export interface AsaBgpNeighbor {
   originatesDefault?: { readonly routeMap?: string };
   sendsCommunities?: true;
   hidesPrivateAs?: 'all' | 'all replace-as' | '';
+  localAs?: AsaBgpLocalAs;
+  conditional?: AsaBgpConditional;
+  advertisementInterval?: number;
+  ignoresAttachment?: true;
+  securityHops?: number;
+  connectionMode?: BgpConnectionMode;
+  ignoresPathMtu?: true;
+  version?: 4;
+  gracefulRestart?: 'enabled' | 'disabled';
   readonly filters: Partial<Record<`${AsaBgpFilter} ${'in' | 'out'}`, string>>;
 }
 
@@ -67,6 +82,7 @@ export class AsaBgpProcess {
   routerId?: string;
   logsNeighbors = true;
   fastFallover = true;
+  gracefulRestart?: { restartSec?: number; stalePathSec?: number };
   localPreference?: number;
   timers?: AsaBgpTimers;
   servesIpv4 = false;
@@ -100,6 +116,19 @@ export function bgpAccessLists({ distributions, neighbors }: AsaBgpProcess): rea
     .filter((acl): acl is string => acl !== undefined);
 }
 
+const EXTERNAL_ADVERTISEMENT_SEC = 30;
+
+function localAsOf({ localAs }: AsaBgpNeighbor): BgpLocalAs | undefined {
+  if (localAs === undefined) return undefined;
+  const { asn, how } = localAs;
+  return { asn, prependsInbound: how === '', replacesOwn: how.includes('replace-as'), alsoOwn: how.includes('dual-as') };
+}
+
+const requiresAttachment = ({ multihop, securityHops, ignoresAttachment }: AsaBgpNeighbor): boolean =>
+  ignoresAttachment !== true && (multihop === undefined || multihop === 1) && (securityHops === undefined || securityHops === 1);
+
+export const advertisementIntervalOf = ({ advertisementInterval, remoteAs }: AsaBgpNeighbor, asn: number): number => advertisementInterval ?? (remoteAs === asn ? 0 : EXTERNAL_ADVERTISEMENT_SEC);
+
 const REFERENCE_TIMERS: AsaBgpTimers = { keepaliveSec: 60, holdSec: 180 };
 
 export function bgpConfigurationOf(process: AsaBgpProcess, running: AsaRunningRouters, filters: AsaRouteFilters): BgpConfiguration {
@@ -116,6 +145,10 @@ export function bgpConfigurationOf(process: AsaBgpProcess, running: AsaRunningRo
     routerId: process.routerId ?? '',
     defaultLocalPreference: process.localPreference,
     fastExternalFailover: process.fastFallover,
+    ...(process.gracefulRestart === undefined ? {} : { gracefulRestart: {
+      ...BGP_GRACEFUL_RESTART_DEFAULTS, ...(process.gracefulRestart.restartSec === undefined ? {} : { restartTimeSec: process.gracefulRestart.restartSec }),
+      ...(process.gracefulRestart.stalePathSec === undefined ? {} : { stalePathTimeSec: process.gracefulRestart.stalePathSec }),
+    } }),
     originatesDefault: process.originatesDefault,
     distance: process.distance,
     networks: process.networks.map(({ network, mask }) => ({ prefix: network, mask, routeMap: process.networkMaps.get(networkKey({ network, mask })) })),
@@ -145,7 +178,12 @@ export function bgpConfigurationOf(process: AsaBgpProcess, running: AsaRunningRo
         prefixListIn: neighbor.filters['prefix-list in'], prefixListOut: neighbor.filters['prefix-list out'],
         asPathListIn: neighbor.filters['filter-list in'], asPathListOut: neighbor.filters['filter-list out'],
         distributeIn: filtered(neighbor.filters['distribute-list in']), distributeOut: filtered(neighbor.filters['distribute-list out']),
-        password: neighbor.password, nextHopSelf: neighbor.nextHopSelf === true, connectedOnly: neighbor.multihop === undefined,
+        password: neighbor.password, nextHopSelf: neighbor.nextHopSelf === true, connectedOnly: requiresAttachment(neighbor),
+        advertisementIntervalSec: advertisementIntervalOf(neighbor, process.asn), localAs: localAsOf(neighbor), securityHops: neighbor.securityHops, connectionMode: neighbor.connectionMode,
+        discoversPathMtu: neighbor.ignoresPathMtu !== true, gracefulRestart: neighbor.gracefulRestart === undefined ? undefined : neighbor.gracefulRestart === 'enabled',
+        conditional: neighbor.conditional === undefined ? undefined : {
+          advertiseMap: neighbor.conditional.advertiseMap, watchedMap: neighbor.conditional.watchedMap, whenMissing: neighbor.conditional.kind === 'non-exist-map', everyPath: neighbor.conditional.checksAllPaths,
+        },
         hopLimit: neighbor.multihop === undefined ? undefined : neighbor.multihop === true ? LONGEST_MULTIHOP : neighbor.multihop,
         prefixLimit: neighbor.prefixLimit, originatesDefault: neighbor.originatesDefault, sendsCommunities: neighbor.sendsCommunities === true,
         hidesPrivateAs: neighbor.hidesPrivateAs === undefined ? undefined : HIDDEN_AS[neighbor.hidesPrivateAs],
@@ -192,6 +230,15 @@ function neighborLines([ip, neighbor]: readonly [string, AsaBgpNeighbor]): strin
     ...(neighbor.hidesPrivateAs === undefined ? [] : [`${lead} remove-private-as${neighbor.hidesPrivateAs === '' ? '' : ` ${neighbor.hidesPrivateAs}`}`]),
     ...(neighbor.prefixLimit === undefined ? [] : [`${lead} maximum-prefix ${prefixLimitWords(neighbor.prefixLimit)}`]),
     ...(neighbor.weight === undefined ? [] : [`${lead} weight ${neighbor.weight}`]),
+    ...(neighbor.localAs === undefined ? [] : [`${lead} local-as ${neighbor.localAs.asn}${neighbor.localAs.how === '' ? '' : ` ${neighbor.localAs.how}`}`]),
+    ...(neighbor.conditional === undefined ? [] : [`${lead} advertise-map ${neighbor.conditional.advertiseMap} ${neighbor.conditional.kind} ${neighbor.conditional.watchedMap}${neighbor.conditional.checksAllPaths ? ' check-all-paths' : ''}`]),
+    ...(neighbor.advertisementInterval === undefined ? [] : [`${lead} advertisement-interval ${neighbor.advertisementInterval}`]),
+    ...(neighbor.ignoresAttachment === undefined ? [] : [`${lead} disable-connected-check`]),
+    ...(neighbor.securityHops === undefined ? [] : [`${lead} ttl-security hops ${neighbor.securityHops}`]),
+    ...(neighbor.connectionMode === undefined ? [] : [`${lead} transport connection-mode ${neighbor.connectionMode}`]),
+    ...(neighbor.ignoresPathMtu === undefined ? [] : [`${lead} transport path-mtu-discovery disable`]),
+    ...(neighbor.version === undefined ? [] : [`${lead} version ${neighbor.version}`]),
+    ...(neighbor.gracefulRestart === undefined ? [] : [`${lead} ha-mode graceful-restart${neighbor.gracefulRestart === 'disabled' ? ' disable' : ''}`]),
     ...(neighbor.fallsOver === undefined ? [] : [`${lead} fall-over bfd`]),
     ...Object.entries(neighbor.filters).map(([key, name]) => `${lead} ${key.split(' ')[0]} ${name} ${key.split(' ')[1]}`),
   ];
@@ -232,6 +279,14 @@ function ipv6FamilyLines({ neighbors, networks, aggregates, redistribute }: AsaB
 const redistributionLine = ([from, entry]: readonly [string, AsaBgpRedistribution]): string =>
   [`  redistribute ${from}`, ...matchWords(entry), ...(entry.metric === undefined ? [] : [`metric ${entry.metric}`]), ...routeMapWords(entry)].join(' ');
 
+function gracefulRestartLines({ gracefulRestart }: AsaBgpProcess): string[] {
+  if (gracefulRestart === undefined) return [];
+  const { restartSec, stalePathSec } = gracefulRestart;
+  return [
+    ' bgp graceful-restart', ...(restartSec === undefined ? [] : [` bgp graceful-restart restart-time ${restartSec}`]), ...(stalePathSec === undefined ? [] : [` bgp graceful-restart stalepath-time ${stalePathSec}`]),
+  ];
+}
+
 export function bgpRouterLines(process: AsaBgpProcess): string[] {
   return [
     `router bgp ${process.asn}`,
@@ -242,6 +297,7 @@ export function bgpRouterLines(process: AsaBgpProcess): string[] {
     ...(process.enforcesFirstAs ? [] : [' no bgp enforce-first-as']),
     ...(process.longestAsPath === undefined ? [] : [` bgp maxas-limit ${process.longestAsPath}`]),
     ...(process.fastFallover ? [] : [' no bgp fast-external-fallover']),
+    ...gracefulRestartLines(process),
     ...(process.timers === undefined ? [] : [` timers bgp ${timerWords(process.timers)}`]),
     ...(process.servesIpv4 ? addressFamilyLines(process) : []),
     ...(process.ipv6 === undefined ? [] : ipv6FamilyLines(process.ipv6)),
