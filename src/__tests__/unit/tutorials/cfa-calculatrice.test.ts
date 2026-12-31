@@ -280,6 +280,62 @@ describe('the other worksheets', () => {
   });
 });
 
+interface Plan { readonly amount: number; readonly rate: number; readonly years: number; readonly perYear: number }
+interface YearRow { readonly year: number; readonly simple: number; readonly compound: number; readonly continuous: number }
+
+describe('the interest curves of chapter 3', () => {
+  const { InterestCurves: curves } = runInThisContext(`(() => { ${script('interest')}\nreturn { InterestCurves }; })()`) as {
+    InterestCurves: {
+      readonly PER_YEAR: readonly number[];
+      readonly EXAMPLES: readonly (Plan & { readonly title: string })[];
+      rowsOf(plan: Plan): readonly YearRow[];
+      doubling(plan: Plan): { readonly rule: number; readonly exact: number };
+      keysFor(plan: Plan): string;
+      ticks(highest: number, wanted: number): readonly number[];
+    };
+  };
+  const last = (plan: Plan) => curves.rowsOf(plan).at(-1)!;
+  const chapter = chapterText(3);
+
+  it('gives the sums the chapter prints', () => {
+    const forty = last({ amount: 100, rate: 5, years: 40, perYear: 1 });
+    expect(forty.simple).toBeCloseTo(300, 9);
+    expect(chapter).toContain(`${forty.compound.toFixed(0)} euros`);
+    const twelve = (perYear: number) => last({ amount: 100, rate: 12, years: 1, perYear });
+    for (const perYear of curves.PER_YEAR) expect(chapter).toContain(`${perYear} fois par an : ${twelve(perYear).compound.toFixed(4)}`);
+    expect(chapter).toContain(`en continu   : ${twelve(1).continuous.toFixed(4)}`);
+  });
+
+  it('doubles at 6 % when the chapter says so, and agrees with its rule of 72', () => {
+    const { rule, exact } = curves.doubling({ amount: 100, rate: 6, years: 12, perYear: 1 });
+    expect(rule).toBe(12);
+    expect(chapter).toContain(`${exact.toFixed(1).replace('.', ',')} ans`);
+  });
+
+  it('starts every curve from the sum, and keeps simple below compound below continuous', () => {
+    for (const perYear of curves.PER_YEAR) {
+      const [first, second, ...others] = curves.rowsOf({ amount: 250, rate: 7.5, years: 50, perYear });
+      expect([first.simple, first.compound, first.continuous]).toEqual([250, 250, 250]);
+      expect(second.compound).toBeGreaterThanOrEqual(second.simple - 1e-9);
+      for (const row of others) {
+        expect(row.compound).toBeGreaterThan(row.simple);
+        expect(row.continuous).toBeGreaterThan(row.compound);
+      }
+    }
+  });
+
+  it('shows keys that give the compound sum on the calculator', () => {
+    const plans = [...curves.EXAMPLES, ...curves.PER_YEAR.map((perYear) => ({ amount: 1234.5, rate: 0.5, years: 50, perYear }))];
+    for (const plan of plans) expect(value(curves.keysFor(plan))).toBeCloseTo(last(plan).compound, 4);
+  });
+
+  it('spaces the ticks of an axis on round numbers, from zero to no more than the highest value', () => {
+    expect(curves.ticks(738.9, 5)).toEqual([0, 200, 400, 600]);
+    expect(curves.ticks(40, 8)).toEqual([0, 5, 10, 15, 20, 25, 30, 35, 40]);
+    expect(curves.ticks(1, 8).at(-1)).toBeCloseTo(1, 9);
+  });
+});
+
 describe('the page', () => {
   it('stands alone, without a network resource, a comment or an evaluation of text', () => {
     expect(page).not.toMatch(/https?:|<link|\ssrc=|@import|url\(/);

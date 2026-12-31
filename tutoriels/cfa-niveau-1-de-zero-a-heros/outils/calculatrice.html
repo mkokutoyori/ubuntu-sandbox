@@ -9,17 +9,20 @@
   color-scheme: light dark;
   --page: #f4f3ef; --panel: #ffffff; --text: #1d2126; --muted: #5a626c; --line: #d9d8d2;
   --accent: #1f5f99; --accent-text: #ffffff; --good: #1b6e3c; --bad: #a83226; --chip: #eceae4; --next: #ffd84d;
+  --simple: #257de0; --compound: #f47230; --continuous: #00b894;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --page: #15181c; --panel: #1f2329; --text: #e8eaed; --muted: #a5adb8; --line: #363c45;
     --accent: #8cc1f2; --accent-text: #10202f; --good: #7ed39c; --bad: #ff9d90; --chip: #2d333b;
+  --simple: #338ced; --compound: #e76624; --continuous: #00a888;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
   --page: #15181c; --panel: #1f2329; --text: #e8eaed; --muted: #a5adb8; --line: #363c45;
   --accent: #8cc1f2; --accent-text: #10202f; --good: #7ed39c; --bad: #ff9d90; --chip: #2d333b;
+  --simple: #338ced; --compound: #e76624; --continuous: #00a888;
 }
 :root[data-theme="light"] { color-scheme: light; }
 * { box-sizing: border-box; }
@@ -90,9 +93,35 @@ summary { cursor: pointer; font-weight: 600; }
 .shortcuts { width: 100%; border-collapse: collapse; }
 .shortcuts td, .shortcuts th { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; font-weight: 400; }
 kbd { background: var(--chip); border: 1px solid var(--line); border-radius: 5px; padding: 1px 7px; font: inherit; font-size: .9rem; }
+.fields { display: grid; gap: 10px; margin: 12px 0; }
+.fields label { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) 5em; gap: 10px; align-items: center; }
+.fields input, .fields select { font: inherit; color: inherit; accent-color: var(--accent); width: 100%; min-width: 0; margin: 0; }
+.fields input[type="number"], .fields select { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+.fields output { text-align: right; white-space: nowrap; }
+.chart { display: block; width: 100%; height: 260px; touch-action: pan-y; cursor: crosshair; }
+.chart text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .cursor { stroke: var(--muted); stroke-width: 1; }
+.chart .curve { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .dot { stroke: var(--panel); stroke-width: 2; }
+.figures { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; margin: 8px 0 12px; }
+.figures caption { text-align: left; font-weight: 600; padding: 4px 0; }
+.figures th, .figures td { padding: 5px 0 5px 10px; border-bottom: 1px solid var(--line); text-align: right; font-weight: 400; }
+.figures th:first-child { text-align: left; padding-left: 0; }
+.figures thead th { color: var(--muted); font-size: .85rem; }
+.figures .amount { font-weight: 600; }
+.figures td { white-space: nowrap; }
+.line-key { display: inline-block; width: 16px; height: 3px; border-radius: 2px; margin-right: 8px; vertical-align: middle; }
+.scroll { max-height: 320px; overflow: auto; }
 @media (max-width: 350px) {
   .second { font-size: .62rem; }
   .key.long { font-size: .74rem; }
+}
+@media (max-width: 480px) {
+  .fields label { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
+  .fields label > :first-child { grid-column: 1 / -1; }
+  .figures th, .figures td { padding-left: 6px; }
+  .line-key { width: 10px; margin-right: 5px; }
 }
 @media (max-width: 760px) {
   header { padding: 12px 14px 4px; align-items: center; }
@@ -122,6 +151,7 @@ kbd { background: var(--chip); border: 1px solid var(--line); border-radius: 5px
   <section class="panel" aria-label="Outils">
     <div class="menu" id="menu" role="tablist" aria-label="Outils"></div>
     <div class="tool" id="tool" role="tabpanel" tabindex="0"></div>
+    <template id="drawing"><svg class="chart"></svg></template>
   </section>
 </main>
 <script id="engine">
@@ -1420,6 +1450,46 @@ function matchesBook(exercise, display) {
   return !display.error && Math.abs(display.value - exercise.expected) <= 0.5 * 10 ** -exercise.decimals * (1 + 1e-9);
 }
 </script>
+<script id="interest">
+const InterestCurves = (() => {
+  'use strict';
+  const LIMITS = { amount: [1, 1000000], rate: [0.5, 15], years: [1, 50] };
+  const PER_YEAR = [1, 2, 4, 12, 365];
+  const EXAMPLES = [
+    { title: '100 € à 5 % pendant 40 ans', amount: 100, rate: 5, years: 40, perYear: 1 },
+    { title: '12 % versés chaque mois, un an', amount: 100, rate: 12, years: 1, perYear: 12 },
+    { title: 'Doubler à 6 % (règle de 72)', amount: 100, rate: 6, years: 12, perYear: 1 },
+  ];
+
+  const simple = ({ amount, rate }, year) => amount * (1 + (rate / 100) * year);
+  const compound = ({ amount, rate, perYear }, year) => amount * (1 + rate / 100 / perYear) ** (perYear * year);
+  const continuous = ({ amount, rate }, year) => amount * Math.exp((rate / 100) * year);
+
+  function rowsOf(plan) {
+    return Array.from({ length: plan.years + 1 }, (_, year) => ({
+      year, simple: simple(plan, year), compound: compound(plan, year), continuous: continuous(plan, year),
+    }));
+  }
+
+  function doubling({ rate, perYear }) {
+    return { rule: 72 / rate, exact: Math.log(2) / (perYear * Math.log(1 + rate / 100 / perYear)) };
+  }
+
+  function keysFor({ amount, rate, years, perYear }) {
+    const periodRate = perYear === 1 ? `${rate}` : `${rate} ÷ ${perYear} =`;
+    return `2nd CLR_TVM ${years * perYear} N ${periodRate} I/Y ${amount} +/− PV 0 PMT CPT FV`.replace(/\./g, ',');
+  }
+
+  function ticks(highest, wanted) {
+    const rough = highest / wanted;
+    const power = 10 ** Math.floor(Math.log10(rough));
+    const step = [1, 2, 5, 10].map((factor) => factor * power).find((size) => size >= rough * 0.999999);
+    return Array.from({ length: Math.floor(highest / step + 1e-9) + 1 }, (_, index) => index * step);
+  }
+
+  return { LIMITS, PER_YEAR, EXAMPLES, rowsOf, doubling, keysFor, ticks };
+})();
+</script>
 <script id="view">
 (() => {
   'use strict';
@@ -1607,6 +1677,7 @@ function matchesBook(exercise, display) {
 
   function handleKeyboard(event) {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.target.closest?.('input, select')) return;
     const inTools = event.target.closest?.('.panel');
     const onControl = event.target.closest?.('button, summary, input, select, textarea');
     if (event.key === 'Enter' && onControl) return;
@@ -1825,8 +1896,205 @@ function matchesBook(exercise, display) {
     );
   }
 
+  const CURVES = [
+    { id: 'simple', name: 'Simples' },
+    { id: 'compound', name: 'Composés' },
+    { id: 'continuous', name: 'Continus' },
+  ];
+  const PAYMENT_NAMES = { 1: 'une fois par an', 2: 'tous les six mois', 4: 'chaque trimestre', 12: 'chaque mois', 365: 'chaque jour' };
+  const french = (value, digits = 0) => value.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const euros = (value) => `${french(value, 2)}\u00a0€`;
+  const yearsText = (count) => `${count} an${count > 1 ? 's' : ''}`;
+  let interestPlan = { ...InterestCurves.EXAMPLES[0] };
+
+  function mountInterest(root) {
+    const { LIMITS, PER_YEAR, EXAMPLES, rowsOf, doubling, keysFor, ticks } = InterestCurves;
+    const HEIGHT = 260;
+    const chart = byId('drawing').content.firstElementChild.cloneNode(true);
+    let readYear = null;
+    let place = null;
+
+    function shape(tag, attributes, text) {
+      const node = document.createElementNS(chart.namespaceURI, tag);
+      Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, value));
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    const bounded = (type, name, step) => element('input', { type, step, min: LIMITS[name][0], max: LIMITS[name][1] });
+    const amount = bounded('number', 'amount', 'any');
+    const rate = bounded('range', 'rate', '0.5');
+    const years = bounded('range', 'years', '1');
+    const perYear = element('select', {}, PER_YEAR.map((count) => element('option', { value: String(count), textContent: PAYMENT_NAMES[count] })));
+    const rateText = element('output');
+    const yearsShown = element('output');
+    const field = (name, control, shown) => element('label', {}, [element('span', { textContent: name }), control, shown]);
+
+    const caption = element('caption');
+    const summaryBody = element('tbody');
+    const lesson = element('p');
+    const double = element('p');
+    const keys = element('ol', { className: 'steps' });
+    const yearBody = element('tbody');
+    const heads = (names) => element('thead', {}, [element('tr', {}, names.map((name) => element('th', { textContent: name, attributes: { scope: 'col' } })))]);
+    const lineKey = (id) => element('span', { className: 'line-key', attributes: { style: `background: var(--${id})`, 'aria-hidden': 'true' } });
+
+    function showYear() {
+      const rows = rowsOf(interestPlan);
+      const year = Math.min(readYear ?? interestPlan.years, interestPlan.years);
+      const row = rows[year];
+      caption.textContent = `Au bout de ${yearsText(year)}`;
+      summaryBody.replaceChildren(...CURVES.map(({ id, name }) => element('tr', {}, [
+        element('th', { attributes: { scope: 'row' } }, [lineKey(id), name]),
+        element('td', { className: 'amount', textContent: euros(row[id]) }),
+        element('td', { textContent: euros(row[id] - interestPlan.amount) }),
+      ])));
+      chart.setAttribute('aria-valuemax', interestPlan.years);
+      chart.setAttribute('aria-valuenow', year);
+      chart.setAttribute('aria-valuetext', `${yearsText(year)} : ${CURVES.map(({ id, name }) => `${name.toLowerCase()} ${euros(row[id])}`).join(', ')}`);
+      chart.querySelectorAll('.cursor, .dot').forEach((node) => node.remove());
+      if (!place) return;
+      chart.append(
+        shape('line', { class: 'cursor', x1: place.x(year), x2: place.x(year), y1: place.top, y2: place.bottom }),
+        ...[...CURVES].reverse().map(({ id }) => shape('circle', { class: 'dot', cx: place.x(year), cy: place.y(row[id]), r: 5, style: `fill: var(--${id})` })),
+      );
+    }
+
+    function drawChart() {
+      const width = Math.round(chart.getBoundingClientRect().width);
+      if (!width) return;
+      const rows = rowsOf(interestPlan);
+      const highest = Math.max(...rows.map((row) => row.continuous));
+      const amounts = ticks(highest, 5);
+      const labels = amounts.map((value) => french(value, amounts[1] < 1 ? 1 : 0));
+      const left = 14 + 7 * Math.max(...labels.map((label) => label.length));
+      const [right, top, bottom] = [width - 14, 22, HEIGHT - 40];
+      place = {
+        top, bottom, left, right,
+        x: (year) => left + ((right - left) * year) / interestPlan.years,
+        y: (value) => bottom - ((bottom - top) * value) / highest,
+      };
+      const steps = ticks(interestPlan.years, width < 420 ? 5 : 8).filter(Number.isInteger);
+      chart.setAttribute('viewBox', `0 0 ${width} ${HEIGHT}`);
+      chart.replaceChildren(
+        shape('text', { x: 0, y: 11 }, 'Euros'),
+        shape('text', { x: right, y: HEIGHT - 4, 'text-anchor': 'end' }, 'Années'),
+        ...amounts.flatMap((value, index) => [
+          shape('line', { class: 'grid', x1: left, x2: right, y1: place.y(value), y2: place.y(value) }),
+          shape('text', { x: left - 8, y: place.y(value) + 4, 'text-anchor': 'end' }, labels[index]),
+        ]),
+        ...steps.map((year) => shape('text', { x: place.x(year), y: bottom + 18, 'text-anchor': 'middle' }, String(year))),
+        ...[...CURVES].reverse().map(({ id }) => shape('polyline', {
+          class: 'curve', style: `stroke: var(--${id})`, points: rows.map((row) => `${place.x(row.year)},${place.y(row[id])}`).join(' '),
+        })),
+      );
+      showYear();
+    }
+
+    function explain() {
+      const { amount: start, rate: percent, years: count, perYear: payments } = interestPlan;
+      const last = rowsOf(interestPlan).at(-1);
+      lesson.textContent = `Avec des intérêts simples, la somme gagne ${euros((start * percent) / 100)} par an, toujours calculés sur les ${euros(start)} du départ. `
+        + `Avec des intérêts composés, versés ${PAYMENT_NAMES[payments]}, les intérêts en produisent d'autres\u00a0: ${euros(last.compound - last.simple)} de plus au bout de ${yearsText(count)}. `
+        + `La courbe continue est la limite\u00a0: versés à chaque instant, les intérêts ajouteraient ${euros(last.continuous - last.compound)}, et jamais davantage.`;
+      const { rule, exact } = doubling(interestPlan);
+      double.textContent = `Avec les intérêts composés, la somme double en ${french(exact, 1)}\u00a0ans. La règle de 72 donne 72 ÷ ${french(percent, percent % 1 ? 1 : 0)} = ${french(rule, 1)}\u00a0ans.`;
+      keys.replaceChildren(...keysFor(interestPlan).split(' ').map((token) => element('li', { textContent: token.replace('_', ' ')})));
+      yearBody.replaceChildren(...rowsOf(interestPlan).map((row) => element('tr', {}, [
+        element('th', { textContent: String(row.year), attributes: { scope: 'row' } }), ...CURVES.map(({ id }) => element('td', { textContent: euros(row[id]) })),
+      ])));
+    }
+
+    function refresh() {
+      rate.value = String(interestPlan.rate);
+      years.value = String(interestPlan.years);
+      perYear.value = String(interestPlan.perYear);
+      rateText.textContent = `${french(interestPlan.rate, 1)} %`;
+      yearsShown.textContent = yearsText(interestPlan.years);
+      explain();
+      drawChart();
+    }
+
+    function change(part) {
+      interestPlan = { ...interestPlan, ...part };
+      readYear = null;
+      refresh();
+    }
+
+    amount.addEventListener('input', () => {
+      const valid = amount.value !== '' && amount.checkValidity();
+      amount.setAttribute('aria-invalid', String(!valid));
+      if (valid) change({ amount: Number(amount.value) });
+    });
+    amount.addEventListener('change', () => {
+      amount.value = String(interestPlan.amount);
+      amount.removeAttribute('aria-invalid');
+    });
+    rate.addEventListener('input', () => change({ rate: Number(rate.value) }));
+    years.addEventListener('input', () => change({ years: Number(years.value) }));
+    perYear.addEventListener('change', () => change({ perYear: Number(perYear.value) }));
+
+    function follow(event) {
+      if (!place) return;
+      const share = (event.clientX - chart.getBoundingClientRect().left - place.left) / (place.right - place.left);
+      readYear = Math.round(Math.min(1, Math.max(0, share)) * interestPlan.years);
+      showYear();
+    }
+    chart.addEventListener('pointermove', follow);
+    chart.addEventListener('pointerdown', follow);
+    chart.addEventListener('pointerleave', (event) => {
+      if (event.pointerType !== 'mouse') return;
+      readYear = null;
+      showYear();
+    });
+    chart.addEventListener('keydown', (event) => {
+      const current = readYear ?? interestPlan.years;
+      const target = { ArrowLeft: current - 1, ArrowDown: current - 1, ArrowRight: current + 1, ArrowUp: current + 1, Home: 0, End: interestPlan.years }[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      readYear = Math.min(interestPlan.years, Math.max(0, target));
+      showYear();
+    });
+    Object.entries({ role: 'slider', tabindex: '0', 'aria-label': 'Année lue sur la courbe', 'aria-valuemin': '0' }).forEach(([name, value]) => chart.setAttribute(name, value));
+
+    amount.value = String(interestPlan.amount);
+    root.replaceChildren(
+      element('h2', { textContent: 'Trois façons de faire grandir une somme' }),
+      element('p', { className: 'note', textContent: 'Chapitre 3. Changez un réglage, puis passez sur la courbe pour lire une année.' }),
+      element('div', { className: 'actions' }, EXAMPLES.map((example) => {
+        const button = element('button', { type: 'button', textContent: example.title });
+        button.addEventListener('click', () => {
+          amount.value = String(example.amount);
+          amount.removeAttribute('aria-invalid');
+          change(example);
+        });
+        return button;
+      })),
+      element('div', { className: 'fields' }, [
+        field('Somme placée', amount, element('output', { textContent: 'euros' })),
+        field('Taux par an', rate, rateText), field('Durée', years, yearsShown),
+        field('Intérêts versés', perYear, element('span')),
+      ]),
+      chart,
+      element('table', { className: 'figures' }, [caption, heads(['Intérêts', 'Somme', 'Intérêts gagnés']), summaryBody]),
+      lesson, double,
+      element('h3', { textContent: 'Le résultat composé, sur la calculatrice' }),
+      keys,
+      element('p', { className: 'note', textContent: 'Avec les réglages du chapitre 3 (un paiement par an, mode AOS). La durée et le taux comptent en périodes\u00a0: pour des versements mensuels, des mois et un taux par mois.' }),
+      element('details', {}, [
+        element('summary', { textContent: 'Voir les chiffres année par année' }),
+        element('div', { className: 'scroll' }, [element('table', { className: 'figures' }, [heads(['Année', ...CURVES.map(({ name }) => name)]), yearBody])]),
+      ]),
+    );
+    refresh();
+    const watcher = new ResizeObserver(drawChart);
+    watcher.observe(root);
+    return () => watcher.disconnect();
+  }
+
   const tools = [
     { id: 'exercises', title: 'Exercices du livre', mount: (root) => { mountExerciseList(root); return stopExercise; } },
+    { id: 'interest', title: 'Intérêts', mount: mountInterest },
     { id: 'journal', title: 'Journal', mount: mountJournal },
     { id: 'shortcuts', title: 'Raccourcis clavier', mount: mountShortcuts },
   ];
