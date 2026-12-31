@@ -35,6 +35,7 @@
  *   - SNMP-ready performance counters
  */
 
+import { ipv6TcpHost } from './router/ipv6TcpHost';
 import type { ReverseRoute } from '../ipsec/ReverseRoute';
 import type { SecretVault } from '../core/secrets/SecretVault';
 import { ADMINISTRATIVE_DISTANCE } from '../core/constants';
@@ -815,18 +816,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       },
       resolveRoute: (targetIp: string) => this.resolveRouteForHost(targetIp),
       pathMtu: (remoteIp: string, linkMtu: number) => Math.min(linkMtu, this.ipsecEngine?.tunnelMtuTowards(remoteIp) ?? linkMtu),
-      resolveRoute6: (targetIp: string) => {
-        const path = this.ipv6Engine.resolvePath(new IPv6Address(targetIp));
-        return path ? { iface: path.iface, nextHopIp: path.nextHopIP.toString() } : null;
-      },
-      localAddress6: (iface: string, remoteIp: string) => {
-        const port = this.getPort(iface);
-        if (!port) return null;
-        const src = selectIpv6SourceAddress(port, new IPv6Address(remoteIp));
-        return src ? src.withScopeId(null).toString() : null;
-      },
-      sendIpv6FrameNdpAware: (iface: string, pkt: IPv6Packet, nextHopIP: IPv6Address) =>
-        this.ipv6Engine.sendFrameNdpAware(iface, pkt, nextHopIP),
+      ...ipv6TcpHost(() => this.ipv6Engine, (iface) => this.getPort(iface)),
       defaultTtl: (family: string) => family === 'ipv6' ? undefined : this.defaultTTL,
     };
     this.tcpv2 = new TcpStack(tcpHost, () => this.getBus(),

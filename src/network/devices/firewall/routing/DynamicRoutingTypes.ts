@@ -360,6 +360,7 @@ export interface BgpAggregation extends RoutedPrefix {
 }
 
 export interface BgpNeighbour {
+  readonly ipv6?: boolean;
   readonly ip: string;
   readonly remoteAs: number;
   readonly weight?: number;
@@ -424,7 +425,13 @@ export interface BgpNetwork extends DynamicNetwork {
   readonly importCheck: boolean;
 }
 
+export interface BgpIpv6Family {
+  readonly networks: readonly (Ospf6Prefix & { readonly routeMap?: string })[];
+  readonly redistribute: readonly { readonly source: string; readonly processId?: number; readonly match?: readonly string[]; readonly metric?: number }[];
+}
+
 export interface BgpConfiguration {
+  readonly ipv6?: BgpIpv6Family;
   readonly dampening?: {
     readonly suppressLimit: number;
     readonly reuseLimit: number;

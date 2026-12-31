@@ -1,13 +1,14 @@
 import type { AsaArgs } from '@/cli/vendors/asa/asaCommandSpec';
 import type { AsaBgpHost, AsaBgpNeighborSetting, AsaBgpSwitch } from '@/cli/vendors/asa/asaBgpFamily';
-import { classfulMask, isValidIPv4, networkAddress } from '@/network/core/ip';
+import { cidrPrefixLength, classfulMask, isValidIPv4, isValidIPv6, networkAddress } from '@/network/core/ip';
+import { IPv6Address } from '@/network/core/types';
 import type { BgpClearScope } from '../../../routing/FirewallBgp';
 import { WordCursor } from '../acl/WordCursor';
 import { showBgpNotActive } from '../../../../shells/cisco/CiscoShowCommands';
 import type { AsaBgpFilter } from '../routing/AsaBgpState';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
-import { AsaBgpProcess, networkKey, type AsaBgpNeighbor, type AsaBgpSelection, type AsaBgpTimers } from '../routing/AsaBgpState';
+import { AsaBgpIpv6Family, AsaBgpProcess, networkKey, type AsaBgpNeighbor, type AsaBgpSelection, type AsaBgpTimers } from '../routing/AsaBgpState';
 import { AsaBgpViews } from './AsaBgpViews';
 import { changeRedistribution, changeRoutedNetwork } from './AsaEigrpCommands';
 import { matchesTyped, NUMBERED_SOURCES, type AsaRoutingShell } from './AsaOspfCommands';
@@ -26,10 +27,16 @@ const timersNotice = ({ holdSec }: AsaBgpTimers): string => (holdSec > 0 && hold
 
 const PASSWORD = /^(?:[0-6] )?(?!\d)[^]{1,25}$/;
 
+function ipv6PrefixTyped(word: string): { readonly network: string; readonly prefixLength: number } | undefined {
+  const prefixLength = cidrPrefixLength(word, true);
+  return prefixLength === null ? undefined : { network: new IPv6Address(word.slice(0, word.lastIndexOf('/'))).getNetworkPrefix(prefixLength).toString(), prefixLength };
+}
+
 function scopeTyped(typed: string): BgpClearScope | undefined {
   if (typed === '*') return { kind: 'all' };
   if (typed === 'external') return { kind: 'external' };
   if (isValidIPv4(typed)) return { kind: 'ip', value: typed };
+  if (isValidIPv6(typed)) return { kind: 'ip', value: new IPv6Address(typed).toString() };
   return /^\d+$/.test(typed) ? { kind: 'as', value: typed } : undefined;
 }
 
@@ -44,6 +51,40 @@ export class AsaBgpCommands implements AsaBgpHost {
     const process = this.fw.dynamicRouting().state.bgp;
     if (process === undefined) throw new Error('no bgp process');
     return process;
+  }
+
+  private inIpv6 = false;
+
+  private family(): Pick<AsaBgpProcess, 'neighbors' | 'redistribute'> { return this.inIpv6 ? this.ipv6Family() : this.process(); }
+
+  private ipv6Family(): AsaBgpIpv6Family {
+    const process = this.process();
+    process.ipv6 ??= new AsaBgpIpv6Family();
+    return process.ipv6;
+  }
+
+  bgpIpv6Family(present: boolean): string {
+    const process = this.process();
+    if (present) {
+      this.ipv6Family();
+      this.inIpv6 = true;
+      this.shell.enter('config-router-bgp-af6');
+      return '';
+    }
+    if (process.ipv6 === undefined) return ASA_INVALID_INPUT;
+    process.ipv6 = undefined;
+    return this.settle();
+  }
+
+  bgpIpv6Network(typed: string, present: boolean): string {
+    const prefix = ipv6PrefixTyped(typed);
+    if (prefix === undefined) return ASA_INVALID_INPUT;
+    const { networks } = this.ipv6Family();
+    const at = networks.findIndex((held) => held.network === prefix.network && held.prefixLength === prefix.prefixLength);
+    if (!present && at < 0) return ASA_INVALID_INPUT;
+    if (at >= 0) networks.splice(at, 1);
+    if (present) networks.push(prefix);
+    return this.settle();
   }
 
   private settle(): string {
@@ -136,6 +177,7 @@ export class AsaBgpCommands implements AsaBgpHost {
     const process = this.process();
     if (present) {
       process.servesIpv4 = true;
+      this.inIpv6 = false;
       this.shell.enter('config-router-bgp-af');
       return '';
     }
@@ -158,9 +200,11 @@ export class AsaBgpCommands implements AsaBgpHost {
     return '';
   }
 
-  bgpNeighbor(ip: string, remoteAs: number, present: boolean): string {
-    if (ip === '') return ASA_INCOMPLETE;
-    const { neighbors } = this.process();
+  bgpNeighbor(typed: string, remoteAs: number, present: boolean): string {
+    if (typed === '') return ASA_INCOMPLETE;
+    const ip = this.peerTyped(typed);
+    if (ip === undefined) return ASA_INVALID_INPUT;
+    const { neighbors } = this.family();
     const held = neighbors.get(ip);
     if (!present) {
       if (held === undefined || (!Number.isNaN(remoteAs) && held.remoteAs !== remoteAs)) return ASA_INVALID_INPUT;
@@ -171,9 +215,15 @@ export class AsaBgpCommands implements AsaBgpHost {
     return this.settle();
   }
 
+  private peerTyped(typed: string): string | undefined {
+    if (!this.inIpv6) return typed;
+    const address = isValidIPv6(typed) ? new IPv6Address(typed) : undefined;
+    return address === undefined || address.isLinkLocal() ? undefined : address.toString();
+  }
+
   bgpNeighborSetting(ip: string, setting: AsaBgpNeighborSetting, args: AsaArgs, present: boolean): string {
     if (ip === '') return ASA_INCOMPLETE;
-    const neighbor = this.process().neighbors.get(ip);
+    const neighbor = this.family().neighbors.get(this.peerTyped(ip) ?? '');
     if (neighbor === undefined) return ASA_INVALID_INPUT;
     const timers = setting === 'timers' && present ? timersTyped(args) : undefined;
     if (timers !== undefined && minimumAboveHold(timers)) return MINIMUM_ABOVE_HOLD;
@@ -230,7 +280,7 @@ export class AsaBgpCommands implements AsaBgpHost {
   }
 
   bgpRedistribute(source: string, args: AsaArgs, present: boolean): string {
-    const { redistribute } = this.process();
+    const { redistribute } = this.family();
     const instance = args['source-pid'];
     if (NUMBERED_SOURCES.includes(source) && instance === undefined) return ASA_INCOMPLETE;
     return changeRedistribution(redistribute, instance === undefined ? source : `${source} ${instance}`, present, {
@@ -260,11 +310,36 @@ export class AsaBgpCommands implements AsaBgpHost {
     return process === undefined ? showBgpNotActive() : this.views.summary(process);
   }
 
+  showBgpIpv6(typed: string | undefined): string {
+    if (this.fw.dynamicRouting().state.bgp === undefined) return showBgpNotActive();
+    if (typed === undefined) return this.views.ipv6Table();
+    const prefix = ipv6PrefixTyped(typed);
+    return prefix === undefined ? ASA_INVALID_INPUT : this.views.ipv6Entry(prefix);
+  }
+
+  showBgpIpv6Summary(): string {
+    const process = this.fw.dynamicRouting().state.bgp;
+    return process === undefined ? showBgpNotActive() : this.views.ipv6Summary(process);
+  }
+
+  showBgpIpv6Neighbors(typed: string | undefined, routes: string | undefined): string {
+    const process = this.fw.dynamicRouting().state.bgp;
+    if (process === undefined) return showBgpNotActive();
+    const ip = typed === undefined || !isValidIPv6(typed) ? undefined : new IPv6Address(typed).toString();
+    if (typed !== undefined && (ip === undefined || process.ipv6?.neighbors.has(ip) !== true)) return ASA_INVALID_INPUT;
+    return routes === undefined ? this.views.ipv6Neighbors(process, ip) : this.views.ipv6NeighborRoutes(ip!, routes);
+  }
+
   clearBgp(typed: string, how: string | undefined): string {
     const bgp = this.fw.getRouting().getBgp();
-    const scope = scopeTyped(typed);
-    if (scope === undefined) return ASA_INVALID_INPUT;
+    const named = scopeTyped(typed);
+    if (named === undefined) return ASA_INVALID_INPUT;
     const words = WordCursor.of(how);
+    const family = named.kind === 'all' || named.kind === 'external' ? (['ipv4', 'ipv6'] as const).find((word) => words.accept(word)) : undefined;
+    if (family !== undefined) words.expect('unicast');
+    const narrowed = family === undefined || words.done() ? undefined : scopeTyped(words.peek()!);
+    if (narrowed !== undefined) words.take();
+    const scope = { ...narrowed ?? named, family };
     const soft = words.accept('soft');
     const direction = (['in', 'out'] as const).find((word) => words.accept(word));
     words.finish();

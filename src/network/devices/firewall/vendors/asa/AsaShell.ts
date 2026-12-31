@@ -81,7 +81,7 @@ export type AsaMode = 'exec' | 'privileged' | 'config' | 'config-if' | 'config-s
   | 'config-router-eigrp'
   | 'config-router-rip'
   | 'config-router-bgp'
-  | 'config-router-bgp-af'
+  | 'config-router-bgp-af' | 'config-router-bgp-af6'
   | 'config-cmap' | 'config-pmap' | 'config-pmap-c' | 'config-pmap-p'
   | 'config-ldap-attribute-map' | 'config-ca-trustpoint' | 'config-ikev1-policy' | 'config-ikev2-policy' | 'config-ipsec-proposal' | 'config-ipsec-profile' | 'config-tunnel-general' | 'config-tunnel-ipsec' | 'config-group-policy'
   | 'config-aaa-server-group' | 'config-aaa-server-host' | 'config-username' | 'config-sla-monitor' | 'config-sla-monitor-echo' | 'config-route-map' | 'config-applet' | 'config-router-ospf6' | 'config-keychain' | 'config-keychain-key';

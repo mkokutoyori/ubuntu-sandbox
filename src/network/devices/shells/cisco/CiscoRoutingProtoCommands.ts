@@ -7,6 +7,7 @@
  * projected by the show family. A lone device has no peers, so BGP
  * neighbours stay Idle and EIGRP shows 0 neighbours — the true state.
  */
+import { decryptType7 } from '@/crypto/passwords/ciscoType7';
 import { formatIosElapsed } from './iosElapsed';
 import { IPAddress, SubnetMask } from '../../../core/types';
 import { isValidIPv4 } from '../../../core/ip';
@@ -105,6 +106,14 @@ export function routerKeywordBelongsTo(keyword: string, proto: Proto): boolean {
 /** Refuse au caret un mot-clé qui n'appartient pas au protocole courant. */
 function requireProto(ctx: CiscoShellContext, keyword: string): void {
   if (!routerKeywordBelongsTo(keyword, curProto(ctx).proto)) throw new CliInvalidInput();
+}
+
+const NEIGHBOR_PASSWORD = /(?:^|\s)password\s/;
+
+function typedPassword(words: readonly string[]): string {
+  if (words.length < 2 || !/^[0-7]$/.test(words[0])) return words.join(' ');
+  const secret = words.slice(1).join(' ');
+  return words[0] === '7' ? decryptType7(secret) : secret;
 }
 
 const OFF_LINK_ATTRIBUTES: readonly string[] = ['ebgp-multihop', 'disable-connected-check'];
@@ -921,6 +930,10 @@ function buildRouterSubmodeOn(
         bgpEng().neighborTransportChanged(a[0]);
       } else if (a[1] === 'fall-over') {
         bn.fallsOverWithBfd = true;
+      } else if (a[1] === 'password') {
+        if (n) n.attrs = n.attrs.filter((line, at) => at === n.attrs.length - 1 || !NEIGHBOR_PASSWORD.test(line));
+        bn.password = typedPassword(a.slice(2));
+        bgpEng().neighborTransportChanged(a[0]);
       } else if (OFF_LINK_ATTRIBUTES.includes(a[1])) {
         bn.mayBeOffLink = true;
         bgpEng().neighborTransportChanged(a[0]);
@@ -1166,6 +1179,7 @@ function buildRouterSubmodeOn(
         proc.neighbors.delete(a[0]);
         proc.peerGroups.delete(a[0]);
         bgpEng().getConfig().neighbors.delete(a[0]);
+        bgpEng().neighborTransportChanged(a[0]);
       } else {
         const n = proc.neighbors.get(a[0]);
         if (n && a[1] === 'activate') n.activated = false;
@@ -1180,6 +1194,11 @@ function buildRouterSubmodeOn(
           if (n) n.attrs = n.attrs.filter((line) => !line.includes('fall-over'));
           engineNeighbour.fallsOverWithBfd = false;
           bgpEng().forwardingLost(a[0], false);
+        }
+        if (engineNeighbour && a[1] === 'password') {
+          if (n) n.attrs = n.attrs.filter((line) => !NEIGHBOR_PASSWORD.test(line));
+          engineNeighbour.password = undefined;
+          bgpEng().neighborTransportChanged(a[0]);
         }
         if (engineNeighbour && OFF_LINK_ATTRIBUTES.includes(a[1])) {
           if (n) n.attrs = n.attrs.filter((line) => !line.includes(a[1]));

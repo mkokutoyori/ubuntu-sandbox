@@ -163,6 +163,8 @@ import { DeviceInventory, observationOf, type DetectedDevice } from './identity/
 import type { TcpSocket, TcpStack } from '../../tcp/TcpStack';
 import type { TcpInfo } from '../../tcp/TcpInfo';
 import { buildFirewallAgents } from './FirewallAgents';
+import { ipv6TcpHost } from '../router/ipv6TcpHost';
+import { isBgpSegment } from './routing/FirewallBgp';
 import { AccessMatrix, SUPER_ADMIN } from './authz/AccessMatrix';
 import { AuthPortal, type RemoteAuthOutcome } from './auth/AuthPortal';
 import type { FirewallPortals, PortalPorts } from './auth/FirewallPortals';
@@ -458,6 +460,7 @@ export class Firewall extends Equipment {
     dhcpv6Server: () => this.dhcp6.getServer(),
     dhcpv6PoolFor: (iface) => this.dhcp6.poolOfInterface(iface),
     deliverUdp: (iface, packet, udp) => this.bfdClaims(iface, packet.sourceIP.withScopeId(null).toString(), udp) || this.dnsServer.handleUdp(iface, packet, udp),
+    deliverTcp: (iface, packet) => { if (isBgpSegment(packet) && this.runsRoutingDaemons()) this.tcp.handleIp6(iface, packet.sourceIP, packet); },
     deliverOspfv3: (iface, packet) => { if (this.runsRoutingDaemons()) this.l3.routingForInterface(iface).receiveOspf6(iface, packet); },
     nat64Forward: (ingress, packet) => this.nat64.forward6(ingress, packet) || this.nat46.forward6(ingress, packet),
     nat66Ingress: (packet) => this.nat66.ingress(packet),
@@ -899,6 +902,7 @@ export class Firewall extends Equipment {
         return entry === undefined || ip === undefined ? undefined : { ip, mtu: entry.mtu, up: entry.up };
       },
       isLocalAddress: (ip) => this.interfaces.owningInterface(ip.toString()) !== undefined,
+      ipv6Tcp: ipv6TcpHost(() => this.ipv6.dataPlane(), (iface) => this.getPort(iface)),
       sendUdp: (destIp, port, payload, destinationPort) => this.sendUdpToPeer(destIp, port, payload, destinationPort),
       cryptoMaps: cryptoMapHostPorts(() => this.cryptoMapPolicy, (routes) => {
         this.getVdom().routes.replaceSourceRoutes(REVERSE_ROUTE_SOURCE, reverseRouteRecords(routes, (peer) => this.localEgress(peer, {})?.iface));

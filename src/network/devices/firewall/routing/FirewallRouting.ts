@@ -142,6 +142,8 @@ export class FirewallRouting {
       routePolicies: () => this.routePolicies,
       asPathLists: () => this.asPathLists,
       communityLists: () => this.communityLists,
+      ipv6: deps.ipv6,
+      ipv6RoutesOfProcess: (processId) => this.ospf6Processes.get(processId)?.learnedRoutes() ?? [],
     });
     this.eigrpService = new FirewallEigrp({
       deviceId: deps.deviceId,
@@ -182,6 +184,7 @@ export class FirewallRouting {
   }
 
   private ospf6RoutesChanged(processId: number): void {
+    this.bgpService.scheduleReadvertisement();
     for (const [other, process] of this.ospf6Processes) {
       if (other === processId) continue;
       process.reinstallRoutes();
@@ -191,9 +194,15 @@ export class FirewallRouting {
 
   receiveOspf6(iface: string, packet: IPv6Packet): void { for (const process of this.ospf6Processes.values()) process.receive(iface, packet); }
 
-  refreshOspf6Interfaces(): void { for (const process of this.ospf6Processes.values()) process.refreshInterfaces(); }
+  refreshOspf6Interfaces(): void {
+    for (const process of this.ospf6Processes.values()) process.refreshInterfaces();
+    this.bgpService.scheduleReadvertisement();
+  }
 
-  refreshOspf6Redistribution(): void { for (const process of this.ospf6Processes.values()) process.refreshRedistribution(); }
+  refreshOspf6Redistribution(): void {
+    for (const process of this.ospf6Processes.values()) process.refreshRedistribution();
+    this.bgpService.scheduleReadvertisement();
+  }
 
   applyBgp(config: BgpConfiguration): string | undefined {
     return this.bgpService.apply(config);

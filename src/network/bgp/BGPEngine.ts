@@ -36,8 +36,9 @@ import {
 } from './messages';
 import { TimerSet } from '@/events/TimerSet';
 import { VpnV4Speaker, type VpnPeer, type VpnV4Host } from './vpn/VpnV4Speaker';
-import { AFI_IPV4, SAFI_UNICAST, SAFI_MPLS_VPN, AFI_L2VPN, SAFI_VPLS, SAFI_EVPN, type BgpAddressFamily } from './messages';
+import { AFI_IPV4, AFI_IPV6, SAFI_UNICAST, SAFI_MPLS_VPN, AFI_L2VPN, SAFI_VPLS, SAFI_EVPN, type BgpAddressFamily } from './messages';
 import { EvpnBgpSpeaker, type EvpnPeer, type EvpnBgpHost } from './evpn/EvpnBgpSpeaker';
+import { Ipv6UnicastSpeaker, type Ipv6UnicastHost, type Ipv6UnicastPeer } from './ipv6/Ipv6UnicastSpeaker';
 import { VplsBgpSpeaker, type VplsPeer, type VplsBgpHost } from './vpls/VplsBgpSpeaker';
 import { electRouterId } from '../routing/RouterIdElection';
 
@@ -82,6 +83,16 @@ export function withAsPath(held: readonly number[], decision: BgpRouteDecision):
   return edit.action === 'replace' ? [...edit.asns] : [...edit.asns, ...held];
 }
 
+function decidedAttributes(held: Pick<BgpRibEntry, 'localPref' | 'weight' | 'med' | 'medIsSet' | 'origin' | 'communities'> & { readonly asPath: readonly number[] }, decision: BgpRouteDecision) {
+  return {
+    localPref: decision.localPref ?? held.localPref, localPrefSet: decision.localPref !== undefined, weight: decision.weight ?? held.weight, med: decision.med ?? held.med,
+    medIsSet: decision.med !== undefined || held.medIsSet === true, origin: decision.origin ?? held.origin, asPath: withAsPath(held.asPath, decision),
+    communities: withCommunities(held.communities, decision),
+  };
+}
+
+const LOWEST_ROUTER_ID = '0.0.0.0';
+
 export interface BgpNeighborCfg {
   ip: string;
   remoteAs?: number;
@@ -93,6 +104,7 @@ export interface BgpNeighborCfg {
   inboundPolicy?: (network: string, prefixLength: number, asPath: readonly number[], communities: readonly string[]) => BgpRouteDecision | null;
   outboundPolicy?: (network: string, prefixLength: number, asPath: readonly number[], communities: readonly string[]) => BgpRouteDecision | null;
   updateSource?: string;
+  password?: string;
   mayBeOffLink?: boolean;
   nextHopSelf?: boolean;
   sendsCommunities?: boolean;
@@ -106,6 +118,7 @@ export interface BgpNeighborCfg {
   vpnv4?: boolean;
   vpls?: boolean;
   evpn?: boolean;
+  ipv6Only?: boolean;
 }
 export interface BgpGracefulRestart {
   readonly restartTimeSec: number;
@@ -168,6 +181,7 @@ export interface BgpPeerLink {
   readonly neighborIp: string;
   readonly localIp: string;
   readonly localIface: string;
+  readonly linkLocalIp?: string;
   readonly transport: import('./BgpSession').BgpTransport;
 }
 
@@ -176,10 +190,25 @@ export interface BgpWire {
   /** Open a TCP/179 session to a configured neighbour, or null if it is
    *  not a reachable cabled BGP peer (state stays Idle). */
   connect(neighborIp: string): BgpPeerLink | null;
+  authenticate?(neighborIp: string, secret: string | undefined): void;
 }
 
 const EBGP_AD = 20;
 const IBGP_AD = 200;
+
+export interface BgpAnnounceable extends BgpNlri {
+  readonly origin: BgpOrigin;
+  readonly asPath: readonly number[];
+  readonly med: number;
+  readonly localPref: number;
+  readonly communities: readonly string[];
+  readonly nextHop: string | null;
+  readonly source: 'originated' | 'ebgp' | 'ibgp';
+  readonly peerIp: string;
+  readonly asSet?: readonly number[];
+  readonly atomicAggregate?: true;
+  readonly aggregator?: BgpAggregator;
+}
 
 interface BgpRibEntry {
   network: IPAddress;
@@ -320,6 +349,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   private vpn: VpnV4Speaker | null = null;
   private vplsSpeaker: VplsBgpSpeaker | null = null;
   private evpnSpeaker: EvpnBgpSpeaker | null = null;
+  private ipv6Speaker: Ipv6UnicastSpeaker | null = null;
 
   // ── ConnectRetryTimer (RFC 4271 §8.2.2) ────────────────────────────
   private readonly timers = new TimerSet(() => this.getScheduler());
@@ -389,6 +419,34 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   }
 
   evpnBgpSpeaker(): EvpnBgpSpeaker | null { return this.evpnSpeaker; }
+
+  setIpv6Host(host: Pick<Ipv6UnicastHost, 'originated' | 'routesChanged'>): void {
+    this.ipv6Speaker = new Ipv6UnicastSpeaker({
+      ...host,
+      localRouterId: () => this.routerId(),
+      bestPathPolicy: () => this.config.bestPath,
+      peers: () => [...this.peers.keys()].flatMap((ip) => this.ipv6PeerOf(ip) ?? []),
+      accepts: (ip, attributes) => this.acceptsPath(ip, attributes),
+      outgoing: (ip, path, localIp) => this.outgoing(ip, path, localIp),
+      injectedDefault: (ip, localIp) => this.injectedDefault(ip, localIp),
+      incoming: (ip, path) => {
+        const decision = this.config.neighbors.get(ip)?.inboundPolicy?.(path.network, path.prefixLength, path.asPath, path.communities);
+        return decision === null ? null : decision === undefined ? path : { ...path, ...decidedAttributes(path, decision), nextHop: decision.nextHop ?? path.nextHop };
+      },
+    });
+  }
+
+  ipv6UnicastSpeaker(): Ipv6UnicastSpeaker | null { return this.ipv6Speaker; }
+
+  private ipv6PeerOf(ip: string): Ipv6UnicastPeer | null {
+    const ps = this.peers.get(ip);
+    const settings = this.config.neighbors.get(ip);
+    if (!ps || !ps.session.isEstablished() || settings?.ipv6Only !== true || !ps.session.negotiatedFamily(AFI_IPV6, SAFI_UNICAST)) return null;
+    return {
+      ip, settings, internal: (ps.session.remoteAsn ?? this.config.asn) === this.config.asn, remoteRouterId: ps.session.remoteRouterId ?? LOWEST_ROUTER_ID,
+      localIp: ps.link.localIp, linkLocalIp: ps.link.linkLocalIp, iface: ps.link.localIface, send: (update) => ps.session.sendUpdate(update),
+    };
+  }
 
   private evpnPeerOf(ip: string): EvpnPeer | null {
     const ps = this.peers.get(ip);
@@ -515,7 +573,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
 
   private enforcePrefixLimit(ip: string, ps: PeerSession): boolean {
     const limit = this.config.neighbors.get(ip)?.prefixLimit;
-    if (limit === undefined || limit.warningOnly || ps.adjRibIn.size <= limit.maximum) return false;
+    if (limit === undefined || limit.warningOnly || this.prefixesReceivedFrom(ip) <= limit.maximum) return false;
     this.overLimit.set(ip, limit.restartMin === undefined ? null : this.timers.setTimeout(() => {
       this.forgiveLimit(ip);
       this.converge();
@@ -526,7 +584,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   }
 
   requestRefresh(matches: (ip: string, cfg: BgpNeighborCfg) => boolean): void {
-    for (const ps of this.matching(matches)) ps.session.requestRefresh({ afi: AFI_IPV4, safi: SAFI_UNICAST });
+    for (const ps of this.matching(matches)) ps.session.requestRefresh({ afi: this.ipv6PeerOf(ps.link.neighborIp) === null ? AFI_IPV4 : AFI_IPV6, safi: SAFI_UNICAST });
   }
 
   resendRoutes(matches: (ip: string, cfg: BgpNeighborCfg) => boolean): void {
@@ -541,6 +599,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   }
 
   private resendTo(ps: PeerSession): void {
+    if (this.ipv6PeerOf(ps.link.neighborIp) !== null) { this.ipv6Speaker?.resendTo(ps.link.neighborIp); return; }
     for (const [key, sent] of ps.adjRibOut) ps.adjRibOut.set(key, { ...sent, serial: '' });
     this.advertiseTo(ps.link.neighborIp);
   }
@@ -631,6 +690,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
 
   // ── session management ─────────────────────────────────────────────
   private manageSessions(): void {
+    for (const [ip, ps] of [...this.peers]) if (ps.session.isEstablished()) this.enforcePrefixLimit(ip, ps);
     // Drop sessions for neighbours no longer configured.
     for (const [ip, ps] of [...this.peers]) {
       if (!this.config.neighbors.has(ip)) {
@@ -694,6 +754,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   }
 
   neighborTransportChanged(ip: string): void {
+    this.wire?.authenticate?.(ip, this.config.neighbors.get(ip)?.password);
     const ps = this.peers.get(ip);
     if (ps) {
       this.closeAndAnnounce(ip, ps, CEASE_SUBCODE.OTHER_CONFIGURATION_CHANGE);
@@ -743,11 +804,11 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
         minHoldTimeSec: cfg?.minHoldTimeSec,
         routeRefresh: true,
         ...(this.config.gracefulRestart ? { gracefulRestartSec: this.config.gracefulRestart.restartTimeSec } : {}),
-        ...(cfg?.vpnv4 || cfg?.vpls || cfg?.evpn ? { capabilities: this.capabilitiesFor(cfg) } : {}),
+        ...(cfg?.vpnv4 || cfg?.vpls || cfg?.evpn || cfg?.ipv6Only ? { capabilities: this.capabilitiesFor(cfg) } : {}),
       }, {
         onEstablished: () => this.onEstablished(ip),
         onUpdate: (u) => this.onUpdate(ip, u),
-        onRefresh: ({ afi, safi }) => { if (afi === AFI_IPV4 && safi === SAFI_UNICAST) this.resendTo(ps); },
+        onRefresh: ({ afi, safi }) => { if ((afi === AFI_IPV4 || afi === AFI_IPV6) && safi === SAFI_UNICAST) this.resendTo(ps); },
         onClose: () => this.onPeerClosed(ip),
         onNotification: (error) => { this.lastErrors.set(ip, error); },
       }),
@@ -761,6 +822,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       ...(cfg.vpnv4 ? [{ afi: AFI_IPV4, safi: SAFI_MPLS_VPN }] : []),
       ...(cfg.vpls ? [{ afi: AFI_L2VPN, safi: SAFI_VPLS }] : []),
       ...(cfg.evpn ? [{ afi: AFI_L2VPN, safi: SAFI_EVPN }] : []),
+      ...(cfg.ipv6Only ? [{ afi: AFI_IPV6, safi: SAFI_UNICAST }] : []),
     ];
   }
 
@@ -781,6 +843,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     if (this.vpnPeerOf(ip)) this.vpn?.peerUp(ip);
     if (this.vplsPeerOf(ip)) this.vplsSpeaker?.peerUp(ip);
     if (this.evpnPeerOf(ip)) this.evpnSpeaker?.peerUp(ip);
+    if (this.ipv6PeerOf(ip)) this.ipv6Speaker?.peerUp(ip);
     this.followSessionStates();
   }
 
@@ -934,19 +997,16 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
           }
           ps.adjRibIn.set(key, {
             ...entry,
-            localPref: decision.localPref ?? entry.localPref, localPrefSet: decision.localPref !== undefined,
-            weight: decision.weight ?? entry.weight,
-            med: decision.med ?? entry.med,
-            medIsSet: decision.med !== undefined || entry.medIsSet,
-            origin: decision.origin ?? entry.origin,
+            ...decidedAttributes(entry, decision),
             nextHop: decision.nextHop === undefined ? entry.nextHop : new IPAddress(decision.nextHop),
-            asPath: withAsPath(entry.asPath, decision),
-            communities: withCommunities(entry.communities, decision),
           });
         }
       }
     }
+    const ipv6Peer = update.ipv6Reach || update.ipv6Unreach ? this.ipv6PeerOf(ip) : null;
+    if (ipv6Peer) this.ipv6Speaker?.onUpdate(ipv6Peer, update);
     if (this.enforcePrefixLimit(ip, ps)) return;
+    if (ipv6Peer) this.ipv6Speaker?.sync();
     this.propagate();
     this.onRibChange?.();
   }
@@ -992,6 +1052,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     this.vpn?.peerDown(ip);
     this.vplsSpeaker?.peerDown(ip);
     this.evpnSpeaker?.peerDown(ip);
+    this.ipv6Speaker?.peerDown(ip);
     // A peering that goes down restarts the ConnectRetryTimer (§8.2.2):
     // the FSM falls back to Active and waits out the clock rather than
     // re-dialling at whatever rate the rest of the system converges.
@@ -1041,7 +1102,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   private updatesReceived = 0;
 
   prefixesReceivedFrom(peerIp: string): number {
-    return this.peers.get(peerIp)?.adjRibIn.size ?? 0;
+    return (this.peers.get(peerIp)?.adjRibIn.size ?? 0) + (this.ipv6Speaker?.receivedCount(peerIp) ?? 0);
   }
 
   messageCountsFor(peerIp: string): BgpMessageCounts {
@@ -1081,7 +1142,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   }
 
   prefixesAnnouncedTo(peerIp: string): number {
-    return this.peers.get(peerIp)?.adjRibOut.size ?? 0;
+    return (this.peers.get(peerIp)?.adjRibOut.size ?? 0) + (this.ipv6Speaker?.announcedTo(peerIp).length ?? 0);
   }
 
   prefixesSelectedFrom(peerIp: string): number {
@@ -1243,50 +1304,18 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
    */
   private advertiseTo(ip: string): void {
     const ps = this.peers.get(ip);
-    if (!ps || !ps.session.isEstablished()) return;
-    const ibgpReceiver = (ps.session.remoteAsn ?? this.config.asn) === this.config.asn;
-
     const cfg = this.config.neighbors.get(ip);
-    const outbound = cfg?.outboundPolicy;
+    if (!ps || !ps.session.isEstablished() || cfg?.ipv6Only === true) return;
     const desired = new Map<string, { nlri: BgpNlri; attrs: BgpPathAttributes }>();
     for (const e of this.refreshTableVersion()) {
-      const decision = outbound === undefined ? {} : outbound(String(e.network), e.mask.toCIDR(), e.asPath, e.communities);
-      if (decision === null) continue;
-      const communities = withCommunities(e.communities, decision);
-      if (communities.includes('no-advertise') || (communities.includes('no-export') && !ibgpReceiver)) continue;
-      if (ibgpReceiver && e.source === 'ibgp') continue;     // iBGP split-horizon
-      if (e.peerIp === ip) continue;            // don't echo a route to its source
       if (this.isSuppressed(e)) continue;
-      if (e.asPath.includes(ps.session.remoteAsn ?? -1)) continue; // would loop
-      const key = `${e.network}/${e.mask}`;
-      const attrs: BgpPathAttributes = {
-        origin: decision.origin ?? e.origin,
-        asPath: ibgpReceiver ? withAsPath(e.asPath, decision) : [this.config.asn, ...withAsPath(this.withoutPrivateAs(e.asPath, cfg), decision)],
-        nextHop: decision.nextHop ?? (ibgpReceiver && cfg?.nextHopSelf === false && e.nextHop !== null ? String(e.nextHop) : ps.link.localIp),
-        med: decision.med ?? e.med,
-        ...(communities.length > 0 && cfg?.sendsCommunities !== false ? { communities } : {}),
-        ...(e.asSet !== undefined && e.asSet.length > 0 ? { asSet: e.asSet } : {}), ...(e.atomicAggregate === true ? { atomicAggregate: true } : {}),
-        ...(e.aggregator === undefined ? {} : { aggregator: e.aggregator }),
-        ...(ibgpReceiver ? { localPref: decision.localPref ?? e.localPref } : {}),
-      };
-      desired.set(key, {
-        nlri: { network: String(e.network), prefixLength: e.mask.toCIDR() },
-        attrs,
-      });
+      const nlri: BgpNlri = { network: String(e.network), prefixLength: e.mask.toCIDR() };
+      const attrs = this.outgoing(ip, { ...e, ...nlri, nextHop: e.nextHop === null ? null : String(e.nextHop) }, ps.link.localIp);
+      if (attrs !== null) desired.set(`${e.network}/${e.mask}`, { nlri, attrs });
     }
 
-    const injected = cfg?.originatesDefault?.();
-    if (injected) {
-      desired.set(DEFAULT_PREFIX, {
-        nlri: { network: '0.0.0.0', prefixLength: 0 },
-        attrs: {
-          origin: injected.origin ?? 'igp', asPath: ibgpReceiver ? withAsPath([], injected) : [this.config.asn, ...withAsPath([], injected)], nextHop: ps.link.localIp,
-          ...(injected.med === undefined ? {} : { med: injected.med }),
-          ...(injected.communities !== undefined && cfg?.sendsCommunities !== false ? { communities: injected.communities } : {}),
-          ...(ibgpReceiver ? { localPref: injected.localPref ?? this.config.defaultLocalPref } : {}),
-        },
-      });
-    }
+    const injected = this.injectedDefault(ip, ps.link.localIp);
+    if (injected !== null) desired.set(DEFAULT_PREFIX, { nlri: { network: '0.0.0.0', prefixLength: 0 }, attrs: injected });
 
     // Withdrawals: prefixes previously advertised that we no longer would.
     const withdrawn: BgpNlri[] = [];
@@ -1315,6 +1344,42 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     }
   }
 
+  private isInternalPeer(ip: string): boolean { return (this.peers.get(ip)?.session.remoteAsn ?? this.config.asn) === this.config.asn; }
+
+  private outgoing(ip: string, path: BgpAnnounceable, localIp: string): BgpPathAttributes | null {
+    const cfg = this.config.neighbors.get(ip);
+    const internal = this.isInternalPeer(ip);
+    const outbound = cfg?.outboundPolicy;
+    const decision = outbound === undefined ? {} : outbound(path.network, path.prefixLength, path.asPath, path.communities);
+    if (decision === null || path.peerIp === ip || (internal && path.source === 'ibgp')) return null;
+    if (path.asPath.includes(this.peers.get(ip)?.session.remoteAsn ?? -1)) return null;
+    const communities = withCommunities(path.communities, decision);
+    if (communities.includes('no-advertise') || (communities.includes('no-export') && !internal)) return null;
+    return {
+      origin: decision.origin ?? path.origin,
+      asPath: internal ? withAsPath(path.asPath, decision) : [this.config.asn, ...withAsPath(this.withoutPrivateAs(path.asPath, cfg), decision)],
+      nextHop: decision.nextHop ?? (internal && cfg?.nextHopSelf === false && path.nextHop !== null ? path.nextHop : localIp),
+      med: decision.med ?? path.med,
+      ...(communities.length > 0 && cfg?.sendsCommunities !== false ? { communities } : {}),
+      ...(path.asSet !== undefined && path.asSet.length > 0 ? { asSet: path.asSet } : {}), ...(path.atomicAggregate === true ? { atomicAggregate: true } : {}),
+      ...(path.aggregator === undefined ? {} : { aggregator: path.aggregator }),
+      ...(internal ? { localPref: decision.localPref ?? path.localPref } : {}),
+    };
+  }
+
+  private injectedDefault(ip: string, localIp: string): BgpPathAttributes | null {
+    const cfg = this.config.neighbors.get(ip);
+    const injected = cfg?.originatesDefault?.();
+    if (!injected) return null;
+    const internal = this.isInternalPeer(ip);
+    return {
+      origin: injected.origin ?? 'igp', asPath: internal ? withAsPath([], injected) : [this.config.asn, ...withAsPath([], injected)], nextHop: localIp,
+      ...(injected.med === undefined ? {} : { med: injected.med }),
+      ...(injected.communities !== undefined && cfg?.sendsCommunities !== false ? { communities: injected.communities } : {}),
+      ...(internal ? { localPref: injected.localPref ?? this.config.defaultLocalPref } : {}),
+    };
+  }
+
   private withoutPrivateAs(asPath: readonly number[], cfg: BgpNeighborCfg | undefined): readonly number[] {
     if (cfg?.hidesPrivateAs === undefined) return asPath;
     const isPrivate = (asn: number): boolean => asn >= FIRST_PRIVATE_AS && asn <= LAST_PRIVATE_AS;
@@ -1334,7 +1399,9 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   }
 
   readvertise(): void {
-    if (this.isEnabled()) this.propagate();
+    if (!this.isEnabled()) return;
+    this.propagate();
+    this.ipv6Speaker?.sync();
   }
 
   private propagate(): void {
@@ -1387,6 +1454,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       this.propagate();
       this.vpn?.sync();
       this.vplsSpeaker?.sync();
+      this.ipv6Speaker?.sync();
       this.evpnSpeaker?.sync();
     }
     this.followSessionStates();

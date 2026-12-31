@@ -53,6 +53,7 @@ export interface FirewallIpv6Deps {
   dhcpv6Server(): DHCPv6Server;
   dhcpv6PoolFor(iface: string): string | undefined;
   deliverUdp?(iface: string, packet: IPv6Packet, udp: UDPPacket): boolean;
+  deliverTcp?(iface: string, packet: IPv6Packet): void;
   deliverOspfv3?(iface: string, packet: IPv6Packet): void;
   nat64Forward?(ingress: string, packet: IPv6Packet): boolean;
   nat66Ingress?(packet: IPv6Packet): IPv6Packet;
@@ -141,6 +142,7 @@ export class FirewallIpv6 {
       ipv6FilterPermits: (iface, direction, packet, ingress) =>
         this.permits(iface, direction, packet, ingress),
       deliverUdp6: (iface, packet, udp) => this.deps.deliverUdp?.(iface, packet, udp) ?? false,
+      deliverTcp6: (iface, packet) => { this.deps.deliverTcp?.(iface, packet); },
       deliverOspfv3: (iface, packet) => { this.deps.deliverOspfv3?.(iface, packet); },
       nat64Forward: (ingress, packet) => this.deps.nat64Forward?.(ingress, packet) ?? false,
       translateIngress6: (_inPort, packet) => this.deps.nat66Ingress?.(packet) ?? packet,
