@@ -2,7 +2,8 @@ import { compareIpv6Text } from '@/network/core/Ipv6Arithmetic';
 import { IPv6Address } from '@/network/core/types';
 import { BGP_DEFAULT_LOCAL_PREF, BGP_WEIGHT_LOCAL, compareBgpPaths, type BgpBestPathPolicy } from '../bestPath';
 import type { BgpAnnounceable, BgpNeighborCfg, BgpPathRow, BgpRouteDecision } from '../BGPEngine';
-import type { BgpNlri, BgpOrigin, BgpPathAttributes, BgpUpdateMessage } from '../messages';
+import type { BgpOrigin } from '../attributes';
+import type { BgpNlri, BgpPathAttributes, BgpUpdateMessage } from '../messages';
 
 export interface Ipv6UnicastOrigin extends BgpNlri {
   readonly origin: BgpOrigin;
