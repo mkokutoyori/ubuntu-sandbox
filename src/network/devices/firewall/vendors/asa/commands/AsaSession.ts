@@ -4,7 +4,7 @@ import type { AccountedSession } from '../aaa/AsaAaaServers';
 import type { AsaMode } from '../AsaShell';
 import type { AsaCommandForm } from '../AsaRunningState';
 import { ASA_ACCESS_DENIED, ASA_ENABLE_PASSWORD_UNSET, ASA_INVALID_PASSWORD } from '../AsaMessages';
-import { acceptableAsaPassword, hashedAsaPassword, matchesAsaPassword } from './AsaAdministration';
+import { acceptableAsaPassword, hashedAsaPassword, matchesAsaPassword } from '../accounts/AsaSecrets';
 
 const ANONYMOUS = 'enable_1';
 const HIGHEST = 15;
@@ -106,6 +106,16 @@ export class AsaSession {
   }
 
   loginPlan(): CommandInteractionPlan { return this.credentialsPlan('login', undefined); }
+
+  changePasswordPlan(change: (old: string, fresh: string) => string, old?: string): CommandInteractionPlan {
+    return {
+      steps: [
+        ...(old === undefined ? [{ kind: 'password', prompt: 'Old password: ', storeAs: 'old' } satisfies InteractionStep] : []),
+        { kind: 'password', prompt: 'New password: ', storeAs: 'fresh' },
+        { kind: 'run', run: async ({ values, output }) => { const answer = change(old ?? values.get('old') ?? '', values.get('fresh') ?? ''); if (answer !== '') output(answer); } },
+      ],
+    };
+  }
 
   private passwordStep(accepts: (typed: string) => boolean): InteractionStep {
     let tries = 0;

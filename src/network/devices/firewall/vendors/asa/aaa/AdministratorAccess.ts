@@ -68,6 +68,10 @@ export class AdministratorAccess {
     return (tag === undefined || local) && this.state.accounts.has(user) && this.proveLocally(user, password, from) !== null;
   }
 
+  private isShutOut(console: AsaConsole, user: string): boolean {
+    return console !== 'serial' && console !== 'enable' && this.state.passwordPolicy.expired(this.state.accounts.get(user), this.fw.localClockMs());
+  }
+
   private localAttributes(user: string): AdministrativeAttributes {
     const account = this.state.accounts.get(user);
     return account === undefined ? {} : { serviceType: LOCAL_SERVICE_TYPES[account.serviceType ?? 'admin'], privilege: account.privilege };
@@ -78,7 +82,7 @@ export class AdministratorAccess {
     const group = this.group(method?.group);
     let proof = group === undefined ? undefined : await this.proveRemotely(group, console, user, password, from);
     if (proof === undefined && (method === undefined || method.local)) proof = this.proveLocally(user, password, from);
-    if (!proof) return null;
+    if (!proof || (proof.group === undefined && this.isShutOut(console, user))) return null;
     const admission = await this.authorize(console, user, proof);
     if (console !== 'enable' && admission.enters) this.admissions.set(user, admission);
     return admission;

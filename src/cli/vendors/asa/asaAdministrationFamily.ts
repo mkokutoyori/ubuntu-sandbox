@@ -1,9 +1,17 @@
 import type { ArgumentSpec, EnumValue } from '../../ArgumentTypes';
 import type { CommandSpec, CommandStep } from '../../CommandTable';
+import { number } from './asaCommandSpec';
 import { ASA_ALL_MODES, ASA_ENABLED_MODES } from './asaModes';
 
 export interface AsaAdministrationHost {
   username(text: string, present: boolean): string;
+  passwordMinimum(key: typeof PASSWORD_MINIMUMS[number][0], value: number | undefined): string;
+  passwordLifetime(days: number): string;
+  passwordReuse(interval: number | undefined): string;
+  passwordUsernameCheck(on: boolean): string;
+  passwordAuthenticate(on: boolean): string;
+  changePasswordTyped(text: string): string;
+  passwordHistory(hashes: string): string;
   enablePassword(text: string): string;
   loginPassword(text: string | undefined): string;
   authentication(service: string, method: string, present: boolean): string;
@@ -18,6 +26,11 @@ export interface AsaAdministrationHost {
   nameAddress(text: string, present: boolean): string;
   showNamed(on: boolean): string;
 }
+
+const PASSWORD_MINIMUMS = [
+  ['length', 'Minimum length of a password', 3], ['changes', 'Characters to change between the old and the new password', 0], ['lowercase', 'Minimum number of lower case characters', 0],
+  ['uppercase', 'Minimum number of upper case characters', 0], ['numeric', 'Minimum number of digits', 0], ['special', 'Minimum number of special characters', 0],
+] as const;
 
 type Args = Readonly<Record<string, string | undefined>>;
 
@@ -71,6 +84,17 @@ export function asaAdministrationFamily(host: () => AsaAdministrationHost): Comm
   return [
     spec('username', ['username', rest('account', 'Name of the user, then password, nopassword or privilege')], 'Configure user authentication local database', ['config'],
       (args) => host().username(args.account ?? '', true), (args) => host().username(args.account ?? '', false)),
+    ...PASSWORD_MINIMUMS.map(([key, description, least]) => spec(`password-policy-${key}`, ['password-policy', `minimum-${key}`, number('value', description, [least, 64])], description, ['config'],
+      ({ value }) => host().passwordMinimum(key, Number(value)), () => host().passwordMinimum(key, undefined), true)),
+    spec('password-policy-lifetime', ['password-policy', 'lifetime', number('days', 'Days before a password expires, 0 for never', [0, 65535])], 'Lifetime of the passwords', ['config'],
+      ({ days }) => host().passwordLifetime(Number(days)), () => host().passwordLifetime(0), true),
+    spec('password-policy-reuse', ['password-policy', 'reuse-interval', number('count', 'Previous passwords that cannot be used', [2, 7])], 'Prohibit the reuse of a password', ['config'],
+      ({ count }) => host().passwordReuse(Number(count)), () => host().passwordReuse(undefined), true),
+    spec('password-policy-username', ['password-policy', 'username-check'], 'Prohibit a password that matches a username', ['config'], () => host().passwordUsernameCheck(true), () => host().passwordUsernameCheck(false)),
+    spec('password-policy-authenticate', ['password-policy', 'authenticate', 'enable'], 'Only change-password changes the password of the user', ['config'],
+      () => host().passwordAuthenticate(true), () => host().passwordAuthenticate(false)),
+    spec('change-password', ['change-password', rest('passwords', 'old-password, then new-password')], 'Change your own password', ASA_ENABLED_MODES, ({ passwords }) => host().changePasswordTyped(passwords ?? '')),
+    spec('password-history', ['password-history', rest('hashes', 'Previous passwords, hashed')], 'Previous passwords of the user', ['config-username'], ({ hashes }) => host().passwordHistory(hashes ?? '')),
     spec('enable-password', ['enable', 'password', rest('password', 'Up to 127 character password')], 'Configure password for the enable command', ['config'],
       (args) => host().enablePassword(args.password ?? '')),
     ...(['passwd', 'password'] as const).map((keyword) => spec(keyword, [keyword, rest('password', 'Up to 80 character password')], 'Change Telnet console access password', ['config'],

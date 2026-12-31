@@ -22,7 +22,7 @@ import { AsaVpn } from './vpn/AsaVpn';
 import { peerAddress } from '@/network/ipsec/IPSecEngine';
 import { AsaVpnSessions } from './vpn/AsaVpnSessions';
 import { ASA_PROFILE } from './AsaProfile';
-import { matchesAsaPassword } from './commands/AsaAdministration';
+import { matchesAsaPassword } from './accounts/AsaSecrets';
 import type { ManagementDialect } from '../../mgmt/FirewallCliServer';
 import type { PolicyRouteTable } from '../../l3/PolicyRouteTable';
 import { AsaPolicyRoutes } from './routing/AsaPolicyRoutes';
@@ -939,6 +939,8 @@ export class AsaFirewall extends Firewall {
   }
 
   runningState(): AsaRunningState { return this.state; }
+
+  localClockMs(): number { return this.localNow(); }
 
   bannerLines(...kinds: AsaBannerKind[]): string[] {
     return this.state.banners.shown(kinds, this.getName(), this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP)?.domain ?? '');

@@ -510,6 +510,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     const verb = this.mode === 'exec' ? undefined : FILE_VERBS.find((each) => each === this.socle().keywordsOf(line, this.mode)?.[0]);
     if (argument === undefined && this.mode !== 'exec' && this.socle().keywordsOf(line, this.mode)?.[0] === 'ping') return this.pings.dialogue();
     if (verb !== undefined) return this.files.dialogue(verb, line.slice(typed.length).trim());
+    if (this.mode !== 'exec' && this.socle().keywordsOf(line, this.mode)?.[0] === 'change-password') return this.administration.changePasswordPlan(line);
     if (extra.length > 0) return null;
     const match = resolveAbbreviation(typed, this.navigationVocabulary());
     if (match.kind !== 'unique') return null;
