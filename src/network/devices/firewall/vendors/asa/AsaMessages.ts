@@ -1,4 +1,5 @@
 export const ASA_INVALID_INPUT = 'ERROR: % Invalid input detected at \'^\' marker.';
+export const ASA_STUB_WITH_PIM = '%Error: PIM-SM/Bidir and IGMP forwarding are not supported concurrently';
 export const ASA_INVALID_PASSWORD = 'Invalid password';
 export const ASA_ACCESS_DENIED = 'Access denied.';
 export const ASA_UNAUTHORIZED = 'Command authorization failed';

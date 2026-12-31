@@ -633,9 +633,9 @@ export class AsaFirewall extends Firewall {
 
   sendRouted(request: Ipv4SendRequest): boolean { return this.sendLocalIpv4(request); }
 
-  nextHopTowards(address: string): { readonly iface: string; readonly nextHop: string; readonly distance: number } | undefined {
+  nextHopTowards(address: string): { readonly iface: string; readonly nextHop: string; readonly distance: number; readonly metric: number } | undefined {
     const found = this.getVdom().routes.resolveNextHop(address);
-    return found === undefined ? undefined : { iface: found.iface, nextHop: found.nextHop, distance: found.route.distance };
+    return found === undefined ? undefined : { iface: found.iface, nextHop: found.nextHop, distance: found.route.distance, metric: found.route.metric ?? 0 };
   }
 
   admitsMulticast(ingress: string, egress: string, packet: IPv4Packet): boolean {

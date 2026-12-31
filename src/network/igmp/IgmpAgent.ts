@@ -396,14 +396,14 @@ export class IgmpAgent {
     this.sendIgmp(rt, srcIp, new IPAddress(destIp), igmpQuery(group, rt.version === 1 ? 0 : maxRespDs));
   }
 
-  /** Unsolicited Membership Report for a group this router itself joined. */
   private sendReport(rt: IgmpInterfaceRuntime, group: string): void {
-    const port = this.host.getPort(rt.iface);
-    if (!port || !port.getIsUp() || !port.isConnected()) return;
-    const srcIp = port.getIPAddress();
-    if (!srcIp) return;
-    const payload = igmpReport(group, rt.version);
-    this.sendIgmp(rt, srcIp, new IPAddress(igmpDestination(payload)), payload);
+    this.relay(rt.iface, igmpReport(group, rt.version));
+  }
+
+  relay(iface: string, heard: IgmpPacket): void {
+    const rt = this.ensureIface(iface);
+    const source = this.host.getPort(iface)?.getIPAddress();
+    if (source && this.ifaceOperUp(rt)) this.sendIgmp(rt, source, new IPAddress(igmpDestination(heard)), heard);
   }
 
   private sendIgmp(rt: IgmpInterfaceRuntime, srcIp: IPAddress, dstIp: IPAddress, payload: IgmpPacket): void {

@@ -142,12 +142,13 @@ describe('PIM BSR — static RP precedence (P1)', () => {
     expect(r3.getPimAgent().resolveRpForGroup('239.9.9.9')).toBe('10.0.0.2');
   });
 
-  it('on an equal mask the static entry wins', async () => {
+  it('on an equal mask the learned entry wins, unless the static one overrides it', async () => {
     const { r3 } = await bsrDomain();
-    r3.getPimAgent().addStaticRp('10.0.0.77', '224.0.0.0', 4);
-    const entry = r3.getPimAgent().resolveRpEntryForGroup('239.1.1.1')!;
-    expect(entry.isStatic).toBe(true);
-    expect(entry.rpAddress).toBe('10.0.0.77');
+    await run(r3, ['configure terminal', 'ip pim rp-address 10.0.0.77']);
+    expect(r3.getPimAgent().resolveRpForGroup('239.1.1.1')).toBe('10.0.0.2');
+    await run(r3, ['ip pim rp-address 10.0.0.77 override', 'end']);
+    expect(r3.getPimAgent().resolveRpForGroup('239.1.1.1')).toBe('10.0.0.77');
+    expect(await r3.executeCommand('show running-config')).toContain('ip pim rp-address 10.0.0.77 override');
   });
 
   it('a more specific BSR range still beats a broader static one', async () => {

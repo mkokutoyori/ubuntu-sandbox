@@ -1,7 +1,8 @@
 import { isTimeRangeActive, timeRangeBodyLines, type TimeRange } from '../../../../router/security/timeRange';
 import type { ObjectStore } from '../../../model/ObjectStore';
 import type { ScheduleStore } from '../../../model/ScheduleObject';
-import type { AsaAddress } from './AsaAddress';
+import { ipToUint32 } from '@/network/core/ip';
+import { addressBounds, type AsaAddress } from './AsaAddress';
 import { renderEntry, type AsaAclEntry, type AsaExtendedEntry } from './AsaAccessEntry';
 import type { SecurityRule } from '../../../model/SecurityRule';
 import type { TreatedFlow } from '../../../session/FlowTreatment';
@@ -45,6 +46,20 @@ export class AsaAccessPolicy {
     return this.lists.get(name) !== undefined && this.classifies(name, {
       ingressInterface: '', egressInterface: '', protocol: ANY_PROTOCOL, tos: 0, sourcePort: 0, destPort: 0, sourceIP: UNNAMED_SOURCE, destIP: address,
     }, true);
+  }
+
+  admitsWholeRange(name: string, network: string, maskBits: number): boolean {
+    const first = ipToUint32(network);
+    let undecided: (readonly [number, number])[] = [[first, first + 2 ** (32 - maskBits) - 1]];
+    for (const { entry } of this.lists.get(name)?.entries ?? []) {
+      if (entry.kind !== 'standard') continue;
+      const [low, high] = addressBounds(entry.destination);
+      const touched = undecided.filter(([from, to]) => from <= high && to >= low);
+      if (touched.length > 0 && entry.action === 'deny') return false;
+      undecided = undecided.flatMap((span): (readonly [number, number])[] => (touched.includes(span) ? [[span[0], low - 1] as const, [high + 1, span[1]] as const].filter(([from, to]) => from <= to) : [span]));
+      if (undecided.length === 0) return true;
+    }
+    return false;
   }
 
   admitsRoute(name: string, address: string, mask: string): boolean {

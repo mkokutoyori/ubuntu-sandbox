@@ -16,6 +16,7 @@ const NAME_POSITION: Readonly<Record<string, (words: readonly string[]) => numbe
   ipv6: (words) => (words[1] === 'route' ? 2 : words[1] === 'neighbor' ? 3 : words[1] === 'icmp' ? words.length - 1 : words[1] === 'dhcprelay' && words[2] !== 'timeout' ? (words[2] === 'enable' ? 3 : 4) : -1),
   arp: () => 1,
   mroute: () => 3,
+  igmp: (words) => (words[1] === 'forward' ? 3 : -1),
   pim: (words) => (words[1] === 'bsr-candidate' ? 2 : -1),
   'access-group': (words) => words.indexOf('interface') + 1,
   'service-policy': (words) => (words[2] === 'interface' ? 3 : -1),

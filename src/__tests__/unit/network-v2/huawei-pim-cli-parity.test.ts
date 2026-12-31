@@ -97,6 +97,18 @@ describe('Huawei VRP PIM CLI — PIM view (P3)', () => {
     expect(r1.getPimAgent().resolveRpForGroup('239.1.1.1')).toBe('10.0.0.99');
   });
 
+  it('static-rp keeps to the groups of its basic ACL, and preferred puts it before the learned one', async () => {
+    const r1 = new HuaweiRouter('R1');
+    await run(r1, ['system-view', 'acl 2001', 'rule permit source 239.1.0.0 0.0.255.255', 'quit', 'pim', 'static-rp 10.0.0.99 2001']);
+    const pim = r1.getPimAgent();
+    expect([pim.resolveRpForGroup('239.1.1.1'), pim.resolveRpForGroup('239.2.1.1')]).toEqual(['10.0.0.99', null]);
+    pim.learnAutoRps([{ rpAddress: '10.0.0.7', groupRangeAddress: '224.0.0.0', groupRangeMaskBits: 4, isStatic: false }]);
+    expect(pim.resolveRpForGroup('239.1.1.1')).toBe('10.0.0.7');
+    await run(r1, ['undo static-rp 10.0.0.99', 'static-rp 10.0.0.99 2001 preferred']);
+    expect([pim.resolveRpForGroup('239.1.1.1'), pim.resolveRpForGroup('239.2.1.1')]).toEqual(['10.0.0.99', '10.0.0.7']);
+    for (const line of ['static-rp 10.0.0.99 3001', 'static-rp 10.0.0.99 zorglub']) expect(await r1.executeCommand(line), line).toMatch(/Wrong parameter found/);
+  });
+
   it('undo static-rp removes it', async () => {
     const { r1 } = lab();
     await run(r1, ['system-view', 'pim', 'static-rp 10.0.0.99', 'undo static-rp 10.0.0.99']);

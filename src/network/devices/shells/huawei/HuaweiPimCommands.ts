@@ -34,6 +34,8 @@ export const HUAWEI_PIM_DM_NOTE =
   'Info: PIM-DM is accepted but behaves as PIM-SM in this simulator '
   + '(explicit join only — flood-and-prune is not modelled).';
 
+const BASIC_ACL = /^2\d{3}$/;
+
 function agent(router: Router): PimAgent | undefined {
   return (router as unknown as { getPimAgent?: () => PimAgent }).getPimAgent?.();
 }
@@ -86,12 +88,16 @@ export function registerHuaweiPimInterfaceCommands(trie: CommandTrie, ctx: Huawe
 
 export function registerHuaweiPimViewCommands(trie: CommandTrie, ctx: HuaweiPimContext): void {
   trie.registerGreedy('static-rp', 'Configure a static RP', (args) => {
-    const a = agent(ctx.r());
+    const router = ctx.r();
+    const a = agent(router);
     if (!a) return '';
     const rp = args[0];
     if (!rp) return 'Error: Incomplete command.';
     if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(rp)) return 'Error: Wrong parameter found at \'^\' position.';
-    a.addStaticRp(rp);
+    const [words, preferred] = args.at(-1) === 'preferred' ? [args.slice(1, -1), true] : [args.slice(1), false];
+    const [list] = words;
+    if (words.length > 1 || (list !== undefined && !BASIC_ACL.test(list))) return 'Error: Wrong parameter found at \'^\' position.';
+    a.addStaticRp(rp, undefined, undefined, list === undefined ? undefined : (group) => router.evaluateAclPermit(list, group), preferred);
     return '';
   });
 

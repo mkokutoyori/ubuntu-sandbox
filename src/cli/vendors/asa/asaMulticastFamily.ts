@@ -1,10 +1,23 @@
 import type { CommandSpec, CommandStep } from '../../CommandTable';
-import { address, asaSpec, choice, mask, number, rest, word } from './asaCommandSpec';
+import { address, asaSpec, choice, mask, number, rest, word, type AsaArgs } from './asaCommandSpec';
 import { INTERFACE_MODES } from './asaInterfaceFamily';
-import { ASA_ENABLED_MODES } from './asaModes';
+import { ASA_ALL_MODES, ASA_ENABLED_MODES } from './asaModes';
+import type { OptionSpec } from '../../OptionBag';
 
 export type AsaMulticastNumber = 'limit' | 'queryIntervalSec' | 'maxResponseSec' | 'queryTimeoutSec' | 'drPriority' | 'helloIntervalSec' | 'joinPruneIntervalSec' | 'version';
-export type AsaMulticastList = 'accessGroup' | 'neighborFilter' | 'boundary';
+export type AsaMulticastList = 'accessGroup' | 'neighborFilter';
+
+export interface AsaMulticastView {
+  readonly group?: string;
+  readonly source?: string;
+  readonly reserved?: boolean;
+  readonly kbps?: string;
+  readonly active?: boolean;
+  readonly count?: boolean;
+  readonly pruned?: boolean;
+  readonly summary?: boolean;
+  readonly verbose?: boolean;
+}
 
 export interface AsaMulticastHost {
   routing(on: boolean): string;
@@ -21,7 +34,7 @@ export interface AsaMulticastHost {
   showIgmpInterface(nameif: string | undefined): string;
   showIgmpTraffic(): string;
   clearIgmp(what: 'group' | 'traffic', subject: string | undefined): string;
-  showRoutes(group: string | undefined): string;
+  showRoutes(asked: AsaMulticastView): string;
   showPimInterface(nameif: string | undefined): string;
   showPimNeighbors(nameif: string | undefined): string;
   showGroupMap(group: string | undefined): string;
@@ -32,11 +45,22 @@ export interface AsaMulticastHost {
   clearPimTraffic(): string;
   showPimTunnel(): string;
   showRangeList(address: string | undefined): string;
-  showForwarding(group: string | undefined): string;
+  showForwarding(asked: AsaMulticastView): string;
+  showForwardingState(what: 'status' | 'summary'): string;
+  showForwardingInterfaces(nameif: string | undefined): string;
+  clearForwarding(group: string | undefined, source: string | undefined): string;
+  forwardTo(nameif: string, present: boolean): string;
+  boundary(acl: string, filtersAutoRp: boolean, present: boolean): string;
+  oldRegisterChecksum(on: boolean): string;
 }
 
 const NAMEIF = word('nameif', 'Interface name', true);
 const GROUP = address('group', 'Multicast group address', true);
+const SOURCE = address('source', 'Multicast source address', true);
+const ACTIVE: OptionSpec = { keyword: 'active', description: 'Display the active sources', argument: number('kbps', 'Lowest rate shown, in kbps', [0, 4294967], true) };
+const COUNT: OptionSpec = { keyword: 'count', description: 'Route and packet counts' };
+const ROUTE_VIEWS: readonly OptionSpec[] = [COUNT, { keyword: 'pruned', description: 'Pruned routes' }, { keyword: 'summary', description: 'One line per entry' }];
+const FORWARDING_VIEWS: readonly OptionSpec[] = [COUNT, { keyword: 'verbose', description: 'Additional information about the entries' }];
 
 export function asaMulticastFamily(host: () => AsaMulticastHost): CommandSpec[] {
   const kept = (spec: CommandSpec): CommandSpec => ({ ...spec, undoOmitsArguments: false }) as CommandSpec;
@@ -48,6 +72,19 @@ export function asaMulticastFamily(host: () => AsaMulticastHost): CommandSpec[] 
     kept(asaSpec(`igmp-${path}`, ['igmp', path, address('group', 'Multicast group address')], description, INTERFACE_MODES, (args) => host().group(kind, args.group ?? '', true), (args) => host().group(kind, args.group ?? '', false)));
   const show = (path: readonly CommandStep[], description: string, run: (args: Readonly<Record<string, string | undefined>>) => string): CommandSpec =>
     asaSpec(['show', ...path.filter((step) => typeof step === 'string')].join('-'), ['show', ...path], description, ASA_ENABLED_MODES, run);
+  const seenBy = (modes: readonly string[], path: readonly CommandStep[], description: string, run: (args: AsaArgs) => string, options?: readonly OptionSpec[]): CommandSpec => ({
+    ...asaSpec(['show', ...path.map((step) => (typeof step === 'string' ? step : 'of'))].join('-'), ['show', ...path], description, modes, run, undefined, options), minPrivilege: modes === ASA_ALL_MODES ? 0 : 15,
+  }) as CommandSpec;
+  const views = (modes: readonly string[], table: 'mroute' | 'mfib', description: string, others: readonly OptionSpec[], run: (asked: AsaMulticastView) => string): CommandSpec[] => {
+    const options = [ACTIVE, ...others];
+    const asked = (args: AsaArgs): AsaMulticastView => ({
+      group: args.group, source: args.source, kbps: args.kbps, ...Object.fromEntries(others.map(({ keyword }) => [keyword, args[keyword] !== undefined])), active: args.active !== undefined || args.kbps !== undefined,
+    });
+    return [
+      seenBy(modes, [table, GROUP, SOURCE], description, (args) => run(asked(args)), options),
+      seenBy(modes, [table, 'reserved'], 'Display the reserved groups', (args) => run({ ...asked(args), reserved: true }), options),
+    ];
+  };
   return [
     asaSpec('multicast-routing', ['multicast-routing'], 'Enable IP multicast routing', ['config'], () => host().routing(true), () => host().routing(false)),
     asaSpec('igmp', ['igmp'], 'Enable IGMP on the interface', INTERFACE_MODES, () => host().protocol('igmp', true), () => host().protocol('igmp', false)),
@@ -65,7 +102,12 @@ export function asaMulticastFamily(host: () => AsaMulticastHost): CommandSpec[] 
     value(['pim', 'join-prune-interval'], 'joinPruneIntervalSec', 'Interval between join/prune messages, in seconds', [10, 600]),
     list(['pim', 'neighbor-filter'], 'neighborFilter', 'Routers that can take part in PIM'),
     asaSpec('pim-bsr-border', ['pim', 'bsr-border'], 'Stop bootstrap messages at this interface', INTERFACE_MODES, () => host().bsrBorder(true), () => host().bsrBorder(false)),
-    list(['multicast', 'boundary'], 'boundary', 'Groups allowed across the interface'),
+    kept(asaSpec('multicast-boundary', ['multicast', 'boundary', word('acl', 'Standard access list of the groups allowed')], 'Groups allowed across the interface', INTERFACE_MODES,
+      ({ acl, 'filter-autorp': filter }) => host().boundary(acl ?? '', filter !== undefined, true), ({ acl, 'filter-autorp': filter }) => host().boundary(acl ?? '', filter !== undefined, false),
+      [{ keyword: 'filter-autorp', description: 'Remove the Auto-RP group ranges the list denies' }])),
+    kept(asaSpec('igmp-forward-interface', ['igmp', 'forward', 'interface', word('nameif', 'Interface name')], 'Forward the host reports and leaves to an interface', INTERFACE_MODES,
+      ({ nameif }) => host().forwardTo(nameif ?? '', true), ({ nameif }) => host().forwardTo(nameif ?? '', false))),
+    asaSpec('pim-old-register-checksum', ['pim', 'old-register-checksum'], 'Compute the checksum of the registers over the whole message', ['config'], () => host().oldRegisterChecksum(true), () => host().oldRegisterChecksum(false)),
     kept(asaSpec('pim-rp-address', ['pim', 'rp-address', address('address', 'Address of the rendezvous point'), word('acl', 'Standard access list of the groups it serves', true)], 'Configure a rendezvous point', ['config'],
       (args) => host().rendezvousPoint(args.address ?? '', args.acl, true), (args) => host().rendezvousPoint(args.address ?? '', args.acl, false))),
     asaSpec('pim-bsr-candidate', ['pim', 'bsr-candidate', word('nameif', 'Interface name'), number('hash', 'Hash mask length', [0, 32], true), number('priority', 'Priority of the candidate', [0, 255], true)], 'Announce a candidate bootstrap router', ['config'],
@@ -79,7 +121,7 @@ export function asaMulticastFamily(host: () => AsaMulticastHost): CommandSpec[] 
     show(['igmp', 'traffic'], 'Display the IGMP counters', () => host().showIgmpTraffic()),
     asaSpec('clear-igmp-group', ['clear', 'igmp', 'group', word('subject', 'Group address or interface name', true)], 'Clear the groups learned by IGMP', ASA_ENABLED_MODES, ({ subject }) => host().clearIgmp('group', subject)),
     asaSpec('clear-igmp-traffic', ['clear', 'igmp', { ...choice([['traffic', 'Traffic counters'], ['counters', 'All the counters']], 'what') }], 'Clear the IGMP counters', ASA_ENABLED_MODES, () => host().clearIgmp('traffic', undefined)),
-    show(['mroute', GROUP], 'Display the multicast routing table', (args) => host().showRoutes(args.group)),
+    ...views(ASA_ENABLED_MODES, 'mroute', 'Display the multicast routing table', ROUTE_VIEWS, (asked) => host().showRoutes(asked)),
     show(['pim', 'interface', NAMEIF], 'Display the PIM interfaces', ({ nameif }) => host().showPimInterface(nameif)),
     show(['pim', 'neighbor', NAMEIF], 'Display the PIM neighbors', ({ nameif }) => host().showPimNeighbors(nameif)),
     show(['pim', 'group-map', GROUP], 'Display the rendezvous point of each group', (args) => host().showGroupMap(args.group)),
@@ -91,7 +133,11 @@ export function asaMulticastFamily(host: () => AsaMulticastHost): CommandSpec[] 
     asaSpec('clear-pim-counters', ['clear', 'pim', 'counters'], 'Clear the PIM counters', ASA_ENABLED_MODES, () => host().clearPimTraffic()),
     show(['pim', 'tunnel'], 'Display the register tunnels', () => host().showPimTunnel()),
     show(['pim', 'range-list', address('address', 'Rendezvous point address', true)], 'Display the group ranges', (args) => host().showRangeList(args.address)),
-    show(['mfib', GROUP], 'Display the multicast forwarding entries', (args) => host().showForwarding(args.group)),
+    ...views(ASA_ALL_MODES, 'mfib', 'Display the multicast forwarding entries', FORWARDING_VIEWS, (asked) => host().showForwarding(asked)),
+    seenBy(ASA_ALL_MODES, ['mfib', 'interface', NAMEIF], 'Display the multicast forwarding interfaces', ({ nameif }) => host().showForwardingInterfaces(nameif)),
+    seenBy(ASA_ALL_MODES, ['mfib', 'status'], 'Display the state of the multicast forwarding', () => host().showForwardingState('status')),
+    seenBy(ASA_ALL_MODES, ['mfib', 'summary'], 'Display the number of entries and interfaces', () => host().showForwardingState('summary')),
+    asaSpec('clear-mfib-counters', ['clear', 'mfib', 'counters', GROUP, SOURCE], 'Clear the multicast forwarding counters', ASA_ENABLED_MODES, (args) => host().clearForwarding(args.group, args.source)),
     show(['pim', 'bsr-router'], 'Display the bootstrap router', () => host().showBsr()),
   ];
 }
