@@ -6,7 +6,7 @@
  * Measured before the change: `snmpget udp6:[...]` and `snmpget [...]` answered that SNMP over IPv6 is not simulated, `snmpd udp6:161` and `snmptrapd udp6:162` did not open a socket, and
  * rocommunity6 was an unknown token.
  *
- * Measured against the parent commit 40964bb82: 30 cases, 28 fall, 2 pass either way, both witnesses of the lab: the two hosts reach each other over IPv4 and IPv6, and snmpget, snmpd and
+ * Measured against the parent commit 40964bb82: 32 cases, 30 fall, 2 pass either way, both witnesses of the lab: the two hosts reach each other over IPv4 and IPv6, and snmpget, snmpd and
  * snmptrapd work over IPv4 as before.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -265,6 +265,25 @@ describe('snmptrapd over IPv6', () => {
     const { manager, agent } = await lab();
     await collect(agent, 'authCommunity log public\\n', 'udp6:162');
     expect(await run(manager, `snmpinform -v 2c -c public -t 1 -r 0 udp6:[${PEER6}] 12345 ${COLD_START}`)).toBe('');
+  });
+
+  it('a negated source ends the search: the first line that matches the sender decides', async () => {
+    const { manager, agent } = await lab();
+    await serve(agent, 'rocommunity public !10.0.9.1\\nrocommunity public 10.0.9.0/24\\nrocommunity6 public !2001:db8:9::1\\nrocommunity6 public 2001:db8:9::/64\\nrocommunity open\\n', 'udp:161', 'udp6:161');
+    expect(await run(manager, get(PEER4))).toContain('Timeout');
+    expect(await run(manager, get(`udp6:[${PEER6}]`))).toContain('Timeout');
+    expect(await run(manager, get(PEER4, 'open'))).toContain('STRING: "PC2"');
+    await run(manager, 'ip addr del 10.0.9.1/24 dev eth0', 'ip addr add 10.0.9.7/24 dev eth0');
+    expect(await run(manager, get(PEER4))).toContain('STRING: "PC2"');
+  });
+
+  it('a negated source of authCommunity refuses the sender that a later line would take', async () => {
+    const { manager, agent } = await lab();
+    await collect(agent, 'authCommunity log public !10.0.9.1\\nauthCommunity log public 10.0.9.0/24\\n', 'udp:162', 'udp6:162');
+    await run(manager, trap(PEER4), trap(`udp6:[${PEER6}]`));
+    expect(await run(agent, TRAPS)).not.toMatch(/UDP/);
+    await run(manager, 'ip addr del 10.0.9.1/24 dev eth0', 'ip addr add 10.0.9.7/24 dev eth0', trap(PEER4));
+    expect(await run(agent, TRAPS)).toContain('UDP: [10.0.9.7]');
   });
 
   it('the source of authCommunity is read by both parsers', async () => {

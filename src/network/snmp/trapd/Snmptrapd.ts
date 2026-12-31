@@ -3,7 +3,7 @@ import type { DialAddress } from '../../tcp/dial';
 import { ipFamilyOf, type IpFamily } from '../../tcp/TcpStack';
 import { readPeerHost, scopedAddress } from '../Endpoint';
 import { parsePeer } from '../netsnmp/NetSnmpClient';
-import { admitsSender } from '../SnmpSource';
+import { verdictOn } from '../SnmpSource';
 import type { SnmpClientSocket } from '../SnmpClientSession';
 import { oidStartsWith, UDP_PORT_SNMP_TRAP, v, vb, type SnmpMessage, type SnmpPacket } from '../types';
 import { OID_SNMP_TRAP_OID } from '../SnmpNotification';
@@ -20,7 +20,7 @@ import {
   formatPlainTrap, formatTrap, type CalendarFields, type TrapFormatContext,
 } from './TrapFormat';
 import {
-  type AuthType, type TrapdConfig, type TrapHandle, type ViewReference,
+  type AuthCommunityRule, type AuthType, type TrapdConfig, type TrapHandle, type ViewReference,
 } from './TrapdConfig';
 
 export const LOG_PRIORITY = { err: 3, warning: 4, info: 6 } as const;
@@ -109,13 +109,9 @@ export class SnmptrapdEngine {
     }
     const trapOid = arcsOf(String(identifier.value.value));
     const granted = new Set<AuthType>();
-    for (const rule of this.config.authRules) {
-      if (notification.principal !== undefined) break;
-      if (rule.version !== 'any' && rule.version !== notification.version) continue;
-      if (rule.community !== notification.community) continue;
-      if (!admitsSender(rule.sources, notification.source)) continue;
-      if (!this.viewContains(rule.view, trapOid)) continue;
-      for (const type of rule.types) granted.add(type);
+    const deciding = notification.principal === undefined ? this.decidingRule(notification) : undefined;
+    if (deciding !== undefined && (deciding.version === 'any' || deciding.version === notification.version) && this.viewContains(deciding.view, trapOid)) {
+      for (const type of deciding.types) granted.add(type);
     }
     const { principal } = notification;
     for (const rule of principal === undefined ? [] : this.config.authUserRules) {
@@ -124,6 +120,11 @@ export class SnmptrapdEngine {
       for (const type of rule.types) granted.add(type);
     }
     return granted.size === 0 ? null : granted;
+  }
+
+  private decidingRule({ community, source }: ReceivedNotification): AuthCommunityRule | undefined {
+    const rule = this.config.authRules.find((each) => each.community === community && verdictOn(each.sources, source) !== 'unmatched');
+    return rule !== undefined && verdictOn(rule.sources, source) === 'admitted' ? rule : undefined;
   }
 
   private viewContains(view: ViewReference, trapOid: readonly number[]): boolean {

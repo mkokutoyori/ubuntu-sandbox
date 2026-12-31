@@ -22,7 +22,7 @@ import {
   type EthernetFrame, type UDPPacket,
 } from '../core/types';
 import type { DialAddress } from '../tcp/dial';
-import { admitsSender } from './SnmpSource';
+import { verdictOn, type SourceVerdict } from './SnmpSource';
 import { Logger } from '../core/Logger';
 import type { UdpSendRequest } from '../layers/transport/UdpEgress';
 import type { Port } from '../hardware/Port';
@@ -259,10 +259,16 @@ export class SnmpAgent {
     return entry.queryPorts[version]?.equals(port) ?? false;
   }
 
-  private communityAdmits(entry: SnmpCommunityAcl, srcIp: DialAddress, inPort: string): boolean {
-    if (entry.sources && !admitsSender(entry.sources, srcIp)) return false;
-    if (!entry.aclName) return true;
-    return this.host.evaluateAclPermit?.(entry.aclName, srcIp.toString(), inPort) ?? false;
+  private communityVerdict(entry: SnmpCommunityAcl, srcIp: DialAddress, inPort: string): SourceVerdict {
+    const verdict = entry.sources ? verdictOn(entry.sources, srcIp) : 'admitted';
+    if (verdict !== 'admitted' || !entry.aclName) return verdict;
+    return this.host.evaluateAclPermit?.(entry.aclName, srcIp.toString(), inPort) ?? false ? 'admitted' : 'unmatched';
+  }
+
+  private admitting<T>(candidates: readonly T[], accessOf: (candidate: T) => SnmpCommunityAcl, srcIp: DialAddress, inPort: string): T | undefined {
+    const verdicts = candidates.map((candidate) => ({ candidate, verdict: this.communityVerdict(accessOf(candidate), srcIp, inPort) }));
+    const deciding = verdicts.find(({ verdict }) => verdict !== 'unmatched');
+    return deciding?.verdict === 'admitted' ? deciding.candidate : undefined;
   }
 
   removeCommunity(community: string): void {
@@ -418,8 +424,7 @@ export class SnmpAgent {
       });
       return;
     }
-    const acl = named.find((c) =>
-      this.communityServes(c, request.version, destinationPort) && this.communityAdmits(c, srcIp, inPort));
+    const acl = this.admitting(named.filter((c) => this.communityServes(c, request.version, destinationPort)), (c) => c, srcIp, inPort);
     if (!acl) {
       this.getBus().publish({
         topic: 'snmp.auth.rejected',
@@ -451,7 +456,7 @@ export class SnmpAgent {
     if (this.usm === null) return;
     const port = PortNumber.of(udp.destinationPort);
     const named = this.usmUsers().filter((candidate) => candidate.name === message.security.userName && candidate.queryPort.equals(port));
-    const user = named.find((candidate) => this.communityAdmits(candidate.access, srcIp, inPort));
+    const user = this.admitting(named, ({ access }) => access, srcIp, inPort);
     if (!this.usmListensOn(port) || (user === undefined && named.length > 0)) return;
     const admission = this.usm.admit(message, user);
     const replySource = this.replySource(inPort, destinationIp);

@@ -206,9 +206,11 @@ function parseBoolean(word: string): boolean | null {
 
 export type ParsedSources = { readonly sources: readonly SnmpSource[] } | { readonly error: string };
 
-function splitSource(text: string): { address: string; mask: string } {
-  const slash = text.indexOf('/');
-  return slash < 0 ? { address: text, mask: '' } : { address: text.slice(0, slash), mask: text.slice(slash + 1) };
+function splitSource(text: string): { address: string; mask: string; negated: boolean } {
+  const negated = text.startsWith('!');
+  const range = negated ? text.slice(1) : text;
+  const slash = range.indexOf('/');
+  return slash < 0 ? { address: range, mask: '', negated } : { address: range.slice(0, slash), mask: range.slice(slash + 1), negated };
 }
 
 function parseMask<M>(text: string, longest: number, prefix: (length: number) => M, literal: (text: string) => M | null): { mask: M } | { error: string } {
@@ -226,7 +228,7 @@ export function parseIpv4Source(text: string, host: TrapdConfigHost): ParsedSour
   const parsed = parseMask(typed.mask, 32, (length) => (length === 0 ? 0 : SubnetMask.fromCIDR(length).toUint32()), (dotted) => IPAddress.tryParse(dotted)?.toUint32() ?? null);
   if ('error' in parsed) return parsed;
   const network = address.toUint32();
-  return (network & ~parsed.mask) >>> 0 !== 0 ? { error: 'source/mask mismatch' } : { sources: [{ family: 'ipv4', network, mask: parsed.mask }] };
+  return (network & ~parsed.mask) >>> 0 !== 0 ? { error: 'source/mask mismatch' } : { sources: [{ family: 'ipv4', network, mask: parsed.mask, negated: typed.negated }] };
 }
 
 export function parseIpv6Source(text: string, host: TrapdConfigHost): ParsedSources {
@@ -244,7 +246,7 @@ export function parseIpv6Source(text: string, host: TrapdConfigHost): ParsedSour
   if ('error' in resolved) return resolved;
   const networks = numeric === null ? resolved.map(ipv6ToBigInt) : [numeric];
   if (networks.some((network) => (network & hostMask128(parsed.mask)) !== 0n)) return { error: 'source/mask mismatch' };
-  return { sources: networks.map((network) => ({ family: 'ipv6', network, mask: parsed.mask })) };
+  return { sources: networks.map((network) => ({ family: 'ipv6', network, mask: parsed.mask, negated: typed.negated })) };
 }
 
 function parseAuthTypes(text: string, report: (message: string) => void): ReadonlySet<AuthType> {
