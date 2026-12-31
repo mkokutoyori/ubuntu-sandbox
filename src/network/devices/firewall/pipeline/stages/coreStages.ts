@@ -140,6 +140,7 @@ export interface FirewallServices {
 }
 
 export interface Nat46Gate {
+  matchesRealAddresses(): boolean;
   destinationOf(ingress: string, zone: string, packet: IPv4Packet, nat44RuleId?: string): Nat46Destination | undefined;
   egressOf(destination: Nat46Destination): string | undefined;
   nafOf(ingress: string): string;
@@ -1657,6 +1658,8 @@ function installDiscard(
 }
 
 function policyProbe(services: FirewallServices, context: PacketContext, packet: IPv4Packet): PolicyProbe {
+  const crossing = crossingToIpv6.get(context);
+  const real = crossing !== undefined && services.nat46?.matchesRealAddresses() === true ? crossing : undefined;
   return {
     ingressZone: context.ingressZone ?? '',
     egressZone: context.egressZone ?? '',
@@ -1664,14 +1667,15 @@ function policyProbe(services: FirewallServices, context: PacketContext, packet:
     egressInterface: context.egressPort ?? '',
     sourceIP: policySource(context, packet, services).sourceIP.toString(),
     sourceMac: context.ingressFrameSource?.toString(),
-    destIP: policyDestination(context, packet, services).destinationIP.toString(),
+    destIP: real?.address.toString() ?? policyDestination(context, packet, services).destinationIP.toString(),
     protocol: packet.protocol,
     tos: packet.tos,
     ...transportPorts(policyDestination(context, packet, services)),
+    ...(real === undefined || packet.protocol === IP_PROTO_ICMP ? {} : { destPort: real.port }),
     application: context.identifiedApplication,
     destinationTranslated: context.destinationTranslated === true,
     destinationNatRuleId: context.destinationNatRuleId,
-    nat46: crossingToIpv6.has(context),
+    nat46: crossing !== undefined && real === undefined,
     centralNat: vdom(services, context).centralNat === true,
   };
 }
