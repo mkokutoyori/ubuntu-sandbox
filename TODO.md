@@ -17,9 +17,9 @@ le commit qui le termine. Une ligne de plus de deux jours sans commit correspond
 
 | Commence le | Session | Chantier | Fichiers | Ne pas y toucher |
 |---|---|---|---|---|
-| - | - | aucun | - | - |
+| 2027-01-01 | 01TnzDfJKduQwPf9QooLzNh5 | Cisco ASA, AnyConnect et WebVPN ; client `openconnect` sous Linux | `vendors/asa/webvpn/`, `src/cli/vendors/asa/asaWebvpnFamily.ts`, `devices/linux/` (openconnect) | `webvpn`, `anyconnect`, `group-policy` et `tunnel-group` `webvpn-attributes`, `show vpn-sessiondb anyconnect\|webvpn`, le programme `openconnect` |
 
-Libres pour qui les veut : AnyConnect et WebVPN de l'ASA, `show blocks`, `show resource usage`, `priority` et `shape`.
+Libres pour qui les veut : `show blocks`, `show resource usage`, `priority` et `shape`.
 
 ---
 
