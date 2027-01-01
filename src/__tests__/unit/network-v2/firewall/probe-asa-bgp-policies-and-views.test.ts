@@ -163,7 +163,7 @@ describe('what is announced and accepted', () => {
       lab.cable(fw, 'GigabitEthernet0/1', far, 'GigabitEthernet0/0');
       lab.cable(fw, 'GigabitEthernet0/0', near, 'GigabitEthernet0/0');
       await lab.pass(SETTLED);
-      return play(far, 'show ip bgp 172.16.1.0');
+      return play(far, 'show ip bgp');
     };
     expect(await through('neighbor 10.0.0.2 weight 0')).toContain(' 100 65010 i');
     expect(await through('neighbor 10.0.0.2 remove-private-as')).toMatch(/ 100 i$/m);
