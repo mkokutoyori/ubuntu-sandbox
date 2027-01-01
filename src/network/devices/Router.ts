@@ -264,7 +264,7 @@ import { HuaweiBfdService } from './router/bfd/HuaweiBfdService';
 import { UDP_PORT_BFD_CONTROL } from '../bfd/types';
 import { MplsEngine } from '../mpls/MplsEngine';
 import { LdpEngine, type LdpRoute } from '../ldp/LdpEngine';
-import type { VpnExportSource, VpnV4Host, VpnVrfConfig } from '../bgp/vpn/VpnV4Speaker';
+import type { VpnExportSource, VpnV4DeviceHost, VpnVrfConfig } from '../bgp/vpn/VpnV4Speaker';
 import { RouterMplsOam } from './router/MplsOam';
 import { MPLS_ECHO_UDP_PORT } from '../mpls/oam/EchoCodec';
 import { isEchoLoopbackDestination, isEchoRequestPacket } from '../mpls/oam/EchoAgent';
@@ -652,6 +652,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       isInterfaceUsable: (iface) => !(this.getPort(iface)?.isAdminDown() ?? false),
       sendIpv4ArpAware: (iface, packet, nextHop) =>
         this.sendIpv4FrameArpAware(iface, packet, nextHop),
+      ripRoutePolicies: () => this.ripRoutePolicies(),
       getInterfaceRipAuth: (iface) => this.ripAuthOn(iface),
       getInterfaceRipAcceptAuth: (iface, keyId) => this.ripAcceptAuthOn(iface, keyId),
       getBus: () => this.getBus(),
@@ -2440,7 +2441,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     return this.vrfBgpRedistribution.get(vrf) ?? new Set();
   }
 
-  private vpnHost(): Omit<VpnV4Host, 'vpnPeers' | 'localAsn'> {
+  private vpnHost(): VpnV4DeviceHost {
     return {
       localRouterId: () => this.dynamicRouting.bgp.getRouterId(),
       vrfs: () => this.vpnVrfConfigs(),
@@ -2707,6 +2708,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   // ═══════════════════════════════════════════════════════════════
   // RIPv2 Engine — delegated to RouterRIPEngine
   // ═══════════════════════════════════════════════════════════════
+
+  protected ripRoutePolicies(): import('./router/policy/iosInterfacePolicies').IosRoutePoliciesOnInterfaces | null { return null; }
 
   enableRIP(config?: Partial<import('./router/RouterRIPEngine').RIPConfig>) { this.ripEngine.enable(config); }
   disableRIP() { this.ripEngine.disable(); }

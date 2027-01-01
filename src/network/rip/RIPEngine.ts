@@ -155,6 +155,7 @@ export interface RIPCallbacks {
   getInterfaceAuth?(iface: string): RIPInterfaceAuth | null;
   getInterfaceAcceptAuth?(iface: string, keyId: number): RIPInterfaceAuth | null;
   permitsRoute?(direction: 'in' | 'out', iface: string, network: IPAddress, mask: SubnetMask, source?: string): boolean;
+  metricOffset?(direction: 'in' | 'out', iface: string, network: IPAddress, mask: SubnetMask): number;
   originatesDefault?(): boolean;
   /** Whether a route's egress interface can still carry traffic. */
   isInterfaceUsable?(iface: string): boolean;
@@ -680,6 +681,10 @@ export class RIPEngine implements IProtocolEngine {
     return this.callbacks.permitsRoute?.('out', outIface, route.network, route.mask, route.type ?? 'rip') === false;
   }
 
+  private withOffset(direction: 'in' | 'out', iface: string, { network, mask }: { readonly network: IPAddress; readonly mask: SubnetMask }, metric: number): number {
+    return Math.min(metric + (this.callbacks.metricOffset?.(direction, iface, network, mask) ?? 0), RIP_METRIC_INFINITY);
+  }
+
   private advertisableMetric(
     route: { network: IPAddress; mask: SubnetMask; type: string; metric: number },
   ): number | null {
@@ -782,7 +787,7 @@ export class RIPEngine implements IProtocolEngine {
         continue;
       }
 
-      entries.push(this.routeToRIPEntry(route, metric));
+      entries.push(this.routeToRIPEntry(route, this.withOffset('out', outIface, route, metric)));
     }
 
     // IOS `default-information originate` generates 0.0.0.0/0 by itself:
@@ -909,7 +914,7 @@ export class RIPEngine implements IProtocolEngine {
           }
           continue;
         }
-        entries.push(this.routeToRIPEntry(route, this.advertisedLearnedMetric(route.metric)));
+        entries.push(this.routeToRIPEntry(route, this.withOffset('out', portName, route, this.advertisedLearnedMetric(route.metric))));
       }
       this.sendResponses(portName, entries);
       totalEntries += entries.length;
@@ -1006,7 +1011,7 @@ export class RIPEngine implements IProtocolEngine {
     if (entry.metric < 1 || entry.metric > RIP_METRIC_INFINITY) return;
 
     if (this.callbacks.permitsRoute?.('in', inPort, entry.ipAddress, entry.subnetMask) === false) return;
-    const newMetric = Math.min(entry.metric + (this.config.addsHopOnReceipt ? 1 : 0), RIP_METRIC_INFINITY);
+    const newMetric = this.withOffset('in', inPort, { network: entry.ipAddress, mask: entry.subnetMask }, Math.min(entry.metric + (this.config.addsHopOnReceipt ? 1 : 0), RIP_METRIC_INFINITY));
     const key = `${entry.ipAddress}/${entry.subnetMask.toCIDR()}`;
     const existing = this.routes.get(key);
 

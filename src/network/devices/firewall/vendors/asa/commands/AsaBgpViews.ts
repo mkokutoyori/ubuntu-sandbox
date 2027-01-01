@@ -2,7 +2,8 @@ import type { BgpPathRow } from '@/network/bgp/BGPEngine';
 import { classfulMask, inSameSubnet, networkAddress, prefixLengthToMaskUint32, uint32ToIp } from '@/network/core/ip';
 import { SubnetMask } from '@/network/core/types';
 import { communityShown } from '../routing/AsaBgpLists';
-import { BGP_TABLE_LEGEND, bgpAsPathText, bgpPathColumns, bgpPathTail } from '../../../../shells/cli/bgpPathColumns';
+import { BGP_TABLE_LEGEND, bgpPathColumns, bgpPathTail } from '../../../../shells/cli/bgpPathColumns';
+import { bgpEntryLines } from '../../../../shells/cli/bgpPathDetail';
 import { padToWidth } from '../../../../shells/cli/TextTable';
 import { formatIosElapsed } from '../../../../shells/cisco/iosElapsed';
 import type { AsaFirewall } from '../AsaFirewall';
@@ -15,7 +16,6 @@ const AS_PATH_ENTRY_BYTES = 40;
 const COMMUNITY_ENTRY_BYTES = 24;
 
 const NOT_IN_TABLE = '% Network not in table';
-const ORIGIN_NAMES: Readonly<Record<BgpPathRow['origin'], string>> = { igp: 'IGP', egp: 'EGP', incomplete: 'incomplete' };
 
 const distinct = (values: readonly string[]): number => new Set(values).size;
 const attributesOf = ({ asPath, origin, med, localPref, communities, nextHop }: BgpPathRow): string => JSON.stringify([asPath, origin, med, localPref, communities, nextHop]);
@@ -96,27 +96,8 @@ export class AsaBgpViews {
 
   private entryLines(paths: readonly BgpPathRow[], receivers: readonly string[], version: number): string {
     if (paths.length === 0) return NOT_IN_TABLE;
-    const [{ network, prefixLength }] = paths;
-    const best = paths.findIndex((path) => path.best) + 1;
-    return [
-      `BGP routing table entry for ${network}/${prefixLength}, version ${version}`,
-      `Paths: (${paths.length} available, ${best === 0 ? 'no best path' : `best #${best}`}, table default)`,
-      ...(receivers.length === 0 ? ['  Not advertised to any peer'] : ['  Advertised to non peer-group peers:', ...receivers.map((peer) => `    ${peer}`)]),
-      ...paths.flatMap((path) => this.pathLines(path)),
-    ].join('\n');
-  }
-
-  private pathLines(path: BgpPathRow): string[] {
-    const local = path.source === 'originated';
     const { newCommunityFormat } = this.fw.dynamicRouting().bgpLists;
-    const learnt = local ? 'sourced, local' : path.source === 'ebgp' ? 'external' : 'internal';
-    return [
-      `  ${bgpAsPathText(path) || 'Local'}${path.aggregator === undefined ? '' : `, (aggregated by ${path.aggregator.asn} ${path.aggregator.routerId})`}`,
-      `    ${path.nextHop}${path.valid ? '' : ' (inaccessible)'} from ${local ? path.nextHop : path.peerIp} (${path.peerRouterId})`,
-      `      Origin ${ORIGIN_NAMES[path.origin]}${path.med === undefined && !local ? '' : `, metric ${path.med ?? 0}`}, localpref ${path.localPref}`
-        + `${path.weight === 0 ? '' : `, weight ${path.weight}`}${path.valid ? ', valid' : ''}, ${learnt}${path.atomicAggregate ? ', atomic-aggregate' : ''}${path.best ? ', best' : ''}`,
-      ...(path.communities.length === 0 ? [] : [`      Community: ${path.communities.map((community) => communityShown(community, newCommunityFormat)).join(' ')}`]),
-    ];
+    return bgpEntryLines(paths, receivers, version, (community) => communityShown(community, newCommunityFormat));
   }
 
   neighborRoutes(ip: string, which: string): string {

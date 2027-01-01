@@ -209,7 +209,7 @@ export class FirewallBgp {
     return {
       ...(config.dampening ? { dampening: config.dampening } : {}),
       ...(config.gracefulRestart ? { gracefulRestart: config.gracefulRestart } : {}),
-      asn: config.asn,
+      asn: config.asn, clusterId: config.clusterId, isolatesClients: config.isolatesClients,
       routerId: config.routerId.length > 0 ? config.routerId : this.derivedRouterId(),
       networks: config.networks.map(network => ({
         network: network.prefix, mask: network.mask, importCheck: network.importCheck,
@@ -225,7 +225,7 @@ export class FirewallBgp {
         ip: peer.ip, remoteAs: peer.remoteAs, activated: true, weight: peer.weight, ipv6Only: peer.ipv6,
         shutdown: peer.shutdown === true || peer.activated === false || this.heldDown.has(peer.ip),
         holdTimeSec: peer.holdTimeSec, keepaliveSec: peer.keepaliveSec, minHoldTimeSec: peer.minHoldTimeSec, keepsReceived: peer.softReconfiguration,
-        nextHopSelf: peer.nextHopSelf, sendsCommunities: peer.sendsCommunities, prefixLimit: peer.prefixLimit, hidesPrivateAs: peer.hidesPrivateAs,
+        nextHopSelf: peer.nextHopSelf, reflectorClient: peer.reflectorClient, sendsCommunities: peer.sendsCommunities, prefixLimit: peer.prefixLimit, hidesPrivateAs: peer.hidesPrivateAs,
         ...(peer.originatesDefault === undefined ? {} : { originatesDefault: () => this.injectedDefault(peer.originatesDefault!.routeMap, peer.ipv6 === true) }),
         advertisementIntervalSec: peer.advertisementIntervalSec, localAs: peer.localAs, connectionMode: peer.connectionMode, gracefulRestart: peer.gracefulRestart, conditional: this.conditionalOf(peer),
         ...this.filtersOf(peer, config),

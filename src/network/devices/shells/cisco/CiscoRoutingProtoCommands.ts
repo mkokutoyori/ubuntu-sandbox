@@ -7,6 +7,7 @@
  * projected by the show family. A lone device has no peers, so BGP
  * neighbours stay Idle and EIGRP shows 0 neighbours — the true state.
  */
+import { bgpEntryLines } from '../cli/bgpPathDetail';
 import { BGP_TABLE_LEGEND, bgpPathColumns, bgpPathTail } from '../cli/bgpPathColumns';
 import { decryptType7 } from '@/crypto/passwords/ciscoType7';
 import { formatIosElapsed } from './iosElapsed';
@@ -33,7 +34,7 @@ import {
   showIpEigrpNeighbors, showIpEigrpNeighborsDetail,
   showIpEigrpTopology, showIpEigrpInterfaces, eigrpProtocolBlock, eigrpTrafficLines } from './CiscoEigrpShow';
 import { neighborSettingKey, removesNeighborSetting } from '../../router/bgp/iosBgpProjection';
-import { distributionTyped, offsetTyped, type PolicyVerdict } from '../../router/eigrp/iosEigrpProjection';
+import { distributionTyped, offsetTyped, type PolicyVerdict } from '../../router/policy/iosInterfacePolicies';
 import { BGP_WEIGHT_MAX, BGP_HOLD_TIME_MAX as BGP_TIMER_MAX } from '@/network/bgp/attributes';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
@@ -342,6 +343,17 @@ const BGP_FLAG_OPTIONS = new Set([
   'log-neighbor-changes', 'deterministic-med', 'always-compare-med', FAST_EXTERNAL_FALLOVER,
   'redistribute-internal', 'suppress-inactive', 'graceful-restart',
 ]);
+const CLIENT_REFLECTION = 'client-to-client reflection';
+
+function typesClientReflection(words: readonly string[]): boolean {
+  const lower = words.map((word) => word.toLowerCase());
+  if (lower[0] !== 'client-to-client') return false;
+  if (lower[1] === undefined) throw new CliIncomplete();
+  if (lower[1] !== 'reflection') throw new CliInvalidInput({ token: words[1] });
+  const extra = lower[2] === 'all' ? 3 : 2;
+  if (lower.length > extra) throw new CliInvalidInput({ token: words[extra] });
+  return true;
+}
 const BGP_VALUE_OPTIONS = new Set([
   'bestpath', 'cluster-id', 'confederation', 'maxas-limit', 'asnotation', 'update-delay',
   'listen', 'dampening', 'default', 'nexthop', 'additional-paths', 'always-compare-med',
@@ -1134,6 +1146,11 @@ function buildRouterSubmodeOn(
       pushOnce(b.extras, `no bgp ${FAST_EXTERNAL_FALLOVER}`);
       return '';
     }
+    if (typesClientReflection(a)) {
+      pushOnce(b.extras, `no bgp ${CLIENT_REFLECTION}`);
+      converge();
+      return '';
+    }
     const undone = `bgp ${a.join(' ')}`;
     b.extras = b.extras.filter((line) => line !== undone && !line.startsWith(`${undone} `));
     converge();
@@ -1160,13 +1177,20 @@ function buildRouterSubmodeOn(
       if (Number.isNaN(lp) || lp < 0) return '% Invalid local-preference';
       bgpEng().getConfig().defaultLocalPref = lp;
       converge();
+    } else if (typesClientReflection(a)) {
+      const proc = bgp();
+      if (proc) proc.extras = proc.extras.filter((line) => line !== `no bgp ${CLIENT_REFLECTION}`);
+      converge();
     } else {
       judgeBgpProcessOption(a);
       const b = bgp();
       if (b && a[0].toLowerCase() === FAST_EXTERNAL_FALLOVER) {
         bgpEng().getConfig().fastExternalFallover = true;
         b.extras = b.extras.filter((line) => line !== `no bgp ${FAST_EXTERNAL_FALLOVER}`);
-      } else if (b) pushOnce(b.extras, `bgp ${a.join(' ')}`.trim());
+      } else if (b) {
+        if (a[0].toLowerCase() === 'cluster-id') b.extras = b.extras.filter((line) => !line.startsWith('bgp cluster-id '));
+        pushOnce(b.extras, `bgp ${a.join(' ')}`.trim());
+      }
       converge();
     }
     return '';
@@ -1224,10 +1248,10 @@ function buildRouterSubmodeOn(
     'validate-update-source', 'no validate-update-source',
     'traffic-share', 'distribute-list',
   ];
-  const EIGRP_POLICIES: Readonly<Record<string, (words: readonly string[]) => PolicyVerdict<unknown>>> = {
+  const ROUTE_POLICIES: Readonly<Record<string, (words: readonly string[]) => PolicyVerdict<unknown>>> = {
     'distribute-list': distributionTyped, 'offset-list': offsetTyped,
   };
-  for (const kw of Object.keys(EIGRP_POLICIES)) {
+  for (const kw of Object.keys(ROUTE_POLICIES)) {
     routerTrie.registerGreedy(`no ${kw}`, `Remove a routing option (${kw})`, (args) => {
       requireProto(ctx, kw);
       const holder = curProto(ctx).proto === 'rip' ? repo.rip : eigrp();
@@ -1240,7 +1264,7 @@ function buildRouterSubmodeOn(
     routerTrie.registerGreedy(kw, `Routing option (${kw})`, (args) => {
       requireProto(ctx, kw);
       const p = curProto(ctx).proto;
-      const verdict = p === 'eigrp' ? EIGRP_POLICIES[kw]?.(args) : undefined;
+      const verdict = ROUTE_POLICIES[kw]?.(args);
       if (verdict !== undefined && 'refusedAt' in verdict) {
         if (args[verdict.refusedAt] === undefined) throw new CliIncomplete();
         throw new CliInvalidInput({ token: args[verdict.refusedAt] });
@@ -1253,7 +1277,7 @@ function buildRouterSubmodeOn(
       if (tailRefused !== undefined) throw new CliInvalidInput({ token: args[tailRefused] });
       const line = `${kw}${args.length ? ' ' + args.join(' ') : ''}`;
       if (p === 'rip') pushOnce(repo.rip.extras, line);
-      else if (pushOnce(eigrp().extras, line) && kw in EIGRP_POLICIES) converge();
+      else if (pushOnce(eigrp().extras, line) && kw in ROUTE_POLICIES) converge();
       return '';
     });
   }
@@ -1401,6 +1425,7 @@ export function registerRoutingProtoShow(
     if (a[0] && isValidIPv4(a[0])) {
       table = table.filter((path) => path.network === a[0]);
       if (table.length === 0) return '% Network not in table';
+      return bgpEntryLines(table, e.peersReceiving(table[0].network, table[0].prefixLength), Math.max(1, e.bgpTableCounts().version), (community) => community);
     }
     const rows = [
       `BGP table version is ${Math.max(1, e.bgpTableCounts().version)}, local router ID is ${bgpE().getRouterId()}`,

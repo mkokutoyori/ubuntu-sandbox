@@ -677,6 +677,7 @@ export function renderBgpPrefix(
       `      Origin ${BGP_ORIGIN_NAME[path.origin] ?? path.origin} metric ${path.med ?? 0}, localpref ${path.localPref}${path.weight > 0 ? `, weight ${path.weight}` : ''}, valid, `
         + `${path.source === 'originated' ? 'sourced, local' : path.source === 'ebgp' ? 'external' : 'internal'}${path.best ? ', best' : ''}`,
       ...(path.communities.length === 0 ? [] : [`      Community: ${path.communities.join(' ')}`]),
+      ...(path.originatorId === undefined ? [] : [`      Originator: ${path.originatorId}, Cluster list: ${(path.clusterList ?? []).join(' ')}`]),
       '',
     ]),
   ].join('\n').trimEnd();

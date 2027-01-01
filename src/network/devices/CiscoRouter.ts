@@ -10,7 +10,7 @@
 import { getGlobalConfig } from './router/config/CiscoGlobalConfig';
 import { IosRoutePolicies } from './router/policy/iosRoutePolicies';
 import { IosBgpProjection } from './router/bgp/iosBgpProjection';
-import { eigrpPoliciesOf } from './router/eigrp/iosEigrpProjection';
+import { interfacePoliciesOf, IosRoutePoliciesOnInterfaces } from './router/policy/iosInterfacePolicies';
 import type { BgpProcess } from './inspection/config/RoutingConfigRepository';
 import { ciscoRouterStores, type CiscoRouterStores } from './inspection/config/ciscoRouterStores';
 import { resolveInterfaceName } from './shells/cisco/CiscoConfigCommands';
@@ -168,12 +168,16 @@ export class CiscoRouter extends Router {
 
   private interfaceNamed(words: string): string | undefined { return resolveInterfaceName(this, words) ?? undefined; }
 
+  protected override ripRoutePolicies(): IosRoutePoliciesOnInterfaces {
+    return new IosRoutePoliciesOnInterfaces(interfacePoliciesOf(this.routerStores().routing.rip.extras, { policies: this.routePolicies(), interfaceNamed: (words) => this.interfaceNamed(words) }));
+  }
+
   private projectRoutingPolicies(): void {
     const configured = this.routerStores().routing;
     const eigrp = this.getEIGRPEngine();
     const process = eigrp.isEnabled() ? configured.allEigrp().find(({ asn }) => asn === eigrp.getConfig().asn) : undefined;
     if (process !== undefined) {
-      const { filters, offsets } = eigrpPoliciesOf(process.extras, { policies: this.routePolicies(), interfaceNamed: (words) => this.interfaceNamed(words) });
+      const { filters, offsets } = interfacePoliciesOf(process.extras, { policies: this.routePolicies(), interfaceNamed: (words) => this.interfaceNamed(words) });
       eigrp.setRouteFilters(filters);
       eigrp.setMetricOffsets(offsets);
     }

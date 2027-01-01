@@ -43,7 +43,6 @@ export interface Ipv6Path extends BgpAnnounceable {
   readonly weight: number;
   readonly localPrefSet: boolean;
   readonly medIsSet: boolean;
-  readonly peerRouterId: string;
   readonly receivedRank: number;
   readonly linkLocalNextHop?: string;
   readonly iface: string;
@@ -106,6 +105,7 @@ export class Ipv6UnicastSpeaker {
         weight: peer.settings.weight ?? 0, source: peer.internal ? 'ibgp' : 'ebgp', peerIp: peer.ip, peerRouterId: peer.remoteRouterId,
         nextHop: attributes.nextHop, linkLocalNextHop: ipv6Reach.linkLocalNextHop, iface: peer.iface, receivedRank: ++this.rank,
         asSet: attributes.asSet, atomicAggregate: attributes.atomicAggregate, aggregator: attributes.aggregator,
+        originatorId: attributes.originatorId, clusterList: attributes.clusterList,
       });
       if (accepted === null) table.delete(keyOf(nlri));
       else table.set(keyOf(nlri), accepted);
@@ -224,6 +224,7 @@ export class Ipv6UnicastSpeaker {
       network: path.network, prefixLength: path.prefixLength, nextHop: path.nextHop ?? UNSPECIFIED, med: path.source === 'originated' && !path.medIsSet ? undefined : path.med,
       localPref: path.localPref, localPrefSet: path.localPrefSet, weight: path.weight, asPath: path.asPath, origin: path.origin, communities: path.communities, source: path.source,
       peerIp: path.peerIp, peerRouterId: path.peerRouterId, best, valid: true, suppressed: this.isSuppressed(path), asSet: path.asSet ?? [], atomicAggregate: path.atomicAggregate === true, aggregator: path.aggregator,
+      originatorId: path.originatorId, clusterList: path.clusterList,
     };
   }
 }

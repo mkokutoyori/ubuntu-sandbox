@@ -32,10 +32,10 @@ import {
 } from './BgpSession';
 import {
   BGP_DEFAULT_CONNECT_RETRY_SEC, BGP_ERROR, BGP_OPEN_ERROR, CEASE_SUBCODE, NO_BGP_ERROR,
-  type BgpAggregator, type BgpErrorCode, type BgpUpdateMessage, type BgpNlri, type BgpPathAttributes,
+  type BgpAggregator, type BgpErrorCode, type BgpUpdateMessage, type BgpNlri, type BgpPathAttributes, BgpReflectionTrace,
 } from './messages';
 import { TimerSet } from '@/events/TimerSet';
-import { VpnV4Speaker, type VpnPeer, type VpnV4Host } from './vpn/VpnV4Speaker';
+import { VpnV4Speaker, type VpnPeer, type VpnV4DeviceHost } from './vpn/VpnV4Speaker';
 import { AFI_IPV4, AFI_IPV6, SAFI_UNICAST, SAFI_MPLS_VPN, AFI_L2VPN, SAFI_VPLS, SAFI_EVPN, type BgpAddressFamily } from './messages';
 import { EvpnBgpSpeaker, type EvpnPeer, type EvpnBgpHost } from './evpn/EvpnBgpSpeaker';
 import { Ipv6UnicastSpeaker, type Ipv6UnicastHost, type Ipv6UnicastPeer } from './ipv6/Ipv6UnicastSpeaker';
@@ -115,6 +115,7 @@ export interface BgpNeighborCfg {
   unsuppresses?: BgpPathTest;
   securityHops?: number;
   hopLimit?: number;
+  reflectorClient?: boolean;
 }
 export interface BgpGracefulRestart {
   readonly restartTimeSec: number;
@@ -169,6 +170,8 @@ export interface BGPConfig {
   enforcesFirstAs?: boolean;
   longestAsPath?: number;
   nextHopReachable?: (nextHop: string) => boolean;
+  clusterId?: string;
+  isolatesClients?: boolean;
 }
 
 /**
@@ -209,6 +212,9 @@ export interface BgpAnnounceable extends BgpNlri {
   readonly asSet?: readonly number[];
   readonly atomicAggregate?: true;
   readonly aggregator?: BgpAggregator;
+  readonly peerRouterId: string;
+  readonly originatorId?: string;
+  readonly clusterList?: readonly string[];
 }
 
 interface BgpRibEntry {
@@ -229,6 +235,8 @@ interface BgpRibEntry {
   asSet?: readonly number[];
   atomicAggregate?: true;
   aggregator?: BgpAggregator;
+  originatorId?: string;
+  clusterList?: readonly string[];
   peerRouterId: string;
   peerIp: string;
 }
@@ -252,6 +260,9 @@ export interface BgpPathRow {
   readonly suppressed: boolean;
   readonly asSet: readonly number[];
   readonly atomicAggregate: boolean;
+  readonly originatorId?: string;
+  readonly clusterList?: readonly string[];
+  readonly fromClient?: boolean;
   readonly aggregator?: BgpAggregator;
 }
 
@@ -280,12 +291,12 @@ function pathIdentity(entry: BgpRibEntry): string {
   return `${entry.network}/${entry.mask}|${entry.source}|${entry.peerIp}`;
 }
 
-function pathRow(entry: BgpRibEntry, best: boolean, standing: { readonly valid: boolean; readonly suppressed: boolean }): BgpPathRow {
+function pathRow(entry: BgpRibEntry, best: boolean, standing: { readonly valid: boolean; readonly suppressed: boolean; readonly fromClient: boolean }): BgpPathRow {
   return Object.freeze({
     network: entry.network.toString(), prefixLength: entry.mask.toCIDR(), nextHop: entry.nextHop?.toString() ?? '0.0.0.0',
     med: entry.source === 'originated' && entry.medIsSet !== true ? undefined : entry.med, localPref: entry.localPref, localPrefSet: entry.localPrefSet === true, weight: entry.weight, asPath: [...entry.asPath],
     origin: entry.origin, communities: [...entry.communities], source: entry.source, peerIp: entry.peerIp, peerRouterId: entry.peerRouterId, best,
-    ...standing, asSet: entry.asSet ?? [], atomicAggregate: entry.atomicAggregate === true, aggregator: entry.aggregator,
+    ...standing, asSet: entry.asSet ?? [], atomicAggregate: entry.atomicAggregate === true, aggregator: entry.aggregator, originatorId: entry.originatorId, clusterList: entry.clusterList,
   });
 }
 
@@ -391,11 +402,14 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     return this.config.neighbors.get(ip);
   }
 
-  setVpnHost(host: Omit<VpnV4Host, 'vpnPeers' | 'localAsn'>): void {
+  setVpnHost(host: VpnV4DeviceHost): void {
     this.vpn = new VpnV4Speaker({
       ...host,
       localAsn: () => this.config.asn,
       vpnPeers: () => this.vpnPeers(),
+      accepts: (attributes) => this.returnsHere(attributes) === false,
+      reflects: (from, to) => this.reflects(from, to),
+      clusterId: () => this.clusterId(),
     });
   }
 
@@ -1027,7 +1041,12 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     this.onRibChange?.();
   }
 
-  private acceptsPath(ip: string, { asPath, asSet }: BgpPathAttributes): boolean {
+  private returnsHere({ originatorId, clusterList }: BgpReflectionTrace): boolean { return originatorId === this.routerId() || clusterList?.includes(this.clusterId()) === true; }
+
+  private clusterId(): string { return this.config.clusterId ?? this.routerId(); }
+
+  private acceptsPath(ip: string, { asPath, asSet, originatorId, clusterList }: BgpPathAttributes): boolean {
+    if (this.returnsHere({ originatorId, clusterList })) return false;
     const { asn, enforcesFirstAs, longestAsPath } = this.config;
     const presented = this.presentedAsn(ip);
     const allowed = this.config.neighbors.get(ip)?.ownAsAllowed ?? 0;
@@ -1100,7 +1119,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       communities: attrs.communities ?? [],
       source: isEbgp ? 'ebgp' : 'ibgp',
       // eBGP next-hop is the advertising peer (next-hop-self default here).
-      nextHop: new IPAddress(this.config.nextHopReachable === undefined ? ps.link.neighborIp : attrs.nextHop),
+      nextHop: new IPAddress(this.config.nextHopReachable === undefined && attrs.originatorId === undefined ? ps.link.neighborIp : attrs.nextHop),
       iface: ps.link.localIface,
       weight: cfg?.weight ?? 0,
       // LOCAL_PREF only travels inside the AS (§5.1.5); eBGP paths take the
@@ -1113,6 +1132,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       medIsSet: attrs.med !== undefined,
       receivedRank: ++this.updatesReceived,
       asSet: attrs.asSet, atomicAggregate: attrs.atomicAggregate, aggregator: attrs.aggregator,
+      originatorId: attrs.originatorId, clusterList: attrs.clusterList,
       peerRouterId: ps.session.remoteRouterId ?? ps.link.neighborIp,
       peerIp: ps.link.neighborIp,
     };
@@ -1243,8 +1263,8 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     return entry.nextHop === null || this.config.nextHopReachable?.(String(entry.nextHop)) !== false;
   }
 
-  private standingOf(entry: BgpRibEntry): { readonly valid: boolean; readonly suppressed: boolean } {
-    return { valid: this.isValid(entry), suppressed: this.isSuppressed(entry) };
+  private standingOf(entry: BgpRibEntry): { readonly valid: boolean; readonly suppressed: boolean; readonly fromClient: boolean } {
+    return { valid: this.isValid(entry), suppressed: this.isSuppressed(entry), fromClient: entry.source === 'ibgp' && this.isClient(entry.peerIp) };
   }
 
   private componentPaths(): BgpRibEntry[] {
@@ -1293,6 +1313,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       asPath: e.asPath, origin: e.origin, med: e.med,
       isEbgp: e.source === 'ebgp',
       peerRouterId: e.peerRouterId, peerIp: e.peerIp, medIsSet: e.medIsSet, receivedRank: e.receivedRank,
+      originatorId: e.originatorId, clusterList: e.clusterList,
     };
   }
 
@@ -1420,10 +1441,12 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     const internal = this.isInternalPeer(ip);
     const outbound = cfg?.outboundPolicy;
     const decision = outbound === undefined ? {} : outbound(path.network, path.prefixLength, path.asPath, path.communities);
-    if (decision === null || path.peerIp === ip || (internal && path.source === 'ibgp')) return null;
+    const reflected = internal && path.source === 'ibgp';
+    if (decision === null || path.peerIp === ip || (reflected && !this.reflects(path.peerIp, ip))) return null;
     if (path.asPath.includes(this.peers.get(ip)?.session.remoteAsn ?? -1)) return null;
     const communities = withCommunities(path.communities, decision);
     if (communities.includes('no-advertise') || (communities.includes('no-export') && !internal)) return null;
+    if (reflected) return this.reflection(path, localIp, cfg?.sendsCommunities !== false);
     return {
       origin: decision.origin ?? path.origin,
       asPath: internal ? withAsPath(path.asPath, decision) : [...this.ownAsPath(ip), ...withAsPath(this.withoutPrivateAs(path.asPath, cfg), decision)],
@@ -1433,6 +1456,20 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       ...(path.asSet !== undefined && path.asSet.length > 0 ? { asSet: path.asSet } : {}), ...(path.atomicAggregate === true ? { atomicAggregate: true } : {}),
       ...(path.aggregator === undefined ? {} : { aggregator: path.aggregator }),
       ...(internal ? { localPref: decision.localPref ?? path.localPref } : {}),
+    };
+  }
+
+  private reflects(from: string, to: string): boolean {
+    return this.isClient(from) ? !this.isClient(to) || this.config.isolatesClients !== true : this.isClient(to);
+  }
+
+  private isClient(ip: string): boolean { return this.config.neighbors.get(ip)?.reflectorClient === true; }
+
+  private reflection({ origin, asPath, asSet, nextHop, med, localPref, communities, atomicAggregate, aggregator, originatorId, peerRouterId, clusterList }: BgpAnnounceable, localIp: string, sendsCommunities: boolean): BgpPathAttributes {
+    return {
+      origin, asPath, nextHop: nextHop ?? localIp, med, localPref, originatorId: originatorId ?? peerRouterId, clusterList: [this.clusterId(), ...clusterList ?? []],
+      ...(communities.length > 0 && sendsCommunities ? { communities } : {}), ...(asSet !== undefined && asSet.length > 0 ? { asSet } : {}),
+      ...(atomicAggregate === true ? { atomicAggregate } : {}), ...(aggregator === undefined ? {} : { aggregator }),
     };
   }
 

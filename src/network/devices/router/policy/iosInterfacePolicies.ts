@@ -1,8 +1,8 @@
 import { INTERFACE_NAME } from '@/cli/ArgumentTypes';
 import type { EigrpMetricOffset, EigrpRouteFilter } from '@/network/eigrp/EIGRPEngine';
-import type { IosRoutePolicies } from '../policy/iosRoutePolicies';
+import type { IosRoutePolicies } from './iosRoutePolicies';
 
-export const LARGEST_EIGRP_OFFSET = 2147483647;
+export const LARGEST_ROUTE_OFFSET = 2147483647;
 
 const SOURCES = ['connected', 'static', 'rip', 'ospf', 'bgp'] as const;
 const NUMBERED: readonly string[] = ['ospf', 'bgp'];
@@ -49,19 +49,19 @@ export function distributionTyped(words: readonly string[]): PolicyVerdict<IosDi
 export function offsetTyped(words: readonly string[]): PolicyVerdict<IosOffset> {
   const direction = directionOf(words[1]?.toLowerCase());
   if (words[0] === undefined || direction === undefined) return { refusedAt: 1 };
-  if (!/^\d{1,10}$/.test(words[2] ?? '') || Number(words[2]) > LARGEST_EIGRP_OFFSET) return { refusedAt: 2 };
+  if (!/^\d{1,10}$/.test(words[2] ?? '') || Number(words[2]) > LARGEST_ROUTE_OFFSET) return { refusedAt: 2 };
   const held = { list: words[0], direction, offset: Number(words[2]) };
   const iface = words.slice(3).join('');
   if (iface === '') return { value: held };
   return INTERFACE_NAME.test(iface) ? { value: { ...held, iface } } : { refusedAt: 3 };
 }
 
-export interface IosEigrpWorld {
+export interface IosPolicyWorld {
   readonly policies: IosRoutePolicies;
   readonly interfaceNamed: (words: string) => string | undefined;
 }
 
-export function eigrpPoliciesOf(lines: readonly string[], { policies, interfaceNamed }: IosEigrpWorld): { readonly filters: readonly EigrpRouteFilter[]; readonly offsets: readonly EigrpMetricOffset[] } {
+export function interfacePoliciesOf(lines: readonly string[], { policies, interfaceNamed }: IosPolicyWorld): { readonly filters: readonly EigrpRouteFilter[]; readonly offsets: readonly EigrpMetricOffset[] } {
   const named = (typed: string | undefined): { readonly iface?: string } => (typed === undefined ? {} : { iface: interfaceNamed(typed) ?? typed });
   const typed = <T>(keyword: string, read: (words: readonly string[]) => PolicyVerdict<T>): readonly T[] => lines.map((line) => line.trim().split(/\s+/))
     .filter(([first]) => first === keyword).flatMap((words) => { const verdict = read(words.slice(1)); return 'value' in verdict ? [verdict.value] : []; });
@@ -74,4 +74,20 @@ export function eigrpPoliciesOf(lines: readonly string[], { policies, interfaceN
       direction, offset, ...named(iface), selects: (network, prefixLength) => list === EVERY_NETWORK || policies.accessListAdmits(list, network, prefixLength),
     })),
   };
+}
+
+type InterfacePolicies = ReturnType<typeof interfacePoliciesOf>;
+
+export class IosRoutePoliciesOnInterfaces {
+  constructor(private readonly policies: InterfacePolicies) {}
+
+  permits(direction: 'in' | 'out', iface: string, network: string, prefixLength: number, source = 'rip'): boolean {
+    return this.policies.filters.filter((each) => each.direction === direction && (each.iface === undefined || each.iface === iface) && (each.source === undefined || each.source === source))
+      .every(({ permits }) => permits(network, prefixLength));
+  }
+
+  offset(direction: 'in' | 'out', iface: string, network: string, prefixLength: number): number {
+    const selecting = this.policies.offsets.filter((each) => each.direction === direction && each.selects(network, prefixLength));
+    return (selecting.find((each) => each.iface === iface) ?? selecting.find((each) => each.iface === undefined))?.offset ?? 0;
+  }
 }

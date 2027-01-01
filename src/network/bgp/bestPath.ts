@@ -10,8 +10,9 @@
  *   6. Lowest MED — only between paths from the same neighbouring AS
  *   7. eBGP over iBGP
  *   8. (IGP metric to next hop — not modelled, skipped)
- *   9. Lowest peer router-id
- *  10. Lowest peer IP address
+ *   9. Lowest peer router-id, or ORIGINATOR_ID when the path carries one (RFC 4456 §9)
+ *  10. Shortest CLUSTER_LIST (RFC 4456 §9)
+ *  11. Lowest peer IP address
  *
  * SRP: pure comparison logic only — no engine/topology knowledge.
  */
@@ -45,6 +46,8 @@ export interface BgpPathCandidate {
   readonly peerIp: string;
   readonly medIsSet?: boolean;
   readonly receivedRank?: number;
+  readonly originatorId?: string;
+  readonly clusterList?: readonly string[];
 }
 
 export type BgpRankedPath = Omit<BgpPathCandidate, 'route'>;
@@ -92,8 +95,10 @@ export function compareBgpPaths(
   if ((sameNeighbouringAs || policy.alwaysCompareMed === true) && medOf(a) !== medOf(b)) return medOf(a) - medOf(b);
   if (a.isEbgp !== b.isEbgp) return a.isEbgp ? -1 : 1;
   if (policy.prefersOldestExternal === true && a.isEbgp && a.receivedRank !== b.receivedRank) return (a.receivedRank ?? 0) - (b.receivedRank ?? 0);
-  const byRouterId = compareIpStrings(a.peerRouterId, b.peerRouterId);
+  const byRouterId = compareIpStrings(a.originatorId ?? a.peerRouterId, b.originatorId ?? b.peerRouterId);
   if (byRouterId !== 0) return byRouterId;
+  const byReflections = (a.clusterList?.length ?? 0) - (b.clusterList?.length ?? 0);
+  if (byReflections !== 0) return byReflections;
   return a.peerIp.includes(':') && b.peerIp.includes(':') ? compareIpv6Text(a.peerIp, b.peerIp) : compareIpStrings(a.peerIp, b.peerIp);
 }
 

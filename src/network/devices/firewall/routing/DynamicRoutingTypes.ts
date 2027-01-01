@@ -389,6 +389,7 @@ export interface BgpNeighbour {
   readonly softReconfiguration?: boolean;
   readonly prefixListIn?: string;
   readonly prefixListOut?: string;
+  readonly reflectorClient?: boolean;
   readonly routeMapIn?: string;
   readonly routeMapOut?: string;
   readonly activated?: boolean;
@@ -472,6 +473,8 @@ export interface BgpConfiguration {
   readonly routerId: string;
   readonly neighbours: readonly BgpNeighbour[];
   readonly fastExternalFailover: boolean;
+  readonly clusterId?: string;
+  readonly isolatesClients?: boolean;
   readonly networks: readonly (RoutedPrefix & Partial<Pick<BgpNetwork, 'importCheck'>> & { readonly routeMap?: string })[];
   readonly aggregates?: readonly BgpAggregation[];
   readonly bestPath?: BgpBestPathPolicy;

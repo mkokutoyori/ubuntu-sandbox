@@ -90,7 +90,12 @@ export interface BgpVpnv4Withdrawal {
   readonly prefixLength: number;
 }
 
-export interface BgpVpnv4Attributes {
+export interface BgpReflectionTrace {
+  readonly originatorId?: string;
+  readonly clusterList?: readonly string[];
+}
+
+export interface BgpVpnv4Attributes extends BgpReflectionTrace {
   readonly origin: BgpOrigin;
   readonly asPath: readonly number[];
   readonly localPref?: number;
@@ -188,7 +193,7 @@ export interface BgpNlri {
  * is only meaningful inside an AS (§5.1.5) and MED only between paths from
  * the same neighbouring AS (§5.1.4); both are optional on the wire.
  */
-export interface BgpPathAttributes {
+export interface BgpPathAttributes extends BgpReflectionTrace {
   readonly origin: BgpOrigin;            // §5.1.1 ORIGIN
   readonly asPath: readonly number[];    // §5.1.2 AS_PATH
   readonly nextHop: string;              // §5.1.3 NEXT_HOP

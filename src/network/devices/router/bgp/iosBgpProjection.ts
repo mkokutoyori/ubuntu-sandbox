@@ -1,5 +1,5 @@
 import { SubnetMask } from '@/network/core/types';
-import { classfulMask, networkAddress } from '@/network/core/ip';
+import { classfulMask, networkAddress, uint32ToIp } from '@/network/core/ip';
 import {
   BGP_REDISTRIBUTED_SOURCES, type BGPConfig, type BgpDampening, type BgpGracefulRestart, type BgpNeighborCfg, type BgpNetworkStmt, type BgpPathTest, type BgpRedistribution, type BgpRouteDecision,
   BGP_GRACEFUL_RESTART_DEFAULTS,
@@ -70,13 +70,14 @@ export class IosBgpProjection {
       securityHops: securityHops === undefined ? undefined : Number(securityHops),
       mayBeOffLink: has('ebgp-multihop') || has('disable-connected-check') || Number(securityHops ?? 1) > 1,
       hopLimit: has('ebgp-multihop') ? whole('ebgp-multihop') ?? LONGEST_MULTIHOP : neighbor.remoteAs === process.asn ? undefined : DIRECTLY_CONNECTED_TTL,
-      shutdown: has('shutdown'), weight: whole('weight'), fallsOverWithBfd: has('fall-over'),
+      shutdown: has('shutdown'), reflectorClient: has('route-reflector-client'), weight: whole('weight'), fallsOverWithBfd: has('fall-over'),
     };
   }
 
   process(process: BgpProcess): Partial<BGPConfig> {
     const options = process.extras.map(wordsOf);
     const has = (...words: readonly string[]): boolean => options.some((typed) => words.every((word, at) => typed[at] === word));
+    const clusterId = options.find(([bgp, option]) => bgp === 'bgp' && option === 'cluster-id')?.[2];
     const longest = options.find(([bgp, option]) => bgp === 'bgp' && option === 'maxas-limit')?.[2];
     return {
       networks: process.networks.map((line) => this.network(line)),
@@ -86,6 +87,7 @@ export class IosBgpProjection {
         alwaysCompareMed: has('bgp', 'always-compare-med'), deterministicMed: has('bgp', 'deterministic-med'),
         missingMedIsWorst: has('bgp', 'bestpath', 'med', 'missing-as-worst'), prefersOldestExternal: !has('bgp', 'bestpath', 'compare-routerid'),
       },
+      clusterId: clusterId === undefined ? undefined : clusterId.includes('.') ? clusterId : uint32ToIp(Number(clusterId)), isolatesClients: has('no', 'bgp', 'client-to-client', 'reflection'),
       longestAsPath: longest === undefined ? undefined : Number(longest),
       gracefulRestart: this.gracefulRestart(options),
       dampening: this.dampening(options.find(([bgp, option]) => bgp === 'bgp' && option === 'dampening')),
