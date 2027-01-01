@@ -498,6 +498,13 @@ export class TlsClientSession {
     return flight;
   }
 
+  refusedByPeer(record: TlsRecord): void {
+    const alert = alertFromRecord(record);
+    if (alert === null || alert.level !== 'fatal') return;
+    this.result = null;
+    this.receiveAlert(alert);
+  }
+
   private receiveAlert(alert: TlsAlert): null {
     if (this.result !== null) return null;
     this.peerAlert = alert;

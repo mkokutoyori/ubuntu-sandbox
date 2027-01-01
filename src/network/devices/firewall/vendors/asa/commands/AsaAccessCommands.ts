@@ -1,3 +1,4 @@
+import { parseWebtypeEntry } from '../acl/AsaWebtypeEntry';
 import type { AsaAccessHost, AsaGroupFamily, AsaObjectKind } from '@/cli/vendors/asa/asaAccessFamily';
 import type { AsaFirewall } from '../AsaFirewall';
 import { parseAclAddress, parseHost, parseNetwork, parseRange, type AsaAddress } from '../acl/AsaAddress';
@@ -63,6 +64,7 @@ export class AsaAccessCommands implements AsaAccessHost {
   private parseEntry(words: WordCursor): AsaAclEntry {
     if (words.accept('remark')) return parseRemark(words);
     if (words.accept('standard')) return parseStandardEntry(words, this.named);
+    if (words.accept('webtype')) return parseWebtypeEntry(words, this.named);
     words.accept('extended');
     return parseExtendedEntry(words, this.named, (group) => this.policy.catalog.groupKind(group));
   }

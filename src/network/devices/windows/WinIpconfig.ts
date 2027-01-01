@@ -152,11 +152,11 @@ export function cmdIpconfig(ctx: WinCommandContext, args: string[]): string {
 // ─── Basic output ─────────────────────────────────────────────────
 
 function isPointToPoint(ctx: WinCommandContext, portName: string): boolean {
-  return ctx.adapterIdentityOf(portName).adapterKind === 'PPP';
+  return ctx.adapterIdentityOf(portName).adapterKind !== undefined;
 }
 
 function adapterHeading(ctx: WinCommandContext, portName: string): string {
-  const kind = isPointToPoint(ctx, portName) ? 'PPP' : 'Ethernet';
+  const kind = ctx.adapterIdentityOf(portName).adapterKind ?? 'Ethernet';
   return `${kind} adapter ${adapterDisplayName(portName, ctx.ports)}:`;
 }
 

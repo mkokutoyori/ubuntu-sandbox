@@ -1,3 +1,7 @@
+import { isValidIPv4 } from '@/network/core/ip';
+import { AsaUrlLists } from './webvpn/portal/AsaUrlLists';
+import { AsaUrlTransfer } from './files/AsaUrlTransfer';
+import type { Ipv6ClientTunnel } from '@/network/devices/router/IPv6DataPlane';
 import type { FirewallSession } from '../../session/SessionTable';
 import { AsaConnections, connectionSocket, type AsaConnectionEnd } from './connections/AsaConnections';
 import type { InspectedEnd, InspectedEnds } from './mpf/inspection/InspectorContext';
@@ -17,6 +21,7 @@ import { AsaStackCounters } from './utilities/AsaStackCounters';
 import { flowKeyFromPacket, reverseFlowKey } from '../../session/FlowKey';
 import type { FrameDirection } from '@/network/hardware/PortTap';
 import { IPAddress, IPv6Address, IP_PROTO_ICMP, IP_PROTO_UDP, MACAddress, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet, type IPv6Packet, type NDPRouterAdvertisement, type UDPPacket } from '../../../../core/types';
+import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { certificateMapPermits } from '@/network/devices/router/pki/CertificateMap';
 import type { SshHostKey, SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
 import { Firewall, type ClientTunnel, type FirewallOptions, type ReplayRejection } from '../../Firewall';
@@ -131,6 +136,7 @@ export class AsaFirewall extends Firewall {
   private replayShell?: AsaShell;
   private readonly factoryName: string;
   private readonly accessRules = new AsaAccessPolicy({
+    localNow: () => this.localNow(),
     objects: () => this.getObjectStore(),
     schedules: () => this.getScheduleStore(),
     stores: () => ({ in: this.getPolicyStore(), out: this.getVdom().egressPolicy, 'control-plane': this.getLocalInPolicy() }),
@@ -174,11 +180,11 @@ export class AsaFirewall extends Firewall {
     resolvePeer: (name, retry) => this.resolvedPeer(name, retry),
     announcedName: () => this.announcedName(),
     certificateFrom: (trustpoint, withChain) => this.pki().authenticationWith(trustpoint, withChain),
-    certificateRulePermits: (map, index, certificate) => certificateMapPermits(this.pki().certificateMaps.filter(({ sequence }) => sequence === index), map, certificate),
+    certificateRulePermits: (map, index, certificate) => this.certificateRulePermits(map, index, certificate),
     peerVerifier: () => this.pki().peerVerifier(),
     pools: () => this.getModeCfgPool(),
-    endSslSessions: (peers) => { for (const session of this.headend.sessions()) if (peers.includes(session.client.peer)) this.headend.close(session, 'Maximum number of concurrent sessions exceeded'); },
-    sslActivityMs: (peer) => this.headend.sessions().find(({ client }) => client.peer === peer)?.lastActivityMs,
+    endSslSessions: (peers) => { for (const session of [...this.headend.sessions(), ...this.headend.clientless()]) if (peers.includes(session.client.peer)) this.headend.close(session, 'Maximum number of concurrent sessions exceeded'); },
+    sslActivityMs: (peer) => [...this.headend.sessions(), ...this.headend.clientless()].find(({ client }) => client.peer === peer)?.lastActivityMs,
     nameifTowards: (peer) => this.getZoneTable().zoneOf(this.egressInterfaceOf(peerAddress(peer)) ?? '') ?? '',
     proves: (method, user, password, from) => this.administrators().provesUser(method, user, password, from),
     eapConversation: ({ group }) => { const servers = this.aaaServers().groups.get(group ?? ''); return servers?.protocol === 'radius' ? this.aaaServers().eapConversation(servers) : null; },
@@ -199,7 +205,7 @@ export class AsaFirewall extends Firewall {
   private bootIdentity?: ReturnType<typeof selfSignedServiceCertificate>;
 
   private readonly headend: AsaSslHeadend = new AsaSslHeadend({
-    tcp: () => this.getTcpStack(), now: () => this.now(), every: (milliseconds, run) => this.every(milliseconds, run),
+    tcp: () => this.getTcpStack(), udp: () => this.getUdpEndpoint(), now: () => this.now(), every: (milliseconds, run) => this.every(milliseconds, run), after: (milliseconds, run) => this.after(milliseconds, run),
     settings: () => this.vpn.webvpn, configuration: () => this.vpn.configuration, remoteAccess: () => this.vpn.remoteAccess,
     nameifOwning: (address) => { const port = this.getInterfaceTable().owningInterface(address); return port === undefined ? undefined : this.getZoneTable().zoneOf(port); },
     identityOn: (nameif) => {
@@ -208,7 +214,21 @@ export class AsaFirewall extends Firewall {
       this.bootIdentity ??= selfSignedServiceCertificate(`CN=ASA Temporary Self Signed Certificate`);
       return { serverCert: this.bootIdentity.cert, serverPrivateKey: this.bootIdentity.keyPair.privateKey };
     },
-    nextIndex: () => this.tunnelSessions.nextIndex(), networksOf: (list) => this.vpn.splitNetworks(list),
+    clientVerifier: () => this.pki().sslClientVerifier(),
+    groupOfCertificate: (certificate) => {
+      const { certificateRules } = this.vpn.webvpn;
+      if (certificateRules.length === 0) return undefined;
+      const named = `serial number: ${certificate.serialNumber}, subject name: ${certificate.subject}`;
+      const found = certificateRules.find(({ map, index }) => this.certificateRulePermits(map, index, certificate))?.group;
+      if (found === undefined) this.logNumbered('717037', `Tunnel group search using certificate maps failed for peer certificate: ${named}.`);
+      else this.logNumbered('717038', `Tunnel group match found. Tunnel Group: ${found}, Peer certificate: ${named}.`);
+      return found;
+    },
+    certificateSeen: (certificate, refusal) => {
+      if (refusal !== undefined) { this.logNumbered('717009', `Certificate validation failed. ${refusal}.`); return; }
+      this.logNumbered('717022', `Certificate was successfully validated. serial number: ${certificate.serialNumber}, subject name: ${certificate.subject}.`);
+    },
+    nextIndex: () => this.tunnelSessions.nextIndex(), networksOf: (list) => this.vpn.splitNetworks(list), ipv6NetworksOf: (list) => this.vpn.ipv6SplitNetworks(list),
     opened: (session) => {
       this.tunnelSessions.noteSsl(this.headend.sessions().length);
       const who = this.sslSubject(session);
@@ -219,10 +239,29 @@ export class AsaFirewall extends Firewall {
     },
     connected: (session, first) => {
       const who = this.sslSubject(session);
-      if (first) this.logNumbered('722051', `${who} IPv4 Address <${session.client.address}> IPv6 address <::> assigned to session`);
+      if (first) this.logNumbered('722051', `${who} IPv4 Address <${session.client.address ?? '0.0.0.0'}> IPv6 address <${session.client.ipv6?.address ?? '::'}> assigned to session`);
       this.logNumbered(first ? '722033' : '722032', first ? `${who} First TCP SVC connection established for SVC session.` : `${who} New TCP SVC connection replacing old connection.`);
       this.logNumbered('722022', `${who} TCP SVC connection established without compression`);
     },
+    portal: () => ({
+      lists: () => this.urlLists, browse: (request) => new AsaUrlTransfer(this).browse(request),
+      addressOf: async (name) => (isValidIPv4(name) ? name : (await this.addressBehind(name))?.toString() ?? null), admitsWeb: (list, url, address, port) => this.accessRules.admitsWeb(list, url, address, port),
+    }),
+    browserOpened: (session) => {
+      this.tunnelSessions.noteClientless(this.headend.clientless().length);
+      this.logNumbered('716001', `${this.sslSubject(session)} WebVPN session started.`);
+      this.logNumbered('716038', `${this.sslSubject(session)} Authentication: successful, Session Type: WebVPN.`);
+    },
+    notEntitled: (group, user, from) => { this.logNumbered('716006', `Group <${group}> User <${user}> IP <${from}> WebVPN session not allowed. WebVPN protocol is disabled for this user.`); },
+    webAccess: (session, url, granted) => { this.logNumbered(granted ? '716003' : '716004', `${this.sslSubject(session)} WebVPN access ${granted ? 'GRANTED' : 'DENIED to specified location'}: ${url}`); },
+    datagramsUp: (session, first) => {
+      this.tunnelSessions.noteDtls(this.headend.sessions().filter(({ hasDatagrams }) => hasDatagrams).length);
+      const who = this.sslSubject(session);
+      this.logNumbered(first ? '722033' : '722032', first ? `${who} First UDP SVC connection established for SVC session.` : `${who} New UDP SVC connection replacing old connection.`);
+      this.logNumbered('722022', `${who} UDP SVC connection established without compression`);
+    },
+    datagramsDown: (session) => { this.logNumbered('722023', `${this.sslSubject(session)} UDP SVC connection terminated without compression`); },
+    datagramsRefused: (session) => { this.logNumbered('722043', `${this.sslSubject(session)} DTLS disabled: unable to negotiate cipher`); },
     disconnected: (session) => { this.logNumbered('722023', `${this.sslSubject(session)} TCP SVC connection terminated without compression`); },
     closed: (session, reason) => {
       const { client, publicAddress, bytesSent, bytesReceived, startedMs } = session;
@@ -233,22 +272,47 @@ export class AsaFirewall extends Firewall {
     received: ({ client }, packet) => {
       const port = this.portNamed(client.nameif ?? '');
       if (port === undefined) return;
+      const arrival = { peer: client.peer, byCryptoMap: true };
+      if (packet.type === 'ipv6') { this.reinject6(port, packet, arrival); return; }
       this.packetDecapsulated(port, packet);
-      this.reinject(port, packet, { peer: client.peer, byCryptoMap: true });
+      this.reinject(port, packet, arrival);
     },
     routesChanged: () => { this.routeSslClients(); },
   });
 
-  private sslSubject({ client, publicAddress }: AsaSslSession): string { return `Group <${client.policyName}> User <${client.user}> IP <${publicAddress}>`; }
+  private certificateRulePermits(map: string, index: number, certificate: X509Certificate): boolean {
+    return certificateMapPermits(this.pki().certificateMaps.filter(({ sequence }) => sequence === index), map, certificate);
+  }
+
+  private sslSubject({ client, publicAddress }: Pick<AsaSslSession, 'client' | 'publicAddress'>): string { return `Group <${client.policyName}> User <${client.user}> IP <${publicAddress}>`; }
+
+  readonly urlLists = new AsaUrlLists({
+    read: (path) => this.flash().files.read(path), write: (path, content) => {
+      const folders = path.split('/').slice(0, -1);
+      folders.forEach((_, at) => { this.flash().files.makeDirectory(folders.slice(0, at + 1).join('/')); });
+      return this.storeFile(path, content);
+    }, remove: (path) => { this.flash().files.remove(path); }, names: () => this.flash().files.list().map(({ name }) => name),
+  });
 
   sslSessions(): AsaSslHeadend { return this.headend; }
 
   private routeSslClients(): void {
+    this.getIpv6().dataPlane().replaceClientRoutes(this.headend.sessions().flatMap(({ client, isConnected }) => {
+      const iface = this.portNamed(client.nameif ?? '');
+      return !isConnected || iface === undefined || client.ipv6 === undefined ? [] : [{ address: new IPv6Address(client.ipv6.address), iface }];
+    }));
     this.getVdom().routes.replaceSourceRoutes(SSL_CLIENT_ROUTES, this.headend.sessions().flatMap(({ client, isConnected, publicAddress }) => {
       const iface = this.portNamed(client.nameif ?? '');
       return !isConnected || iface === undefined || client.address === undefined ? [] : [{ network: client.address, mask: '255.255.255.255', nextHop: publicAddress, options: { iface, distance: 1 } }];
     }));
   }
+
+  protected override clientTunnelTowards6(packet: IPv6Packet): Ipv6ClientTunnel | undefined {
+    const session = this.sslClientAt(packet.destinationIP.toString());
+    return session === undefined ? undefined : { mtu: session.mtu, transmit: (piece) => { session.transmit(piece); } };
+  }
+
+  protected override clientPeerTowards6(packet: IPv6Packet): string | undefined { return this.sslClientAt(packet.destinationIP.toString())?.client.peer; }
 
   private sslClientAt(address: string): AsaSslSession | undefined { return this.headend.sessionHolding(address); }
 
@@ -494,6 +558,12 @@ export class AsaFirewall extends Firewall {
   }
 
 
+  private after(milliseconds: number, run: () => void): () => void {
+    const scheduler = this.getScheduler();
+    const timer = scheduler.setTimeout(run, milliseconds);
+    return () => { scheduler.clear(timer); };
+  }
+
   every(milliseconds: number, run: () => void): () => void {
     const scheduler = this.getScheduler();
     const timer = scheduler.setInterval(run, milliseconds);
@@ -503,11 +573,12 @@ export class AsaFirewall extends Firewall {
   roleChanged(active: boolean): void {
     if (active) {
       this.getIpsecEngine().takeOver();
+      this.headend.becomeActive();
       this.resumeRouting();
     } else {
       this.suspendRouting();
       this.getIpsecEngine().standBy();
-      this.headend.forget();
+      this.headend.standBy();
       this.tunnelSessions.forget();
       this.tunnelsReported.clear();
     }

@@ -1,3 +1,5 @@
+import type { AsaKeyPair } from '../pki/AsaPki';
+import type { WebSessionReplica } from '../webvpn/WebSessionReplica';
 import { sha256Hex } from '@/crypto/hash';
 import type { HaSyncedRoutes, HaSyncedSession } from '../../../ha/HaTypes';
 import type { IpsecTunnelReplica } from '../../../../../ipsec/IPSecEngine';
@@ -52,6 +54,8 @@ export type FailoverBody =
   | { readonly kind: 'translations'; readonly slots: readonly TranslationSlot[] }
   | { readonly kind: 'routes'; readonly routes: HaSyncedRoutes }
   | { readonly kind: 'neighbours'; readonly family: 4 | 6; readonly learned: readonly ReplicatedNeighbour[]; readonly gone: readonly string[] }
+  | { readonly kind: 'keys'; readonly pairs: readonly AsaKeyPair[] }
+  | { readonly kind: 'web-sessions'; readonly opened: readonly WebSessionReplica[]; readonly closed: readonly string[] }
   | { readonly kind: 'tunnels'; readonly opened: readonly IpsecTunnelReplica[]; readonly closed: readonly string[] };
 
 export interface FailoverMessage {

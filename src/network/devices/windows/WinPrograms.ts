@@ -38,6 +38,7 @@ export const WINDOWS_PROGRAMS: readonly WinProgram[] = [
   ...programsIn('C:\\Windows\\System32\\wbem', [['wmic.exe', 47104]]),
   ...programsIn('C:\\Windows\\System32\\WindowsPowerShell\\v1.0', [['powershell.exe', 452608]]),
   ...programsIn('C:\\Program Files\\Windows Defender', [['MpCmdRun.exe', 1048576], ['MsMpEng.exe', 133576]]),
+  ...programsIn('C:\\Program Files\\OpenConnect', [['openconnect.exe', 102912], ['vpnc-script-win.js', 13742], ['wintun.dll', 427552]]),
   ...programsIn('C:\\Program Files\\PowerShell\\7', [['pwsh.exe', 298016]]),
 ];
 

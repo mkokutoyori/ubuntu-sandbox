@@ -14,6 +14,7 @@
  * session level, not at the device level. This device only handles cmd.exe.
  */
 
+import type { TunInterface } from '@/network/sslvpn/VpnInterface';
 import { fileTextOfWireString } from '@/crypto/encoding';
 import { GAI_NO_NAME } from './NameResolution';
 import { registerDeviceFamily } from './deviceFamilies';
@@ -163,6 +164,8 @@ import { createWindowsPSProviders } from '@/powershell/providers/WindowsPSProvid
 import { PROCESS_POLICY_VARIABLE, type ExecutionPolicy } from '@/powershell/executionPolicy';
 import { VpnPhonebook, type PhonebookScope } from './windows/vpnPhonebook';
 import { RasDialer, type RasHost } from './windows/ras/RasDialer';
+import { openConnectOnConsole, OPENCONNECT_DIRECTORY, runOpenConnect, type OpenConnectMachine } from './windows/openconnect/OpenConnectProgram';
+import type { VpnClientHandoff } from './linux/InteractiveHandoff';
 import { runRasdial } from './windows/ras/rasdialCommand';
 import type { WinCommandContext, RouteEntry, TracerouteHop } from './windows/WinCommandExecutor';
 import type { CommandInput, WinFileCommandContext } from './windows/WinFileCommands';
@@ -818,6 +821,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   readonly vpnPhonebook: VpnPhonebook = new VpnPhonebook(this.name);
   private rasDialerInstance: RasDialer | null = null;
   private readonly rasAdapters = new Map<string, string>();
+  private readonly wintunAdapters = new Set<string>();
   private nextRasAdapter = 0;
   /** In-memory registry hive (HKLM / HKCU). */
   readonly registry: PSRegistryProvider = new PSRegistryProvider(
@@ -4972,6 +4976,79 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     };
   }
 
+  private createWintunAdapter(alias: string): TunInterface {
+    let unit = 0;
+    while (this.ports.has(`wintun${unit}`)) unit++;
+    const name = `wintun${unit}`;
+    const port = new Port(name, 'ethernet', undefined, { carrierless: true, pointToPoint: true });
+    port.setAlias(alias);
+    this.addPort(port);
+    this.wintunAdapters.add(name);
+    return this.tunInterfaceOver(port, {
+      configured: () => undefined,
+      removed: () => {
+        this.wintunAdapters.delete(name);
+        this.unconfigureInterface(name);
+        this.forgetRoutesThrough(name);
+        this.dnsConfig.delete(name);
+        this.winsServers.delete(name);
+        this.ports.delete(name);
+      },
+    });
+  }
+
+  private openConnectMachine(): OpenConnectMachine {
+    const defaultOutside = () => this.getRoutingTable().find(({ mask, nextHop, iface }) => mask.toCIDR() === 0 && nextHop !== null && !this.wintunAdapters.has(iface));
+    return {
+      tcp: () => this.getTcpStack(), resolve: (name) => this.resolveHostname(name), trustAnchors: () => this.certificateAnchors(),
+      readFile: (path) => this.readOracleClientPath(path),
+      nowMs: () => this.simulatedDate().getTime(),
+      clockText: () => this.simulatedDate().toISOString().slice(0, 19).replace('T', ' '),
+      after: (milliseconds, run) => { const timer = this.hostTimers.setTimeout(run, milliseconds); return () => { this.hostTimers.clear(timer); }; },
+      pathMtu: (gateway) => this.getPort(this.resolveRoute(gateway)?.iface ?? '')?.getMTU() ?? 0,
+      udpConnect: (pid, gateway, port, localPort, received) => this.udpConnect(gateway, port, {
+        processName: 'openconnect.exe', pid, ...(localPort === undefined ? {} : { localPort }), onDatagram: ({ udp }) => { if (udp.payload instanceof Uint8Array) received(udp.payload); },
+      }),
+      mayCreateAdapters: () => this.userMgr.isCurrentUserAdmin(),
+      createAdapter: (alias) => this.createWintunAdapter(alias),
+      script: {
+        interfaceIndex: (device) => this.adapterIfIndexOf(device), interfaceAlias: (device) => this.adapterAlias(device),
+        defaultGateway: () => { const route = defaultOutside(); return route === undefined ? null : { gateway: route.nextHop!, iface: route.iface }; },
+        defaultGateway6: () => {
+          const route = this.getIPv6RoutingTable().find(({ prefixLength, nextHop, iface }) => prefixLength === 0 && nextHop !== null && !this.wintunAdapters.has(iface));
+          return route === undefined ? '' : `${this.adapterIfIndexOf(route.iface)} ${route.nextHop}`;
+        },
+        setAddress: (device, address, mask) => { this.configureInterface(device, address, mask); },
+        setWinsServers: (device, servers) => { this.winsServers.set(device, [...servers]); },
+        setNameServers: (device, servers) => { this.setDnsServers(device, [...servers]); },
+        addRoute: (network, mask, iface, nextHop) => this.installTunnelRoute(network, mask, nextHop, iface, 0),
+        removeRoute: (network, mask, iface) => { this.removeTunnelRoute(network, mask, iface); },
+        addRoute6: (prefix, prefixLength, iface, nextHop) => { this.addIPv6StaticRoute(prefix, prefixLength, nextHop, iface, 0); },
+      },
+      spawn: (commandLine) => {
+        const { pid } = this.procMgr.spawnProcess('openconnect.exe', this.procMgr.getProcessesByName('explorer.exe')[0]?.pid ?? 0, this.userMgr.currentUser, {
+          session: 'Console', sessionId: 1, elevation: this.resolveElevationForCurrentUser(), commandLine, imagePath: `${OPENCONNECT_DIRECTORY}\\openconnect.exe`,
+        });
+        return {
+          pid, exit: () => { this.procMgr.endProcess(pid); }, after: (milliseconds, run) => { this.hostTimers.setTimeout(run, milliseconds); },
+          whenKilled: (listener) => this.getBus().subscribe('windows.process.stopped', ({ payload }) => { if (payload.deviceId === this.id && payload.pid === pid) listener(); }),
+        };
+      },
+    };
+  }
+
+  openConnectOnConsole(line: string): { readonly output: string; readonly handoff?: VpnClientHandoff } | null {
+    const words = this.parseCommandLine(line.trim().replace(/^&\s*/, '').replace(/^\.\\(?=openconnect)/i, ''));
+    if (words.length === 0 || this.programStemOf(words[0]) !== 'openconnect') return null;
+    return openConnectOnConsole(this.openConnectMachine(), words.slice(1));
+  }
+
+  private async runOpenConnectProgram(args: readonly string[], stdin?: string): Promise<string> {
+    const { output, exitCode } = await runOpenConnect(this.openConnectMachine(), args, stdin);
+    this.commandExitStatus = exitCode;
+    return output.replace(/\n$/, '');
+  }
+
   private attachRasAdapter(
     connection: string, address: IPAddress, dnsServers: readonly IPAddress[], transmit: (packet: IPv4Packet) => void,
   ): string {
@@ -5039,6 +5116,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   interfaceDescriptionOf(portName: string): string {
     const connection = this.rasAdapters.get(portName);
     if (connection !== undefined) return connection;
+    if (this.wintunAdapters.has(portName)) return 'OpenConnect Tunnel';
     const model = this.driverModelOf(portName);
     const ordinal = this.getPorts()
       .filter(p => this.driverModelOf(p.getName()) === model)
@@ -5060,7 +5138,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       description: this.interfaceDescriptionOf(portName),
       ifIndex: this.adapterIfIndexOf(portName),
       guid: this.interfaceGuidOf(portName),
-      ...(this.rasAdapters.has(portName) ? { adapterKind: 'PPP' as const } : {}),
+      ...(this.rasAdapters.has(portName) ? { adapterKind: 'PPP' as const } : this.wintunAdapters.has(portName) ? { adapterKind: 'Unknown' as const } : {}),
     };
   }
 
@@ -5746,6 +5824,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
     const stem = this.programStemOf(parts[0]);
     const cmd = stem ?? parts[0].toLowerCase();
+    if (stem === 'openconnect') return this.runOpenConnectProgram(parts.slice(1), stdin ?? this._scenarioStdin);
     return this.asObservedProgram(cmd, parts.slice(1), expanded, () => this.executeResolvedCommand(expanded, parts, stem, cmd, stdin));
   }
 

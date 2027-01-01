@@ -187,7 +187,7 @@ import type { IEventBus } from '@/events/EventBus';
 import type { BgpNeighborStateChangedPayload } from '../../bgp/events';
 import type { OspfNeighborStateChangedPayload } from '../../ospf/events';
 import { isBgpFsmState } from '../../snmp/Bgp4MibNotifications';
-import type { IPv6RouteEntry, Ipv6Counters } from '../router/IPv6DataPlane';
+import type { IPv6RouteEntry, Ipv6ClientTunnel, Ipv6Counters } from '../router/IPv6DataPlane';
 import type { RadiusClientAgent, RadiusRoundOutcome } from '../../radius/RadiusClientAgent';
 import { FORTINET_GROUP_NAME, FORTINET_VENDOR_ID, textVsaValues } from '../../radius/dictionary';
 import type { RadiusAccountingClient } from '../../radius/RadiusAccountingClient';
@@ -454,7 +454,8 @@ export class Firewall extends Equipment {
     onEchoFailed: (payload) => {
       if (payload.reason === 'ttl-exceeded') this.traceroute6.observeHopExpiry(payload.fromIp);
     },
-    transitDecision: (probe) => this.policyDecision(probe),
+    clientTunnel: (packet) => this.clientTunnelTowards6(packet),
+    transitDecision: (probe, packet) => this.transitDecision6(probe, packet),
     acceptsWithoutSyn: (iface) => this.vdoms.contextOfInterface(iface).settings.tcpSessionWithoutSyn,
     idleTimeout: (iface, flow, rule) => sessionTimeoutFor(
       { sessionTimeouts: this.sessionTimers }, this.vdoms.contextOfInterface(iface).sessionTtl, flow, rule),
@@ -4152,6 +4153,28 @@ export class Firewall extends Equipment {
   protected capturedAnswer(_client: { ip: string; port: number }, _request: HttpMessage): Promise<HttpMessage> | null { return null; }
 
   reinject(iface: string, packet: IPv4Packet, arrival?: TunnelArrival): void { this.handleIpv4Frame(iface, packet, undefined, arrival); }
+
+  private arriving6?: TunnelArrival;
+
+  reinject6(iface: string, packet: IPv6Packet, arrival: TunnelArrival): void {
+    this.arriving6 = arrival;
+    try { this.ipv6.dataPlane().processPacket(iface, packet); } finally { this.arriving6 = undefined; }
+  }
+
+  protected clientTunnelTowards6(_packet: IPv6Packet): Ipv6ClientTunnel | undefined { return undefined; }
+
+  protected clientPeerTowards6(_packet: IPv6Packet): string | undefined { return undefined; }
+
+  private transitDecision6(probe: PolicyProbe, packet: IPv6Packet): PolicyDecision {
+    const { arriving6: arrival, cryptoMapPolicy: policy } = this;
+    const decision = this.policyDecision(probe);
+    if (policy === undefined) return decision;
+    const towards = this.clientPeerTowards6(packet);
+    const flow = { ...probe, tos: probe.tos ?? 0, sourcePort: probe.sourcePort ?? 0, destPort: probe.destPort ?? 0 };
+    const refused = (arrival !== undefined && !policy.admitsTunnelled(arrival.peer, flow)) || (towards !== undefined && !policy.admitsTunnelled(towards, seenFromPeer(flow)));
+    if (refused) return { ...decision, action: 'deny' };
+    return arrival?.byCryptoMap === true && policy.bypassesInterfaceRules() ? { ...decision, rule: this.vdoms.contextOfInterface(probe.ingressInterface).evaluator.implicitRule(), action: 'allow' } : decision;
+  }
 
   protected preparedIpv6(packet: IPv6Packet): IPv6Packet { return packet; }
 

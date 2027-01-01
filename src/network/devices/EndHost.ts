@@ -18,6 +18,7 @@
  *          └─ ICMP Packet (protocol 1)
  */
 
+import type { TunInterface } from '@/network/sslvpn/VpnInterface';
 import { registerDeviceFamily } from './deviceFamilies';
 import { reusePortHash } from '@/network/core/reusePortHash';
 import { yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
@@ -608,6 +609,13 @@ function pickBestRouteInTable(destInt: number, table: HostRouteEntry[]): HostRou
 // ─── EndHost ───────────────────────────────────────────────────────
 
 const ICMP_TIMESTAMP_BYTES = 12;
+
+const NEIGHBOUR_DISCOVERY: ReadonlySet<string> = new Set(['neighbor-solicitation', 'neighbor-advertisement', 'router-solicitation', 'router-advertisement']);
+
+function isTunnelledIpv6(payload: unknown): payload is IPv6Packet {
+  const packet = payload as IPv6Packet | undefined;
+  return packet?.type === 'ipv6' && !NEIGHBOUR_DISCOVERY.has((packet.payload as { readonly icmpType?: string } | undefined)?.icmpType ?? '');
+}
 
 const TRACE_IDENT_MEMORY = 64;
 
@@ -2215,6 +2223,7 @@ export abstract class EndHost extends Equipment {
   }
 
   protected forgetRoutesThrough(iface: string): void {
+    this.ipv6RoutingTable = this.ipv6RoutingTable.filter((route) => route.iface !== iface);
     this.routingTable = this.routingTable.filter((route) => route.iface !== iface);
     for (const [id, table] of this.policyRoutingTables) this.policyRoutingTables.set(id, table.filter((route) => route.iface !== iface));
   }
@@ -3128,12 +3137,47 @@ export abstract class EndHost extends Equipment {
 
   protected readonly ipTunnels = new Map<string, (packet: IPv4Packet) => boolean>();
 
+  protected tunInterfaceOver(port: Port, hooks: { readonly configured: () => void; readonly removed: () => void }): TunInterface {
+    const name = port.getName();
+    return {
+      name,
+      configure: (local, peer, mtu) => {
+        port.setMTU(mtu);
+        port.setPeerAddress(peer);
+        this.configureInterface(name, local, SubnetMask.fromCIDR(32));
+        hooks.configured();
+      },
+      onTransmit: (handler) => { this.registerIpTunnel(name, handler); },
+      receive: (packet) => { this.receiveFromIpTunnel(name, packet); },
+      raise: (mtu) => { port.setMTU(mtu); hooks.configured(); },
+      configure6: (address, prefixLength) => { this.configureIPv6Interface(name, address, prefixLength); },
+      onTransmit6: (handler) => {
+        this.tunnelsWithoutNeighbours.add(name);
+        port.attachMedium({ carriesTraffic: () => true, transmit: ({ payload }) => { if (isTunnelledIpv6(payload)) handler(payload); return true; } });
+      },
+      receive6: (packet) => { this.receiveFromIpTunnel6(name, packet); },
+      remove: () => {
+        this.unregisterIpTunnel(name);
+        this.tunnelsWithoutNeighbours.delete(name);
+        hooks.removed();
+      },
+    };
+  }
+
   registerIpTunnel(portName: string, transmit: (packet: IPv4Packet) => boolean): void {
     this.ipTunnels.set(portName, transmit);
   }
 
   unregisterIpTunnel(portName: string): void {
     this.ipTunnels.delete(portName);
+  }
+
+  protected readonly tunnelsWithoutNeighbours = new Set<string>();
+
+  receiveFromIpTunnel6(portName: string, packet: IPv6Packet): void { this.handleIPv6(portName, packet); }
+
+  private neighbour6(portName: string, hop: IPv6Address): { readonly mac: MACAddress } | undefined {
+    return this.tunnelsWithoutNeighbours.has(portName) ? { mac: this.ports.get(portName)!.getMAC() } : this.neighborCache.get(hop.toString());
   }
 
   receiveFromIpTunnel(portName: string, packet: IPv4Packet): void {
@@ -3172,7 +3216,7 @@ export abstract class EndHost extends Equipment {
   public sendIpv6FrameNdpAware(outPortName: string, ipPkt: IPv6Packet, nextHopIP: IPv6Address): void {
     const port = this.getPort(outPortName);
     if (!port) return;
-    const cached = this.neighborCache.get(nextHopIP.toString());
+    const cached = this.neighbour6(outPortName, nextHopIP);
     if (cached) {
       this.sendFrame(outPortName, {
         srcMAC: port.getMAC(), dstMAC: cached.mac,
@@ -4064,7 +4108,7 @@ export abstract class EndHost extends Equipment {
     if (target instanceof IPv6Address) {
       const route6 = this.resolveIPv6Route(target);
       return route6 !== null && !route6.nextHopIP.isLoopback()
-        && !this.neighborCache.get(route6.nextHopIP.toString());
+        && this.neighbour6(route6.port.getName(), route6.nextHopIP) === undefined;
     }
     if (target.isLoopback() || this.isLocalAddress(target)) return false;
     const route = this.resolveRoute(target);
@@ -4463,7 +4507,7 @@ export abstract class EndHost extends Equipment {
     const outPortName = route.port.getName();
     if (this.firewallFilter6(outPortName, ipPkt, 'out') !== 'accept') return false;
 
-    const cached = this.neighborCache.get(route.nextHopIP.toString());
+    const cached = this.neighbour6(route.port.getName(), route.nextHopIP);
     if (cached) {
       this.sendFrame(outPortName, {
         srcMAC: route.port.getMAC(), dstMAC: cached.mac,
@@ -4655,7 +4699,7 @@ export abstract class EndHost extends Equipment {
     if (!route) return;
     if (this.firewallFilter6(route.port.getName(), errorPkt, 'out') !== 'accept') return;
 
-    const cached = this.neighborCache.get(route.nextHopIP.toString());
+    const cached = this.neighbour6(route.port.getName(), route.nextHopIP);
     if (cached) {
       this.sendFrame(route.port.getName(), {
         srcMAC: route.port.getMAC(), dstMAC: cached.mac,
@@ -5699,8 +5743,7 @@ export abstract class EndHost extends Equipment {
   private resolveNdpSync(targetIP: IPv6Address): void {
     const route = this.resolveIPv6Route(targetIP);
     if (!route) return;
-    const nextHopIpStr = route.nextHopIP.toString();
-    if (this.neighborCache.get(nextHopIpStr)) return;
+    if (this.neighbour6(route.port.getName(), route.nextHopIP) !== undefined) return;
     const port = route.port;
     const srcIP = route.nextHopIP.isLinkLocal()
       ? port.getLinkLocalIPv6()
@@ -6460,7 +6503,7 @@ export abstract class EndHost extends Equipment {
   }
 
   removeIPv6StaticRoute(
-    prefix: IPv6Address, prefixLength: number, nextHop?: IPv6Address | null,
+    prefix: IPv6Address, prefixLength: number, nextHop?: IPv6Address | null, iface?: string,
   ): boolean {
     const wanted = prefix.getNetworkPrefix(prefixLength);
     const before = this.ipv6RoutingTable.length;
@@ -6468,6 +6511,7 @@ export abstract class EndHost extends Equipment {
       if (route.type === 'connected') return true;
       if (route.prefixLength !== prefixLength || !route.prefix.equals(wanted)) return true;
       if (nextHop && !(route.nextHop?.equals(nextHop) ?? false)) return true;
+      if (iface !== undefined && route.iface !== iface) return true;
       return false;
     });
     if (prefixLength === 0 && this.ipv6RoutingTable.every(r => r.type !== 'default')) {
@@ -6839,7 +6883,7 @@ export abstract class EndHost extends Equipment {
       });
     };
 
-    const cached = this.neighborCache.markUsed(route.nextHopIP.toString());
+    const cached = this.tunnelsWithoutNeighbours.has(route.port.getName()) ? this.neighbour6(route.port.getName(), route.nextHopIP) : this.neighborCache.markUsed(route.nextHopIP.toString());
     if (cached) {
       send(cached.mac);
     } else {
@@ -7117,6 +7161,7 @@ export abstract class EndHost extends Equipment {
   }
 
   protected async resolveNDP(portName: string, targetIP: IPv6Address, timeoutMs: number = 2000): Promise<MACAddress> {
+    if (this.tunnelsWithoutNeighbours.has(portName)) return this.ports.get(portName)!.getMAC();
     const cached = this.neighborCache.markUsed(targetIP.toString());
     if (cached && cached.state !== 'incomplete') return cached.mac;
 

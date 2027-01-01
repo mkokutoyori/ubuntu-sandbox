@@ -50,11 +50,21 @@ export class AsaVpnSessions {
     this.notePeaks();
   }
 
+  indexTaken(index: number): void { this.lastIndex = Math.max(this.lastIndex, index); }
+
   nextIndex(): number { return ++this.lastIndex; }
 
   closed(peer: string, reason: string): void { if (reason !== 'replaced') this.indexes.delete(peer); }
 
   readonly sslTally: Tally = { cumulative: 0, peak: 0 };
+
+  readonly dtlsTally: Tally = { cumulative: 0, peak: 0 };
+
+  noteDtls(active: number): void { this.dtlsTally.cumulative++; this.dtlsTally.peak = Math.max(this.dtlsTally.peak, active); }
+
+  readonly clientlessTally: Tally = { cumulative: 0, peak: 0 };
+
+  noteClientless(active: number): void { this.clientlessTally.cumulative++; this.clientlessTally.peak = Math.max(this.clientlessTally.peak, active); }
 
   noteSsl(active: number): void { this.sslTally.cumulative++; this.sslTally.peak = Math.max(this.sslTally.peak, active); }
 

@@ -44,7 +44,7 @@ import { restoreKernelAudit, saveKernelAudit } from './linux/audit/tools/LinuxAu
 import type { ByteRange } from './linux/VirtualFileSystem';
 import type { TextOnDemand } from '../core/DeferredContent';
 import { runXfreerdpOn } from './linux/commands/net/Xfreerdp';
-import type { PppInterface } from './linux/openfortivpn/PppdProcess';
+import type { PppInterface, TunInterface } from '@/network/sslvpn/VpnInterface';
 import type { XfreerdpOutcome } from '@/network/freerdp/Xfreerdp';
 import type { FreeRdpTerminal } from '@/network/freerdp/FreeRdpLog';
 import type { ClientFiles } from '@/database/oracle/commands/ClientFiles';
@@ -5140,7 +5140,7 @@ export abstract class LinuxMachine extends EndHost
     return '';
   }
 
-  private createPointToPointInterface(kind: 'ppp' | 'tun', wanted: string | null): PppInterface {
+  private createPointToPointInterface(kind: 'ppp' | 'tun', wanted: string | null): TunInterface {
     const firstFree = (): string => {
       let unit = 0;
       while (this.ports.has(`${kind}${unit}`)) unit++;
@@ -5154,22 +5154,10 @@ export abstract class LinuxMachine extends EndHost
     port.setUp(false);
     this.addPort(port);
     this.virtualInterfaces.add(name);
-    return {
-      name,
-      configure: (local, peer, mtu) => {
-        port.setMTU(mtu);
-        port.setPeerAddress(peer);
-        this.configureInterface(name, local, SubnetMask.fromCIDR(32));
-        this.setAdminState(name, true);
-      },
-      onTransmit: (handler) => { this.registerIpTunnel(name, handler); },
-      receive: (packet) => { this.receiveFromIpTunnel(name, packet); },
-      remove: () => {
-        this.unregisterIpTunnel(name);
-        this.tunInterfaces.delete(name);
-        this.deleteVirtualInterface(name);
-      },
-    };
+    return this.tunInterfaceOver(port, {
+      configured: () => { this.setAdminState(name, true); },
+      removed: () => { this.tunInterfaces.delete(name); this.deleteVirtualInterface(name); },
+    });
   }
 
   private setWireguardListenPort(name: string, requested: number): string | null {
@@ -6067,8 +6055,8 @@ export abstract class LinuxMachine extends EndHost
         this.addIPv6StaticRoute(prefix, prefixLength, nextHop, iface, metric);
       },
       removeIPv6StaticRoute: (
-        prefix: IPv6Address, prefixLength: number, nextHop?: IPv6Address | null,
-      ): boolean => this.removeIPv6StaticRoute(prefix, prefixLength, nextHop),
+        prefix: IPv6Address, prefixLength: number, nextHop?: IPv6Address | null, iface?: string,
+      ): boolean => this.removeIPv6StaticRoute(prefix, prefixLength, nextHop, iface),
       clearInterfaceIP: (name: string): void => {
         const port = this.ports.get(name);
         if (!port) return;

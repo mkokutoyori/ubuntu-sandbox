@@ -245,7 +245,7 @@ const REFUSAL = /^(%|ERROR)/;
 
 export function flashFailure(what: string, path: string, why: string): string { return `%Error ${what} disk0:/${path} (${why})`; }
 
-function copiedLine(bytes: number): string { return `\n${bytes} bytes copied in ${COPY_SECONDS} secs`; }
+export function copiedLine(bytes: number): string { return `\n${bytes} bytes copied in ${COPY_SECONDS} secs`; }
 
 export function cryptochecksum(text: string): string { return bytesToHex(md5(fileTextToBytes(text))).match(/.{8}/g)!.join(' '); }
 

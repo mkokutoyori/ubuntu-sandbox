@@ -103,6 +103,7 @@ export class HttpsClientSession {
     this.recordedHandshake = tracer?.drain() ?? [];
     this.handshakeCompletedMs = simulationNowMs();
 
+    if (tls.result === 'success' && trailing[0]?.contentType === 'alert') tls.refusedByPeer(trailing[0]);
     this.resetDuringHandshake = tls.result === null && socket.closeReason === 'rst';
     if (tls.result !== 'success') {
       this.failure = 'tls';

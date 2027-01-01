@@ -26,8 +26,9 @@ function filteredBy({ client, peer, group }: AsaVpnSession, by: string): string 
 }
 
 export const SSL_KIND = 'anyconnect';
+export const CLIENTLESS_KIND = 'webvpn';
 
-function sslFilteredBy({ client, publicAddress }: AsaSslSession, by: string): string | undefined {
+function sslFilteredBy({ client, publicAddress }: Pick<AsaSslSession, 'client' | 'publicAddress'>, by: string): string | undefined {
   if (by === 'name') return client.user;
   if (by === 'tunnel-group') return client.group;
   return by === 'p-ipaddress' ? publicAddress : client.address;
@@ -213,7 +214,7 @@ export class AsaVpnViews {
     const clients = this.fw.sslSessions().sessions();
     const sites = all.filter(({ client }) => client === undefined);
     const siteTotal = sessions.sessionTally[1].cumulative + sessions.sessionTally[2].cumulative;
-    const total = siteTotal + sessions.remoteTally[1].cumulative + sessions.remoteTally[2].cumulative + sessions.sslTally.cumulative;
+    const total = siteTotal + sessions.remoteTally[1].cumulative + sessions.remoteTally[2].cumulative + sessions.sslTally.cumulative + sessions.clientlessTally.cumulative;
     if (total === 0) return '';
     const row = (label: string, active: number, cumulative: number, peak?: number, width = 11): string => (
       `${padToWidth(label, 29)}:${String(active).padStart(7)} :${String(cumulative).padStart(11)}${peak === undefined ? '' : ` :${String(peak).padStart(width)}`}`);
@@ -228,12 +229,12 @@ export class AsaVpnViews {
       ...(sessions.remoteTally[1].cumulative === 0 ? [] : [row('IKEv1 IPsec/L2TP IPsec', sessions.active(1, 'remote'), sessions.remoteTally[1].cumulative, sessions.remoteTally[1].peak, 12)]),
       ...(kinds.length === 0 ? [] : [row('Site-to-Site VPN', sites.length, siteTotal, sites.length === all.length ? sessions.overallPeak : Math.max(sessions.sessionTally[1].peak, sessions.sessionTally[2].peak), 12)]),
       ...kinds.map((version) => row(`  IKEv${version} IPsec`, sessions.active(version, 'l2l'), sessions.sessionTally[version].cumulative, sessions.sessionTally[version].peak, 12)),
-      RULE, `${row('Total Active and Inactive', all.length + this.fw.sslSessions().sessions().length, 0).split(':').slice(0, 2).join(':').trimEnd()}             Total Cumulative : ${String(total).padStart(7)}`, RULE, '',
+      RULE, `${row('Total Active and Inactive', all.length + clients.length + this.fw.sslSessions().clientless().length, 0).split(':').slice(0, 2).join(':').trimEnd()}             Total Cumulative : ${String(total).padStart(7)}`, RULE, '',
       RULE, 'Tunnels Summary', RULE,
       `${' '.repeat(31)}Active : Cumulative : Peak Concurrent`, `${' '.repeat(29)}${'-'.repeat(46)}`,
       ...this.ssl.tunnelRows((label, held, cumulative, peak) => row(label, held, cumulative, peak, 16)),
       ...tunnels.map(([kind, tally]) => row(kind, sessions.activeTunnels(kind as 'IPsec'), tally.cumulative, tally.peak, 16)),
-      RULE, row('Totals', active + clients.length + clients.filter(({ isConnected }) => isConnected).length, tunnels.reduce((sum, [, { cumulative }]) => sum + cumulative, 2 * sessions.sslTally.cumulative)), RULE,
+      RULE, row('Totals', active + this.fw.sslSessions().clientless().length + clients.length + clients.filter(({ isConnected }) => isConnected).length + clients.filter(({ hasDatagrams }) => hasDatagrams).length, tunnels.reduce((sum, [, { cumulative }]) => sum + cumulative, 2 * sessions.sslTally.cumulative + sessions.dtlsTally.cumulative + sessions.clientlessTally.cumulative)), RULE,
     ].join('\n');
   }
 
@@ -244,7 +245,10 @@ export class AsaVpnViews {
     const kinds = [...new Set(shown.map(kindOf))];
     const clients = this.fw.sslSessions().sessions().filter((session) => (wanted.index === undefined || String(session.index) === wanted.index)
       && (wanted.subject === undefined || wanted.subject === SSL_KIND) && (filter === undefined || sslFilteredBy(session, filter.by) === filter.value));
-    return [...(clients.length === 0 ? [] : [`Session Type: AnyConnect${wanted.detail ? ' Detailed' : ''}`, ...clients.flatMap((session) => ['', ...this.ssl.lines(session, wanted.detail)])]), ...kinds.flatMap((kind) => [`Session Type: ${SESSION_TITLES[kind]}${wanted.detail ? ' Detailed' : ''}`,
+    const browsers = this.fw.sslSessions().clientless().filter((session) => (wanted.index === undefined || String(session.index) === wanted.index)
+      && (wanted.subject === undefined || wanted.subject === CLIENTLESS_KIND) && (filter === undefined || sslFilteredBy(session, filter.by) === filter.value));
+    return [...(browsers.length === 0 ? [] : [`Session Type: WebVPN${wanted.detail ? ' Detailed' : ''}`, ...browsers.flatMap((session) => ['', ...this.ssl.clientlessLines(session, wanted.detail)])]),
+      ...(clients.length === 0 ? [] : [`Session Type: AnyConnect${wanted.detail ? ' Detailed' : ''}`, ...clients.flatMap((session) => ['', ...this.ssl.lines(session, wanted.detail)])]), ...kinds.flatMap((kind) => [`Session Type: ${SESSION_TITLES[kind]}${wanted.detail ? ' Detailed' : ''}`,
       ...shown.filter((session) => kindOf(session) === kind).flatMap((session) => ['', ...this.session(session, wanted.detail)])])].join('\n');
   }
 

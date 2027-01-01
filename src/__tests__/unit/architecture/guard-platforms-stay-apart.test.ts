@@ -4,7 +4,8 @@
  * Measured on bde9ec9f5: a Linux machine reached 4395 modules and 20.4 MB (the Oracle engine, RMAN, PowerShell, WindowsPC, the Cisco router),
  * a Windows machine 20.4 MB, Linux and Oracle included, the terminal window the sessions of every vendor, and saving a topology 20.0 MB.
  * After the separation: 12.2 MB, 5.1 MB, 0.6 MB and 1.1 MB. Linux has since grown on its own ground (openssl, coreutils, tcpdump...): 13.4 MB, of
- * which 0.2 MB was the message table of Windows reached through the SMB client; without it 13.2 MB, hence the bound of 14.
+ * which 0.2 MB was the message table of Windows reached through the SMB client; without it 13.2 MB. The openconnect client
+ * with its DTLS channel then brought it to 14.01 MB, all of it code a Linux machine runs, hence the bound of 14.5.
  * Discriminated on bde9ec9f5: 5 of 6 fall (the witness because the module of
  * Oracle did not exist). The terminals of the network operating systems pass on both: they loaded the Linux editors, not the machine.
  */
@@ -43,13 +44,13 @@ describe('a machine loads its own platform and nothing else', () => {
   it('a Linux machine loads neither Oracle, nor Windows, nor a router', async () => {
     const { modules, megabytes } = await staticReach('src/network/devices/platforms/linuxPlatform.ts');
     expect([...ORACLE, ...WINDOWS, ...NETWORK_OS].filter((module) => modules.has(module))).toEqual([]);
-    expect(megabytes).toBeLessThan(14);
+    expect(megabytes).toBeLessThan(14.5);
   });
 
   it('its terminal does not bring them back', async () => {
     const { modules, megabytes } = await staticReach('src/terminal/sessions/LinuxTerminalSession.ts');
     expect([...ORACLE, ...WINDOWS, ...NETWORK_OS].filter((module) => modules.has(module))).toEqual([]);
-    expect(megabytes).toBeLessThan(14);
+    expect(megabytes).toBeLessThan(14.5);
   });
 
   it('the terminal window and the saving of a topology name no platform', async () => {

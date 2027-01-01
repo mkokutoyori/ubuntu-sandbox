@@ -165,7 +165,7 @@ export interface WindowsAdapterIdentity {
   description: string;
   ifIndex: number;
   guid: string;
-  adapterKind?: 'PPP';
+  adapterKind?: 'PPP' | 'Unknown';
 }
 
 export interface WindowsAdapterIdentitySource {

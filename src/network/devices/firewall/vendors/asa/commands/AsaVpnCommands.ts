@@ -1,3 +1,4 @@
+import { Ipv6AddressPool } from '../vpn/Ipv6AddressPool';
 import type { AsaVpnHost } from '@/cli/vendors/asa/asaVpnFamily';
 import { isValidIPv4 } from '@/network/core/ip';
 import { IPAddress } from '@/network/core/types';
@@ -12,7 +13,8 @@ import {
   type AsaTunnelGroup, type AsaTunnelInterface, type AsaVpnConfiguration, type IkeVersion, type SecurityAssociationLimits,
 } from '../vpn/AsaVpnConfiguration';
 import type { AsaModeControl } from './AsaAccessCommands';
-import { AsaVpnViews, SSL_KIND } from './AsaVpnViews';
+import { AsaVpnViews, SSL_KIND, CLIENTLESS_KIND } from './AsaVpnViews';
+import { readCertificateUserFields } from '../vpn/CertificateUser';
 
 const POLICY_CEILING = 65535;
 const CHOICES_CEILING = 11;
@@ -21,7 +23,7 @@ const NAME_CEILING = 64;
 const KEY_CEILING = 128;
 const FOREVER = 2147483647;
 const MINUTES_CEILING = 35791394;
-const TUNNEL_PROTOCOLS = ['ikev1', 'ikev2', 'l2tp-ipsec', 'ssl-client'];
+const TUNNEL_PROTOCOLS = ['ikev1', 'ikev2', 'l2tp-ipsec', 'ssl-client', 'ssl-clientless'];
 const IKEV1_CIPHERS = ['aes', 'aes-192', 'aes-256'];
 const IKEV1_GROUPS = [14, 15, 16];
 const IKE_GROUPS = [14, 15, 16, 19, 20, 21, 31];
@@ -548,7 +550,8 @@ export class AsaVpnCommands implements AsaVpnHost {
     if (text === undefined || words.accept('none')) this.attributes[which] = text === undefined ? undefined : null;
     else {
       words.expect('value');
-      const [read, most] = which === 'addressPools' ? [(word: string) => (this.configuration.pools.has(word) ? word : undefined), POOLS_CEILING] : [(word: string) => (isValidIPv4(word) ? word : undefined), NAME_SERVERS_CEILING];
+      const pools = which === 'ipv6AddressPools' ? this.configuration.ipv6Pools : which === 'addressPools' ? this.configuration.pools : undefined;
+      const [read, most] = pools !== undefined ? [(word: string) => (pools.has(word) ? word : undefined), POOLS_CEILING] : [(word: string) => (isValidIPv4(word) ? word : undefined), NAME_SERVERS_CEILING];
       const values = this.several(words, read);
       if (values.length > most) return ASA_INVALID_INPUT;
       this.attributes[which] = values;
@@ -557,7 +560,7 @@ export class AsaVpnCommands implements AsaVpnHost {
     return this.settled();
   }
 
-  splitPolicy(policy: string | undefined): string { this.attributes.splitPolicy = policy as AsaSplitPolicy | undefined; return this.settled(); }
+  splitPolicy(which: 'splitPolicy' | 'ipv6SplitPolicy', policy: string | undefined): string { this.attributes[which] = policy as AsaSplitPolicy | undefined; return this.settled(); }
 
   simultaneousLogins(text: string | undefined): string {
     const count = text === undefined ? undefined : wholeWithin(0, FOREVER)(text);
@@ -644,6 +647,48 @@ export class AsaVpnCommands implements AsaVpnHost {
     if (present) { values.set(nameif, read(words)); words.finish(); }
     else if (!values.delete(nameif)) words.refuse();
     return values.size === 0 ? undefined : values;
+  }
+
+  userFromCertificate(text: string | undefined): string {
+    const fields = text === undefined ? undefined : readCertificateUserFields(text.trim().split(/\s+/));
+    if (text !== undefined && fields === undefined) return ASA_INVALID_INPUT;
+    this.tunnelGroup!.userFromCertificate = fields;
+    return '';
+  }
+
+  groupIpv6AddressPools(text: string, present: boolean): string {
+    const group = this.tunnelGroup!;
+    group.ipv6AddressPools = this.perInterface(group.ipv6AddressPools, text, present, (words) => {
+      const names = this.several(words, (word) => (this.configuration.ipv6Pools.has(word) ? word : undefined));
+      return names.length > POOLS_CEILING ? words.refuse() : names;
+    });
+    return this.settled();
+  }
+
+  ipv6AddressPool(text: string, present: boolean): string {
+    const { configuration } = this;
+    const words = WordCursor.of(text);
+    const name = words.require((word) => (word.length <= NAME_CEILING ? word : undefined));
+    if (!present) return configuration.ipv6PoolInUse(name) || !configuration.ipv6Pools.delete(name) ? ASA_INVALID_INPUT : this.settled();
+    const pool = Ipv6AddressPool.read(words.take(), words.take());
+    words.finish();
+    if (pool === undefined) return ASA_INVALID_INPUT;
+    configuration.ipv6Pools.set(name, pool);
+    return this.settled();
+  }
+
+  showIpv6Pool(name: string): string {
+    const pool = this.configuration.ipv6Pools.get(name);
+    if (pool === undefined) return ASA_INVALID_INPUT;
+    const leases = this.fw.getModeCfgPool();
+    const used = leases.assignmentsOf(Ipv6AddressPool.leaseName(name)).map(({ address }) => address);
+    const resting = leases.restingIn(Ipv6AddressPool.leaseName(name));
+    const all = [...pool.addresses()];
+    const free = all.filter((address) => !used.includes(address) && !resting.includes(address));
+    return [
+      `IPv6 Pool ${name}`, `Begin Address: ${all[0]}`, `End Address: ${all.at(-1)}`, `Prefix Length: ${pool.prefixLength}`, `Pool Size: ${pool.size}`,
+      `Number of used addresses: ${used.length}`, `Number of available addresses: ${free.length}`, ...(used.length === 0 ? [] : ['In Use Addresses:', ...used]), 'Available Addresses:', ...free,
+    ].join('\n');
   }
 
   groupAddressPools(text: string, present: boolean): string {
@@ -787,6 +832,7 @@ export class AsaVpnCommands implements AsaVpnHost {
 
   clearAll(): void {
     this.configuration.pools.clear();
+    this.configuration.ipv6Pools.clear();
     this.addressAssignment('aaa', true);
     this.addressAssignment('local reuse-delay 0', true);
     this.configuration.userAttributes.clear();
@@ -829,15 +875,15 @@ export class AsaVpnCommands implements AsaVpnHost {
   logoff(text: string): string {
     const words = WordCursor.of(text);
     const sessions = this.fw.vpnSessions().all();
-    const what = words.require(among(['all', 'anyconnect', 'index', 'ipaddress', 'l2l', 'name', 'protocol', 'ra-ikev1-ipsec', 'ra-ikev2-ipsec', 'tunnel-group']));
-    const value = what === 'all' || what === 'l2l' || what === SSL_KIND || what.startsWith('ra-') ? '' : words.take();
+    const what = words.require(among(['all', 'anyconnect', 'webvpn', 'index', 'ipaddress', 'l2l', 'name', 'protocol', 'ra-ikev1-ipsec', 'ra-ikev2-ipsec', 'tunnel-group']));
+    const value = what === 'all' || what === 'l2l' || what === SSL_KIND || what === CLIENTLESS_KIND || what.startsWith('ra-') ? '' : words.take();
     words.accept('noconfirm');
     words.finish();
-    const clients = this.fw.sslSessions().sessions().filter(({ index, client, publicAddress }) => what === 'all' || what === SSL_KIND || (what === 'index' && String(index) === value) || (what === 'name' && client.user === value)
+    const clients = [...what === CLIENTLESS_KIND ? [] : this.fw.sslSessions().sessions(), ...what === SSL_KIND ? [] : this.fw.sslSessions().clientless()].filter(({ index, client, publicAddress }) => what === 'all' || what === SSL_KIND || what === CLIENTLESS_KIND || (what === 'index' && String(index) === value) || (what === 'name' && client.user === value)
       || (what === 'ipaddress' && (publicAddress === value || client.address === value)) || (what === 'tunnel-group' && client.group === value) || (what === 'protocol' && (value === 'anyconnectParent' || value === 'ssltunnel')));
     for (const session of clients) this.fw.sslSessions().close(session, 'Administrator Reset');
     const leaving = sessions.filter((session) => {
-      if (what === SSL_KIND) return false;
+      if (what === SSL_KIND || what === CLIENTLESS_KIND) return false;
       if (what === 'index') return String(session.index) === value;
       if (what === 'ipaddress') return session.peer === value;
       if (what === 'l2l') return session.client === undefined;
@@ -873,6 +919,7 @@ export class AsaVpnCommands implements AsaVpnHost {
       if (words.accept('detail')) detail = true;
       else if (words.accept('l2l')) subject = 'l2l';
       else if (words.accept(SSL_KIND)) subject = SSL_KIND;
+      else if (words.accept(CLIENTLESS_KIND)) subject = CLIENTLESS_KIND;
       else if (words.accept('ra-ikev1-ipsec')) subject = 'ra-ikev1-ipsec';
       else if (words.accept('ra-ikev2-ipsec')) subject = 'ra-ikev2-ipsec';
       else if (words.accept('index')) index = words.take();

@@ -1,51 +1,57 @@
 import { bytesToBase64, bytesToBinaryString, binaryStringToBytes, bytesToHex } from '@/crypto/encoding';
 import { sha1, sha256 } from '@/crypto/hash';
-import { IPAddress, type IPv4Packet } from '@/network/core/types';
+import { IPAddress, IPv6Address } from '@/network/core/types';
 import type { TcpStack } from '@/network/tcp/TcpStack';
 import { HttpsClientSession, type HttpsClientConfig } from '@/network/http/https/HttpsClientSession';
 import type { HttpsByteStream } from '@/network/http/https/HttpsServerSession';
 import { createRequest, type HttpMessage } from '@/network/http/semantics/types';
-import { decodePacket, encodePacket } from '@/network/ipsec/packetCodec';
+import { decodeIpPacket, encodePacket, type IpPacket } from '@/network/ipsec/packetCodec';
 import { CertificateVerifier, certificateMatchesHostname, type VerificationReason } from '@/network/pki/CertificateVerifier';
 import { encodePublicKeySpki } from '@/network/pki/der/KeyDer';
-import { pemToCertChain, pemToPrivateKey } from '@/network/pki/pem';
+import { pemToCertChain } from '@/network/pki/pem';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { ANYCONNECT_COOKIE, ANYCONNECT_TUNNEL_PATH, readAnyConnectAnswer, xmlEscaped, type AnyConnectAnswer, type AuthFormSelect } from '@/network/sslvpn/AnyConnectMessages';
 import { CSTP_PACKET, CstpFramingError, CstpPacketReader, encodeCstpPacket, type CstpPacket } from '@/network/sslvpn/CstpFraming';
-import type { PppInterface } from '../openfortivpn/PppdProcess';
-import type { RouteControl } from '../openfortivpn/VpnRoutes';
-import type { TextFile } from '../openfortivpn/VpnResolvConf';
+import type { TunInterface } from '../VpnInterface';
+import { randomHex } from '@/network/tls/legacy/LegacyHandshake';
+import { dtlsCipherOffer } from './DtlsCipherOffer';
+import { OpenConnectDatagrams, type DatagramParameters, type OpenConnectDatagramsHost } from './OpenConnectDatagrams';
+import { ClientIdentityLoader, type ClientIdentity } from './ClientIdentity';
 import { gnutlsSessionDescription } from './GnutlsSessionDescription';
 import { PROGRESS, type OpenConnectSettings } from './OpenConnectOptions';
-import { VpncScript } from './VpncScript';
+import type { TunnelAddressing, TunnelScript } from './TunnelScript';
 
 export interface OpenConnectHost {
   readonly tcp: () => TcpStack;
   readonly resolve: (name: string) => Promise<IPAddress | null>;
   readonly trustAnchors: () => readonly X509Certificate[];
   readonly readFile: (path: string) => string | null;
-  readonly createInterface: (wanted: string | null) => PppInterface | null;
-  readonly routes: RouteControl;
-  readonly resolvConf: TextFile;
+  readonly createInterface: (wanted: string | null, server: string) => TunInterface | null;
+  readonly inputEnded: string;
+  readonly interfaceRefusal: string;
+  readonly tunnelScript: (device: string, tunnel: TunnelAddressing, mtu: number) => TunnelScript;
   readonly after: (milliseconds: number, run: () => void) => () => void;
   readonly nowMs: () => number;
-  readonly ask: (prompt: string, hidden: boolean) => Promise<string>;
+  readonly ask: (prompt: string, hidden: boolean) => Promise<string | null>;
   readonly print: (line: string) => void;
   readonly progress: (level: number, line: string) => void;
-  readonly pathMtu: () => number;
+  readonly pathMtu: (gateway: IPAddress) => number;
   readonly detach: () => void;
+  readonly udpConnect: OpenConnectDatagramsHost['udpConnect'];
 }
 
 const DEFAULT_BASE_MTU = 1406;
 const LOWEST_BASE_MTU = 1280;
-const DATAGRAM_OVERHEAD = 41;
+const DATAGRAM_OVERHEAD = 110;
+const MASTER_SECRET_BYTES = 48;
+const DATAGRAM_ATTEMPT_SECONDS = 60;
 const FIRST_RETRY_SECONDS = 10;
 const LONGEST_RETRY_SECONDS = 100;
 const GROUP_ATTEMPTS = 5;
+const REQUEST_ATTEMPTS = 3;
 const COOKIE_REFUSED = 2;
 const USER_LEAVES = 0xb0;
 const BY_SIGNAL = 'Aborted by caller';
-const ROOT_NEEDED = 'Failed to bind local tun device (TUNSETIFF): Operation not permitted\nTo configure local networking, openconnect must be running as root\nSee https://www.infradead.org/openconnect/nonroot.html for more information';
 const CONNECT_FAILURES: Readonly<Record<string, string>> = { refused: 'Connection refused', timeout: 'Connection timed out', unreachable: 'No route to host' };
 const REASONS: Partial<Record<VerificationReason, string>> = {
   unknown: 'signer not found', expired: 'certificate expired', revoked: 'certificate revoked', 'not-yet-valid': 'certificate not yet activated', 'bad-signature': 'signature verification failed',
@@ -65,9 +71,11 @@ export class OpenConnectClient {
   private http: HttpsClientSession | null = null;
   private gateway: IPAddress | null = null;
   private stream: HttpsByteStream | null = null;
-  private device: PppInterface | null = null;
-  private script: VpncScript | null = null;
+  private device: TunInterface | null = null;
+  private script: TunnelScript | null = null;
   private options: TunnelOptions | null = null;
+  private datagrams: OpenConnectDatagrams | null = null;
+  private readonly dtlsSecret = randomHex(MASTER_SECRET_BYTES).toUpperCase();
   private lastHeardMs = 0;
   private lastSentMs = 0;
   private probedAtMs: number | null = null;
@@ -76,6 +84,8 @@ export class OpenConnectClient {
   private groupSettled = false;
   private lastFormWasEmpty = false;
   private password: string | null = null;
+  private identity: ClientIdentity | null = null;
+  private readonly identityNotes: (readonly [number, string])[] = [];
   private leaving = false;
   private ended = false;
   exitCode = 1;
@@ -93,7 +103,7 @@ export class OpenConnectClient {
 
   async run(): Promise<boolean> {
     const { settings } = this;
-    if (settings.cookieOnStdin) settings.cookie = await this.host.ask('', true);
+    if (settings.cookieOnStdin) settings.cookie = await this.host.ask('', true) ?? '';
     else if (settings.passwordOnStdin) this.password = await this.host.ask('', true);
     if (settings.cookie === null && !await this.obtainCookie()) {
       if (!this.leaving) this.host.print('Failed to complete authentication');
@@ -135,6 +145,7 @@ export class OpenConnectClient {
     if (this.http?.connectionIsOpen === true) return true;
     if (this.gateway === null && !await this.locate()) return this.noConnection();
     const { host, port } = this.settings;
+    if (!await this.loadIdentity()) return this.noConnection();
     const session = new HttpsClientSession(this.host.tcp(), this.gateway!.toString(), port, this.tlsConfig());
     if (!session.connect()) {
       if (session.connectFailure === 'tls') { this.info(`Connected to ${this.gateway}:${port}`); this.info(`SSL negotiation with ${host}`); this.error('SSL connection failure: A TLS fatal alert has been received.'); }
@@ -142,6 +153,7 @@ export class OpenConnectClient {
       return this.noConnection();
     }
     this.info(`Connected to ${this.gateway}:${port}`);
+    this.reportIdentity();
     this.info(`SSL negotiation with ${host}`);
     if (!await this.trusts(session)) { session.close(); return this.noConnection(); }
     this.http = session;
@@ -151,15 +163,29 @@ export class OpenConnectClient {
 
   private noConnection(): false { this.http = null; return false; }
 
+  private async loadIdentity(): Promise<boolean> {
+    const { certificate, key, keyPassphrase, expiryWarningDays } = this.settings;
+    if (certificate === null || this.identity !== null) return true;
+    this.identity = await new ClientIdentityLoader({
+      readFile: this.host.readFile, nowMs: () => this.host.tcp().nowMs(), progress: (level, line) => { this.identityNotes.push([level, line]); },
+      askPassphrase: async (prompt) => { this.reportIdentity(); return (await this.question(prompt, true)) || null; },
+    }, { certificate, key, passphrase: keyPassphrase, warningDays: expiryWarningDays }).load();
+    if (this.identity !== null) return true;
+    this.reportIdentity();
+    this.error('Loading certificate failed. Aborting.');
+    return false;
+  }
+
+  private reportIdentity(): void { for (const [level, line] of this.identityNotes.splice(0)) this.host.progress(level, line); }
+
   private tlsConfig(): HttpsClientConfig {
-    const { caFile, trustsSystem, host, certificate, key } = this.settings;
+    const { caFile, trustsSystem, host } = this.settings;
+    const { identity } = this;
     const added = caFile === null ? [] : pemToCertChain(this.host.readFile(caFile) ?? '');
     const anchors = [...added, ...(trustsSystem ? this.host.trustAnchors() : [])];
-    const [own, ...chain] = certificate === null ? [] : pemToCertChain(this.host.readFile(certificate) ?? '');
-    const ownKey = certificate === null ? null : pemToPrivateKey(this.host.readFile(key ?? certificate) ?? '');
     return {
       verifier: new CertificateVerifier({ trustAnchors: anchors, clock: () => this.host.tcp().nowMs() }), allowUntrustedPeer: true, verifyHostname: false,
-      ...(IPAddress.tryParse(host) === null ? { serverName: host } : {}), ...(own === undefined || ownKey === null ? {} : { clientCert: own, clientChain: chain, clientPrivateKey: ownKey }),
+      ...(IPAddress.tryParse(host) === null ? { serverName: host } : {}), ...(identity === null ? {} : { clientCert: identity.certificate, clientChain: identity.chain, clientPrivateKey: identity.key }),
     };
   }
 
@@ -190,7 +216,7 @@ export class OpenConnectClient {
     while (!this.leaving) {
       for (const line of ['', `Certificate from VPN server "${host}" failed verification.`, `Reason: ${reason}`, 'To trust this server in future, perhaps add this to your command line:', `    --servercert ${own}`]) this.host.print(line);
       if (!interactive) return false;
-      const answer = (await this.host.ask("Enter 'yes' to accept, 'no' to abort; anything else to view: ", false)).trim().toLowerCase();
+      const answer = (await this.typed("Enter 'yes' to accept, 'no' to abort; anything else to view: ", false) ?? '').trim().toLowerCase();
       if (answer === 'yes') { this.acceptedByUser = own; return true; }
       if (answer === 'no' || answer === '') return false;
       for (const line of [`- subject \`${certificate.subject}', issuer \`${certificate.issuer}', serial 0x${certificate.serialNumber}`, `Server key hash: ${own}`]) this.host.print(line);
@@ -220,7 +246,7 @@ export class OpenConnectClient {
     const body = bytesToBinaryString(response.body ?? new Uint8Array(0));
     this.debug(`HTTP body length:  (${body.length})`);
     const answer = readAnyConnectAnswer(body);
-    if (answer.authId === undefined) { this.error('XML response has no "auth" node'); return null; }
+    if (answer.authId === undefined && !answer.wantsCertificate) { this.error('XML response has no "auth" node'); return null; }
     const cookie = new RegExp(`^${ANYCONNECT_COOKIE}=([^;]+)`).exec(response.headers.get('Set-Cookie') ?? '')?.[1] ?? answer.sessionToken;
     if (answer.authId === 'success' && cookie !== undefined) this.settings.cookie = cookie;
     return answer;
@@ -231,15 +257,30 @@ export class OpenConnectClient {
     return `<?xml version="1.0" encoding="UTF-8"?>\n<config-auth client="vpn" type="${type}"><version who="vpn">${xmlEscaped(version)}</version><device-id>${platform}</device-id>${body}</config-auth>\n`;
   }
 
-  private start(group: string | null): Promise<AnyConnectAnswer | null> {
+  private start(group: string | null, certificateFailed: boolean): Promise<AnyConnectAnswer | null> {
     const url = `https://${this.authority}${this.settings.path === '' ? '' : `/${this.settings.path}`}`;
-    return this.post(this.document('init', `<group-access>${xmlEscaped(url)}</group-access>${group === null ? '' : `<group-select>${xmlEscaped(group)}</group-select>`}`), this.settings.path);
+    return this.post(this.document('init', `<group-access>${xmlEscaped(url)}</group-access>${certificateFailed ? '<client-cert-fail/>' : ''}${group === null ? '' : `<group-select>${xmlEscaped(group)}</group-select>`}`), this.settings.path);
+  }
+
+  private async begin(group: string | null): Promise<AnyConnectAnswer | null> {
+    let sent = this.identity === null && this.settings.certificate === null;
+    let failed = false;
+    for (let tries = 0; tries < REQUEST_ATTEMPTS; tries++) {
+      const answer = await this.start(group, failed);
+      if (!sent) { this.http?.close(); this.http = null; }
+      if (answer?.wantsCertificate !== true) return answer;
+      failed = sent;
+      if (!sent) sent = true;
+      else if (this.settings.certificate !== null) this.error('Server requested SSL client certificate after one was provided');
+      else this.info('Server requested SSL client certificate; none was configured');
+    }
+    return null;
   }
 
   private async obtainCookie(): Promise<boolean> {
-    let group: string | null = null;
+    let group = this.settings.authGroup;
     for (let attempts = GROUP_ATTEMPTS; attempts > 0 && !this.leaving; attempts--) {
-      let answer = await this.start(group);
+      let answer = await this.begin(group);
       if (answer === null) return false;
       this.info('XML POST enabled');
       while (answer !== null && !this.leaving) {
@@ -285,8 +326,14 @@ export class OpenConnectClient {
     return entry?.value ?? this.question(label, hidden);
   }
 
+  private async typed(prompt: string, hidden: boolean): Promise<string | null> {
+    const answer = await this.host.ask(prompt, hidden);
+    if (answer === null) { this.host.print(this.host.inputEnded); this.leaving = true; }
+    return answer;
+  }
+
   private async question(label: string, hidden: boolean): Promise<string | null> {
-    if (this.settings.interactive) return this.host.ask(label, hidden);
+    if (this.settings.interactive) return this.typed(label, hidden);
     this.host.print(`${label}***`);
     this.error('User input required in non-interactive mode');
     return null;
@@ -310,12 +357,13 @@ export class OpenConnectClient {
   private async connectTunnel(): Promise<Attempt> {
     if (!await this.openHttps()) return 'failed';
     const { settings } = this;
-    const baseMtu = Math.max(LOWEST_BASE_MTU, settings.baseMtu || this.host.pathMtu() || DEFAULT_BASE_MTU);
+    const baseMtu = Math.max(LOWEST_BASE_MTU, settings.baseMtu || this.host.pathMtu(this.gateway!) || DEFAULT_BASE_MTU);
     const request = createRequest('CONNECT', ANYCONNECT_TUNNEL_PATH);
     for (const [name, value] of [
       ['Host', this.authority], ['User-Agent', settings.userAgent], ['Cookie', `${ANYCONNECT_COOKIE}=${settings.cookie}`], ['X-CSTP-Version', '1'], ['X-CSTP-Hostname', settings.localHostname],
       ['X-CSTP-Base-MTU', String(baseMtu)], ['X-CSTP-MTU', String(settings.mtu || baseMtu - DATAGRAM_OVERHEAD)], ['X-CSTP-Address-Type', settings.ipv6 ? 'IPv6,IPv4' : 'IPv4'],
       ...(settings.ipv6 ? [['X-CSTP-Full-IPv6-Capability', 'true']] : []),
+      ...this.datagramHeaders(),
     ]) request.headers.append(name, value);
     const reader = new CstpPacketReader();
     let head = '';
@@ -342,6 +390,33 @@ export class OpenConnectClient {
     return 'connected';
   }
 
+  private datagramHeaders(): readonly (readonly [string, string])[] {
+    const { datagrams, dtlsCiphers, dtls12Ciphers } = this.settings;
+    if (!datagrams || this.datagrams?.state === 'disabled') return [];
+    const own = dtlsCiphers !== null || dtls12Ciphers !== null;
+    const usual = dtlsCipherOffer();
+    const legacy = own ? dtlsCiphers : usual.legacy;
+    const cisco12 = own ? dtls12Ciphers : usual.cisco12;
+    return [['X-DTLS-Master-Secret', this.dtlsSecret], ...(legacy === null ? [] : [['X-DTLS-CipherSuite', legacy] as const]), ...(cisco12 === null ? [] : [['X-DTLS12-CipherSuite', cisco12] as const])];
+  }
+
+  private datagramParameters(): DatagramParameters {
+    const { dtlsLocalPort, forcedDpd } = this.settings;
+    return {
+      gateway: this.gateway!, localPort: dtlsLocalPort || undefined, master: this.dtlsSecret, mtu: this.options!.mtu, forcedDpd, attemptSeconds: DATAGRAM_ATTEMPT_SECONDS,
+      headers: this.options!.headers.filter(([name]) => name.startsWith('X-DTLS')),
+    };
+  }
+
+  private openDatagrams(): void {
+    if (!this.settings.datagrams) return;
+    this.datagrams = new OpenConnectDatagrams({
+      udpConnect: this.host.udpConnect, after: this.host.after, nowMs: this.host.nowMs, progress: this.host.progress, handle: (packet) => { this.arrived(packet.payload); },
+      mtuFound: (mtu) => { this.options = { ...this.options!, mtu }; },
+    }, this.datagramParameters());
+    if (!this.datagrams.setUp()) this.host.print('Set up UDP failed; using SSL instead');
+  }
+
   private reader: CstpPacketReader | null = null;
   private held: Uint8Array[] = [];
 
@@ -355,7 +430,7 @@ export class OpenConnectClient {
     }
     this.info(`Got CONNECT response: ${status}`);
     for (const [name, value] of headers) if (/^X-(CSTP|DTLS|DTLS12)-/.test(name)) this.debug(`${name}: ${value}`);
-    const mtu = Number(valueOf('X-CSTP-MTU') ?? 0);
+    const mtu = Math.max(Number(valueOf('X-CSTP-MTU') ?? 0), Number(valueOf('X-DTLS-MTU') ?? 0));
     if (mtu === 0) { this.error('No MTU received. Aborting'); return 'refused'; }
     const dpd = this.settings.forcedDpd || Number(valueOf('X-CSTP-DPD') ?? 0);
     const keepalive = Number(valueOf('X-CSTP-Keepalive') ?? 0);
@@ -366,28 +441,49 @@ export class OpenConnectClient {
 
   private all(name: string): readonly string[] { return this.options!.headers.filter(([each]) => each === name).map(([, value]) => value); }
 
+  private nameServers(): readonly string[] { return this.options!.headers.filter(([name]) => name === 'X-CSTP-DNS' || name === 'X-CSTP-DNS-IP6').map(([, value]) => value).slice(0, 3); }
+
+  private ofFamily4(name: string): readonly string[] { return this.all(name).filter((value) => !value.includes(':')); }
+
+  private ofFamily6(name: string): readonly string[] { return [...this.all(name), ...this.all(`${name}-IP6`)].filter((value) => value.includes(':')); }
+
+  private arrived(payload: Uint8Array): void {
+    const packet = decodeIpPacket(payload);
+    if (packet.type === 'ipv6') this.device?.receive6(packet); else this.device?.receive(packet);
+  }
+
   private bringUp(): boolean {
-    const [address] = this.all('X-CSTP-Address');
-    const device = this.host.createInterface(this.settings.interfaceName);
+    this.openDatagrams();
+    const addresses = this.all('X-CSTP-Address');
+    const address = addresses.find((each) => !each.includes(':')) ?? null;
+    const ipv6 = !this.settings.ipv6 ? null : this.all('X-CSTP-Address-IP6')[0] ?? addresses.find((each) => each.includes(':')) ?? null;
+    const device = this.host.createInterface(this.settings.interfaceName, this.settings.host);
     if (device === null) {
-      this.error(ROOT_NEEDED);
+      this.error(this.host.interfaceRefusal);
       this.error('Set up tun device failed; exiting');
       const { stream } = this;
       this.stream = null;
+      this.datagrams?.close();
       stream?.close();
       return false;
     }
     this.device = device;
     const banner = this.all('X-CSTP-Banner')[0];
-    this.script = new VpncScript(this.host.routes, this.host.resolvConf, this.host.print, device.name, {
-      gateway: this.gateway!, address, netmask: this.all('X-CSTP-Netmask')[0] ?? null, nameServers: this.all('X-CSTP-DNS').slice(0, 3), domain: this.all('X-CSTP-Default-Domain')[0] ?? null,
-      includes: this.all('X-CSTP-Split-Include'), excludes: this.all('X-CSTP-Split-Exclude'), banner: banner === undefined ? null : decodeURIComponent(banner),
-    });
+    this.script = this.host.tunnelScript(device.name, {
+      gateway: this.gateway!, address, netmask: this.all('X-CSTP-Netmask')[0] ?? null, winsServers: this.all('X-CSTP-NBNS').slice(0, 3), ipv6Address: ipv6, nameServers: this.nameServers(), domain: this.all('X-CSTP-Default-Domain')[0] ?? null,
+      includes: this.ofFamily4('X-CSTP-Split-Include'), excludes: this.ofFamily4('X-CSTP-Split-Exclude'), banner: banner === undefined ? null : decodeURIComponent(banner),
+      ipv6: ipv6 === null ? null : { includes: this.ofFamily6('X-CSTP-Split-Include'), excludes: this.ofFamily6('X-CSTP-Split-Exclude') },
+    }, this.options!.mtu);
     this.script.protectGateway();
-    device.configure(new IPAddress(address), new IPAddress(address), this.options!.mtu);
+    if (address === null) device.raise(this.options!.mtu); else device.configure(new IPAddress(address), new IPAddress(address), this.options!.mtu);
     device.onTransmit((packet) => this.transmit(packet));
+    if (ipv6 !== null) {
+      const [host, length = '128'] = ipv6.split('/');
+      device.onTransmit6((packet) => { this.transmit(packet); });
+      device.configure6(new IPv6Address(host), Number(length));
+    }
     this.script.connect();
-    this.info(`Configured as ${address}, with SSL connected and DTLS disabled`);
+    this.info(`Configured as ${[address, ipv6].filter((each) => each !== null).join(' + ')}, with SSL connected and DTLS ${this.datagrams?.state ?? 'disabled'}`);
     this.follow();
     for (const bytes of this.held.splice(0)) this.receive(this.reader!, bytes, []);
     this.host.detach();
@@ -439,7 +535,8 @@ export class OpenConnectClient {
     this.stream?.write(bytes);
   }
 
-  private transmit(packet: IPv4Packet): boolean {
+  private transmit(packet: IpPacket): boolean {
+    if (this.datagrams?.isEstablished === true) { this.datagrams.write(Uint8Array.from([CSTP_PACKET.data, ...encodePacket(packet)])); return true; }
     if (this.stream === null) return false;
     this.write(encodeCstpPacket(CSTP_PACKET.data, encodePacket(packet)));
     return true;
@@ -458,7 +555,7 @@ export class OpenConnectClient {
     this.lastHeardMs = this.host.nowMs();
     this.probedAtMs = null;
     switch (type) {
-      case CSTP_PACKET.data: this.device?.receive(decodePacket(payload)); break;
+      case CSTP_PACKET.data: this.arrived(payload); break;
       case CSTP_PACKET.dpdRequest: this.debug('Got CSTP DPD request'); this.write(encodeCstpPacket(CSTP_PACKET.dpdResponse)); break;
       case CSTP_PACKET.dpdResponse: this.debug('Got CSTP DPD response'); break;
       case CSTP_PACKET.keepalive: this.debug('Got CSTP Keepalive'); break;
@@ -480,6 +577,7 @@ export class OpenConnectClient {
       if (this.ended) { this.stream?.close(); return; }
       if (attempt === 'connected') {
         for (const bytes of this.held.splice(0)) this.receive(this.reader!, bytes, []);
+        this.datagrams?.renew(this.datagramParameters());
         this.follow();
         return;
       }
@@ -509,6 +607,7 @@ export class OpenConnectClient {
     this.ended = true;
     this.exitCode = code;
     this.stopTimer?.();
+    this.datagrams?.close();
     this.script?.disconnect();
     this.device?.remove();
     const { stream } = this;

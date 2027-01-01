@@ -4,10 +4,9 @@ import { listenForInterruption } from '../CommandInterruption';
 import type { TextFile } from '../../openfortivpn/VpnResolvConf';
 import { RESOLV_CONF_PATH } from '../../openfortivpn/VpnResolvConf';
 import type { KernelRoute, RouteControl } from '../../openfortivpn/VpnRoutes';
-import type { VpnClientHandoff } from '../../InteractiveHandoff';
+import { typedAnswers, VpnDaemon, vpnTerminal, type ReadyVpnClient, type VpnProcess } from '@/network/sslvpn/VpnClientProcess';
 
 const MAIN_TABLE = 254;
-const INTERRUPTED = 130;
 
 export interface VpnCommandResult {
   readonly output: string;
@@ -15,28 +14,10 @@ export interface VpnCommandResult {
   readonly stderr?: string;
 }
 
-export interface VpnClientRun {
-  run(): Promise<boolean>;
-  stop(signalled: boolean): void;
-  onEnd(listener: (exitCode: number) => void): void;
-}
-
-export type AskUser = (prompt: string, hidden: boolean) => Promise<string>;
-
 export interface VpnConsole {
   readonly terminal: boolean;
   readonly line: (text: string) => void;
   readonly syslog: (message: string, priority: string) => void;
-}
-
-export interface ReadyVpnClient {
-  readonly title: string;
-  readonly persistSeconds: number;
-  readonly secret?: { readonly prompt: string; readonly keep: (secret: string) => void };
-  readonly failureCode?: () => number;
-  readonly detaches?: boolean;
-  mayRun(asRoot: boolean): boolean;
-  open(pid: number, ask: AskUser): VpnClientRun;
 }
 
 export interface VpnClientProgram {
@@ -76,49 +57,13 @@ interface ProcessOwner { readonly user: string; readonly uid: number; readonly g
 
 const ownerNow = ({ executor }: LinuxCommandContext): ProcessOwner => ({ user: executor.userMgr.currentUser, uid: executor.userMgr.currentUid, gid: 0, ppid: executor.currentPid() });
 
-class VpnDaemon {
-  private readonly pid: number;
-  private readonly releaseSignals: () => void;
-  private readonly endListeners = new Set<(exitCode: number) => void>();
-  private current: VpnClientRun | null = null;
-  private signalled = false;
-  private hasEnded = false;
-
-  constructor(private readonly ctx: LinuxCommandContext, private readonly ready: ReadyVpnClient, private readonly ask: AskUser, owner: ProcessOwner, private readonly own: number | null) {
-    const { processMgr } = ctx.executor;
-    this.pid = own ?? processMgr.spawn({ command: ready.title, ...owner }).pid;
-    this.releaseSignals = processMgr.whenKilled(this.pid, () => this.stop());
-  }
-
-  onEnd(listener: (exitCode: number) => void): void { this.endListeners.add(listener); }
-
-  async start(): Promise<boolean> {
-    const client = this.ready.open(this.pid, this.ask);
-    this.current = client;
-    client.onEnd((exitCode) => this.ended(exitCode));
-    const established = await client.run();
-    if (!established) this.ended(this.ready.failureCode?.() ?? 1);
-    return established;
-  }
-
-  stop(): void {
-    this.signalled = true;
-    this.current?.stop(true);
-  }
-
-  private ended(exitCode: number): void {
-    if (this.hasEnded) return;
-    const { persistSeconds } = this.ready;
-    if (persistSeconds > 0 && !this.signalled) {
-      this.ctx.executor.scheduleAfter(persistSeconds * 1000, () => { if (!this.signalled) void this.start(); });
-      return;
-    }
-    this.hasEnded = true;
-    this.releaseSignals();
-    const { processMgr } = this.ctx.executor;
-    if (this.own === null && processMgr.get(this.pid)) processMgr.exit(this.pid, exitCode);
-    for (const listener of this.endListeners) listener(exitCode);
-  }
+function processOf({ executor }: LinuxCommandContext, title: string, owner: ProcessOwner, own: number | null): VpnProcess {
+  const { processMgr } = executor;
+  const pid = own ?? processMgr.spawn({ command: title, ...owner }).pid;
+  return {
+    pid, whenKilled: (listener) => processMgr.whenKilled(pid, listener), after: (milliseconds, run) => { executor.scheduleAfter(milliseconds, run); },
+    exit: (exitCode) => { if (own === null && processMgr.get(pid)) processMgr.exit(pid, exitCode); },
+  };
 }
 
 function consoleOf(ctx: LinuxCommandContext, name: string, terminal: boolean, line: (text: string) => void): VpnConsole {
@@ -126,54 +71,11 @@ function consoleOf(ctx: LinuxCommandContext, name: string, terminal: boolean, li
 }
 
 function terminalSession(ctx: LinuxCommandContext, program: VpnClientProgram, args: readonly string[]): VpnCommandResult {
-  const lineListeners = new Set<(line: string) => void>();
-  const endListeners = new Set<(exitCode: number) => void>();
-  const questionListeners = new Set<(prompt: string, hidden: boolean) => void>();
-  const early: string[] = [];
-  const ready = program.prepare(ctx, args, consoleOf(ctx, program.name, true, (line) => {
-    if (lineListeners.size === 0) early.push(line);
-    for (const listener of lineListeners) listener(line);
-  }));
-  if (!isReady(ready)) return { ...ready, output: ready.output + joined(early) };
-  let settle: ((answer: string) => void) | null = null;
-  let daemon: VpnDaemon | null = null;
-  let detached = false;
-  const finish = (exitCode: number): void => { if (!detached) for (const listener of endListeners) listener(exitCode); };
-  const ask: AskUser = (prompt, hidden) => new Promise((resolve) => {
-    settle = resolve;
-    for (const listener of questionListeners) listener(prompt, hidden);
-  });
   const owner = ownerNow(ctx);
-  const asRoot = owner.uid === 0;
-  const connect = (): void => {
-    if (!ready.mayRun(asRoot)) { finish(1); return; }
-    daemon = new VpnDaemon(ctx, ready, ask, owner, null);
-    daemon.onEnd(finish);
-    void daemon.start().then((established) => { if (established && ready.detaches === true) { finish(0); detached = true; } });
-  };
-  const handoff: VpnClientHandoff = {
-    kind: 'vpn-client',
-    onQuestion: (listener) => { questionListeners.add(listener); },
-    onLine: (listener) => { lineListeners.add(listener); },
-    onEnd: (listener) => { endListeners.add(listener); },
-    start: () => {
-      if (ready.secret === undefined) { connect(); return; }
-      const { prompt, keep } = ready.secret;
-      void ask(prompt, true).then((secret) => { keep(secret); connect(); });
-    },
-    answer: (typed) => {
-      const resolve = settle;
-      settle = null;
-      resolve?.(typed);
-    },
-    interrupt: () => {
-      if (detached) return;
-      if (daemon === null) finish(INTERRUPTED);
-      else daemon.stop();
-    },
-  };
-  ctx.executor.offerInteractive(handoff);
-  return { output: joined(early), exitCode: 0 };
+  const session = vpnTerminal((line) => program.prepare(ctx, args, consoleOf(ctx, program.name, true, line)), isReady, (title) => processOf(ctx, title, owner, null), owner.uid === 0);
+  if ('refusal' in session) return { ...session.refusal, output: session.refusal.output + joined(session.early) };
+  ctx.executor.offerInteractive(session.handoff);
+  return { output: joined(session.early), exitCode: 0 };
 }
 
 export async function runVpnProgram(ctx: LinuxCommandContext, program: VpnClientProgram, args: readonly string[], stdin?: string): Promise<VpnCommandResult> {
@@ -191,14 +93,10 @@ export async function runVpnProgram(ctx: LinuxCommandContext, program: VpnClient
     else if (held) executor.emitLateStdout(pid, `${line}\n`);
   }));
   if (!isReady(ready)) return { ...ready, output: ready.output + joined(lines) };
-  const typed = (stdin ?? '').split('\n');
-  const ask: AskUser = async (prompt) => {
-    lines.push(prompt);
-    return typed.shift() ?? '';
-  };
-  if (ready.secret !== undefined) ready.secret.keep(await ask(ready.secret.prompt, true));
+  const ask = typedAnswers(stdin, (prompt) => { lines.push(prompt); });
+  if (ready.secret !== undefined) ready.secret.keep(await ask(ready.secret.prompt, true) ?? '');
   if (!ready.mayRun(asRoot)) return { output: joined(lines), exitCode: 1 };
-  const daemon = new VpnDaemon(ctx, ready, ask, ownerNow(ctx), held || unit !== undefined ? pid : null);
+  const daemon = new VpnDaemon(processOf(ctx, ready.title, ownerNow(ctx), held || unit !== undefined ? pid : null), ready, ask);
   let status = 0;
   daemon.onEnd((exitCode) => { status = exitCode; });
   const established = await daemon.start();

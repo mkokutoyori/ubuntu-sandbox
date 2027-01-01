@@ -16,6 +16,7 @@ const NO_ADDRESS = [1, 0] as const;
 
 export function addressBounds(address: AsaAddress): readonly [number, number] {
   if (address.kind === 'any4' || address.kind === 'any') return EVERY_ADDRESS;
+  if (address.kind === 'host' && address.address.includes(':')) return NO_ADDRESS;
   if (address.kind === 'host') return [ipToUint32(address.address), ipToUint32(address.address)];
   if (address.kind !== 'subnet') return NO_ADDRESS;
   const first = ipToUint32(networkAddress(address.network, address.mask));

@@ -116,7 +116,7 @@ export interface LinuxNetKernel {
     nextHop: IPv6Address | null, iface: string, metric?: number,
   ): void;
   removeIPv6StaticRoute(
-    prefix: IPv6Address, prefixLength: number, nextHop?: IPv6Address | null,
+    prefix: IPv6Address, prefixLength: number, nextHop?: IPv6Address | null, iface?: string,
   ): boolean;
   addStaticRoute(network: IPAddress, mask: SubnetMask, gw: IPAddress, metric?: number): boolean;
   addDeviceRoute(network: IPAddress, mask: SubnetMask, iface: string, metric?: number): boolean;

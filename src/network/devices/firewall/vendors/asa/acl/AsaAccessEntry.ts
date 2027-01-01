@@ -1,3 +1,4 @@
+import { renderWebtypeEntry, type AsaWebtypeEntry } from './AsaWebtypeEntry';
 import { LOGGING_SEVERITIES } from '../../../../inspection/config/LoggingConfig';
 import { parseAclAddress, renderAddress, type AsaAddress, type AsaNameResolver } from './AsaAddress';
 import {
@@ -43,7 +44,7 @@ export interface AsaRemark {
   readonly text: string;
 }
 
-export type AsaAclEntry = AsaExtendedEntry | AsaStandardEntry | AsaRemark;
+export type AsaAclEntry = AsaExtendedEntry | AsaStandardEntry | AsaWebtypeEntry | AsaRemark;
 
 export type GroupKind = 'network' | 'service' | 'protocol' | 'icmp-type';
 
@@ -51,7 +52,7 @@ export const ASA_DEFAULT_LOG_SEVERITY = 6;
 export const ASA_DEFAULT_LOG_INTERVAL_SEC = 300;
 const REMARK_LIMIT = 100;
 
-function parseAction(words: WordCursor): 'permit' | 'deny' {
+export function parseAclAction(words: WordCursor): 'permit' | 'deny' {
   return words.require((word) => (word === 'permit' || word === 'deny' ? word : undefined));
 }
 
@@ -80,7 +81,7 @@ function parsePortSelector(
   return { group: words.take() };
 }
 
-function parseLog(words: WordCursor): AsaLogSetting | undefined {
+export function parseLog(words: WordCursor): AsaLogSetting | undefined {
   if (!words.accept('log')) return undefined;
   if (words.accept('disable')) return { mode: 'disable' };
   if (words.accept('default')) return { mode: 'default' };
@@ -101,7 +102,7 @@ function severityOf(word: string): number {
 export function parseExtendedEntry(
   words: WordCursor, named: AsaNameResolver, kindOfGroup: (name: string) => GroupKind | undefined,
 ): AsaExtendedEntry {
-  const action = parseAction(words);
+  const action = parseAclAction(words);
   const service = parseServiceSelector(words);
   const source = words.demand(() => parseAclAddress(words, named));
   const sourcePort = parsePortSelector(words, service, kindOfGroup);
@@ -119,7 +120,7 @@ export function parseExtendedEntry(
 }
 
 export function parseStandardEntry(words: WordCursor, named: AsaNameResolver): AsaStandardEntry {
-  const action = parseAction(words);
+  const action = parseAclAction(words);
   const destination = words.demand(() => parseAclAddress(words, named));
   if (!['any', 'any4', 'host', 'subnet'].includes(destination.kind)) words.refuse();
   words.finish();
@@ -160,6 +161,7 @@ export function renderOptions(entry: AsaExtendedEntry, rendering: LogRendering):
 
 export function renderEntry(entry: AsaAclEntry, rendering: LogRendering = 'configuration'): string {
   if (entry.kind === 'remark') return `remark ${entry.text}`;
+  if (entry.kind === 'webtype') return renderWebtypeEntry(entry);
   if (entry.kind === 'standard') return `standard ${entry.action} ${renderAddress(entry.destination)}`;
   const icmp = entry.icmpGroup === undefined
     ? renderIcmp({ protocol: 'icmp', icmpType: entry.icmpType, icmpCode: entry.icmpCode }) : ` object-group ${entry.icmpGroup}`;

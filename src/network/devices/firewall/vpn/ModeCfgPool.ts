@@ -12,6 +12,10 @@ function toAddress(value: number): string {
 
 export type AddressPoolSource = Pick<Phase1Tunnel, 'name' | 'modeCfg' | 'poolStart' | 'poolEnd' | 'poolNetmask' | 'splitInclude' | 'dnsServers'>;
 
+type AssignableSource = Pick<AddressPoolSource, 'name' | 'poolNetmask' | 'splitInclude' | 'dnsServers'>;
+
+function* addressesBetween(first: number, last: number): Iterable<string> { for (let candidate = first; candidate <= last; candidate++) yield toAddress(candidate); }
+
 export class ModeCfgPool {
   private readonly assigned = new Map<string, ModeCfgAssignment>();
   private readonly resting = new Map<string, number>();
@@ -66,26 +70,24 @@ export class ModeCfgPool {
   ): ModeCfgAssignment | 'exhausted' | undefined {
     if (!this.configuredFor(tunnel)) return undefined;
 
-    const held = this.assigned.get(`${tunnel.name}|${peer}`);
-    if (held) return held;
-
     const first = toNumber(tunnel.poolStart!);
     const last = toNumber(tunnel.poolEnd!);
-    if (Number.isNaN(first) || Number.isNaN(last) || last < first) return 'exhausted';
+    const candidates = Number.isNaN(first) || Number.isNaN(last) ? [] : addressesBetween(first, last);
+    return this.assignFrom(tunnel, candidates, peer, user);
+  }
 
-    const taken = new Set([...this.assignmentsOf(tunnel.name).map(entry => entry.address), ...this.restingIn(tunnel.name)]);
-    for (let candidate = first; candidate <= last; candidate++) {
-      const address = toAddress(candidate);
+  hold(pool: string, peer: string, address: string, netmask: string, user?: string): void { this.assigned.set(`${pool}|${peer}`, { address, netmask, user, dnsServers: Object.freeze([]) }); }
+
+  assignFrom(source: AssignableSource, candidates: Iterable<string>, peer: string, user?: string): ModeCfgAssignment | 'exhausted' {
+    const held = this.assignmentOf(source.name, peer);
+    if (held) return held;
+    const taken = new Set([...this.assignmentsOf(source.name).map(entry => entry.address), ...this.restingIn(source.name)]);
+    for (const address of candidates) {
       if (taken.has(address)) continue;
-
       const assignment: ModeCfgAssignment = {
-        address,
-        netmask: tunnel.poolNetmask ?? '255.255.255.255',
-        user,
-        splitInclude: tunnel.splitInclude,
-        dnsServers: Object.freeze([...(tunnel.dnsServers ?? [])]),
+        address, netmask: source.poolNetmask ?? '255.255.255.255', user, splitInclude: source.splitInclude, dnsServers: Object.freeze([...(source.dnsServers ?? [])]),
       };
-      this.assigned.set(`${tunnel.name}|${peer}`, assignment);
+      this.assigned.set(`${source.name}|${peer}`, assignment);
       return assignment;
     }
     return 'exhausted';

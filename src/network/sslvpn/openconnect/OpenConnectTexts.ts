@@ -1,4 +1,4 @@
-import type { LongOption } from '../commands/Getopt';
+import type { LongOption } from '@/network/devices/linux/commands/Getopt';
 
 export const OPENCONNECT_VERSION = 'v8.20-1';
 export const OPENCONNECT_USER_AGENT = `Open AnyConnect VPN Agent ${OPENCONNECT_VERSION}`;
@@ -129,3 +129,31 @@ Server bugs:
 For assistance with OpenConnect, please see the web page at
   https://www.infradead.org/openconnect/mail.html
 `;
+
+const UNIX_ONLY = ['background', 'pid-file', 'setuid', 'script-tun', 'syslog', 'csd-user', 'csd-wrapper'];
+const UNIX_ONLY_LINES = new RegExp(`^.*--(?:${UNIX_ONLY.join('|')})\\b.*\\n`, 'gm');
+
+export interface OpenConnectBuild {
+  readonly version: string;
+  readonly platform: string;
+  readonly shortOptions: string;
+  readonly longOptions: readonly LongOption[];
+  readonly script: string;
+  readonly versionText: string;
+  readonly usage: string;
+}
+
+const JAMMY_SCRIPT = '/usr/share/vpnc-scripts/vpnc-script';
+
+export const OPENCONNECT_JAMMY: OpenConnectBuild = {
+  version: OPENCONNECT_VERSION, platform: 'linux-64', shortOptions: OPENCONNECT_SHORT_OPTIONS, longOptions: OPENCONNECT_LONG_OPTIONS, script: JAMMY_SCRIPT, versionText: OPENCONNECT_VERSION_TEXT, usage: OPENCONNECT_USAGE,
+};
+
+export function openConnectForWindows(script: string): OpenConnectBuild {
+  const version = OPENCONNECT_VERSION.replace(/-.*$/, '');
+  const ported = (text: string): string => text.split(OPENCONNECT_VERSION).join(version).split(JAMMY_SCRIPT).join(script);
+  return {
+    version, platform: 'win', script, shortOptions: 'C:c:Dde:F:g:hi:k:m:P:p:Q:qs:u:Vvx:', longOptions: OPENCONNECT_LONG_OPTIONS.filter(({ name }) => !UNIX_ONLY.includes(name)),
+    versionText: ported(OPENCONNECT_VERSION_TEXT), usage: ported(OPENCONNECT_USAGE).replace(/^Process control:\n/m, '').replace(UNIX_ONLY_LINES, ''),
+  };
+}

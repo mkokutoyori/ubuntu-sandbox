@@ -10,75 +10,16 @@
  * Before the change `webvpn` and openconnect did not exist: every case falls but the witness (the lab without a tunnel).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
 import { LinuxPC } from '@/network/devices/LinuxPC';
-import type { Cable } from '@/network/hardware/Cable';
 import type { Equipment } from '@/network/equipment/Equipment';
-import type { EthernetFrame, IPv4Packet } from '@/network/core/types';
-import { IP_PROTO_ICMP, IP_PROTO_TCP } from '@/network/core/types';
+import { IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP } from '@/network/core/types';
 import { LinuxTerminalSession } from '@/terminal/sessions/LinuxTerminalSession';
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import { framesSentOn } from '../../../support/wireWatch';
-import { asaSite, joinOutside, LEFT, resetLab, type AsaSite } from '../../../support/asaTunnelLab';
+import { asaSite, joinOutside, LEFT } from '../../../support/asaTunnelLab';
+import { connect, lab, packetsIn, passing, pinOf, POLICY, reaches, sh, SPLIT, startClock, waited } from '../../../support/anyConnectLab';
 
-let clock: VirtualTimeScheduler;
-beforeEach(() => {
-  resetLab();
-  clock = new VirtualTimeScheduler();
-  __setDefaultScheduler(clock);
-});
-
-const POLICY = ['vpn-tunnel-protocol ssl-client', 'dns-server value 10.1.1.53', 'default-domain value corp.example'];
-const SPLIT = ['split-tunnel-policy tunnelspecified', 'split-tunnel-network-list value SPLIT'];
-
-const gatewayForm = (policy: readonly string[]): string[] => [
-  'ip local pool VPN 10.9.9.10-10.9.9.20 mask 255.255.255.0', 'access-list SPLIT standard permit 10.1.1.0 255.255.255.0', 'username alice password Secret123', 'username bob password Secret456',
-  'group-policy RA internal', 'group-policy RA attributes', ...policy, 'exit',
-  'tunnel-group RA type remote-access', 'tunnel-group RA general-attributes', 'address-pool VPN', 'default-group-policy RA', 'exit', 'tunnel-group RA webvpn-attributes', 'group-alias Staff enable',
-  'group-url https://203.0.113.1/staff enable', 'exit', 'webvpn', 'enable outside', 'anyconnect enable', 'tunnel-group-list enable', 'exit', 'logging enable', 'logging buffered debugging',
-];
-
-async function waited<T>(run: Promise<T>, step = 200): Promise<T> {
-  let done = false;
-  void run.finally(() => { done = true; });
-  for (let turn = 0; !done && turn < 400; turn++) {
-    clock.advance(step);
-    await new Promise((resolve) => { setImmediate(resolve); });
-  }
-  return run;
-}
-
-async function passing(seconds: number): Promise<void> {
-  for (let at = 0; at < seconds; at += 5) { clock.advance(5000); await new Promise((resolve) => { setImmediate(resolve); }); }
-}
-
-async function laptop(name: string): Promise<LinuxPC> {
-  const pc = new LinuxPC('linux-pc', name, 0, 0);
-  for (const line of ['ip link set eth0 up', 'ip addr add 203.0.113.2/24 dev eth0', 'ip route add default via 203.0.113.1', 'apt-get install -y openconnect']) await waited(pc.executeCommand(`sudo ${line}`));
-  return pc;
-}
-
-interface Lab { readonly site: AsaSite; readonly pc: LinuxPC; readonly wan: Cable }
-
-async function lab(policy: readonly string[] = [...POLICY, ...SPLIT], ...extra: string[]): Promise<Lab> {
-  const site = await asaSite('ASA1', LEFT);
-  site.run(...gatewayForm(policy), ...extra);
-  const pc = await laptop('ROAD');
-  return { site, pc, wan: joinOutside(site.fw.getPort('GigabitEthernet0/1')!, pc.getPort('eth0')!) };
-}
-
-const sh = (pc: LinuxPC, line: string): Promise<string> => waited(pc.executeCommand(line));
-
-const pinOf = async (pc: LinuxPC): Promise<string> => /--servercert (\S+)/.exec(await sh(pc, 'sudo openconnect --non-inter 203.0.113.1'))![1];
-
-async function connect({ pc }: Lab, options = '', password = 'Secret123', target = '203.0.113.1'): Promise<string> {
-  const pin = await pinOf(pc);
-  return sh(pc, `echo ${password} | sudo openconnect -b --servercert ${pin} -u alice --passwd-on-stdin ${options} ${target}`);
-}
-
-const reaches = async (pc: LinuxPC, address: string): Promise<boolean> => (await sh(pc, `ping -c 1 -W 1 ${address}`)).includes(' 0% packet loss');
-
-const packetsIn = (frames: readonly EthernetFrame[]): IPv4Packet[] => frames.map((frame) => frame.payload as IPv4Packet).filter((packet) => packet?.type === 'ipv4');
+beforeEach(startClock);
 
 describe('AnyConnect', () => {
   it('witness: without a tunnel the laptop reaches the ASA, not the inside', async () => {
@@ -90,14 +31,15 @@ describe('AnyConnect', () => {
     expect(await reaches(pc, '10.1.1.10')).toBe(false);
   });
 
-  it('carries the traffic both ways inside TLS, and nothing in clear', async () => {
+  it('carries the traffic both ways inside DTLS, and nothing in clear', async () => {
     const network = await lab();
-    expect(await connect(network)).toContain('Configured as 10.9.9.10, with SSL connected and DTLS disabled\nContinuing in background; pid ');
+    expect(await connect(network)).toContain('Configured as 10.9.9.10, with SSL connected and DTLS established\nContinuing in background; pid ');
     const sent = framesSentOn(network.pc as unknown as Equipment, 'eth0');
     expect(await reaches(network.pc, '10.1.1.10')).toBe(true);
     expect(await reaches(network.site.host, '10.9.9.10')).toBe(true);
     const packets = packetsIn(sent);
-    expect(packets.some(({ protocol }) => protocol === IP_PROTO_TCP)).toBe(true);
+    expect(packets.some(({ protocol }) => protocol === IP_PROTO_UDP)).toBe(true);
+    expect(packets.some(({ protocol }) => protocol === IP_PROTO_TCP)).toBe(false);
     expect(packets.filter(({ protocol }) => protocol === IP_PROTO_ICMP)).toEqual([]);
   });
 
@@ -133,7 +75,7 @@ describe('AnyConnect', () => {
     await connect(full);
     expect(await sh(full.pc, 'ip route')).toMatch(/^default dev tun0/m);
     expect(await reaches(full.pc, '10.1.1.10')).toBe(true);
-    resetLab();
+    startClock();
     const spared = await lab([...POLICY, 'split-tunnel-policy excludespecified', 'split-tunnel-network-list value SPLIT']);
     await connect(spared);
     expect(await sh(spared.pc, 'ip route')).toContain('10.1.1.0/24 via 203.0.113.1 dev eth0');
@@ -257,7 +199,7 @@ describe('AnyConnect', () => {
     await connect(network);
     const shown = run('show vpn-sessiondb anyconnect');
     expect(shown).toContain('Session Type: AnyConnect\n\nUsername     : alice                   Index        : ');
-    expect(shown).toContain('Assigned IP  : 10.9.9.10               Public IP    : 203.0.113.2\nProtocol     : AnyConnect-Parent SSL-Tunnel\nLicense      : AnyConnect Premium');
+    expect(shown).toContain('Assigned IP  : 10.9.9.10               Public IP    : 203.0.113.2\nProtocol     : AnyConnect-Parent SSL-Tunnel DTLS-Tunnel\nLicense      : AnyConnect Premium');
     expect(run('show vpn-sessiondb')).toMatch(/AnyConnect Client +: +1 : +1 : +1 : +0\n {2}SSL\/TLS\/DTLS +: +1/);
     expect(run('show vpn-sessiondb')).toMatch(/SSL-Tunnel +: +1 : +1 : +1/);
     expect(run('show route')).toMatch(/V +10\.9\.9\.10 255\.255\.255\.255 *\n? *connected by VPN \(advertised\), outside/);
@@ -314,7 +256,7 @@ describe('openconnect on a terminal', () => {
     await enter('alice');
     expect(session.currentInputMode).toMatchObject({ type: 'password', promptText: 'Password:' });
     await enter('Secret123');
-    expect(screen()).toContain('Configured as 10.9.9.10, with SSL connected and DTLS disabled');
+    expect(screen()).toContain('Configured as 10.9.9.10, with SSL connected and DTLS established');
     session.handleKey(key('c', { ctrlKey: true }));
     await passing(5);
     expect(screen()).toContain('Send BYE packet: Aborted by caller\nUser cancelled (SIGINT/SIGTERM); exiting.');

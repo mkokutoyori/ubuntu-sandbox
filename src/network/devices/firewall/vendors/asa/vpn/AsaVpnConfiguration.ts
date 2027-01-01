@@ -1,6 +1,8 @@
+import type { Ipv6AddressPool } from './Ipv6AddressPool';
 import type { IPAddress } from '@/network/core/types';
 import type { AsaAaaMethod } from '../AsaRunningState';
 import { DEFAULT_GROUP_POLICY, DEFAULT_POLICY_ATTRIBUTES, policyLines, type AsaGroupPolicy, type AsaUserAttributes, type ResolvedGroupPolicy } from './AsaGroupPolicies';
+import type { CertificateUserField } from './CertificateUser';
 
 export type IkeVersion = 1 | 2;
 
@@ -85,9 +87,11 @@ export interface AsaTunnelGroup {
   sendsChain?: boolean;
   keepalive?: AsaKeepalive;
   addressPools?: Map<string, readonly string[]>;
+  ipv6AddressPools?: Map<string, readonly string[]>;
   authentication?: Map<string, AsaAaaMethod>;
   userAuthentication?: Map<string, 'none' | 'xauth'>;
   eap?: { readonly queryIdentity: boolean };
+  userFromCertificate?: readonly CertificateUserField[];
 }
 
 export interface AsaAddressPool { readonly first: IPAddress; readonly last: IPAddress; readonly mask?: string }
@@ -160,6 +164,7 @@ export class AsaVpnConfiguration {
   readonly groupPolicies = new Map<string, AsaGroupPolicy>([[DEFAULT_GROUP_POLICY, {}]]);
   readonly tunnels = new Map<string, AsaTunnelInterface>();
   readonly pools = new Map<string, AsaAddressPool>();
+  readonly ipv6Pools = new Map<string, Ipv6AddressPool>();
   readonly userAttributes = new Map<string, AsaUserAttributes>();
   identity: AsaIsakmpIdentity = { kind: 'auto' };
   aggressiveRefused = false;
@@ -189,7 +194,17 @@ export class AsaVpnConfiguration {
       || [...this.groupPolicies.values(), ...this.userAttributes.values()].some(({ addressPools }) => addressPools?.includes(name) === true);
   }
 
-  poolLines(): string[] { return [...this.pools].map(([name, { first, last, mask }]) => `ip local pool ${name} ${first}-${last}${mask === undefined ? '' : ` mask ${mask}`}`); }
+  ipv6PoolInUse(name: string): boolean {
+    return [...this.tunnelGroups.values()].some(({ ipv6AddressPools }) => [...ipv6AddressPools?.values() ?? []].some((names) => names.includes(name)))
+      || [...this.groupPolicies.values()].some(({ ipv6AddressPools }) => ipv6AddressPools?.includes(name) === true);
+  }
+
+  poolLines(): string[] {
+    return [
+      ...[...this.pools].map(([name, { first, last, mask }]) => `ip local pool ${name} ${first}-${last}${mask === undefined ? '' : ` mask ${mask}`}`),
+      ...[...this.ipv6Pools].map(([name, pool]) => `ipv6 local pool ${name} ${pool}`),
+    ];
+  }
 
   assignmentLines(): string[] {
     const local = this.reuseDelayMinutes === 0 ? [] : [`vpn-addr-assign local reuse-delay ${this.reuseDelayMinutes}`];
@@ -315,8 +330,9 @@ export class AsaVpnConfiguration {
     return [...this.tunnelGroups].flatMap(([name, group]) => {
       const { keepalive } = group;
       const general = [
-        ...perInterface('address-pool', group.addressPools, (names) => names.join(' ')), ...perInterface('authentication-server-group', group.authentication, methodWords),
+        ...perInterface('address-pool', group.addressPools, (names) => names.join(' ')), ...perInterface('ipv6-address-pool', group.ipv6AddressPools, (names) => names.join(' ')), ...perInterface('authentication-server-group', group.authentication, methodWords),
         ...(group.policy === undefined ? [] : [` default-group-policy ${group.policy}`]),
+        ...(group.userFromCertificate === undefined ? [] : [` username-from-certificate ${group.userFromCertificate.join(' ')}`]),
       ];
       const ipsec = [
         ...(group.ikev1Key === undefined ? [] : [` ikev1 pre-shared-key ${group.ikev1Key}`]),

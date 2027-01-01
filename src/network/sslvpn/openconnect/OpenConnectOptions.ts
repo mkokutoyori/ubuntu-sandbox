@@ -1,5 +1,5 @@
-import { getoptDiagnostic, shortOptions } from '../commands/Getopt';
-import { OPENCONNECT_LONG_OPTIONS, OPENCONNECT_SHORT_OPTIONS, OPENCONNECT_USER_AGENT, OPENCONNECT_VERSION } from './OpenConnectTexts';
+import { getoptDiagnostic, shortOptions } from '@/network/devices/linux/commands/Getopt';
+import type { OpenConnectBuild } from './OpenConnectTexts';
 
 export const PROGRESS = { error: 0, info: 1, debug: 2, trace: 3 } as const;
 
@@ -17,6 +17,8 @@ export interface OpenConnectSettings {
   readonly formEntries: { readonly form: string; readonly option: string; readonly value: string }[];
   certificate: string | null;
   key: string | null;
+  keyPassphrase: string | null;
+  expiryWarningDays: number;
   readonly fingerprints: AcceptedFingerprint[];
   trustsSystem: boolean;
   caFile: string | null;
@@ -35,11 +37,16 @@ export interface OpenConnectSettings {
   mtu: number;
   ipv6: boolean;
   forcedDpd: number;
+  datagrams: boolean;
+  dtlsCiphers: string | null;
+  dtls12Ciphers: string | null;
+  dtlsLocalPort: number;
   reconnectSeconds: number;
   userAgent: string;
   version: string;
   localHostname: string;
   platform: string;
+  readonly script: string;
 }
 
 export type OpenConnectLine =
@@ -48,16 +55,15 @@ export type OpenConnectLine =
   | { readonly kind: 'refused'; readonly complaint: string | null; readonly usage: boolean };
 
 const PLATFORMS = ['linux', 'linux-64', 'win', 'mac-intel', 'android', 'apple-ios'];
-const DEFAULT_SCRIPT = '/usr/share/vpnc-scripts/vpnc-script';
 const KEEPALIVE_NOTICE = 'Disabling all HTTP connection re-use due to --no-http-keepalive option.\nIf this helps, please report to <openconnect-devel@lists.infradead.org>.';
 const NO_CERT_CHECK = "The --no-cert-check option was insecure and has been removed.\nFix your server's certificate or use --servercert to trust it.";
 const BAD_ENTRY = 'Form field invalid. Use --form-entry=FORM_ID:OPT_NAME=VALUE';
 
-const defaults = (): OpenConnectSettings => ({
-  host: '', port: 443, path: '', user: null, asksPassword: true, passwordOnStdin: false, interactive: true, authGroup: null, formEntries: [], certificate: null, key: null,
+const defaults = ({ version, platform, script }: OpenConnectBuild): OpenConnectSettings => ({
+  host: '', port: 443, path: '', user: null, asksPassword: true, passwordOnStdin: false, interactive: true, authGroup: null, formEntries: [], certificate: null, key: null, keyPassphrase: null, expiryWarningDays: 60,
   fingerprints: [], trustsSystem: true, caFile: null, resolved: null, cookie: null, cookieOnStdin: false, cookieMode: 'connect', background: false, pidFile: null, syslog: false,
-  timestamps: false, verbosity: PROGRESS.info, dumpsHttp: false, interfaceName: null, baseMtu: 0, mtu: 0, ipv6: true, forcedDpd: 0, reconnectSeconds: 300,
-  userAgent: OPENCONNECT_USER_AGENT, version: OPENCONNECT_VERSION, localHostname: 'localhost', platform: 'linux-64',
+  timestamps: false, verbosity: PROGRESS.info, dumpsHttp: false, interfaceName: null, baseMtu: 0, mtu: 0, ipv6: true, forcedDpd: 0, datagrams: true, dtlsCiphers: null, dtls12Ciphers: null, dtlsLocalPort: 0, reconnectSeconds: 300,
+  userAgent: `Open AnyConnect VPN Agent ${version}`, version, localHostname: 'localhost', platform, script,
 });
 
 type Apply = (settings: OpenConnectSettings, value: string, notices: string[]) => string | void;
@@ -73,12 +79,13 @@ export function applyUrl(settings: OpenConnectSettings, url: string): string | v
 
 const SUPPORTED: Readonly<Record<string, Apply>> = {
   b: (s) => { s.background = true; }, 'pid-file': (s, v) => { s.pidFile = v; }, l: (s) => { s.syslog = true; },
-  c: (s, v) => { s.certificate = v; }, k: (s, v) => { s.key = v; }, C: (s, v) => { s.cookie = v; }, 'cookie-on-stdin': (s) => { s.cookieOnStdin = true; },
+  c: (s, v) => { s.certificate = v; }, k: (s, v) => { s.key = v; }, p: (s, v) => { s.keyPassphrase = v; }, e: (s, v) => { s.expiryWarningDays = Number.parseInt(v, 10) || 0; }, C: (s, v) => { s.cookie = v; }, 'cookie-on-stdin': (s) => { s.cookieOnStdin = true; },
   D: () => undefined, compression: (_s, v) => (['none', 'off', 'all', 'stateless'].includes(v) ? undefined : `Invalid compression mode '${v}'`),
   g: (s, v) => { s.path = v; }, i: (s, v) => { s.interfaceName = v; }, m: (s, v) => { s.mtu = tunnelMtu(v, s); }, 'base-mtu': (s, v) => { s.baseMtu = Math.max(576, Number.parseInt(v, 10) || 0); },
-  s: (_s, v) => (v === DEFAULT_SCRIPT ? undefined : `openconnect: --script=${v}: only ${DEFAULT_SCRIPT} is available here`),
+  s: (s, v) => (v === s.script ? undefined : `openconnect: --script=${v}: only ${s.script} is available here`),
   timestamp: (s) => { s.timestamps = true; }, u: (s, v) => { s.user = v; }, v: (s) => { s.verbosity++; }, q: (s) => { s.verbosity = PROGRESS.error; },
-  cafile: (s, v) => { s.caFile = v; }, 'no-system-trust': (s) => { s.trustsSystem = false; }, 'no-dtls': () => undefined, 'no-proxy': () => undefined,
+  cafile: (s, v) => { s.caFile = v; }, 'no-system-trust': (s) => { s.trustsSystem = false; }, 'no-dtls': (s) => { s.datagrams = false; }, 'dtls-ciphers': (s, v) => { s.dtlsCiphers = v; }, 'dtls12-ciphers': (s, v) => { s.dtls12Ciphers = v; },
+  'dtls-local-port': (s, v) => { s.dtlsLocalPort = Number.parseInt(v, 10) || 0; }, 'no-proxy': () => undefined,
   authenticate: (s) => { s.cookieMode = 'details'; }, cookieonly: (s) => { s.cookieMode = 'only'; }, printcookie: (s) => { s.cookieMode = 'print'; },
   'passwd-on-stdin': (s) => { s.passwordOnStdin = true; }, 'no-passwd': (s) => { s.asksPassword = false; }, 'non-inter': (s) => { s.interactive = false; },
   'reconnect-timeout': (s, v) => { s.reconnectSeconds = Number.parseInt(v, 10) || 0; }, authgroup: (s, v) => { s.authGroup = v; },
@@ -107,13 +114,13 @@ function tunnelMtu(typed: string, settings: OpenConnectSettings): number {
   return wanted < 576 ? settings.mtu || 576 : wanted;
 }
 
-export function readOptions(args: readonly string[], readFile: (path: string) => string | null): OpenConnectLine {
-  const settings = defaults();
+export function readOptions(args: readonly string[], readFile: (path: string) => string | null, build: OpenConnectBuild): OpenConnectLine {
+  const settings = defaults(build);
   const notices: string[] = [];
   const operands: string[] = [];
   const queue = [...args];
   const refused = (complaint: string | null, usage = false): OpenConnectLine => ({ kind: 'refused', complaint, usage });
-  for (const word of shortOptions(queue, OPENCONNECT_SHORT_OPTIONS, OPENCONNECT_LONG_OPTIONS)) {
+  for (const word of shortOptions(queue, build.shortOptions, build.longOptions)) {
     if (word.kind === 'operand') { operands.push(word.value); continue; }
     if (word.kind !== 'option') return refused(getoptDiagnostic('openconnect', word), true);
     if (word.letter === 'V') return { kind: 'version' };
@@ -121,7 +128,7 @@ export function readOptions(args: readonly string[], readFile: (path: string) =>
     if (word.letter === 'config') {
       const content = readFile(word.argument ?? '');
       if (content === null) return refused(`Failed to open config file '${word.argument}': No such file or directory`);
-      const problem = readConfiguration(content, settings, notices);
+      const problem = readConfiguration(content, settings, notices, build);
       if (problem !== undefined) return refused(problem);
       continue;
     }
@@ -142,12 +149,12 @@ function applyOption(letter: string, shown: string, value: string, settings: Ope
   return typeof problem === 'string' ? problem : undefined;
 }
 
-function readConfiguration(content: string, settings: OpenConnectSettings, notices: string[]): string | undefined {
+function readConfiguration(content: string, settings: OpenConnectSettings, notices: string[], { longOptions }: OpenConnectBuild): string | undefined {
   for (const [at, raw] of content.split('\n').entries()) {
     const line = raw.trim();
     if (line === '' || line.startsWith('#')) continue;
     const [, name, value] = /^([\w-]+)\s*=?\s*(.*)$/.exec(line) ?? [];
-    const option = OPENCONNECT_LONG_OPTIONS.find((each) => each.name === name);
+    const option = longOptions.find((each) => each.name === name);
     if (option === undefined) return `Unrecognised option at line ${at + 1}: '${name ?? line}'`;
     if (option.takesArgument && value === '') return `Option '${name}' requires an argument at line ${at + 1}`;
     if (!option.takesArgument && value !== '') return `Option '${name}' does not take an argument at line ${at + 1}`;

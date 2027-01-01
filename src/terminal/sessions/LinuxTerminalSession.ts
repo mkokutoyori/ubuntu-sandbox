@@ -110,7 +110,7 @@ import { nslookupHost } from '@/network/devices/linux/commands/dns/Nslookup';
 import { RemoteShellSubShell } from '@/terminal/subshells/RemoteShellSubShell';
 import { OpenSslSClientSubShell } from '@/terminal/subshells/OpenSslSClientSubShell';
 import { OpenSslSServerSubShell } from '@/terminal/subshells/OpenSslSServerSubShell';
-import { OpenFortiVpnSubShell } from '@/terminal/subshells/OpenFortiVpnSubShell';
+import { VpnClientSubShell } from '@/terminal/subshells/VpnClientSubShell';
 import { SshInteractiveSubShell } from '@/terminal/subshells/SshInteractiveSubShell';
 import { NetkitTelnetSubShell, deviceWireDeps } from '@/terminal/subshells/NetkitTelnetSubShell';
 import { establishedSessionLiveness, peerLiveness } from '@/network/protocols/ssh/sessionLiveness';
@@ -1145,7 +1145,7 @@ export class LinuxTerminalSession extends TerminalSession {
   }
 
   private enterVpnClient(client: VpnClientHandoff): void {
-    this.activeSubShell = new OpenFortiVpnSubShell(client);
+    this.activeSubShell = new VpnClientSubShell(client);
     client.onLine((text) => {
       for (const line of text.split('\n')) this.addLine(line);
       this.notify();

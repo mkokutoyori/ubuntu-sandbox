@@ -1,16 +1,14 @@
-import { IPAddress, SubnetMask } from '@/network/core/types';
+import { IPAddress, IPv6Address, SubnetMask } from '@/network/core/types';
+import type { Ipv6Tunnel, TunnelAddressing, TunnelScript } from '@/network/sslvpn/openconnect/TunnelScript';
 import type { KernelRoute, RouteControl } from '../openfortivpn/VpnRoutes';
 import type { TextFile } from '../openfortivpn/VpnResolvConf';
 
-export interface TunnelAddressing {
-  readonly gateway: IPAddress;
-  readonly address: string;
-  readonly netmask: string | null;
-  readonly nameServers: readonly string[];
-  readonly domain: string | null;
-  readonly includes: readonly string[];
-  readonly excludes: readonly string[];
-  readonly banner: string | null;
+export interface Ipv6Route { readonly prefix: IPv6Address; readonly prefixLength: number; readonly gateway: IPv6Address | null; readonly iface: string; readonly metric: number }
+
+export interface Ipv6RouteControl {
+  add(route: Ipv6Route): void;
+  remove(route: Ipv6Route): void;
+  towards(destination: IPv6Address): { readonly gateway: IPv6Address | null; readonly iface: string } | null;
 }
 
 const ANY = '0.0.0.0';
@@ -29,14 +27,23 @@ function networkOf(text: string): Network | null {
   return { network, mask: parsed };
 }
 
-export class VpncScript {
+const EVERYWHERE6 = { prefix: new IPv6Address('::'), prefixLength: 0 };
+
+function ipv6NetworkOf(text: string): { readonly prefix: IPv6Address; readonly prefixLength: number } | null {
+  const [address, length = '128'] = text.split('/');
+  const prefix = IPv6Address.tryParse(address);
+  return prefix === null ? null : { prefix, prefixLength: Number(length) };
+}
+
+export class VpncScript implements TunnelScript {
   private savedDefault: KernelRoute | null = null;
   private resolvBackup: string | null = null;
   private readonly added: KernelRoute[] = [];
+  private readonly added6: Ipv6Route[] = [];
 
   constructor(
     private readonly routes: RouteControl, private readonly resolvConf: TextFile, private readonly print: (line: string) => void,
-    private readonly device: string, private readonly tunnel: TunnelAddressing,
+    private readonly device: string, private readonly tunnel: TunnelAddressing, private readonly routes6: Ipv6RouteControl,
   ) {}
 
   static bannerLines(banner: string): readonly string[] { return ['Connect Banner:', ...banner.split('\n').map((line) => `| ${line}`), '']; }
@@ -48,7 +55,7 @@ export class VpncScript {
 
   connect(): void {
     const { netmask, address, includes, excludes, nameServers } = this.tunnel;
-    const own = netmask === null ? null : networkOf(`${address}/${netmask}`);
+    const own = netmask === null || address === null ? null : networkOf(`${address}/${netmask}`);
     if (own !== null) this.throughTunnel({ network: own.network.networkAddress(own.mask), mask: own.mask });
     for (const exclude of excludes) {
       const network = networkOf(exclude);
@@ -56,19 +63,41 @@ export class VpncScript {
       if (UNROUTABLE.test(network.network.toString())) this.print(`ignoring non-forwardable exclude route ${network.network}/${network.mask.toCIDR()}`);
       else this.routeOutside(network, network.network);
     }
-    if (includes.length === 0) this.defaultThroughTunnel();
+    if (includes.length === 0 && address !== null) this.defaultThroughTunnel();
     for (const include of includes) {
       const network = networkOf(include);
       if (network === null) continue;
       if (network.network.toString() === ANY) this.defaultThroughTunnel();
       else this.throughTunnel(network);
     }
-    if (includes.length > 0) for (const server of nameServers) this.throughTunnel({ network: new IPAddress(server), mask: SubnetMask.fromCIDR(HOST_BITS) });
+    if (includes.length > 0) for (const server of nameServers) if (!server.includes(':')) this.throughTunnel({ network: new IPAddress(server), mask: SubnetMask.fromCIDR(HOST_BITS) });
+    if (this.tunnel.ipv6 !== null) this.connectIpv6(this.tunnel.ipv6);
     if (nameServers.length > 0) this.writeResolvConf();
+  }
+
+  private connectIpv6({ includes, excludes }: Ipv6Tunnel): void {
+    for (const exclude of excludes) {
+      const network = ipv6NetworkOf(exclude);
+      const used = network === null ? null : this.routes6.towards(network.prefix);
+      if (network !== null && used === null) this.print(`cannot find route for exclude route ${network.prefix}/${network.prefixLength}, ignoring`);
+      if (network !== null && used !== null) this.place6({ ...network, ...used, metric: 0 });
+    }
+    if (includes.length === 0) this.place6({ ...EVERYWHERE6, gateway: null, iface: this.device, metric: 1 });
+    for (const include of includes) {
+      const network = ipv6NetworkOf(include);
+      if (network !== null) this.place6({ ...network, gateway: null, iface: this.device, metric: network.prefixLength === 0 ? 1 : 0 });
+    }
+    if (includes.length > 0) for (const server of this.tunnel.nameServers) if (server.includes(':')) this.place6({ prefix: new IPv6Address(server), prefixLength: 128, gateway: null, iface: this.device, metric: 0 });
+  }
+
+  private place6(route: Ipv6Route): void {
+    this.routes6.add(route);
+    this.added6.push(route);
   }
 
   disconnect(): void {
     for (const route of this.added.splice(0)) this.routes.remove(route);
+    for (const route of this.added6.splice(0)) this.routes6.remove(route);
     if (this.savedDefault !== null) this.routes.add(this.savedDefault);
     this.savedDefault = null;
     if (this.resolvBackup !== null && this.resolvConf.read()?.startsWith(GENERATED_MARK)) this.resolvConf.write(this.resolvBackup);

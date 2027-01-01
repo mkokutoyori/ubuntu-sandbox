@@ -1,3 +1,5 @@
+import type { AsaKeyPair } from '../pki/AsaPki';
+import type { WebSessionReplica } from '../webvpn/WebSessionReplica';
 import {
   createIPv4Packet, createIPv6Packet, ETHERTYPE_IPV4, ETHERTYPE_IPV6, IPAddress, IPv6Address, MACAddress, type EthernetFrame, type IPv4Packet, type IPv6Packet,
 } from '../../../../../core/types';
@@ -34,9 +36,11 @@ export interface StatefulCount { sent: number; received: number }
 export type StatefulObject =
   | 'sys cmd' | 'TCP conn' | 'UDP conn' | 'Xlate_Timeout' | 'Route Session' | 'ARP tbl' | 'IPv6 ND tbl' | 'VPN IKEv1 SA' | 'VPN IKEv1 P2' | 'VPN IKEv2 SA' | 'VPN IKEv2 P2';
 
-type StateBody = Extract<FailoverBody, { kind: 'connections' | 'translations' | 'routes' | 'neighbours' | 'tunnels' }>;
+type StateBody = Extract<FailoverBody, { kind: 'connections' | 'translations' | 'routes' | 'neighbours' | 'tunnels' | 'web-sessions' }>;
 
-const STATE_KINDS: readonly FailoverBody['kind'][] = ['connections', 'translations', 'routes', 'neighbours', 'tunnels'];
+const STATE_KINDS: readonly FailoverBody['kind'][] = ['connections', 'translations', 'routes', 'neighbours', 'tunnels', 'web-sessions'];
+const ACTIVITY_STEP_MS = 60_000;
+
 const isState = (body: FailoverBody): body is StateBody => STATE_KINDS.includes(body.kind);
 
 const neighbourTable = (): ReplicatedTable<ReplicatedNeighbour & { readonly learnedAt: number }> => (
@@ -81,6 +85,8 @@ export class AsaFailover {
   readonly control = { sent: 0, received: 0 };
   private readonly routes: HaRouteSync;
   private readonly neighbours = { 4: neighbourTable(), 6: neighbourTable() };
+  private readonly keys = new ReplicatedTable<AsaKeyPair>(({ label, privateKey }) => `${privateKey.algorithm}|${label}`, ({ privateKey }) => privateKey.material);
+  private readonly webSessions = new ReplicatedTable<WebSessionReplica>(({ cookie }) => cookie, ({ ageMs, idleMs }) => String(Math.floor((ageMs - idleMs) / ACTIVITY_STEP_MS)));
   private readonly tunnels = new ReplicatedTable<IpsecTunnelReplica>((replica) => `${tunnelFacts(replica).version}|${replica.peer}`, replicaSignature);
   private readonly pace = new ReplicationPace();
   private readonly bfd: FailoverBfd;
@@ -509,6 +515,7 @@ export class AsaFailover {
     if (isState(body)) { this.receiveState(body); return; }
     this.control.received++;
     if (body.kind === 'hello') this.meet(body.report);
+    else if (body.kind === 'keys') this.fw.pki().adoptKeys(body.pairs);
     else if (body.kind === 'switch') this.obey(body.want);
     else if (body.kind === 'reset') { if (this.current === 'Failed') this.recover(BY_COMMAND); }
     else if (body.kind === 'reload') this.fw.rebootNow();
@@ -564,6 +571,8 @@ export class AsaFailover {
 
   private sendConfiguration(): void {
     if (!this.carrying) return;
+    this.keys.forget();
+    this.replicateKeys();
     this.send({ kind: 'configuration', lines: this.fw.replicatedConfiguration() });
   }
 
@@ -592,7 +601,15 @@ export class AsaFailover {
 
   replicatesCommands(): boolean { return this.settings.enabled && this.carrying && this.peerReport?.state === 'Standby Ready'; }
 
-  replicateCommand(context: readonly string[], line: string): void { this.send({ kind: 'command', context, line }); }
+  private replicateKeys(): void {
+    const { changed } = this.keys.changes(this.fw.pki().keyReplicas());
+    if (changed.length > 0) this.send({ kind: 'keys', pairs: changed });
+  }
+
+  replicateCommand(context: readonly string[], line: string): void {
+    this.replicateKeys();
+    this.send({ kind: 'command', context, line });
+  }
 
   private repeat(context: readonly string[], line: string): void {
     if (this.carrying) return;
@@ -613,6 +630,7 @@ export class AsaFailover {
     this.neighbours[4].forget();
     this.neighbours[6].forget();
     this.tunnels.forget();
+    this.webSessions.forget();
   }
 
   private replicateEverything(): void {
@@ -642,12 +660,19 @@ export class AsaFailover {
     }
   }
 
+  private replicateWebSessions(): void {
+    const { changed, gone } = this.webSessions.changes(this.fw.sslSessions().replicas());
+    const { link } = this.settings;
+    if (link !== undefined && changed.length + gone.length > 0) this.sendOver(link.name, link.port, { kind: 'web-sessions', opened: changed, closed: gone });
+  }
+
   private countState(object: StatefulObject, way: keyof StatefulCount, count: number): void { this.counts[object][way] += count; }
 
   private replicateState(): void {
     if (this.settings.link === undefined) return;
     this.replicateNeighbours();
     this.replicateTunnels();
+    this.replicateWebSessions();
     const slots = this.fw.translationSlots().filter(({ key }) => !this.announcedSlots.has(key));
     for (const { key } of slots) this.announcedSlots.add(key);
     this.sendState({ kind: 'translations', slots: slots.map((slot) => ({ ...slot, holders: 0 })) }, 'Xlate_Timeout', slots.length);
@@ -677,6 +702,9 @@ export class AsaFailover {
       this.fw.adoptNeighbours(body.family, body.learned, body.gone);
     } else if (body.kind === 'tunnels') {
       this.receiveTunnels(body.opened, body.closed);
+    } else if (body.kind === 'web-sessions') {
+      for (const cookie of body.closed) this.fw.sslSessions().withdraw(cookie);
+      for (const replica of body.opened) { this.fw.vpnSessions().indexTaken(replica.index); this.fw.sslSessions().adopt(replica); }
     } else if (body.kind === 'translations') {
       this.counts.Xlate_Timeout.received += body.slots.length;
       this.fw.adoptSlots(body.slots);

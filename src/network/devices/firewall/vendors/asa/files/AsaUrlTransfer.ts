@@ -17,6 +17,12 @@ export interface UrlExchange {
   readonly body?: string;
 }
 
+export interface UrlBrowse { readonly method: string; readonly url: string; readonly headers: readonly (readonly [string, string])[]; readonly body?: string }
+
+export type UrlPage =
+  | { readonly status: number; readonly reason: string; readonly headers: readonly (readonly [string, string])[]; readonly body: string }
+  | { readonly failure: string };
+
 export type UrlResult = { readonly content: string } | { readonly failure: string; readonly status?: number };
 
 const ABSENT = 'No such file or directory';
@@ -49,6 +55,18 @@ export class AsaUrlTransfer {
       : await performCurlRequest(host, address.url, options.options);
     const failure = failureOf(outcome, address.url.scheme);
     return failure !== undefined || outcome.ok === false ? { failure: failure ?? OTHER_FAILURE, status: outcome.ok ? outcome.statusCode : undefined } : { content: fileTextOfWireString(outcome.body) };
+  }
+
+  async browse({ method, url, headers, body }: UrlBrowse): Promise<UrlPage> {
+    const address = parseCurlUrl(url);
+    const options = parseCurlArgs([
+      '-k', ...(method === 'HEAD' ? ['-I'] : ['-X', method]), ...headers.flatMap(([name, value]) => ['-H', `${name}: ${value}`]), ...(headers.some(([name]) => name === 'User-Agent') ? [] : ['-H', 'User-Agent:']),
+      ...(body === undefined ? [] : ['--data-binary', `@${BODY_FILE}`]), url,
+    ]);
+    if (address.ok === false || options.ok === false) return { failure: ABSENT };
+    const outcome = await performCurlRequest(this.host(body), address.url, options.options);
+    if (outcome.ok === false) return { failure: FAILURES[outcome.code] ?? OTHER_FAILURE };
+    return { status: outcome.statusCode, reason: outcome.reasonPhrase, headers: outcome.headers.map(({ name, value }) => [name, value] as const), body: outcome.body };
   }
 
   private host(body: string | undefined): CurlHost {

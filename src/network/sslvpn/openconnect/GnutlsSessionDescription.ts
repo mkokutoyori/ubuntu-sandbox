@@ -30,3 +30,8 @@ export function gnutlsSessionDescription(session: TlsClientSession | null): stri
     `TLS${session.negotiatedVersion}`, exchangeOf(session.serverTempKey), ...(peerSignature === null ? [] : [signatureOf(peerSignature.type, peerSignature.digest)]), ...cipherOf(session.negotiatedCipherSuite ?? ''),
   ].map((part) => `(${part})`).join('-');
 }
+
+export function gnutlsSuiteDescription(version: string, suite: string): string {
+  const exchange = /^TLS_([A-Z]+(?:_[A-Z]+)?)_WITH_/.exec(suite)?.[1].replace('_', '-') ?? '';
+  return [version, exchange, ...cipherOf(suite)].map((part) => `(${part})`).join('-');
+}

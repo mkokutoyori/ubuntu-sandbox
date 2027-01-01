@@ -1,3 +1,5 @@
+import type { WebSessionReplica } from '../webvpn/WebSessionReplica';
+import { Ipv6AddressPool } from './Ipv6AddressPool';
 import type { IkeConfigRequest, IkeConfigReply, CryptoMapEntry } from '@/network/ipsec/IPSecTypes';
 import type { EapResponder } from '@/network/ipsec/Ikev2Eap';
 import type { IkeConfigVerdict, IPSecEngine } from '@/network/ipsec/IPSecEngine';
@@ -13,6 +15,8 @@ const NO_POOL = 'IPv4 pool is not configured';
 const EXHAUSTED = 'IPv4 address pool is exhausted';
 export const LOCAL_ONLY: AsaAaaMethod = { local: true };
 
+export interface Ipv6Lease { readonly address: string; readonly prefixLength: number; readonly pool: string }
+
 export interface RemoteClient {
   readonly peer: string;
   readonly user: string;
@@ -23,6 +27,8 @@ export interface RemoteClient {
   readonly netmask?: string;
   readonly nameif?: string;
   readonly pool?: string;
+  readonly ipv6?: Ipv6Lease;
+  readonly byCertificate?: boolean;
 }
 
 export interface AsaRemoteAccessHost {
@@ -38,9 +44,10 @@ export interface AsaRemoteAccessHost {
   sslActivityMs(peer: string): number | undefined;
 }
 
-export interface SslLogin { readonly key: string; readonly from: string; readonly group: string; readonly user: string; readonly password: string }
+export interface SslLogin { readonly key: string; readonly from: string; readonly group: string; readonly user: string; readonly password?: string; readonly byCertificate: boolean }
 
 export const SSL_CLIENT = 'ssl-client';
+export const SSL_CLIENTLESS = 'ssl-clientless';
 
 const secondsOf = (minutes: ResolvedGroupPolicy['idleMinutes']): number | undefined => (minutes === 'none' ? undefined : minutes * 60);
 
@@ -94,15 +101,37 @@ export class AsaRemoteAccess {
     return (policy.groupLock === null || policy.groupLock === group) && (policy.accessHours === null || this.host.withinHours(policy.accessHours)) && policy.protocols.includes(protocol);
   }
 
-  async admitSsl({ key, from, group, user, password }: SslLogin): Promise<RemoteClient | string> {
+  adopt({ browser, index, user, group, address, netmask, nameif, pool, ipv6, byCertificate }: WebSessionReplica): RemoteClient {
     const configuration = this.host.configuration();
-    if (!await this.host.proves(this.methodFor(group, from), user, password, from)) return REFUSED;
+    const peer = `ssl ${index}`;
+    const client = { peer, user, group, policyName: configuration.policyNameOf(group, user), policy: configuration.policyOf(group, user), nameif, byCertificate, ...(browser ? {} : { address, netmask, pool, ipv6 }) };
+    if (pool !== undefined && address !== undefined) this.host.pools().hold(pool, peer, address, netmask ?? '', user);
+    if (ipv6 !== undefined) this.host.pools().hold(Ipv6AddressPool.leaseName(ipv6.pool), peer, ipv6.address, '', user);
+    this.clients.set(peer, client);
+    return client;
+  }
+
+  async admitClientless({ key, from, group, user, password, byCertificate }: SslLogin): Promise<RemoteClient | { readonly message: string } | string> {
+    const configuration = this.host.configuration();
+    if (password === undefined ? !byCertificate : !await this.host.proves(this.methodFor(group, from), user, password, from)) return REFUSED;
+    const policy = configuration.policyOf(group, user);
+    if (!this.entitles(policy, group, SSL_CLIENTLESS)) return { message: policy.denyMessage ?? '' };
+    if (!this.makesRoom(key, user, policy.logins)) return REFUSED;
+    const client = { peer: key, user, group, policyName: configuration.policyNameOf(group, user), policy, nameif: this.host.nameifTowards(from), byCertificate };
+    this.clients.set(key, client);
+    return client;
+  }
+
+  async admitSsl({ key, from, group, user, password, byCertificate }: SslLogin): Promise<RemoteClient | string> {
+    const configuration = this.host.configuration();
+    if (password === undefined ? !byCertificate : !await this.host.proves(this.methodFor(group, from), user, password, from)) return REFUSED;
     const policy = configuration.policyOf(group, user);
     if (!this.entitles(policy, group, SSL_CLIENT) || !this.makesRoom(key, user, policy.logins)) return REFUSED;
-    const client = { peer: key, user, group, policyName: configuration.policyNameOf(group, user), policy, nameif: this.host.nameifTowards(from) };
+    const client = { peer: key, user, group, policyName: configuration.policyNameOf(group, user), policy, nameif: this.host.nameifTowards(from), byCertificate };
     const given = this.addressFor(client);
-    if (typeof given === 'string') return given;
-    const admitted = { ...client, ...given };
+    const ipv6 = this.ipv6For(client);
+    if (typeof given === 'string' && ipv6 === undefined) return given;
+    const admitted = { ...client, ...(typeof given === 'string' ? {} : given), ...(ipv6 === undefined ? {} : { ipv6 }) };
     this.clients.set(key, admitted);
     return admitted;
   }
@@ -133,6 +162,17 @@ export class AsaRemoteAccess {
     return EXHAUSTED;
   }
 
+  private ipv6For({ peer, user, group, policy, nameif }: RemoteClient): Ipv6Lease | undefined {
+    const configuration = this.host.configuration();
+    const declared = configuration.tunnelGroups.get(group)?.ipv6AddressPools;
+    for (const name of !configuration.assignsFromPools ? [] : policy.ipv6AddressPools ?? declared?.get(nameif ?? '') ?? declared?.get('') ?? []) {
+      const pool = configuration.ipv6Pools.get(name);
+      const lease = pool === undefined ? 'exhausted' : this.host.pools().assignFrom({ name: Ipv6AddressPool.leaseName(name) }, pool.addresses(), peer, user);
+      if (pool !== undefined && lease !== 'exhausted') return { address: lease.address, prefixLength: pool.prefixLength, pool: name };
+    }
+    return undefined;
+  }
+
   private settings(address: string, netmask: string, policy: ResolvedGroupPolicy): IkeConfigReply {
     const split = policy.splitPolicy === 'tunnelspecified' && policy.splitList !== null ? this.host.networksOf(policy.splitList) : [];
     return {
@@ -144,6 +184,7 @@ export class AsaRemoteAccess {
   release(peer: string): void {
     const held = this.clients.get(peer);
     if (held?.pool !== undefined) this.host.pools().release(held.pool, peer, this.host.configuration().reuseDelayMinutes * 60_000);
+    if (held?.ipv6 !== undefined) this.host.pools().release(Ipv6AddressPool.leaseName(held.ipv6.pool), peer, this.host.configuration().reuseDelayMinutes * 60_000);
     this.clients.delete(peer);
   }
 }

@@ -34,6 +34,7 @@ export interface AnyConnectAnswer {
   readonly error?: string;
   readonly opaque?: string;
   readonly sessionToken?: string;
+  readonly wantsCertificate: boolean;
   readonly form?: { readonly method: string; readonly action: string; readonly fields: readonly AuthFormField[]; readonly select?: AuthFormSelect };
 }
 
@@ -49,6 +50,7 @@ export function readAnyConnectAnswer(document: string): AnyConnectAnswer {
   return {
     authId: auth === undefined ? undefined : attributeIn(auth.attributes, 'id'), banner: textOf(body, 'banner'), message: textOf(body, 'message'),
     error: textOf(body, 'error'), opaque, sessionToken: textOf(document, 'session-token'),
+    wantsCertificate: elementOf(document, 'client-cert-request') !== undefined,
     ...(form === undefined ? {} : {
       form: {
         method: attributeIn(form.attributes, 'method') ?? 'POST', action: attributeIn(form.attributes, 'action') ?? '/', fields,
@@ -69,6 +71,7 @@ export interface AnyConnectRequest {
   readonly type: string;
   readonly groupAccess?: string;
   readonly groupSelect?: string;
+  readonly certificateFailed: boolean;
   readonly credentials: ReadonlyMap<string, string>;
 }
 
@@ -77,6 +80,7 @@ export function readAnyConnectRequest(document: string): AnyConnectRequest | und
   if (root === undefined) return undefined;
   const typed = [...(elementOf(root.content, 'auth')?.content ?? '').matchAll(/<([\w-]+)>([^<]*)<\/\1>/g)].map(([, name, value]) => [name, xmlUnescaped(value)] as const);
   return {
-    type: attributeIn(root.attributes, 'type') ?? '', groupAccess: textOf(root.content, 'group-access'), groupSelect: textOf(root.content, 'group-select'), credentials: new Map(typed),
+    type: attributeIn(root.attributes, 'type') ?? '', groupAccess: textOf(root.content, 'group-access'), groupSelect: textOf(root.content, 'group-select'),
+    certificateFailed: elementOf(root.content, 'client-cert-fail') !== undefined, credentials: new Map(typed),
   };
 }

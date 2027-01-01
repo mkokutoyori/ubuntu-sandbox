@@ -22,7 +22,7 @@ import type { IScheduler } from '@/events/Scheduler';
 import type { DHCPv6Server } from '../../../dhcpv6/DHCPv6Server';
 import type { Dhcpv6RelayBindings, Dhcpv6RelayDestination } from '../../../dhcpv6/Dhcpv6RelayBindings';
 import {
-  IPv6DataPlane, NAT64_RETURN_INGRESS, type IPv6RouterContext, type Ipv6Counters,
+  IPv6DataPlane, NAT64_RETURN_INGRESS, type IPv6RouterContext, type Ipv6Counters, type Ipv6ClientTunnel,
 } from '../../router/IPv6DataPlane';
 import type { RouterCounters } from '../../Router';
 
@@ -43,7 +43,8 @@ export interface FirewallIpv6Deps {
     fromIp: string; toIp: string; id: number; seq: number; hopLimit: number; dataSize?: number; data?: readonly number[];
   }): void;
   onEchoFailed?(payload: { fromIp: string; reason: string }): void;
-  transitDecision(probe: PolicyProbe): PolicyDecision;
+  clientTunnel?(packet: IPv6Packet): Ipv6ClientTunnel | undefined;
+  transitDecision(probe: PolicyProbe, packet: IPv6Packet): PolicyDecision;
   acceptsWithoutSyn(iface: string): boolean;
   idleTimeout(iface: string, flow: { readonly protocol: number; readonly destPort: number }, rule: SecurityRule): number;
   tcpTimeouts(iface: string): TcpTimeouts | undefined;
@@ -151,6 +152,7 @@ export class FirewallIpv6 {
       deliverUdp6: (iface, packet, udp) => this.deps.deliverUdp?.(iface, packet, udp) ?? false,
       deliverTcp6: (iface, packet) => { this.deps.deliverTcp?.(iface, packet); },
       deliverOspfv3: (iface, packet) => { this.deps.deliverOspfv3?.(iface, packet); },
+      clientTunnel: (packet) => this.deps.clientTunnel?.(packet),
       nat64Forward: (ingress, packet) => this.deps.nat64Forward?.(ingress, packet) ?? false,
       translateIngress6: (inPort, packet) => this.deps.nat66Ingress?.(packet, inPort) ?? packet,
       onRouterAdvertisement: (iface, router, advertisement) => { this.deps.onRouterAdvertisement?.(iface, router, advertisement); },
@@ -211,7 +213,7 @@ export class FirewallIpv6 {
     const found = sessions.lookup(key);
     if (found) return this.carry(sessions, found, packet) ? { session: found.session } : null;
 
-    const decision = this.deps.transitDecision(probe);
+    const decision = this.deps.transitDecision(probe, packet);
     if (isDenyAction(decision.action)) {
       this.deps.onTransitDenied?.(probe, decision);
       return null;

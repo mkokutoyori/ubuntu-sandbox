@@ -1183,7 +1183,7 @@ function ipRoute6Show(ctx: IpNetworkContext, filter: RouteFilter, opts: IpOutput
 
   if (opts.json) {
     const entries = table.map(route => ({
-      dst: route.type === 'default' ? 'default' : `${route.prefix}/${route.prefixLength}`,
+      dst: route.prefixLength === 0 ? 'default' : `${route.prefix}/${route.prefixLength}`,
       gateway: route.nextHop ?? undefined,
       dev: route.iface,
       protocol: route.type === 'connected' ? 'kernel' : (route.type === 'ra' ? 'ra' : 'static'),
@@ -1197,7 +1197,7 @@ function ipRoute6Show(ctx: IpNetworkContext, filter: RouteFilter, opts: IpOutput
   const lines: string[] = [];
   for (const route of table) {
     const proto = routeProtocol6(route);
-    const dest = route.type === 'default'
+    const dest = route.prefixLength === 0
       ? 'default '
       : c.inet6(`${route.prefix}/${route.prefixLength} `);
     const via = route.nextHop ? `via ${c.inet6(`${route.nextHop} `)}` : '';

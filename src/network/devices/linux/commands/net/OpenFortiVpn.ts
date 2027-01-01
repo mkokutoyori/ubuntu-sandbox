@@ -4,7 +4,8 @@ import { makeArgCompleter } from '../completionHelpers';
 import { OpenFortiVpnClient, type VpnClientHost } from '../../openfortivpn/OpenFortiVpnClient';
 import { mergeConfig, parseCommandLine, readConfigFile, type VpnConfig } from '../../openfortivpn/OpenFortiVpnConfig';
 import { OpenFortiVpnLog } from '../../openfortivpn/OpenFortiVpnLog';
-import { readFileOf, resolvConfOf, routeControlOf, runVpnProgram, type AskUser, type VpnClientProgram, type VpnCommandResult } from './VpnClientRunner';
+import type { AskUser } from '@/network/sslvpn/VpnClientProcess';
+import { readFileOf, resolvConfOf, routeControlOf, runVpnProgram, type VpnClientProgram, type VpnCommandResult } from './VpnClientRunner';
 import { HELP, OPENFORTIVPN_VERSION, USAGE } from '../../openfortivpn/OpenFortiVpnTexts';
 
 const PROGRAM = 'openfortivpn';

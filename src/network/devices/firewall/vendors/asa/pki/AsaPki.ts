@@ -1,6 +1,6 @@
 import type { IPAddress } from '@/network/core/types';
 import type { IkeCertAuthConfig, IkePeerVerifier } from '@/network/ipsec/IkeCertAuthConfig';
-import { CertificateVerifier, type VerificationResult } from '@/network/pki/CertificateVerifier';
+import { CertificateVerifier, type CertificatePurpose, type VerificationResult } from '@/network/pki/CertificateVerifier';
 import { PkiKeyPair, publicKeyOf, type PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import { isSelfSigned, type X509Certificate } from '@/network/pki/X509Certificate';
 import { privateKeyToMaterial } from '@/crypto/rsa';
@@ -61,6 +61,13 @@ export class AsaPki implements PkiStore {
     if (rsa !== null) this.cryptoKeys = withRsaKeys(this.cryptoKeys, [rsa]);
     else if (size !== null) this.ecKeys = withEcKey(this.ecKeys, { ...imported, size });
     else this.edKeys = withEcKey(this.edKeys, imported);
+  }
+
+  keyReplicas(): readonly AsaKeyPair[] { return SSH_KEY_ORDER.flatMap((algorithm) => this.pairs(algorithm)); }
+
+  adoptKeys(pairs: readonly AsaKeyPair[]): void {
+    for (const { label, privateKey } of pairs) this.keep(label, privateKey);
+    for (const trustpoint of this.pkiTrustpoints.values()) if (trustpoint.localCert !== undefined) trustpoint.localKey ??= this.keyOf(trustpoint.localCert);
   }
 
   forgetKeys(algorithm: AsaKeyAlgorithm, label: string | undefined): void {
@@ -137,12 +144,12 @@ export class AsaPki implements PkiStore {
     return [...this.pkiTrustpoints.values()].filter((each): each is AsaTrustpoint & { caCert: X509Certificate } => each.caCert !== undefined);
   }
 
-  private verified(certificate: X509Certificate, sent: readonly X509Certificate[]): VerificationResult {
+  private verified(certificate: X509Certificate, sent: readonly X509Certificate[], purpose?: CertificatePurpose): VerificationResult {
     const authorities = this.authorities();
     const members = [certificate, ...sent];
     const anchoring = members.map(({ issuer }) => authorities.find(({ caCert }) => caCert.subject === issuer)).find((each) => each !== undefined);
     const chain = anchoring?.acceptsSubordinates === true ? sent : [];
-    const verdict = new CertificateVerifier({ trustAnchors: authorities.map(({ caCert }) => caCert), revocationCheck: 'none', clock: () => this.fw.getSystemClockMs() }).verify(certificate, undefined, chain);
+    const verdict = new CertificateVerifier({ trustAnchors: authorities.map(({ caCert }) => caCert), revocationCheck: 'none', clock: () => this.fw.getSystemClockMs() }).verify(certificate, undefined, chain, purpose);
     if (!verdict.ok || anchoring === undefined) return verdict;
     const issuer = [...authorities.map(({ caCert }) => caCert), ...chain].find(({ subject }) => subject === certificate.issuer);
     const reason = this.revocation.refusal(anchoring, certificate, issuer);
@@ -153,6 +160,13 @@ export class AsaPki implements PkiStore {
     const clock = (): number => this.fw.getSystemClockMs();
     const trustAnchors = this.authorities().map(({ caCert }) => caCert);
     return { trustAnchors, clock, verifier: new CertificateVerifier({ trustAnchors, revocationCheck: 'none', clock }), verifyPeer: (certificate, _authorization, chain = []) => this.verified(certificate, chain) };
+  }
+
+  sslClientVerifier(): CertificateVerifier {
+    const verified = (certificate: X509Certificate, chain: readonly X509Certificate[]): VerificationResult => this.verified(certificate, chain, 'clientAuth');
+    return new class extends CertificateVerifier {
+      override verify(certificate: X509Certificate, _hostname?: string, chain: readonly X509Certificate[] = []): VerificationResult { return verified(certificate, chain); }
+    }({ trustAnchors: this.authorities().map(({ caCert }) => caCert), clock: () => this.fw.getSystemClockMs() });
   }
 
   private hierarchyOf(certificate: X509Certificate): readonly X509Certificate[] {

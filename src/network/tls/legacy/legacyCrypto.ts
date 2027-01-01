@@ -157,6 +157,7 @@ export class LegacyRecordProtection {
     private readonly suite: LegacySuiteDefinition,
     private readonly keys: DirectionKeys,
     private readonly encryptsThenMacs = false,
+    private readonly wire: number = PROTOCOL_VERSION_WIRE[version],
   ) {
     this.chainIv = keys.fixedIv;
   }
@@ -164,11 +165,11 @@ export class LegacyRecordProtection {
   get cipherSuite(): string { return this.suite.name; }
 
   afresh(): LegacyRecordProtection {
-    return new LegacyRecordProtection(this.version, this.suite, this.keys, this.encryptsThenMacs);
+    return new LegacyRecordProtection(this.version, this.suite, this.keys, this.encryptsThenMacs, this.wire);
   }
 
   private header(record: TlsRecord, length: number, seq: number): Uint8Array {
-    const wire = PROTOCOL_VERSION_WIRE[this.version];
+    const { wire } = this;
     return concatBytes([seqBytes(seq), Uint8Array.from([
       CONTENT_TYPE_CODE[record.contentType], (wire >> 8) & 0xff, wire & 0xff, (length >> 8) & 0xff, length & 0xff,
     ])]);
@@ -204,7 +205,7 @@ export class LegacyRecordProtection {
 
   private sealPlain(seq: number, record: TlsRecord): TlsRecord {
     return {
-      ...record, legacyVersion: PROTOCOL_VERSION_WIRE[this.version], fragment: concatBytes([record.fragment, this.macOf(record, record.fragment, seq)]),
+      ...record, legacyVersion: this.wire, fragment: concatBytes([record.fragment, this.macOf(record, record.fragment, seq)]),
     };
   }
 
@@ -250,11 +251,11 @@ export class LegacyRecordProtection {
     const aad = this.header(record, record.fragment.length, seq);
     if (this.suite.cipher === 'CHACHA20_POLY1305') {
       const { ciphertext, tag } = this.aeadSeal(this.chachaNonce(seq), aad, record.fragment);
-      return { ...record, legacyVersion: PROTOCOL_VERSION_WIRE[this.version], fragment: concatBytes([ciphertext, tag]) };
+      return { ...record, legacyVersion: this.wire, fragment: concatBytes([ciphertext, tag]) };
     }
     const explicit = seqBytes(seq);
     const { ciphertext, tag } = this.aeadSeal(concatBytes([this.keys.fixedIv, explicit]), aad, record.fragment);
-    return { ...record, legacyVersion: PROTOCOL_VERSION_WIRE[this.version], fragment: concatBytes([explicit, ciphertext, tag]) };
+    return { ...record, legacyVersion: this.wire, fragment: concatBytes([explicit, ciphertext, tag]) };
   }
 
   private openAead(seq: number, record: TlsRecord): TlsRecord | null {
@@ -298,7 +299,7 @@ export class LegacyRecordProtection {
     if (this.version === '1.0') this.chainIv = previous;
     const sealed = explicitIv ? concatBytes([explicitIv, encrypted]) : encrypted;
     return {
-      ...record, legacyVersion: PROTOCOL_VERSION_WIRE[this.version],
+      ...record, legacyVersion: this.wire,
       fragment: this.encryptsThenMacs ? concatBytes([sealed, this.macOf(record, sealed, seq)]) : sealed,
     };
   }

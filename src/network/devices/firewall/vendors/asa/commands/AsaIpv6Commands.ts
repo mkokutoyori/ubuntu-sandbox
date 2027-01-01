@@ -323,10 +323,10 @@ export class AsaIpv6Commands implements AsaIpv6Host {
     const active = this.fw.interfaceNames().filter((port) => this.fw.getPort(port)?.isIPv6Enabled() === true && this.fw.interfaceForwards(port) && this.fw.getZoneTable().zoneOf(port) !== undefined);
     for (const port of active) add('L', 'fe80::', 10, 0, 0, `::, ${this.nameOf(port)}`);
     for (const port of active) for (const { address, origin } of this.fw.getPort(port)!.getIPv6Addresses()) if (origin !== 'link-local') add('L', bare(address), HOST_LENGTH, 0, 0, `::, ${this.nameOf(port)}`);
-    const best = this.fw.getIpv6().dataPlane().getRoutingTable().filter(({ iface }) => active.includes(iface));
+    const best = this.fw.getIpv6().dataPlane().getRoutingTable().filter(({ iface, type }) => type === 'vpn' || active.includes(iface));
     const beaten = (route: IPv6RouteEntry): boolean => best.some((other) => other !== route && other.prefixLength === route.prefixLength && other.prefix.equals(route.prefix) && other.ad < route.ad);
     for (const route of best.filter((each) => !beaten(each))) {
-      const code = route.type === 'connected' ? 'C' : route.type === 'ospf' ? OSPF_CODES[String(route.routeType)] ?? 'O' : route.type === 'bgp' ? 'B' : 'S';
+      const code = route.type === 'connected' ? 'C' : route.type === 'ospf' ? OSPF_CODES[String(route.routeType)] ?? 'O' : route.type === 'bgp' ? 'B' : route.type === 'vpn' ? 'V' : 'S';
       add(code, bare(route.prefix), route.prefixLength, route.ad, route.metric, `${route.nextHop === null ? '::' : bare(route.nextHop)}, ${this.nameOf(route.iface)}`);
     }
     for (const port of active) add('L', 'ff00::', 8, 0, 0, `::, ${this.nameOf(port)}`);

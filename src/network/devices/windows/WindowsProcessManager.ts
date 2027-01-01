@@ -440,6 +440,11 @@ export class WindowsProcessManager implements ServiceProcessHost {
     return [...this.processes.values()].flatMap(proc => (proc.imagePath === undefined ? [] : [proc.imagePath]));
   }
 
+  endProcess(pid: number): void {
+    const proc = this.processes.get(pid);
+    if (proc !== undefined) this.exit(proc);
+  }
+
   private exit(proc: WindowsProcess): void {
     this.publishProcess(proc.pid, proc.name, false);
     this.processes.delete(proc.pid);

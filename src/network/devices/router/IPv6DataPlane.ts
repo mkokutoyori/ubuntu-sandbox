@@ -42,12 +42,14 @@ import { DHCPv6Packet, DHCPV6_HOP_COUNT_LIMIT } from '../../dhcpv6/DHCPv6Packet'
 
 // ─── IPv6 Types ─────────────────────────────────────────────────
 
+export interface Ipv6ClientTunnel { readonly mtu: number; readonly transmit: (packet: IPv6Packet) => void }
+
 export interface IPv6RouteEntry {
   prefix: IPv6Address;
   prefixLength: number;
   nextHop: IPv6Address | null;
   iface: string;
-  type: 'connected' | 'static' | 'default' | 'ospf' | 'bgp';
+  type: 'connected' | 'static' | 'default' | 'ospf' | 'bgp' | 'vpn';
   ad: number;
   metric: number;
   priority?: number;
@@ -98,6 +100,7 @@ export interface IPv6RouterContext {
   readonly name: string;
   getPorts(): Map<string, Port>;
   sendFrame(iface: string, frame: EthernetFrame): void;
+  clientTunnel?(packet: IPv6Packet): Ipv6ClientTunnel | undefined;
   getCounters(): RouterCounters;
   /** Reactive bus accessor (Phase 5.10 — NDP learn emissions). */
   getBus(): IEventBus;
@@ -1137,7 +1140,8 @@ export class IPv6DataPlane {
     const outPort = this.ctx.getPorts().get(route.iface);
     if (!outPort) return;
 
-    const mtu = Math.max(outPort.getIPv6MTU(), MTU.MIN_IPV6);
+    const tunnel = this.ctx.clientTunnel?.(ipv6);
+    const mtu = Math.max(tunnel?.mtu ?? outPort.getIPv6MTU(), MTU.MIN_IPV6);
     if (ipv6PacketBytes(ipv6) > mtu) {
       this.v6Counters.outTooBig++;
       Logger.info(this.ctx.id, 'router:ipv6-too-big',
@@ -1163,6 +1167,12 @@ export class IPv6DataPlane {
     }
 
     const fwdPkt = translated ? filtered : this.ctx.translateEgress6?.(route.iface, inPort, filtered) ?? filtered;
+    if (tunnel !== undefined) {
+      this.ctx.getCounters().ipForwDatagrams++;
+      this.v6Counters.outForwarded++;
+      tunnel.transmit(fwdPkt);
+      return;
+    }
     const nextHopIP = route.nextHop || ipv6.destinationIP;
 
     const cached = this.neighborCache.markUsed(nextHopIP.toString());
@@ -1294,6 +1304,8 @@ export class IPv6DataPlane {
   sendFrameNdpAware(iface: string, pkt: IPv6Packet, nextHopIP: IPv6Address): void {
     const port = this.ctx.getPorts().get(iface);
     if (!port) return;
+    const tunnel = this.ctx.clientTunnel?.(pkt);
+    if (tunnel !== undefined) { tunnel.transmit(pkt); return; }
     const cached = this.neighborCache.markUsed(nextHopIP.toString());
     if (cached) {
       this.ctx.sendFrame(iface, {
@@ -1303,6 +1315,13 @@ export class IPv6DataPlane {
       return;
     }
     this.queueAndResolve(pkt, iface, nextHopIP, port);
+  }
+
+  replaceClientRoutes(routes: readonly { readonly address: IPv6Address; readonly iface: string }[]): void {
+    this.routingTable = [
+      ...this.routingTable.filter(({ type }) => type !== 'vpn'),
+      ...routes.map(({ address, iface }): IPv6RouteEntry => ({ prefix: address, prefixLength: 128, nextHop: null, iface, type: 'vpn', ad: 1, metric: 0, installedAtMs: this.neighborCacheNow() })),
+    ];
   }
 
   // ─── NDP Resolution + Packet Queue ────────────────────────────

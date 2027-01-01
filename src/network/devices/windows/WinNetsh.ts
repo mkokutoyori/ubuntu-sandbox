@@ -966,7 +966,24 @@ function handleInterfaceIpSet(ctx: WinCommandContext, joined: string): string {
     return handleSetAddressStatic(ctx, joined);
   }
 
+  if (/^subinterfaces?\b/.test(lower)) return setSubinterface(ctx, joined, LOWEST_IPV4_MTU);
+
   return 'Usage: set address|dns [name=]<string> [source=]dhcp|static ...';
+}
+
+const LOWEST_IPV4_MTU = 576;
+const LOWEST_IPV6_MTU = 1280;
+
+function setSubinterface(ctx: WinCommandContext, joined: string, lowest: number): string {
+  const typed = /^subinterfaces?\s+(?:interface=)?(.+?)\s+(?:mtu=)?(\d+)(?:\s+(?:store=)?(?:active|persistent))?\s*$/i.exec(joined);
+  if (typed === null) return 'The parameter is incorrect.';
+  const ifName = unquote(typed[1]);
+  const port = ctx.ports.get(resolveAdapterName(ifName, ctx.ports));
+  if (port === undefined) return `The interface "${ifName}" was not found.`;
+  const mtu = Number(typed[2]);
+  if (mtu < lowest) return 'The parameter is incorrect.';
+  port.setMTU(mtu);
+  return 'Ok.';
 }
 
 function unquote(name: string): string {
@@ -1488,6 +1505,7 @@ To view help for a command, type the command, followed by a space, and then
   if (sub === 'set') {
     const rest = args.slice(1);
     if ((rest[0] || '').toLowerCase() === 'prefixpolicy') return netshPrefixPolicy(ctx, 'set', rest.slice(1));
+    if (/^subinterfaces?$/i.test(rest[0] ?? '')) return setSubinterface(ctx, rest.join(' '), LOWEST_IPV6_MTU);
     return IPV6_HELP;
   }
 
@@ -3497,5 +3515,9 @@ function handleNetshWlan(ctx: WinCommandContext, args: string[]): string {
 // ─── Helpers ────────────────────────────────────────────────────────
 
 export function resolveAdapterName(name: string, ports: Map<string, Port>): string {
-  return resolveAdapterPortName(name, ports.values()) ?? name;
+  return resolveAdapterPortName(name, ports.values()) ?? portNameOfIndex(name, ports) ?? name;
+}
+
+function portNameOfIndex(typed: string, ports: Map<string, Port>): string | undefined {
+  return /^\d+$/.test(typed) ? [...ports.keys()].find((_, position) => adapterIfIndex(position) === Number(typed)) : undefined;
 }

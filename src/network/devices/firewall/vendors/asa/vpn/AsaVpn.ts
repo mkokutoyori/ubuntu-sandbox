@@ -45,6 +45,15 @@ const secondsOf = (minutes: AsaMinutes): number | undefined => (minutes === 'non
 
 const wildcardOf = (mask: string): string => mask.split('.').map((octet) => 255 - Number(octet)).join('.');
 
+function ipv6NetworksOf(address: AsaAddress): readonly string[] {
+  switch (address.kind) {
+    case 'any': case 'any6': return ['::/0'];
+    case 'host': return address.address.includes(':') ? [`${address.address}/128`] : [];
+    case 'prefix': return [`${address.prefix}/${address.length}`];
+    default: return [];
+  }
+}
+
 function networksOf(address: AsaAddress): readonly { readonly network: string; readonly mask: string }[] {
   switch (address.kind) {
     case 'any': case 'any4': return [ANY];
@@ -183,13 +192,17 @@ export class AsaVpn implements CryptoMapPolicy {
 
   groupOf(peer: string): string { return this.host.engine().negotiatedEntryFor(peer)?.connectionProfile ?? this.configuration.groupNameServing(peerAddress(peer)); }
 
-  splitNetworks(name: string): readonly string[] {
+  splitNetworks(name: string): readonly string[] { return this.splitAddresses(name).flatMap(networksOf).map(({ network, mask }) => `${network}/${mask}`); }
+
+  ipv6SplitNetworks(name: string): readonly string[] { return this.splitAddresses(name).flatMap(ipv6NetworksOf); }
+
+  private splitAddresses(name: string): readonly AsaAddress[] {
     const { lists } = this.host.accessPolicy();
-    const addresses = (lists.get(name)?.entries ?? []).flatMap(({ entry }) => {
+    return (lists.get(name)?.entries ?? []).flatMap(({ entry }) => {
       if (entry.kind === 'remark' || entry.action !== 'permit') return [];
+      if (entry.kind === 'webtype') return [];
       return entry.kind === 'standard' ? [entry.destination] : lists.elementsOf(entry).map(({ source }) => source.address);
     });
-    return addresses.flatMap(networksOf).map(({ network, mask }) => `${network}/${mask}`);
   }
 
   private programDynamicMaps(): void {

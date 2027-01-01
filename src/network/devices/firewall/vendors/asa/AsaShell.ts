@@ -211,7 +211,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
       configurationLines: () => this.configuration.lines(),
       replay,
     }, this.siteToSite, this.dhcp);
-    this.webvpn = new AsaWebvpnCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, policyAttributes: () => this.siteToSite.attributes, selectedTunnelGroup: () => this.siteToSite.selectedTunnelGroup() });
+    this.webvpn = new AsaWebvpnCommands(fw, { later: (run) => { this.pendingAsync = run; return ''; }, enter: (mode) => { this.mode = mode as AsaMode; }, policyAttributes: () => this.siteToSite.attributes, selectedTunnelGroup: () => this.siteToSite.selectedTunnelGroup() });
     this.debugs = new AsaDebugSession(() => fw.debugging());
     this.debugCommands = new AsaDebugCommands(this.debugs);
     this.utilities = new AsaUtilityCommands(fw, {
