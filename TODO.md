@@ -17,9 +17,9 @@ le commit qui le termine. Une ligne de plus de deux jours sans commit correspond
 
 | Commence le | Session | Chantier | Fichiers | Ne pas y toucher |
 |---|---|---|---|---|
-| - | - | aucun | - | - |
+| 2027-01-01 | 01TnzDfJKduQwPf9QooLzNh5 | Suite d'AnyConnect sur l'ASA : certificats clients, DTLS, IPv6 dans le tunnel, portail sans client, sessions copiees au pair de secours, client sous Windows | `vendors/asa/webvpn/`, `vendors/asa/vpn/`, `network/sslvpn/`, `network/tls/` (DTLS), `devices/linux/openconnect/`, client VPN Windows | les memes |
 
-Libres pour qui les veut : DTLS et certificats clients d'AnyConnect, `show blocks`, `show resource usage`, `priority` et `shape`.
+Libres pour qui les veut : `show blocks`, `show resource usage`, `priority` et `shape`.
 
 ---
 
