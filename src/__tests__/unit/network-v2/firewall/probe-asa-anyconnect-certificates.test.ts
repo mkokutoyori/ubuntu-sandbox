@@ -4,7 +4,8 @@
  * Authorities. ASA command reference (authentication, authentication-certificate, certificate-group-map, pre-fill-username, username-from-certificate), syslog 717009,
  * 717022, 717037, 717038; openconnect v8.20 auth.c (client-cert-request, client-cert-fail) and gnutls.c (load_certificate, check_certificate_expiry).
  *
- * Before the change these commands were refused and the gateway never asked for a certificate: every case falls but the witness.
+ * Before the change these commands were refused and the gateway never asked for a certificate: every case falls but the witness and the
+ * refusals of what is not evaluated, which the parser refused already.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { pemToCertChain } from '@/network/pki/pem';
