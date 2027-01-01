@@ -17,7 +17,7 @@ le commit qui le termine. Une ligne de plus de deux jours sans commit correspond
 
 | Commence le | Session | Chantier | Fichiers | Ne pas y toucher |
 |---|---|---|---|---|
-| 2027-01-01 | 01TnzDfJKduQwPf9QooLzNh5 | BGP : prochain saut reel d'une route iBGP (`next-hop-self`, `next-hop-local`) et confederations (RFC 5065) sur IOS, VRP et FortiOS | `network/bgp/`, `router/bgp/`, `firewall/routing/FirewallBgp.ts`, `CiscoRoutingProtoCommands.ts`, `HuaweiVRPShell.ts` | oui |
+| - | - | aucun | - | - |
 
 Libres pour qui les veut : `show blocks`, `show resource usage`, `priority` et `shape`.
 
