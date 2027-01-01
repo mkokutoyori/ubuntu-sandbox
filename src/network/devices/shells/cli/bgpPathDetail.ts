@@ -3,7 +3,7 @@ import { bgpAsPathText } from './bgpPathColumns';
 
 const ORIGIN_NAMES: Readonly<Record<BgpPathRow['origin'], string>> = { igp: 'IGP', egp: 'EGP', incomplete: 'incomplete' };
 
-const standingOf = (path: BgpPathRow): string => (path.source === 'originated' ? 'sourced, local' : path.source === 'ebgp' ? 'external' : 'internal');
+const standingOf = (path: BgpPathRow): string => (path.source === 'originated' ? 'sourced, local' : path.relation === 'confederation' ? 'confed-external' : path.source === 'ebgp' ? 'external' : 'internal');
 
 function pathLines(path: BgpPathRow, communityText: (community: string) => string): string[] {
   const local = path.source === 'originated';

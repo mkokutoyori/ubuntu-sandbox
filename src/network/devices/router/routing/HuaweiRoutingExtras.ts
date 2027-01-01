@@ -42,6 +42,7 @@ export interface HuaweiBgpProcess {
   peers: Map<string, HuaweiBgpPeerCfg>;
   groups: Map<string, HuaweiBgpGroupCfg>;
   rawLines: string[];
+  confederation?: { readonly identifier: number | undefined; readonly members: readonly number[] };
   /** `timer keepalive <s> hold <s>` — stocké, lu par personne. */
   keepaliveSec?: number;
   holdSec?: number;

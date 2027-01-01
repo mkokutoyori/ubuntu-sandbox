@@ -94,6 +94,7 @@ export interface BgpNeighborCfg {
   password?: string;
   mayBeOffLink?: boolean;
   nextHopSelf?: boolean;
+  reflectsNextHopSelf?: boolean;
   sendsCommunities?: boolean;
   prefixLimit?: BgpPrefixLimit;
   originatesDefault?: () => BgpRouteDecision | null;
@@ -172,7 +173,15 @@ export interface BGPConfig {
   nextHopReachable?: (nextHop: string) => boolean;
   clusterId?: string;
   isolatesClients?: boolean;
+  confederation?: BgpConfederation;
 }
+
+export interface BgpConfederation {
+  readonly identifier: number;
+  readonly members: readonly number[];
+}
+
+export type BgpPeerRelation = 'internal' | 'confederation' | 'external';
 
 /**
  * A live TCP/179 link to a neighbour, provided by the device transport.
@@ -215,6 +224,8 @@ export interface BgpAnnounceable extends BgpNlri {
   readonly peerRouterId: string;
   readonly originatorId?: string;
   readonly clusterList?: readonly string[];
+  readonly confederationPath?: readonly number[];
+  readonly relation?: BgpPeerRelation;
 }
 
 interface BgpRibEntry {
@@ -237,6 +248,8 @@ interface BgpRibEntry {
   aggregator?: BgpAggregator;
   originatorId?: string;
   clusterList?: readonly string[];
+  confederationPath?: readonly number[];
+  relation?: BgpPeerRelation;
   peerRouterId: string;
   peerIp: string;
 }
@@ -263,6 +276,8 @@ export interface BgpPathRow {
   readonly originatorId?: string;
   readonly clusterList?: readonly string[];
   readonly fromClient?: boolean;
+  readonly confederationPath?: readonly number[];
+  readonly relation?: BgpPeerRelation;
   readonly aggregator?: BgpAggregator;
 }
 
@@ -296,7 +311,7 @@ function pathRow(entry: BgpRibEntry, best: boolean, standing: { readonly valid: 
     network: entry.network.toString(), prefixLength: entry.mask.toCIDR(), nextHop: entry.nextHop?.toString() ?? '0.0.0.0',
     med: entry.source === 'originated' && entry.medIsSet !== true ? undefined : entry.med, localPref: entry.localPref, localPrefSet: entry.localPrefSet === true, weight: entry.weight, asPath: [...entry.asPath],
     origin: entry.origin, communities: [...entry.communities], source: entry.source, peerIp: entry.peerIp, peerRouterId: entry.peerRouterId, best,
-    ...standing, asSet: entry.asSet ?? [], atomicAggregate: entry.atomicAggregate === true, aggregator: entry.aggregator, originatorId: entry.originatorId, clusterList: entry.clusterList,
+    ...standing, asSet: entry.asSet ?? [], atomicAggregate: entry.atomicAggregate === true, aggregator: entry.aggregator, originatorId: entry.originatorId, clusterList: entry.clusterList, confederationPath: entry.confederationPath, relation: entry.relation,
   });
 }
 
@@ -466,7 +481,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     const settings = this.config.neighbors.get(ip);
     if (!ps || !ps.session.isEstablished() || settings?.ipv6Only !== true || !ps.session.negotiatedFamily(AFI_IPV6, SAFI_UNICAST)) return null;
     return {
-      ip, settings, internal: (ps.session.remoteAsn ?? this.config.asn) === this.config.asn, remoteRouterId: ps.session.remoteRouterId ?? LOWEST_ROUTER_ID,
+      ip, settings, relation: this.relationOf(ip), remoteRouterId: ps.session.remoteRouterId ?? LOWEST_ROUTER_ID,
       localIp: ps.link.localIp, linkLocalIp: ps.link.linkLocalIp, iface: ps.link.localIface, send: (update) => ps.session.sendUpdate(update),
     };
   }
@@ -903,7 +918,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   private recordFlap(ip: string, key: string, increment: number, reachable: boolean): void {
     const damping = this.config.dampening;
     const neighbour = this.config.neighbors.get(ip);
-    if (!damping || neighbour?.remoteAs === undefined || neighbour.remoteAs === this.config.asn) return;
+    if (!damping || neighbour?.remoteAs === undefined || this.relationOf(ip) !== 'external') return;
 
     const now = this.getScheduler().now();
     const id = this.flapKey(ip, key);
@@ -1045,15 +1060,18 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
 
   private clusterId(): string { return this.config.clusterId ?? this.routerId(); }
 
-  private acceptsPath(ip: string, { asPath, asSet, originatorId, clusterList }: BgpPathAttributes): boolean {
+  private acceptsPath(ip: string, { asPath, asSet, originatorId, clusterList, confederationPath = [] }: BgpPathAttributes): boolean {
+    const { confederation } = this.config;
+    const relation = this.relationOf(ip);
+    if (confederationPath.includes(this.config.asn) || (relation === 'external' && confederationPath.length > 0) || (relation === 'confederation' && confederationPath.length === 0)) return false;
     if (this.returnsHere({ originatorId, clusterList })) return false;
     const { asn, enforcesFirstAs, longestAsPath } = this.config;
     const presented = this.presentedAsn(ip);
     const allowed = this.config.neighbors.get(ip)?.ownAsAllowed ?? 0;
-    if ([asn, presented].some((own) => asPath.filter((each) => each === own).length > allowed || asSet?.includes(own) === true)) return false;
+    if ([confederation?.identifier ?? asn, presented].some((own) => asPath.filter((each) => each === own).length > allowed || asSet?.includes(own) === true)) return false;
     if (longestAsPath !== undefined && asPath.length > longestAsPath) return false;
     const remoteAs = this.peers.get(ip)?.session.remoteAsn ?? asn;
-    return enforcesFirstAs !== true || remoteAs === asn || asPath[0] === remoteAs;
+    return enforcesFirstAs !== true || relation !== 'external' || asPath[0] === remoteAs;
   }
 
   private readonly history = new Map<string, { established: number; dropped: number; resetAt?: number }>();
@@ -1109,8 +1127,8 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   private toRibEntry(
     ps: PeerSession, nlri: BgpNlri, attrs: BgpPathAttributes,
   ): BgpRibEntry {
-    const peerAsn = ps.session.remoteAsn ?? 0;
-    const isEbgp = peerAsn !== this.config.asn;
+    const relation = this.relationOf(ps.link.neighborIp);
+    const isEbgp = relation === 'external';
     const cfg = this.config.neighbors.get(ps.link.neighborIp);
     return {
       network: new IPAddress(nlri.network),
@@ -1118,8 +1136,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       asPath: this.receivedAsPath(ps.link.neighborIp, attrs.asPath),
       communities: attrs.communities ?? [],
       source: isEbgp ? 'ebgp' : 'ibgp',
-      // eBGP next-hop is the advertising peer (next-hop-self default here).
-      nextHop: new IPAddress(this.config.nextHopReachable === undefined && attrs.originatorId === undefined ? ps.link.neighborIp : attrs.nextHop),
+      nextHop: new IPAddress(attrs.nextHop),
       iface: ps.link.localIface,
       weight: cfg?.weight ?? 0,
       // LOCAL_PREF only travels inside the AS (§5.1.5); eBGP paths take the
@@ -1132,7 +1149,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       medIsSet: attrs.med !== undefined,
       receivedRank: ++this.updatesReceived,
       asSet: attrs.asSet, atomicAggregate: attrs.atomicAggregate, aggregator: attrs.aggregator,
-      originatorId: attrs.originatorId, clusterList: attrs.clusterList,
+      originatorId: attrs.originatorId, clusterList: attrs.clusterList, confederationPath: attrs.confederationPath, relation,
       peerRouterId: ps.session.remoteRouterId ?? ps.link.neighborIp,
       peerIp: ps.link.neighborIp,
     };
@@ -1213,7 +1230,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   private refreshTableVersion(): BgpRibEntry[] {
     const table = this.computeLocRib();
     const serial = table
-      .map(e => `${e.network}/${e.mask}|${e.asPath.join(' ')}|${e.nextHop ?? ''}`)
+      .map(e => `${e.network}/${e.mask}|${e.asPath.join(' ')}|${e.nextHop ?? ''}|${e.confederationPath?.join(' ') ?? ''}`)
       .sort()
       .join(';');
     if (serial !== this.lastTableSerial) {
@@ -1259,12 +1276,27 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     return (this.config.aggregates ?? []).some((aggregate) => this.isComponentOf(aggregate, entry) && hidesComponent(aggregate, describedPath(entry)));
   }
 
+  private reachability(): BGPConfig['nextHopReachable'] { return this.config.nextHopReachable ?? this.deviceCtx.nextHopReachable; }
+
+  private heldReachability = '';
+
+  nextHopsMoved(): void {
+    const reaches = this.reachability();
+    if (!this.isEnabled() || reaches === undefined) return;
+    const hops = new Set([...this.peers.values()].flatMap(({ adjRibIn }) => [...adjRibIn.values()].map(({ nextHop }) => String(nextHop))));
+    const standing = [...hops].sort().map((hop) => `${hop}=${reaches(hop)}`).join(' ');
+    if (standing === this.heldReachability) return;
+    this.heldReachability = standing;
+    this.propagate();
+    this.onRibChange?.();
+  }
+
   private isValid(entry: BgpRibEntry): boolean {
-    return entry.nextHop === null || this.config.nextHopReachable?.(String(entry.nextHop)) !== false;
+    return entry.nextHop === null || this.reachability()?.(String(entry.nextHop)) !== false;
   }
 
   private standingOf(entry: BgpRibEntry): { readonly valid: boolean; readonly suppressed: boolean; readonly fromClient: boolean } {
-    return { valid: this.isValid(entry), suppressed: this.isSuppressed(entry), fromClient: entry.source === 'ibgp' && this.isClient(entry.peerIp) };
+    return { valid: this.isValid(entry), suppressed: this.isSuppressed(entry), fromClient: entry.relation === 'internal' && this.isClient(entry.peerIp) };
   }
 
   private componentPaths(): BgpRibEntry[] {
@@ -1289,7 +1321,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       return [...held.values()];
     };
     const prefixOf = (entry: BgpRibEntry): string => `${entry.network}/${entry.mask}`;
-    const usable = this.config.nextHopReachable === undefined ? paths : paths.filter((entry) => this.isValid(entry));
+    const usable = this.reachability() === undefined ? paths : paths.filter((entry) => this.isValid(entry));
     const finalists = policy?.deterministicMed === true ? chosen(usable, (entry) => `${prefixOf(entry)}|${entry.asPath[0] ?? ''}`) : usable;
     return chosen(finalists, prefixOf);
   }
@@ -1404,7 +1436,18 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
 
   presentedAsn(ip: string): number {
     const local = this.config.neighbors.get(ip)?.localAs;
-    return local === undefined || (local.alsoOwn && this.presentsOwnAs.has(ip)) ? this.config.asn : local.asn;
+    return local === undefined || (local.alsoOwn && this.presentsOwnAs.has(ip)) ? this.exteriorAsn(ip) : local.asn;
+  }
+
+  private exteriorAsn(ip: string): number {
+    return this.relationOf(ip) === 'external' ? this.config.confederation?.identifier ?? this.config.asn : this.config.asn;
+  }
+
+  relationOf(ip: string): BgpPeerRelation {
+    const { asn, confederation, neighbors } = this.config;
+    const remote = this.peers.get(ip)?.session.remoteAsn ?? neighbors.get(ip)?.remoteAs ?? asn;
+    if (remote === asn) return 'internal';
+    return confederation?.members.includes(remote) === true ? 'confederation' : 'external';
   }
 
   private presentOtherAs(ip: string): void {
@@ -1417,15 +1460,15 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   }
 
   private ownAsPath(ip: string): readonly number[] {
-    const { asn, neighbors } = this.config;
+    const own = this.exteriorAsn(ip);
     const presented = this.presentedAsn(ip);
-    return presented === asn || neighbors.get(ip)?.localAs?.replacesOwn === true ? [presented] : [presented, asn];
+    return presented === own || this.config.neighbors.get(ip)?.localAs?.replacesOwn === true ? [presented] : [presented, own];
   }
 
   private receivedAsPath(ip: string, asPath: readonly number[]): number[] {
     const local = this.config.neighbors.get(ip)?.localAs;
     const presented = this.presentedAsn(ip);
-    return presented !== this.config.asn && local?.prependsInbound === true ? [presented, ...asPath] : [...asPath];
+    return presented !== this.exteriorAsn(ip) && local?.prependsInbound === true ? [presented, ...asPath] : [...asPath];
   }
 
   private gracefulRestartOf(ip: string): BgpGracefulRestart | undefined {
@@ -1434,29 +1477,38 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     return this.config.gracefulRestart ?? (wanted === true ? BGP_GRACEFUL_RESTART_DEFAULTS : undefined);
   }
 
-  private isInternalPeer(ip: string): boolean { return (this.peers.get(ip)?.session.remoteAsn ?? this.config.asn) === this.config.asn; }
+  private isInternalPeer(ip: string): boolean { return this.relationOf(ip) === 'internal'; }
 
   private outgoing(ip: string, path: BgpAnnounceable, localIp: string): BgpPathAttributes | null {
     const cfg = this.config.neighbors.get(ip);
-    const internal = this.isInternalPeer(ip);
+    const relation = this.relationOf(ip);
+    const internal = relation === 'internal';
+    const exterior = relation === 'external';
     const outbound = cfg?.outboundPolicy;
     const decision = outbound === undefined ? {} : outbound(path.network, path.prefixLength, path.asPath, path.communities);
-    const reflected = internal && path.source === 'ibgp';
+    const reflected = internal && path.relation === 'internal';
     if (decision === null || path.peerIp === ip || (reflected && !this.reflects(path.peerIp, ip))) return null;
-    if (path.asPath.includes(this.peers.get(ip)?.session.remoteAsn ?? -1)) return null;
+    const remoteAsn = this.peers.get(ip)?.session.remoteAsn ?? -1;
+    if (path.asPath.includes(remoteAsn) || (relation === 'confederation' && path.confederationPath?.includes(remoteAsn) === true)) return null;
     const communities = withCommunities(path.communities, decision);
-    if (communities.includes('no-advertise') || (communities.includes('no-export') && !internal)) return null;
-    if (reflected) return this.reflection(path, localIp, cfg?.sendsCommunities !== false);
+    if (communities.includes('no-advertise') || (communities.includes('no-export') && exterior) || (communities.includes('local-as') && !internal)) return null;
+    if (reflected) return this.reflection(path, localIp, cfg);
     return {
       origin: decision.origin ?? path.origin,
-      asPath: internal ? withAsPath(path.asPath, decision) : [...this.ownAsPath(ip), ...withAsPath(this.withoutPrivateAs(path.asPath, cfg), decision)],
-      nextHop: decidedNextHop(decision, localIp) ?? (internal && cfg?.nextHopSelf === false && path.nextHop !== null ? path.nextHop : localIp),
+      asPath: exterior ? [...this.ownAsPath(ip), ...withAsPath(this.withoutPrivateAs(path.asPath, cfg), decision)] : withAsPath(path.asPath, decision),
+      ...this.confederationPathTo(relation, path.confederationPath),
+      nextHop: decidedNextHop(decision, localIp) ?? (exterior || cfg?.nextHopSelf === true || path.nextHop === null ? localIp : path.nextHop),
       med: decision.med ?? path.med,
       ...(communities.length > 0 && cfg?.sendsCommunities !== false ? { communities } : {}),
       ...(path.asSet !== undefined && path.asSet.length > 0 ? { asSet: path.asSet } : {}), ...(path.atomicAggregate === true ? { atomicAggregate: true } : {}),
       ...(path.aggregator === undefined ? {} : { aggregator: path.aggregator }),
-      ...(internal ? { localPref: decision.localPref ?? path.localPref } : {}),
+      ...(exterior ? {} : { localPref: decision.localPref ?? path.localPref }),
     };
+  }
+
+  private confederationPathTo(relation: BgpPeerRelation, held: readonly number[] = []): Pick<BgpPathAttributes, 'confederationPath'> {
+    const path = relation === 'external' ? [] : relation === 'confederation' ? [this.config.asn, ...held] : held;
+    return path.length === 0 ? {} : { confederationPath: path };
   }
 
   private reflects(from: string, to: string): boolean {
@@ -1465,10 +1517,10 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
 
   private isClient(ip: string): boolean { return this.config.neighbors.get(ip)?.reflectorClient === true; }
 
-  private reflection({ origin, asPath, asSet, nextHop, med, localPref, communities, atomicAggregate, aggregator, originatorId, peerRouterId, clusterList }: BgpAnnounceable, localIp: string, sendsCommunities: boolean): BgpPathAttributes {
+  private reflection({ origin, asPath, asSet, nextHop, med, localPref, communities, atomicAggregate, aggregator, originatorId, peerRouterId, clusterList, confederationPath }: BgpAnnounceable, localIp: string, cfg: BgpNeighborCfg | undefined): BgpPathAttributes {
     return {
-      origin, asPath, nextHop: nextHop ?? localIp, med, localPref, originatorId: originatorId ?? peerRouterId, clusterList: [this.clusterId(), ...clusterList ?? []],
-      ...(communities.length > 0 && sendsCommunities ? { communities } : {}), ...(asSet !== undefined && asSet.length > 0 ? { asSet } : {}),
+      origin, asPath, ...this.confederationPathTo('internal', confederationPath), nextHop: cfg?.reflectsNextHopSelf === true ? localIp : nextHop ?? localIp, med, localPref, originatorId: originatorId ?? peerRouterId, clusterList: [this.clusterId(), ...clusterList ?? []],
+      ...(communities.length > 0 && cfg?.sendsCommunities !== false ? { communities } : {}), ...(asSet !== undefined && asSet.length > 0 ? { asSet } : {}),
       ...(atomicAggregate === true ? { atomicAggregate } : {}), ...(aggregator === undefined ? {} : { aggregator }),
     };
   }
@@ -1477,12 +1529,13 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     const cfg = this.config.neighbors.get(ip);
     const injected = cfg?.originatesDefault?.();
     if (!injected) return null;
-    const internal = this.isInternalPeer(ip);
+    const relation = this.relationOf(ip);
+    const exterior = relation === 'external';
     return {
-      origin: injected.origin ?? 'igp', asPath: internal ? withAsPath([], injected) : [...this.ownAsPath(ip), ...withAsPath([], injected)], nextHop: localIp,
+      origin: injected.origin ?? 'igp', asPath: exterior ? [...this.ownAsPath(ip), ...withAsPath([], injected)] : withAsPath([], injected), ...this.confederationPathTo(relation), nextHop: localIp,
       ...(injected.med === undefined ? {} : { med: injected.med }),
       ...(injected.communities !== undefined && cfg?.sendsCommunities !== false ? { communities: injected.communities } : {}),
-      ...(internal ? { localPref: injected.localPref ?? this.config.defaultLocalPref } : {}),
+      ...(exterior ? {} : { localPref: injected.localPref ?? this.config.defaultLocalPref }),
     };
   }
 

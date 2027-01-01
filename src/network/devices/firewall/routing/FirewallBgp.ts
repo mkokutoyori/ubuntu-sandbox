@@ -209,7 +209,7 @@ export class FirewallBgp {
     return {
       ...(config.dampening ? { dampening: config.dampening } : {}),
       ...(config.gracefulRestart ? { gracefulRestart: config.gracefulRestart } : {}),
-      asn: config.asn, clusterId: config.clusterId, isolatesClients: config.isolatesClients,
+      asn: config.asn, clusterId: config.clusterId, isolatesClients: config.isolatesClients, confederation: config.confederation,
       routerId: config.routerId.length > 0 ? config.routerId : this.derivedRouterId(),
       networks: config.networks.map(network => ({
         network: network.prefix, mask: network.mask, importCheck: network.importCheck,
@@ -220,12 +220,12 @@ export class FirewallBgp {
       bestPath: config.bestPath,
       enforcesFirstAs: config.enforcesFirstAs,
       longestAsPath: config.longestAsPath,
-      nextHopReachable: config.honoursNextHop === true ? (nextHop: string) => this.reachesNextHop(nextHop) : undefined,
+      nextHopReachable: (nextHop: string) => this.reachesNextHop(nextHop),
       neighbors: new Map(config.neighbours.map(peer => [peer.ip, {
         ip: peer.ip, remoteAs: peer.remoteAs, activated: true, weight: peer.weight, ipv6Only: peer.ipv6,
         shutdown: peer.shutdown === true || peer.activated === false || this.heldDown.has(peer.ip),
         holdTimeSec: peer.holdTimeSec, keepaliveSec: peer.keepaliveSec, minHoldTimeSec: peer.minHoldTimeSec, keepsReceived: peer.softReconfiguration,
-        nextHopSelf: peer.nextHopSelf, reflectorClient: peer.reflectorClient, sendsCommunities: peer.sendsCommunities, prefixLimit: peer.prefixLimit, hidesPrivateAs: peer.hidesPrivateAs,
+        nextHopSelf: peer.nextHopSelf, reflectsNextHopSelf: peer.reflectsNextHopSelf, reflectorClient: peer.reflectorClient, sendsCommunities: peer.sendsCommunities, prefixLimit: peer.prefixLimit, hidesPrivateAs: peer.hidesPrivateAs,
         ...(peer.originatesDefault === undefined ? {} : { originatesDefault: () => this.injectedDefault(peer.originatesDefault!.routeMap, peer.ipv6 === true) }),
         advertisementIntervalSec: peer.advertisementIntervalSec, localAs: peer.localAs, connectionMode: peer.connectionMode, gracefulRestart: peer.gracefulRestart, conditional: this.conditionalOf(peer),
         ...this.filtersOf(peer, config),
@@ -606,11 +606,11 @@ export class FirewallBgp {
     });
   }
 
-  nextHopsMoved(): void { if (this.config.honoursNextHop === true && this.engine !== null) this.installRoutes(); }
+  nextHopsMoved(): void { if (this.engine !== null) this.installRoutes(); }
 
   private pathTo(route: RibRoute): { readonly nextHop?: string; readonly iface: string } {
     const nextHop = route.nextHop?.toString();
-    const hop = this.config.honoursNextHop !== true || nextHop === undefined ? undefined : this.deps.nextHopTowards(nextHop);
+    const hop = nextHop === undefined ? undefined : this.deps.nextHopTowards(nextHop);
     return hop === undefined ? { nextHop, iface: route.iface } : { nextHop: hop.nextHop, iface: hop.iface };
   }
 

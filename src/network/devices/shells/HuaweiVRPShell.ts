@@ -215,6 +215,8 @@ function gardeLigneNonRendue(
   if (!peer.rawLines.includes(ligne)) peer.rawLines.push(ligne);
 }
 
+const PEER_FLAGS: Readonly<Record<string, 'reflectorClient' | 'nextHopSelf'>> = { 'reflect-client': 'reflectorClient', 'next-hop-local': 'nextHopSelf' };
+
 export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiDisplayState, HuaweiIPSecContext, HuaweiACLContext, HuaweiPolicyShellCtx {
   logging = new LoggingConfig();
   attachLoggingToBus(bus: import('@/events/EventBus').IEventBus, deviceId: string): void {
@@ -2933,9 +2935,9 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
           gardeLigneNonRendue(peer, args[0], [a, args[i + 1]]);
           i++;
         }
-        else if (a === 'reflect-client') {
+        else if (a in PEER_FLAGS) {
           if (args.length > i + 1) return 'Error: Too many parameters found at \'^\' position.';
-          bn.reflectorClient = true;
+          bn[PEER_FLAGS[a]] = true;
           gardeLigneNonRendue(peer, args[0], [a]);
         }
         else gardeLigneNonRendue(peer, args[0], args.slice(i));
@@ -2946,12 +2948,12 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
     });
     t.registerGreedy('undo peer', 'Cancel a BGP peer setting', (args) => {
       if (!args[0] || !args[1]) return 'Error: Incomplete command.';
-      if (args[1] !== 'reflect-client' || args.length > 2) return 'Error: Wrong parameter.';
+      if (!(args[1] in PEER_FLAGS) || args.length > 2) return 'Error: Wrong parameter.';
       const peer = bgp()?.peers.get(args[0]);
       const neighbor = bgpEng().getConfig().neighbors.get(args[0]);
       if (peer === undefined || neighbor === undefined) return 'Error: The peer does not exist.';
-      neighbor.reflectorClient = false;
-      peer.rawLines = peer.rawLines.filter((line) => !line.endsWith(' reflect-client'));
+      neighbor[PEER_FLAGS[args[1]]] = false;
+      peer.rawLines = peer.rawLines.filter((line) => !line.endsWith(` ${args[1]}`));
       converge();
       return '';
     });
@@ -2975,6 +2977,31 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
       replaceLine('reflector cluster-id', null);
       return '';
     });
+    const confederationChanged = (identifier: number | undefined, members: readonly number[]): void => {
+      const config = bgpEng().getConfig();
+      config.confederation = identifier === undefined && members.length === 0 ? undefined : { identifier: identifier ?? config.asn, members };
+      bgpEng().renegotiatePeers(() => true);
+      const process = bgp();
+      if (process) {
+        process.confederation = { identifier, members };
+        process.rawLines = [
+          ...process.rawLines.filter((line) => !line.startsWith('confederation ')), ...(identifier === undefined ? [] : [`confederation id ${identifier}`]), ...(members.length === 0 ? [] : [`confederation peer-as ${members.join(' ')}`]),
+        ];
+      }
+      converge();
+    };
+    for (const undone of [false, true]) {
+      t.registerGreedy(undone ? 'undo confederation' : 'confederation', 'BGP confederation', ([keyword, ...numbers]) => {
+        const held = bgp()?.confederation ?? { identifier: undefined, members: [] };
+        const asns = numbers.map((each) => boundedInteger(each, 1, BGP_ATTRIBUTE_MAX));
+        if (keyword === undefined || (!undone && numbers.length === 0)) return 'Error: Incomplete command.';
+        if ((keyword !== 'id' && keyword !== 'peer-as') || asns.includes(null) || (keyword === 'id' && numbers.length > 1)) return 'Error: Wrong parameter.';
+        const typed = asns as number[];
+        if (keyword === 'id') confederationChanged(undone ? undefined : typed[0], held.members);
+        else confederationChanged(held.identifier, undone ? held.members.filter((each) => typed.length > 0 && !typed.includes(each)) : [...new Set([...held.members, ...typed])]);
+        return '';
+      });
+    }
     for (const undone of [false, true]) {
       t.registerGreedy(undone ? 'undo reflect' : 'reflect', 'Route reflection between clients', ([keyword]) => {
         if (keyword !== 'between-clients') return keyword === undefined ? 'Error: Incomplete command.' : 'Error: Wrong parameter.';

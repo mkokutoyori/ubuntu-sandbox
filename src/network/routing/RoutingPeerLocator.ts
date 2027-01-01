@@ -32,6 +32,7 @@ export interface ConnectedNetwork {
  * only.
  */
 export interface RoutingDeviceContext {
+  nextHopReachable?(nextHop: string): boolean;
   connectedNetworks(): ConnectedNetwork[];
   ribRoutes?(): Array<{
     network: import('../core/types').IPAddress;

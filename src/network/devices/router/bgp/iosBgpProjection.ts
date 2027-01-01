@@ -1,7 +1,7 @@
 import { SubnetMask } from '@/network/core/types';
 import { classfulMask, networkAddress, uint32ToIp } from '@/network/core/ip';
 import {
-  BGP_REDISTRIBUTED_SOURCES, type BGPConfig, type BgpDampening, type BgpGracefulRestart, type BgpNeighborCfg, type BgpNetworkStmt, type BgpPathTest, type BgpRedistribution, type BgpRouteDecision,
+  BGP_REDISTRIBUTED_SOURCES, type BGPConfig, type BgpConfederation, type BgpDampening, type BgpGracefulRestart, type BgpNeighborCfg, type BgpNetworkStmt, type BgpPathTest, type BgpRedistribution, type BgpRouteDecision,
   BGP_GRACEFUL_RESTART_DEFAULTS,
 } from '@/network/bgp/BGPEngine';
 import type { BgpAggregate } from '@/network/bgp/aggregation';
@@ -70,7 +70,8 @@ export class IosBgpProjection {
       securityHops: securityHops === undefined ? undefined : Number(securityHops),
       mayBeOffLink: has('ebgp-multihop') || has('disable-connected-check') || Number(securityHops ?? 1) > 1,
       hopLimit: has('ebgp-multihop') ? whole('ebgp-multihop') ?? LONGEST_MULTIHOP : neighbor.remoteAs === process.asn ? undefined : DIRECTLY_CONNECTED_TTL,
-      shutdown: has('shutdown'), reflectorClient: has('route-reflector-client'), weight: whole('weight'), fallsOverWithBfd: has('fall-over'),
+      shutdown: has('shutdown'), reflectorClient: has('route-reflector-client'),
+      nextHopSelf: has('next-hop-self'), reflectsNextHopSelf: first('next-hop-self') === 'all', weight: whole('weight'), fallsOverWithBfd: has('fall-over'),
     };
   }
 
@@ -88,10 +89,17 @@ export class IosBgpProjection {
         missingMedIsWorst: has('bgp', 'bestpath', 'med', 'missing-as-worst'), prefersOldestExternal: !has('bgp', 'bestpath', 'compare-routerid'),
       },
       clusterId: clusterId === undefined ? undefined : clusterId.includes('.') ? clusterId : uint32ToIp(Number(clusterId)), isolatesClients: has('no', 'bgp', 'client-to-client', 'reflection'),
+      confederation: this.confederation(options),
       longestAsPath: longest === undefined ? undefined : Number(longest),
       gracefulRestart: this.gracefulRestart(options),
       dampening: this.dampening(options.find(([bgp, option]) => bgp === 'bgp' && option === 'dampening')),
     };
+  }
+
+  private confederation(options: readonly (readonly string[])[]): BgpConfederation | undefined {
+    const typed = (keyword: string): readonly number[] => options.filter(([bgp, option, which]) => bgp === 'bgp' && option === 'confederation' && which === keyword).flatMap((words) => words.slice(3).map(Number));
+    const identifier = typed('identifier').at(-1);
+    return identifier === undefined ? undefined : { identifier, members: typed('peers') };
   }
 
   private processTimers(process: BgpProcess): readonly number[] | undefined {

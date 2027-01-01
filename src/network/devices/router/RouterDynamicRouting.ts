@@ -56,6 +56,7 @@ export interface DynamicRoutingCtx {
   /** The router's TCP stack — BGP peers over real TCP/179 sessions. */
   getTcpStack(): TcpStack;
   egressInterfaceTowards?(ip: string): string | null;
+  bgpNextHop?(nextHop: IPAddress): { readonly iface: string; readonly nextHop: IPAddress } | null;
   /**
    * Le bus de l'équipement. `BGPEngine.setBus()` existait et n'était
    * appelé nulle part : `publishNeighborState()` était donc du code
@@ -86,6 +87,7 @@ export class RouterDynamicRouting {
     this.ospf = new OspfEngineAdapter(() => ctx.getOspfIntegration());
     const deviceContext = {
       connectedNetworks: () => this.connected(),
+      nextHopReachable: (nextHop: string) => this.ctx.bgpNextHop === undefined || this.ctx.bgpNextHop(new IPAddress(nextHop)) !== null,
       ribRoutes: () => this.ctx.getRoutingTable().map((r) => ({
         network: r.network, mask: r.mask, type: r.type,
       })),
@@ -242,6 +244,12 @@ export class RouterDynamicRouting {
     this.reflectRib();
   }
 
+  nextHopsMoved(): void { this.bgp.nextHopsMoved(); }
+
+  private onLink(nextHop: IPAddress | null): boolean {
+    return nextHop === null || this.ctx.bgpNextHop?.(nextHop)?.nextHop.equals(nextHop) !== false;
+  }
+
   private reflectRib(): void {
     const table = this.ctx.getRoutingTable();
     const previous = table.filter((r) => r.type === 'eigrp' || r.type === 'bgp');
@@ -251,7 +259,7 @@ export class RouterDynamicRouting {
         network: rr.network,
         mask: rr.mask,
         nextHop: rr.nextHop,
-        iface: rr.iface,
+        iface: rr.protocol !== 'bgp' ? rr.iface : this.onLink(rr.nextHop) ? this.ctx.bgpNextHop?.(rr.nextHop!)?.iface ?? rr.iface : '',
         type: rr.protocol as 'eigrp' | 'bgp',
         ad: rr.learnedBy === undefined ? rr.adminDistance : this.ctx.bgpPreference?.(rr.learnedBy) ?? rr.adminDistance,
         metric: rr.metric,

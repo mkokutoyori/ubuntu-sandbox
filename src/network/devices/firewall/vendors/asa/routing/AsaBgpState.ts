@@ -159,7 +159,6 @@ export function bgpConfigurationOf(process: AsaBgpProcess, running: AsaRunningRo
     },
     enforcesFirstAs: process.enforcesFirstAs,
     longestAsPath: process.longestAsPath,
-    honoursNextHop: true,
     distributeIn: distribution('in'),
     distributeOut: distribution('out'),
     ipv6: process.ipv6 === undefined ? undefined : {

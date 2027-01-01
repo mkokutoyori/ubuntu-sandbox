@@ -1151,6 +1151,13 @@ function buildRouterSubmodeOn(
       converge();
       return '';
     }
+    if (a[0]?.toLowerCase() === 'confederation' && a[1]?.toLowerCase() === 'peers' && a.length > 2) {
+      const left = b.extras.filter((line) => line.startsWith('bgp confederation peers ')).flatMap((line) => line.split(' ').slice(3)).filter((member) => !a.slice(2).includes(member));
+      b.extras = [...b.extras.filter((line) => !line.startsWith('bgp confederation peers ')), ...(left.length === 0 ? [] : [`bgp confederation peers ${left.join(' ')}`])];
+      bgpEng().renegotiatePeers(() => true);
+      converge();
+      return '';
+    }
     const undone = `bgp ${a.join(' ')}`;
     b.extras = b.extras.filter((line) => line !== undone && !line.startsWith(`${undone} `));
     converge();
@@ -1188,6 +1195,14 @@ function buildRouterSubmodeOn(
         bgpEng().getConfig().fastExternalFallover = true;
         b.extras = b.extras.filter((line) => line !== `no bgp ${FAST_EXTERNAL_FALLOVER}`);
       } else if (b) {
+        if (a[0].toLowerCase() === 'confederation') {
+          const kept = a[1].toLowerCase() === 'identifier' ? [] : b.extras.filter((line) => line.startsWith('bgp confederation peers ')).flatMap((line) => line.split(' ').slice(3));
+          const typed = `bgp confederation ${a[1].toLowerCase()}`;
+          b.extras = [...b.extras.filter((line) => !line.startsWith(`${typed} `)), `${typed} ${[...new Set([...kept, ...a.slice(2)])].join(' ')}`];
+          bgpEng().renegotiatePeers(() => true);
+          converge();
+          return '';
+        }
         if (a[0].toLowerCase() === 'cluster-id') b.extras = b.extras.filter((line) => !line.startsWith('bgp cluster-id '));
         pushOnce(b.extras, `bgp ${a.join(' ')}`.trim());
       }
@@ -1374,8 +1389,8 @@ export function registerRoutingProtoShow(
     paths.map((path, position) => {
       const prefix = `${path.network}/${path.prefixLength}`;
       const previous = paths[position - 1];
-      const internal = path.source === 'ibgp';
-      const cells = { ...path, internal, med: path.med ?? 0, localPref: internal ? path.localPref : undefined };
+      const internal = path.relation === 'internal';
+      const cells = { ...path, internal, med: path.med ?? 0, localPref: path.source === 'ibgp' ? path.localPref : undefined };
       return `${bgpPathColumns(previous !== undefined && `${previous.network}/${previous.prefixLength}` === prefix ? '' : prefix, cells)} ${bgpPathTail(cells)}`;
     });
 

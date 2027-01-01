@@ -19,6 +19,7 @@ export interface BgpPathCells {
   readonly valid?: boolean;
   readonly suppressed?: boolean;
   readonly asSet?: readonly number[];
+  readonly confederationPath?: readonly number[];
 }
 
 const right = (value: number | undefined, width: number): string => padToWidth(value === undefined ? '' : String(value), width, 'right');
@@ -42,9 +43,9 @@ export function bgpPathColumns(prefix: string, path: BgpPathCells): string {
   return `${path.suppressed === true ? 's' : path.valid === false ? ' ' : '*'}${path.best ? '>' : ' '}${path.internal ? 'i' : ' '}${lead}${nextHopAndMetric(path)}${right(path.localPref, 7)}${right(path.weight, 7)}`;
 }
 
-export const bgpAsPathText = ({ asPath, asSet }: Pick<BgpPathCells, 'asPath' | 'asSet'>): string =>
-  [...asPath, ...(asSet?.length ? [`{${asSet.join(',')}}`] : [])].join(' ');
+export const bgpAsPathText = ({ asPath, asSet, confederationPath }: Pick<BgpPathCells, 'asPath' | 'asSet' | 'confederationPath'>): string =>
+  [...(confederationPath?.length ? [`(${confederationPath.join(' ')})`] : []), ...asPath, ...(asSet?.length ? [`{${asSet.join(',')}}`] : [])].join(' ');
 
 export function bgpPathTail(path: BgpPathCells): string {
-  return [...(path.asPath.length + (path.asSet?.length ?? 0) > 0 ? [bgpAsPathText(path)] : []), ORIGIN_LETTER[path.origin] ?? '?'].join(' ');
+  return [...(bgpAsPathText(path) === '' ? [] : [bgpAsPathText(path)]), ORIGIN_LETTER[path.origin] ?? '?'].join(' ');
 }

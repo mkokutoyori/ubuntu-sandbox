@@ -1,7 +1,7 @@
 import { compareIpv6Text } from '@/network/core/Ipv6Arithmetic';
 import { IPv6Address } from '@/network/core/types';
 import { BGP_DEFAULT_LOCAL_PREF, BGP_WEIGHT_LOCAL, compareBgpPaths, type BgpBestPathPolicy } from '../bestPath';
-import type { BgpAnnounceable, BgpNeighborCfg, BgpPathRow, BgpRouteDecision } from '../BGPEngine';
+import type { BgpAnnounceable, BgpNeighborCfg, BgpPathRow, BgpPeerRelation, BgpRouteDecision } from '../BGPEngine';
 import { withCommunities, type BgpOrigin } from '../attributes';
 import type { BgpNlri, BgpPathAttributes, BgpUpdateMessage } from '../messages';
 import { describeAggregate, hidesComponent, type BgpIpv6Aggregate } from '../aggregation';
@@ -13,7 +13,7 @@ export interface Ipv6UnicastOrigin extends BgpNlri {
 
 export interface Ipv6UnicastPeer {
   readonly ip: string;
-  readonly internal: boolean;
+  readonly relation: BgpPeerRelation;
   readonly remoteRouterId: string;
   readonly localIp: string;
   readonly linkLocalIp?: string;
@@ -102,7 +102,7 @@ export class Ipv6UnicastSpeaker {
       const accepted = this.host.incoming(peer.ip, {
         ...nlri, origin: attributes.origin, asPath: attributes.asPath, communities: attributes.communities ?? [],
         med: attributes.med ?? 0, medIsSet: attributes.med !== undefined, localPref: attributes.localPref ?? BGP_DEFAULT_LOCAL_PREF, localPrefSet: false,
-        weight: peer.settings.weight ?? 0, source: peer.internal ? 'ibgp' : 'ebgp', peerIp: peer.ip, peerRouterId: peer.remoteRouterId,
+        weight: peer.settings.weight ?? 0, source: peer.relation === 'external' ? 'ebgp' : 'ibgp', relation: peer.relation, confederationPath: attributes.confederationPath, peerIp: peer.ip, peerRouterId: peer.remoteRouterId,
         nextHop: attributes.nextHop, linkLocalNextHop: ipv6Reach.linkLocalNextHop, iface: peer.iface, receivedRank: ++this.rank,
         asSet: attributes.asSet, atomicAggregate: attributes.atomicAggregate, aggregator: attributes.aggregator,
         originatorId: attributes.originatorId, clusterList: attributes.clusterList,
@@ -224,7 +224,7 @@ export class Ipv6UnicastSpeaker {
       network: path.network, prefixLength: path.prefixLength, nextHop: path.nextHop ?? UNSPECIFIED, med: path.source === 'originated' && !path.medIsSet ? undefined : path.med,
       localPref: path.localPref, localPrefSet: path.localPrefSet, weight: path.weight, asPath: path.asPath, origin: path.origin, communities: path.communities, source: path.source,
       peerIp: path.peerIp, peerRouterId: path.peerRouterId, best, valid: true, suppressed: this.isSuppressed(path), asSet: path.asSet ?? [], atomicAggregate: path.atomicAggregate === true, aggregator: path.aggregator,
-      originatorId: path.originatorId, clusterList: path.clusterList,
+      confederationPath: path.confederationPath, relation: path.relation, originatorId: path.originatorId, clusterList: path.clusterList,
     };
   }
 }

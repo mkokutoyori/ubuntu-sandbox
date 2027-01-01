@@ -91,6 +91,7 @@ export interface BgpVpnv4Withdrawal {
 }
 
 export interface BgpReflectionTrace {
+  readonly confederationPath?: readonly number[];
   readonly originatorId?: string;
   readonly clusterList?: readonly string[];
 }

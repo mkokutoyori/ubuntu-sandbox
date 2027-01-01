@@ -1,6 +1,6 @@
 import type { RIPVersions } from '../../../rip/RIPEngine';
 import type { RedistributedSource } from './redistribution';
-import type { BgpPrefixLimit } from '../../../bgp/BGPEngine';
+import type { BgpConfederation, BgpPrefixLimit } from '../../../bgp/BGPEngine';
 import type { BgpBestPathPolicy } from '../../../bgp/bestPath';
 import type { BgpConnectionMode, BgpLocalAs } from '../../../bgp/neighborOptions';
 import type { ExternalSummary } from '../../../ospf/ExternalSummary';
@@ -396,6 +396,7 @@ export interface BgpNeighbour {
   readonly minHoldTimeSec?: number;
   readonly password?: string;
   readonly nextHopSelf?: boolean;
+  readonly reflectsNextHopSelf?: boolean;
   readonly connectedOnly?: boolean;
   readonly hopLimit?: number;
   readonly distributeIn?: NamedRouteFilter;
@@ -480,7 +481,7 @@ export interface BgpConfiguration {
   readonly bestPath?: BgpBestPathPolicy;
   readonly enforcesFirstAs?: boolean;
   readonly longestAsPath?: number;
-  readonly honoursNextHop?: boolean;
+  readonly confederation?: BgpConfederation;
   readonly distributeIn?: NamedRouteFilter;
   readonly distributeOut?: NamedRouteFilter;
   readonly redistribute: readonly BgpSourceRedistribution[];

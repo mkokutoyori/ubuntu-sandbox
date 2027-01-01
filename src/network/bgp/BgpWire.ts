@@ -48,6 +48,8 @@ const FLAGS_OPTIONAL_NON_TRANSITIVE = FLAG_OPTIONAL;
 const FLAGS_OPTIONAL_TRANSITIVE = FLAG_OPTIONAL | FLAG_TRANSITIVE;
 const AS_SET = 1;
 const AS_SEQUENCE = 2;
+const AS_CONFED_SEQUENCE = 3;
+const AS_CONFED_SET = 4;
 const MAX_SEGMENT_ASNS = 255;
 const LABEL_SHIFT = 4;
 const LABEL_BOTTOM_OF_STACK = 1;
@@ -164,20 +166,22 @@ function attribute(flags: number, type: number, value: readonly number[]): [numb
   return [type, [long ? flags | FLAG_EXTENDED_LENGTH : flags, type, ...(long ? u16(value.length) : [value.length]), ...value]];
 }
 
-function asPathBytes(asPath: readonly number[], asSet: readonly number[] = []): number[] {
+function asPathBytes(asPath: readonly number[], asSet: readonly number[] = [], confederationPath: readonly number[] = []): number[] {
   const segments: number[] = [];
-  for (let at = 0; at < asPath.length; at += MAX_SEGMENT_ASNS) {
-    const chunk = asPath.slice(at, at + MAX_SEGMENT_ASNS);
-    segments.push(AS_SEQUENCE, chunk.length, ...chunk.flatMap(u32));
+  for (const [type, asns] of [[AS_CONFED_SEQUENCE, confederationPath], [AS_SEQUENCE, asPath]] as const) {
+    for (let at = 0; at < asns.length; at += MAX_SEGMENT_ASNS) {
+      const chunk = asns.slice(at, at + MAX_SEGMENT_ASNS);
+      segments.push(type, chunk.length, ...chunk.flatMap(u32));
+    }
   }
   if (asSet.length > 0) segments.push(AS_SET, asSet.length, ...asSet.flatMap(u32));
   return segments;
 }
 
-function commonAttributes(origin: BgpOrigin, asPath: readonly number[], med: number | undefined, localPref: number | undefined, asSet?: readonly number[]): Array<[number, number[]]> {
+function commonAttributes(origin: BgpOrigin, asPath: readonly number[], med: number | undefined, localPref: number | undefined, asSet?: readonly number[], confederationPath?: readonly number[]): Array<[number, number[]]> {
   return [
     attribute(FLAGS_WELL_KNOWN, ATTR_ORIGIN, [BGP_ORIGINS.indexOf(origin)]),
-    attribute(FLAGS_WELL_KNOWN, ATTR_AS_PATH, asPathBytes(asPath, asSet)),
+    attribute(FLAGS_WELL_KNOWN, ATTR_AS_PATH, asPathBytes(asPath, asSet, confederationPath)),
     ...(med === undefined ? [] : [attribute(FLAGS_OPTIONAL_NON_TRANSITIVE, ATTR_MED, u32(med))]),
     ...(localPref === undefined ? [] : [attribute(FLAGS_WELL_KNOWN, ATTR_LOCAL_PREF, u32(localPref))]),
   ];
@@ -263,7 +267,7 @@ function reflectionAttributes({ originatorId, clusterList }: BgpReflectionTrace)
 }
 
 function pathAttributes(attrs: BgpPathAttributes): Array<[number, number[]]> {
-  const entries: Array<[number, number[]]> = [...commonAttributes(attrs.origin, attrs.asPath, attrs.med, attrs.localPref, attrs.asSet)];
+  const entries: Array<[number, number[]]> = [...commonAttributes(attrs.origin, attrs.asPath, attrs.med, attrs.localPref, attrs.asSet, attrs.confederationPath)];
     if (attrs.atomicAggregate === true) entries.push(attribute(FLAGS_WELL_KNOWN, ATTR_ATOMIC_AGGREGATE, []));
     if (attrs.aggregator !== undefined) entries.push(attribute(FLAGS_OPTIONAL_TRANSITIVE, ATTR_AGGREGATOR, [...u32(attrs.aggregator.asn), ...ipv4ToBytes(attrs.aggregator.routerId)]));
     const communities = (attrs.communities ?? []).map(communityValue).filter((value): value is number => value !== null);
@@ -284,7 +288,7 @@ function updateAttributes(update: BgpUpdateMessage): Array<[number, number[]]> {
   if (update.ipv6Unreach !== undefined) entries.push(mpUnreach(AFI_IPV6, SAFI_UNICAST, update.ipv6Unreach.nlri.flatMap(ipv6Nlri)));
   const reach = update.mpReach;
   if (reach !== undefined) {
-    entries.push(...commonAttributes(reach.attributes.origin, reach.attributes.asPath, reach.attributes.med, reach.attributes.localPref), ...reflectionAttributes(reach.attributes));
+    entries.push(...commonAttributes(reach.attributes.origin, reach.attributes.asPath, reach.attributes.med, reach.attributes.localPref, undefined, reach.attributes.confederationPath), ...reflectionAttributes(reach.attributes));
     if (reach.attributes.extendedCommunities.length > 0) entries.push(attribute(FLAGS_OPTIONAL_TRANSITIVE, ATTR_EXTENDED_COMMUNITIES, reach.attributes.extendedCommunities.flatMap(extendedCommunityOf)));
     entries.push(mpReach(reach.afi, reach.safi, [...new Array<number>(RD_BYTES).fill(0), ...ipv4ToBytes(reach.nextHop)], reach.nlri.flatMap(vpnv4Nlri)));
   }
@@ -398,23 +402,26 @@ function decodePrefixes(bytes: readonly number[], start: number, end: number): B
   return entries;
 }
 
-function decodeAsPath(value: readonly number[]): { readonly asPath: number[]; readonly asSet: number[] } {
+function decodeAsPath(value: readonly number[]): { readonly asPath: number[]; readonly asSet: number[]; readonly confederationPath: number[] } {
   const asPath: number[] = [];
+  const confederationPath: number[] = [];
   const asSet: number[] = [];
   let at = 0;
   while (at < value.length) {
     const count = value[at + 1];
     if (at + 2 + count * 4 > value.length) throw malformed(BGP_UPDATE_ERROR.MALFORMED_AS_PATH, 'AS_PATH segment past the end of the attribute');
-    for (let index = 0; index < count; index++) (value[at] === AS_SET ? asSet : asPath).push(read32(value, at + 2 + index * 4));
+    const segment = value[at] === AS_SET ? asSet : value[at] === AS_CONFED_SEQUENCE || value[at] === AS_CONFED_SET ? confederationPath : asPath;
+    for (let index = 0; index < count; index++) segment.push(read32(value, at + 2 + index * 4));
     at += 2 + count * 4;
   }
-  return { asPath, asSet };
+  return { asPath, asSet, confederationPath };
 }
 
 interface DecodedAttributes {
   origin?: BgpOrigin;
   asPath: number[];
   asSet: number[];
+  confederationPath: number[];
   atomicAggregate?: true;
   aggregator?: BgpAggregator;
   nextHop?: string;
@@ -430,7 +437,7 @@ interface DecodedAttributes {
 }
 
 function decodeAttributes(bytes: readonly number[], start: number, end: number): DecodedAttributes {
-  const decoded: DecodedAttributes = { asPath: [], asSet: [], communities: [], extended: [] };
+  const decoded: DecodedAttributes = { asPath: [], asSet: [], confederationPath: [], communities: [], extended: [] };
   let at = start;
   while (at < end) {
     if (at + 3 > end) throw malformed(BGP_UPDATE_ERROR.MALFORMED_ATTRIBUTE_LIST, 'attribute header past the end of the list');
@@ -549,7 +556,7 @@ function decodeUpdate(body: readonly number[]): BgpUpdateMessage {
   const origin = attrs.origin ?? 'incomplete';
   const common = { origin, asPath: attrs.asPath, ...(attrs.localPref === undefined ? {} : { localPref: attrs.localPref }) };
   const update: { -readonly [K in keyof BgpUpdateMessage]: BgpUpdateMessage[K] } = { type: 'bgp', message: 'update', withdrawn, announced };
-  const trace = { ...(attrs.originatorId === undefined ? {} : { originatorId: attrs.originatorId }), ...(attrs.clusterList === undefined ? {} : { clusterList: attrs.clusterList }) };
+  const trace = { ...(attrs.confederationPath.length === 0 ? {} : { confederationPath: attrs.confederationPath }), ...(attrs.originatorId === undefined ? {} : { originatorId: attrs.originatorId }), ...(attrs.clusterList === undefined ? {} : { clusterList: attrs.clusterList }) };
   const pathTowards = (nextHop: string): BgpPathAttributes => ({
       origin, asPath: attrs.asPath, nextHop,
       ...(attrs.med === undefined ? {} : { med: attrs.med }), ...(attrs.localPref === undefined ? {} : { localPref: attrs.localPref }),
