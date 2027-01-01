@@ -111,7 +111,7 @@ const TUNNEL_SET = keywords([
 ]);
 
 const GROUP_SECTIONS = keywords([
-  ['general-attributes', 'Enter the general-attributes sub command mode'], ['ipsec-attributes', 'Enter the ipsec-attributes sub command mode'], ['type', 'Enter the type of this group-policy'],
+  ['general-attributes', 'Enter the general-attributes sub command mode'], ['ipsec-attributes', 'Enter the ipsec-attributes sub command mode'], ['type', 'Enter the type of this group-policy'], ['webvpn-attributes', 'Enter the webvpn-attributes sub command mode'],
 ]);
 
 const IPSEC_SCOPES = keywords([
@@ -124,11 +124,13 @@ const SA_CLEARED = keywords([
 ]);
 
 const SESSIONS = keywords([
+  ['anyconnect', 'Show AnyConnect VPN client sessions'],
   ['detail', 'Show detailed output'], ['filter', 'Filter the output'], ['index', 'Show the session with this index'], ['l2l', 'Show LAN-to-LAN sessions'],
   ['ra-ikev1-ipsec', 'Show IKEv1 IPsec remote access sessions'], ['ra-ikev2-ipsec', 'Show IKEv2 IPsec remote access sessions'], ['summary', 'Show VPN session summary'],
 ]);
 
 const LEAVING = keywords([
+  ['anyconnect', 'AnyConnect VPN client sessions'],
   ['all', 'All sessions'], ['index', 'The session with this index'], ['ipaddress', 'The sessions of an IP address'], ['l2l', 'LAN-to-LAN sessions'], ['name', 'The sessions of a user'],
   ['ra-ikev1-ipsec', 'IKEv1 remote access sessions'], ['ra-ikev2-ipsec', 'IKEv2 remote access sessions'], ['protocol', 'The sessions that use a protocol'], ['tunnel-group', 'The sessions of a tunnel group'],
 ]);
@@ -164,7 +166,7 @@ export function asaVpnFamily(host: () => AsaVpnHost): CommandSpec[] {
     ...LIST_ATTRIBUTES.map(([word_, which, description]) => setting('config-group-policy', [word_], rest('values', description, VALUE_OR_NONE), description, (text) => host().listAttribute(which, text))),
     ...POLICY_NAMES.map(([word_, which, description]) => setting('config-group-policy', [word_], rest('value', description, VALUE_OR_NONE), description, (text) => host().namedAttribute(which, text))),
     setting('config-group-policy', ['split-tunnel-policy'], { name: 'policy', type: 'ENUM', description: 'Split tunneling policy', values: keywords([
-      ['tunnelall', 'Tunnel everything'], ['tunnelspecified', 'Tunnel only networks specified by the split-tunnel-network-list'],
+      ['excludespecified', 'Exclude only networks specified by the split-tunnel-network-list'], ['tunnelall', 'Tunnel everything'], ['tunnelspecified', 'Tunnel only networks specified by the split-tunnel-network-list'],
     ]) } as ArgumentSpec, 'Select method for how split tunnels should be handled', (policy) => host().splitPolicy(policy)),
     setting('config-group-policy', ['banner'], rest('banner', 'Text shown to the client', VALUE_OR_NONE), 'Configure a banner displayed to the remote clients', (text) => host().clientBanner(text)),
     setting('config-username', ['vpn-group-policy'], word('name', 'Name of the group policy'), 'Enter name of a group-policy to inherit attributes from', (name) => host().userPolicy(name)),

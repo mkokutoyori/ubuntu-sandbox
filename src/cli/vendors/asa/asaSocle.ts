@@ -24,6 +24,7 @@ import { asaSnmpFamily, type AsaSnmpHostCommands } from './asaSnmpFamily';
 import { asaFlowExportFamily, type AsaFlowExportHost } from './asaFlowExportFamily';
 import { asaMulticastFamily, type AsaMulticastHost } from './asaMulticastFamily';
 import { asaUtilityFamily, type AsaUtilityHost } from './asaUtilityFamily';
+import { asaWebvpnFamily, type AsaWebvpnHost } from './asaWebvpnFamily';
 import { ASA_DEBUG_LEGENDS, asaDebugFamily, type AsaDebugHost } from './asaDebugFamily';
 import { asaPkiFamily, type AsaPkiHost } from './asaPkiFamily';
 import { asaThreatFamily, type AsaThreatHost } from './asaThreatFamily';
@@ -97,6 +98,7 @@ export interface AsaSocleHosts {
   readonly pki: () => AsaPkiHost;
   readonly utilities: () => AsaUtilityHost;
   readonly debugging: () => AsaDebugHost;
+  readonly webvpn: () => AsaWebvpnHost;
   readonly multicast: () => AsaMulticastHost;
   readonly flowExport: () => AsaFlowExportHost;
   readonly events: () => AsaEventHost;
@@ -151,6 +153,7 @@ export class AsaSocle {
     for (const spec of asaMulticastFamily(hosts.multicast)) this.table.declare(spec);
     for (const spec of asaPkiFamily(hosts.pki)) this.table.declare(spec);
     for (const spec of asaUtilityFamily(hosts.utilities)) this.table.declare(spec);
+    for (const spec of asaWebvpnFamily(hosts.webvpn)) this.table.declare(spec);
     for (const spec of asaDebugFamily(hosts.debugging)) this.table.declare(spec);
     for (const [path, legend] of ASA_DEBUG_LEGENDS) this.table.describePath(path, legend);
     for (const spec of asaThreatFamily(hosts.threat)) this.table.declare(spec);

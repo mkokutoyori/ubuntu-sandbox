@@ -311,7 +311,7 @@ export class AsaVpnConfiguration {
     ];
   }
 
-  tunnelGroupLines(): string[] {
+  tunnelGroupLines(webLines: (group: string) => readonly string[] = () => []): string[] {
     return [...this.tunnelGroups].flatMap(([name, group]) => {
       const { keepalive } = group;
       const general = [
@@ -334,6 +334,7 @@ export class AsaVpnConfiguration {
         ...(name in BUILT_IN_TUNNEL_GROUPS ? [] : [`tunnel-group ${name} type ${group.type}`]),
         ...(general.length === 0 ? [] : [`tunnel-group ${name} general-attributes`, ...general]),
         ...(ipsec.length === 0 ? [] : [`tunnel-group ${name} ipsec-attributes`, ...ipsec]),
+        ...webLines(name),
       ];
     });
   }

@@ -75,6 +75,7 @@ export const ASA_CONFIGURATION_SECTIONS: readonly EnumValue[] = Object.freeze([
   { keyword: 'track', description: 'Show tracking configuration' },
   { keyword: 'tunnel-group', description: 'Show tunnel group configuration' },
   { keyword: 'username', description: 'Show user information' },
+  { keyword: 'webvpn', description: 'Show webvpn configuration' },
 ]);
 
 const CLEARABLE: readonly EnumValue[] = Object.freeze([
@@ -139,6 +140,7 @@ const CLEARABLE: readonly EnumValue[] = Object.freeze([
   { keyword: 'timeout', description: 'Reset the idle timeouts to their defaults' },
   { keyword: 'tunnel-group', description: 'Clear tunnel group configuration' },
   { keyword: 'username', description: 'Clear user information' },
+  { keyword: 'webvpn', description: 'Clear webvpn configuration' },
 ]);
 
 export function asaConfigurationFamily(host: () => AsaConfigurationHost): CommandSpec[] {

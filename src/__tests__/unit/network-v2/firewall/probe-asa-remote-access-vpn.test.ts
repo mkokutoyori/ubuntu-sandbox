@@ -178,6 +178,6 @@ describe('attributes of the group policy and of the user', () => {
     expect(await read()).toEqual(before);
     for (const line of ['no ip local pool NOMADES', 'ip local pool X 10.0.0.9-10.0.0.1', 'ip local pool X 10.0.0.1-10.0.0.9 mask 255.255.255.255', 'no aaa-server NPS protocol radius']) expect(await type(asa.fw, line), line).toMatch(REFUSED);
     await type(asa.fw, 'group-policy GP-NOMADES attributes');
-    for (const line of ['address-pools value NONE', 'split-tunnel-policy excludespecified', 'dns-server value 1.2.3', 'group-lock value NONE', 'default-domain value a_b']) expect(await type(asa.fw, line), line).toMatch(REFUSED);
+    for (const line of ['address-pools value NONE', 'split-tunnel-policy zorglub', 'dns-server value 1.2.3', 'group-lock value NONE', 'default-domain value a_b']) expect(await type(asa.fw, line), line).toMatch(REFUSED);
   });
 });

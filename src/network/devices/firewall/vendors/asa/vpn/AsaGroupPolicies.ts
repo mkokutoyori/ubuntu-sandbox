@@ -1,7 +1,8 @@
 import type { IPAddress } from '@/network/core/types';
 
 export type AsaMinutes = number | 'none';
-export type AsaSplitPolicy = 'tunnelall' | 'tunnelspecified';
+export type AsaSplitPolicy = 'tunnelall' | 'tunnelspecified' | 'excludespecified';
+export type AsaSeconds = number | 'none';
 
 export interface ResolvedGroupPolicy {
   readonly filter: string | null;
@@ -18,7 +19,13 @@ export interface ResolvedGroupPolicy {
   readonly groupLock: string | null;
   readonly accessHours: string | null;
   readonly logins: number;
+  readonly mtu: number | null;
+  readonly keepalive: AsaSeconds;
+  readonly clientDpd: AsaSeconds;
+  readonly gatewayDpd: AsaSeconds;
 }
+
+export type SecondsAttribute = 'keepalive' | 'clientDpd' | 'gatewayDpd';
 
 export type AsaGroupPolicy = { -readonly [Attribute in keyof ResolvedGroupPolicy]?: ResolvedGroupPolicy[Attribute] };
 
@@ -31,7 +38,7 @@ export const DEFAULT_GROUP_POLICY = 'DfltGrpPolicy';
 
 export const DEFAULT_POLICY_ATTRIBUTES: ResolvedGroupPolicy = Object.freeze({
   filter: null, idleMinutes: 30, sessionMinutes: 'none', protocols: Object.freeze(['ikev1', 'ikev2']), dnsServers: null, winsServers: null, domain: null, banner: null,
-  splitPolicy: 'tunnelall', splitList: null, addressPools: null, groupLock: null, accessHours: null, logins: 3,
+  splitPolicy: 'tunnelall', splitList: null, addressPools: null, groupLock: null, accessHours: null, logins: 3, mtu: null, keepalive: 20, clientDpd: 30, gatewayDpd: 30,
 });
 
 export type ListAttribute = 'dnsServers' | 'winsServers' | 'addressPools';
@@ -52,7 +59,15 @@ const RENDERED: readonly Words[] = [
   ({ domain }) => valued('default-domain', domain), ({ addressPools }) => valued('address-pools', addressPools),
 ];
 
-export const policyLines = (policy: AsaGroupPolicy): string[] => RENDERED.flatMap((words) => words(policy)).map((line) => ` ${line}`);
+const clientLines = ({ mtu, keepalive, clientDpd, gatewayDpd }: AsaGroupPolicy): string[] => {
+  const lines = [
+    ...plain('anyconnect mtu', mtu ?? undefined), ...plain('anyconnect ssl keepalive', keepalive),
+    ...plain('anyconnect dpd-interval client', clientDpd), ...plain('anyconnect dpd-interval gateway', gatewayDpd),
+  ];
+  return lines.length === 0 ? [] : ['webvpn', ...lines.map((line) => ` ${line}`)];
+};
+
+export const policyLines = (policy: AsaGroupPolicy): string[] => [...RENDERED.flatMap((words) => words(policy)), ...clientLines(policy)].map((line) => ` ${line}`);
 
 export const userAttributeLines = (attributes: AsaUserAttributes): string[] => [
   ...(attributes.groupPolicy === undefined ? [] : [` vpn-group-policy ${attributes.groupPolicy}`]), ...policyLines(attributes),

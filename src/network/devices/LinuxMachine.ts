@@ -189,6 +189,7 @@ import { RadiusAccountingClient } from '../radius/RadiusAccountingClient';
 import { CoaClient } from '../radius/CoaClient';
 
 const PPP_TX_QUEUE_LENGTH = 3;
+const TUN_TX_QUEUE_LENGTH = 500;
 const RADTEST_SOURCE_PORT = 49999;
 const RADCLIENT_ACCT_SOURCE_PORT = 49998;
 const RADCLIENT_COA_SOURCE_PORT = 49997;
@@ -4794,7 +4795,8 @@ export abstract class LinuxMachine extends EndHost
         resolve: (host) => this.resolveHostnameSyncForServices(host),
         nowMs: () => this.executor.simulatedDate().getTime(),
       },
-      createPppInterface: (wanted) => this.createPppInterface(wanted),
+      createPppInterface: (wanted) => this.createPointToPointInterface('ppp', wanted),
+      createTunInterface: (wanted) => this.createPointToPointInterface('tun', wanted),
       linkOps: {
         addDummy: (name: string) => this.addDummyInterface(name),
       addBond: (name: string) => this.addBondInterface(name),
@@ -4942,6 +4944,7 @@ export abstract class LinuxMachine extends EndHost
     const vlan = this.getVlanSubInterface(name);
     if (vlan !== undefined) return { kind: 'vlan', vlanId: vlan.vid };
     if (this.wireguardDevices.has(name)) return { kind: 'wireguard' };
+    if (this.tunInterfaces.has(name)) return { kind: 'tun' };
     if (this.ports.get(name)?.isPpp() === true) return { kind: 'ppp' };
     return { kind: this.ports.get(name)?.isCarrierless() === true ? 'dummy' : 'veth' };
   }
@@ -5103,6 +5106,7 @@ export abstract class LinuxMachine extends EndHost
     }, this.executor.identity.kernel.release);
   }
 
+  private readonly tunInterfaces = new Set<string>();
   private readonly wireguardDevices = new Map<string, WireGuardDevice>();
   private readonly wireguardPorts = new Map<string, number>();
 
@@ -5136,16 +5140,17 @@ export abstract class LinuxMachine extends EndHost
     return '';
   }
 
-  private createPppInterface(wanted: string | null): PppInterface {
+  private createPointToPointInterface(kind: 'ppp' | 'tun', wanted: string | null): PppInterface {
     const firstFree = (): string => {
       let unit = 0;
-      while (this.ports.has(`ppp${unit}`)) unit++;
-      return `ppp${unit}`;
+      while (this.ports.has(`${kind}${unit}`)) unit++;
+      return `${kind}${unit}`;
     };
     const name = wanted !== null && !this.ports.has(wanted) ? wanted : firstFree();
-    this.executor.kernelModules.load('ppp_generic');
-    const port = new Port(name, 'ethernet', undefined, { carrierless: true, ppp: true });
-    port.setTxQueueLen(PPP_TX_QUEUE_LENGTH);
+    this.executor.kernelModules.load(kind === 'ppp' ? 'ppp_generic' : 'tun');
+    const port = new Port(name, 'ethernet', undefined, { carrierless: true, ppp: kind === 'ppp', pointToPoint: true });
+    port.setTxQueueLen(kind === 'ppp' ? PPP_TX_QUEUE_LENGTH : TUN_TX_QUEUE_LENGTH);
+    if (kind === 'tun') this.tunInterfaces.add(name);
     port.setUp(false);
     this.addPort(port);
     this.virtualInterfaces.add(name);
@@ -5161,6 +5166,7 @@ export abstract class LinuxMachine extends EndHost
       receive: (packet) => { this.receiveFromIpTunnel(name, packet); },
       remove: () => {
         this.unregisterIpTunnel(name);
+        this.tunInterfaces.delete(name);
         this.deleteVirtualInterface(name);
       },
     };

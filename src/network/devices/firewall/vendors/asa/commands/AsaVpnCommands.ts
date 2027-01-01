@@ -12,7 +12,7 @@ import {
   type AsaTunnelGroup, type AsaTunnelInterface, type AsaVpnConfiguration, type IkeVersion, type SecurityAssociationLimits,
 } from '../vpn/AsaVpnConfiguration';
 import type { AsaModeControl } from './AsaAccessCommands';
-import { AsaVpnViews } from './AsaVpnViews';
+import { AsaVpnViews, SSL_KIND } from './AsaVpnViews';
 
 const POLICY_CEILING = 65535;
 const CHOICES_CEILING = 11;
@@ -42,7 +42,7 @@ const EAP_NEEDS_CERTIFICATE = 'ERROR: The local-authentication method is require
 const GROUP_METHODS: readonly AsaGroupMethod[] = ['ike-id', 'ou', 'peer-ip', 'rules'];
 const DF_BITS: readonly AsaDfBit[] = ['clear-df', 'copy-df', 'set-df'];
 const FRAGMENTATION_POINTS: readonly AsaFragmentation[] = ['after-encryption', 'before-encryption'];
-const TUNNEL_GROUP_TYPES = ['ipsec-l2l', 'remote-access'];
+const TUNNEL_GROUP_TYPES = ['ipsec-l2l', 'remote-access', 'webvpn'];
 
 const freshIkev1Policy = (): AsaIkev1Policy => ({ authentication: 'pre-share', encryption: 'aes', hash: 'sha', group: 14, lifetime: 86400 });
 const freshIkev2Policy = (): AsaIkev2Policy => ({ encryption: ['aes'], integrity: ['sha'], group: [14], prf: ['sha'], lifetime: 86400 });
@@ -66,6 +66,7 @@ export class AsaVpnCommands implements AsaVpnHost {
   private proposal?: AsaIpsecProposal;
   private profile?: AsaIpsecProfile;
   private tunnelGroup?: AsaTunnelGroup;
+  private tunnelGroupName = '';
   private groupPolicy?: { readonly name: string; readonly attributes: AsaGroupPolicy };
   private tunnel?: AsaTunnelInterface;
   private user?: AsaUserAttributes;
@@ -398,6 +399,7 @@ export class AsaVpnCommands implements AsaVpnHost {
       if (known === undefined || (words.done() && this.configuration.groupMapsTo(name)) || (name in BUILT_IN_TUNNEL_GROUPS && words.done())) return ASA_INVALID_INPUT;
       if (words.done() || words.accept('type')) tunnelGroups.delete(name);
       else if (words.accept('general-attributes')) known.policy = known.addressPools = known.authentication = undefined;
+      else if (words.accept('webvpn-attributes')) this.fw.siteToSite().webvpn.groups.delete(name);
       else { words.expect('ipsec-attributes'); known.ikev1Key = known.localKey = known.remoteKey = known.keepalive = known.trustpoint = known.localTrustpoint = known.remoteCertificate = known.sendsChain = known.eap = known.userAuthentication = undefined; }
       return this.settled();
     }
@@ -408,11 +410,13 @@ export class AsaVpnCommands implements AsaVpnHost {
       if (known === undefined) tunnelGroups.set(name, { type });
       return this.settled();
     }
-    const section = words.require(among(['general-attributes', 'ipsec-attributes']));
+    const section = words.require(among(['general-attributes', 'ipsec-attributes', 'webvpn-attributes']));
     words.finish();
     if (known === undefined) return ASA_INVALID_INPUT;
     this.forgetSelection();
     this.tunnelGroup = known;
+    this.tunnelGroupName = name;
+    if (section === 'webvpn-attributes') return this.open('config-tunnel-webvpn');
     return this.open(section === 'general-attributes' ? 'config-tunnel-general' : 'config-tunnel-ipsec');
   }
 
@@ -521,7 +525,9 @@ export class AsaVpnCommands implements AsaVpnHost {
     this.user = held;
   }
 
-  private get attributes(): AsaGroupPolicy { return this.groupPolicy?.attributes ?? this.user!; }
+  selectedTunnelGroup(): string { return this.tunnelGroupName; }
+
+  get attributes(): AsaGroupPolicy { return this.groupPolicy?.attributes ?? this.user!; }
 
   namedAttribute(which: NameAttribute, text: string | undefined): string {
     const words = WordCursor.of(text);
@@ -823,11 +829,15 @@ export class AsaVpnCommands implements AsaVpnHost {
   logoff(text: string): string {
     const words = WordCursor.of(text);
     const sessions = this.fw.vpnSessions().all();
-    const what = words.require(among(['all', 'index', 'ipaddress', 'l2l', 'name', 'protocol', 'ra-ikev1-ipsec', 'ra-ikev2-ipsec', 'tunnel-group']));
-    const value = what === 'all' || what === 'l2l' || what.startsWith('ra-') ? '' : words.take();
+    const what = words.require(among(['all', 'anyconnect', 'index', 'ipaddress', 'l2l', 'name', 'protocol', 'ra-ikev1-ipsec', 'ra-ikev2-ipsec', 'tunnel-group']));
+    const value = what === 'all' || what === 'l2l' || what === SSL_KIND || what.startsWith('ra-') ? '' : words.take();
     words.accept('noconfirm');
     words.finish();
+    const clients = this.fw.sslSessions().sessions().filter(({ index, client, publicAddress }) => what === 'all' || what === SSL_KIND || (what === 'index' && String(index) === value) || (what === 'name' && client.user === value)
+      || (what === 'ipaddress' && (publicAddress === value || client.address === value)) || (what === 'tunnel-group' && client.group === value) || (what === 'protocol' && (value === 'anyconnectParent' || value === 'ssltunnel')));
+    for (const session of clients) this.fw.sslSessions().close(session, 'Administrator Reset');
     const leaving = sessions.filter((session) => {
+      if (what === SSL_KIND) return false;
       if (what === 'index') return String(session.index) === value;
       if (what === 'ipaddress') return session.peer === value;
       if (what === 'l2l') return session.client === undefined;
@@ -862,6 +872,7 @@ export class AsaVpnCommands implements AsaVpnHost {
     while (!words.done()) {
       if (words.accept('detail')) detail = true;
       else if (words.accept('l2l')) subject = 'l2l';
+      else if (words.accept(SSL_KIND)) subject = SSL_KIND;
       else if (words.accept('ra-ikev1-ipsec')) subject = 'ra-ikev1-ipsec';
       else if (words.accept('ra-ikev2-ipsec')) subject = 'ra-ikev2-ipsec';
       else if (words.accept('index')) index = words.take();

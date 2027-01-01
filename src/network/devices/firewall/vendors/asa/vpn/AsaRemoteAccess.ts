@@ -20,6 +20,8 @@ export interface RemoteClient {
   readonly policyName: string;
   readonly policy: ResolvedGroupPolicy;
   readonly address?: string;
+  readonly netmask?: string;
+  readonly nameif?: string;
   readonly pool?: string;
 }
 
@@ -32,7 +34,13 @@ export interface AsaRemoteAccessHost {
   eapConversation(method: AsaAaaMethod): EapRound | null;
   networksOf(accessList: string): readonly string[];
   withinHours(timeRange: string): boolean;
+  endSslSessions(peers: readonly string[]): void;
+  sslActivityMs(peer: string): number | undefined;
 }
+
+export interface SslLogin { readonly key: string; readonly from: string; readonly group: string; readonly user: string; readonly password: string }
+
+export const SSL_CLIENT = 'ssl-client';
 
 const secondsOf = (minutes: ResolvedGroupPolicy['idleMinutes']): number | undefined => (minutes === 'none' ? undefined : minutes * 60);
 
@@ -70,9 +78,7 @@ export class AsaRemoteAccess {
     const configuration = this.host.configuration();
     const user = request.identity ?? request.peerIdentity ?? '';
     const policy = configuration.policyOf(group, user);
-    if (policy.groupLock !== null && policy.groupLock !== group) return REFUSED;
-    if (policy.accessHours !== null && !this.host.withinHours(policy.accessHours)) return REFUSED;
-    if (!policy.protocols.includes(`ikev${request.version}`) || !this.makesRoom(peer, user, policy.logins)) return REFUSED;
+    if (!this.entitles(policy, group, `ikev${request.version}`) || !this.makesRoom(peer, user, policy.logins)) return REFUSED;
     entry.idleTimeSeconds = secondsOf(policy.idleMinutes);
     entry.sessionTimeSeconds = secondsOf(policy.sessionMinutes);
     const client = { peer, user, group, policyName: configuration.policyNameOf(group, user), policy };
@@ -84,21 +90,40 @@ export class AsaRemoteAccess {
     return this.settings(given.address, given.netmask, policy);
   }
 
+  private entitles(policy: ResolvedGroupPolicy, group: string, protocol: string): boolean {
+    return (policy.groupLock === null || policy.groupLock === group) && (policy.accessHours === null || this.host.withinHours(policy.accessHours)) && policy.protocols.includes(protocol);
+  }
+
+  async admitSsl({ key, from, group, user, password }: SslLogin): Promise<RemoteClient | string> {
+    const configuration = this.host.configuration();
+    if (!await this.host.proves(this.methodFor(group, from), user, password, from)) return REFUSED;
+    const policy = configuration.policyOf(group, user);
+    if (!this.entitles(policy, group, SSL_CLIENT) || !this.makesRoom(key, user, policy.logins)) return REFUSED;
+    const client = { peer: key, user, group, policyName: configuration.policyNameOf(group, user), policy, nameif: this.host.nameifTowards(from) };
+    const given = this.addressFor(client);
+    if (typeof given === 'string') return given;
+    const admitted = { ...client, ...given };
+    this.clients.set(key, admitted);
+    return admitted;
+  }
+
   private makesRoom(peer: string, user: string, logins: number): boolean {
     if (logins === 0) return false;
     const engine = this.host.engine();
-    const lastActivity = (each: RemoteClient): number => Math.max(0, ...engine.getIPSecSAs(each.peer).map(({ lastActivityMs }) => lastActivityMs));
+    const lastActivity = (each: RemoteClient): number => this.host.sslActivityMs(each.peer) ?? Math.max(0, ...engine.getIPSecSAs(each.peer).map(({ lastActivityMs }) => lastActivityMs));
     const held = this.all().filter((each) => each.user === user && each.peer !== peer).sort((left, right) => lastActivity(left) - lastActivity(right));
-    for (const { peer: idlest } of held.slice(0, Math.max(0, held.length - logins + 1))) engine.clearSAsForPeer(idlest);
+    const leaving = held.slice(0, Math.max(0, held.length - logins + 1)).map(({ peer: idlest }) => idlest);
+    for (const idlest of leaving) engine.clearSAsForPeer(idlest);
+    this.host.endSslSessions(leaving);
     return true;
   }
 
-  private addressFor({ peer, user, group, policy }: RemoteClient): { readonly address: string; readonly netmask: string; readonly pool?: string } | string {
+  private addressFor({ peer, user, group, policy, nameif }: RemoteClient): { readonly address: string; readonly netmask: string; readonly pool?: string } | string {
     const configuration = this.host.configuration();
     const framed = configuration.userAttributes.get(user)?.framed;
     if (framed !== undefined && configuration.assignsFromAaa) return { address: framed.address.toString(), netmask: framed.mask };
     const declared = configuration.tunnelGroups.get(group)?.addressPools;
-    const names = !configuration.assignsFromPools ? [] : policy.addressPools ?? declared?.get(this.host.nameifTowards(peer)) ?? declared?.get('') ?? [];
+    const names = !configuration.assignsFromPools ? [] : policy.addressPools ?? declared?.get(nameif ?? this.host.nameifTowards(peer)) ?? declared?.get('') ?? [];
     const pools = names.flatMap((name) => { const pool = configuration.pools.get(name); return pool === undefined ? [] : [{ name, ...pool }]; });
     if (pools.length === 0) return NO_POOL;
     for (const { name, first, last, mask } of pools) {

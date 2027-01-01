@@ -1,6 +1,7 @@
 import type { IkeCertAuthConfig, IkePeerVerifier } from '@/network/ipsec/IkeCertAuthConfig';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { peerAddress, type IPSecEngine } from '@/network/ipsec/IPSecEngine';
+import { AsaWebvpnSettings } from '../webvpn/AsaWebvpnSettings';
 import { AsaRemoteAccess, type AsaRemoteAccessHost } from './AsaRemoteAccess';
 import type { AsaMinutes } from './AsaGroupPolicies';
 import { ConnectionProfiles } from './ConnectionProfiles';
@@ -75,6 +76,7 @@ export interface AsaVpnHost extends Omit<AsaRemoteAccessHost, 'configuration' | 
 
 export class AsaVpn implements CryptoMapPolicy {
   readonly configuration = new AsaVpnConfiguration();
+  readonly webvpn = new AsaWebvpnSettings();
   private readonly groups = new ConnectionProfiles(this.configuration, (map, index, certificate) => this.host.certificateRulePermits(map, index, certificate));
   readonly remoteAccess: AsaRemoteAccess;
   private stopKeepingUp?: () => void;
@@ -85,6 +87,7 @@ export class AsaVpn implements CryptoMapPolicy {
     this.remoteAccess = new AsaRemoteAccess({
       engine: () => host.engine(), configuration: () => this.configuration, pools: () => host.pools(), nameifTowards: (peer) => host.nameifTowards(peer),
       proves: (method, user, password, from) => host.proves(method, user, password, from), eapConversation: (method) => host.eapConversation(method), networksOf: (list) => this.splitNetworks(list),
+      endSslSessions: (peers) => { host.endSslSessions(peers); }, sslActivityMs: (peer) => host.sslActivityMs(peer),
       withinHours: (range) => host.accessPolicy().withinHours(range, host.localNow()),
     });
   }
@@ -122,6 +125,7 @@ export class AsaVpn implements CryptoMapPolicy {
   }
 
   apply(): void {
+    this.webvpn.forgetUnknownGroups(this.configuration);
     this.host.accessPolicy().refresh();
     this.programPhaseOne();
     this.programTransforms();
@@ -179,7 +183,7 @@ export class AsaVpn implements CryptoMapPolicy {
 
   groupOf(peer: string): string { return this.host.engine().negotiatedEntryFor(peer)?.connectionProfile ?? this.configuration.groupNameServing(peerAddress(peer)); }
 
-  private splitNetworks(name: string): readonly string[] {
+  splitNetworks(name: string): readonly string[] {
     const { lists } = this.host.accessPolicy();
     const addresses = (lists.get(name)?.entries ?? []).flatMap(({ entry }) => {
       if (entry.kind === 'remark' || entry.action !== 'permit') return [];

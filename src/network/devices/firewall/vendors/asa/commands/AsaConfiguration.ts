@@ -1,4 +1,5 @@
 import type { AsaUtilityCommands } from './AsaUtilityCommands';
+import type { AsaWebvpnCommands } from './AsaWebvpnCommands';
 import { bytesToHex, utf8ToBytes } from '@/crypto/encoding';
 import { md5 } from '@/crypto/hash';
 import type { AsaConfigurationHost } from '@/cli/vendors/asa/asaConfigurationFamily';
@@ -60,6 +61,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     private readonly pki: () => AsaPkiCommands,
     private readonly inspectPolicies: () => AsaInspectPolicyCommands,
     private readonly utilities: () => AsaUtilityCommands,
+    private readonly webvpn: () => AsaWebvpnCommands,
     private readonly replay: (lines: readonly string[]) => void,
   ) {}
 
@@ -177,9 +179,11 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...fw.dhcp6Service().relayLines(),
       ...this.threat().lines(),
       ...this.time.ntpLines(),
+      ...fw.siteToSite().webvpn.certificateLines(),
+      ...fw.siteToSite().webvpn.globalLines(),
       ...vpn.groupPolicyLines(),
       ...this.administration.accountLines(),
-      ...vpn.tunnelGroupLines(),
+      ...vpn.tunnelGroupLines((group) => fw.siteToSite().webvpn.groupLines(group)),
       ...vpn.groupMapLines(),
       '!',
       ...fw.servicePolicies().configurationLines(),
@@ -358,6 +362,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     for (const section of GUARD_SECTIONS) this.fw.guards().clear(section);
     this.fw.holdClosedConnections(false);
     this.siteToSite.clearAll();
+    this.webvpn().clear();
     this.fw.servicePolicies().restoreDefaults();
     for (const section of ['command-alias', 'quota', 'access-group', 'access-list', 'nat', 'route', 'snmp-server', 'object-group', 'object', 'time-range']) {
       if (NAMED_SECTIONS.includes(section)) this.access.clearConfiguration(section, undefined);
@@ -381,6 +386,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       for (const route of state.routeLines.splice(0)) this.fw.removeRoute(route.network, route.mask, route.gateway);
       return;
     }
+    if (section === 'webvpn') { this.webvpn().closeGlobal(); return; }
     if (section === 'fragment' || section === 'service') { this.fw.guards().clear(section); return; }
     if (section === 'password-policy') { state.passwordPolicy.clear(); return; }
     if (section === 'ddns') { this.fw.dynamicDns().clearMethods(); return; }

@@ -1150,9 +1150,9 @@ export class LinuxTerminalSession extends TerminalSession {
       for (const line of text.split('\n')) this.addLine(line);
       this.notify();
     });
-    client.onQuestion((promptText) => {
-      this.subShellPendingInput = { kind: 'password', promptText };
-      this.inputMode = { type: 'password', promptText };
+    client.onQuestion((promptText, hidden) => {
+      this.subShellPendingInput = hidden ? { kind: 'password', promptText } : { kind: 'text', promptText };
+      this.inputMode = hidden ? { type: 'password', promptText } : { type: 'interactive-text', promptText };
       this.notify();
     });
     client.onEnd((exitCode) => { if (this.activeSubShell?.kind === 'openfortivpn') this.exitSubShell(exitCode); });

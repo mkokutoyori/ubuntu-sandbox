@@ -403,6 +403,8 @@ export interface FirewallCertificateStore {
   restored(): void;
 }
 
+export interface ClientTunnel { readonly mtu: number; readonly transmit: (packet: IPv4Packet) => void }
+
 export class Firewall extends Equipment {
   private readonly packetSizes = new Map<number, number>();
   private readonly logDisk = new LogDisk();
@@ -2151,6 +2153,7 @@ export class Firewall extends Equipment {
     const segment = packet.payload as { readonly destinationPort?: number } | undefined;
     const serving = this.servingInterface(iface, packet);
     const port = segment?.destinationPort;
+    if (this.publishesService(serving, port)) return true;
     if (!this.sslVpn.isListening() || port !== this.sslVpn.port()) return this.management.admitsTcp(serving, packet);
     if (!this.sslVpn.claims(serving)) return this.management.isServicePort(port) && this.management.admitsTcp(serving, packet);
     const objects = this.getObjectStore(this.sslVpn.vdom());
@@ -2791,9 +2794,13 @@ export class Firewall extends Equipment {
 
   private tunnelPeerTowards(egressPort: string | undefined, packet: PacketContext['packet']): string | undefined {
     if (egressPort === undefined || packet.type !== 'ipv4') return undefined;
-    return this.vdoms.contextOfInterface(egressPort).tunnels.getPhase1(egressPort)?.remoteGateway
+    return this.clientPeerTowards(packet) ?? this.vdoms.contextOfInterface(egressPort).tunnels.getPhase1(egressPort)?.remoteGateway
       ?? peerProtecting(this.ipsec, egressPort, packet);
   }
+
+  protected clientPeerTowards(_packet: IPv4Packet): string | undefined { return undefined; }
+
+  protected publishesService(_iface: string, _port: number | undefined): boolean { return false; }
 
   protected refusesNewConnections(): boolean { return this.load.refusesNewSessions(); }
 
@@ -4144,7 +4151,7 @@ export class Firewall extends Equipment {
 
   protected capturedAnswer(_client: { ip: string; port: number }, _request: HttpMessage): Promise<HttpMessage> | null { return null; }
 
-  reinject(iface: string, packet: IPv4Packet): void { this.handleIpv4Frame(iface, packet); }
+  reinject(iface: string, packet: IPv4Packet, arrival?: TunnelArrival): void { this.handleIpv4Frame(iface, packet, undefined, arrival); }
 
   protected preparedIpv6(packet: IPv6Packet): IPv6Packet { return packet; }
 
@@ -5129,9 +5136,11 @@ export class Firewall extends Equipment {
       return;
     }
     if (isSslVpnInterface(egressPort)) {
-      this.forwardToSslVpnClient(egressPort, packet);
+      this.forwardToClient(egressPort, packet, { mtu: SSL_VPN_TUNNEL_MTU, transmit: (piece) => { this.sslVpn.tunnelTable().transmit(piece); } });
       return;
     }
+    const clientTunnel = this.clientTunnelTowards(egressPort, packet);
+    if (clientTunnel !== undefined) { this.forwardToClient(egressPort, packet, clientTunnel); return; }
     if (this.vdoms.contextOfInterface(egressPort).tunnels.isTunnelInterface(egressPort)) {
       this.forwardThroughTunnel(egressPort, packet);
       return;
@@ -5157,16 +5166,18 @@ export class Firewall extends Equipment {
     }
   }
 
-  private forwardToSslVpnClient(iface: string, packet: IPv4Packet): void {
-    const fits = packet.totalLength <= SSL_VPN_TUNNEL_MTU;
+  protected clientTunnelTowards(_egressPort: string, _packet: IPv4Packet): ClientTunnel | undefined { return undefined; }
+
+  private forwardToClient(iface: string, packet: IPv4Packet, { mtu, transmit }: ClientTunnel): void {
+    const fits = packet.totalLength <= mtu;
     if (!fits && (packet.flags & IPV4_FLAG_DF) !== 0) {
       const back = this.vdoms.contextOfInterface(iface).routes.resolveNextHop(packet.sourceIP.toString())?.iface;
-      if (back !== undefined) this.sendFragmentationNeeded(back, packet, SSL_VPN_TUNNEL_MTU);
+      if (back !== undefined) this.sendFragmentationNeeded(back, packet, mtu);
       return;
     }
-    for (const piece of fits ? [packet] : fragmentIPv4(packet, SSL_VPN_TUNNEL_MTU)) {
-      this.captureOnVirtualInterface(iface, 'out', piece);
-      this.sslVpn.tunnelTable().transmit(piece);
+    for (const piece of fits ? [packet] : fragmentIPv4(packet, mtu)) {
+      if (isSslVpnInterface(iface)) this.captureOnVirtualInterface(iface, 'out', piece);
+      transmit(piece);
     }
   }
 

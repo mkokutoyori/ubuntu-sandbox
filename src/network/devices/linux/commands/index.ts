@@ -56,6 +56,7 @@ import { snmpdCommand } from './net/Snmpd';
 import { macchangerCommand } from './net/Macchanger';
 import { wgCommand } from './net/Wg';
 import { openFortiVpnCommand } from './net/OpenFortiVpn';
+import { openConnectCommand } from './net/OpenConnect';
 import { wgQuickCommand } from './net/WgQuick';
 import { dotlockfileCommand } from './system/DotLockfile';
 import { aideCommand } from './iam/Aide';
@@ -257,6 +258,7 @@ export {
   wgCommand,
   wgQuickCommand,
   openFortiVpnCommand,
+  openConnectCommand,
   googleAuthenticatorCommand,
   oathtoolCommand,
   aideCommand,
@@ -522,6 +524,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   wgCommand,
   wgQuickCommand,
   openFortiVpnCommand,
+  openConnectCommand,
   googleAuthenticatorCommand,
   oathtoolCommand,
   aideCommand,

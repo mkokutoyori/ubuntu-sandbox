@@ -24,6 +24,7 @@ import { AsaMulticastCommands } from './commands/AsaMulticastCommands';
 import { AsaUtilityCommands } from './commands/AsaUtilityCommands';
 import type { AliasMode } from './utilities/AsaHousekeeping';
 import type { CommandSpec } from '@/cli/CommandTable';
+import { AsaWebvpnCommands } from './commands/AsaWebvpnCommands';
 import { AsaDebugSession } from './debug/AsaDebugSession';
 import { AsaDebugCommands } from './debug/AsaDebugCommands';
 import { AsaPkiCommands } from './commands/AsaPkiCommands';
@@ -94,7 +95,7 @@ export type AsaMode = 'exec' | 'privileged' | 'config' | 'config-if' | 'config-s
   | 'config-router-bgp-af' | 'config-router-bgp-af6'
   | 'config-cmap' | 'config-pmap' | 'config-pmap-c' | 'config-pmap-p'
   | 'config-cmap-regex' | 'config-cmap-http' | 'config-cmap-ftp' | 'config-pmap-http' | 'config-pmap-http-c' | 'config-pmap-http-p' | 'config-pmap-ftp' | 'config-pmap-ftp-c' | 'config-pmap-ftp-p' | 'config-pmap-esmtp' | 'config-pmap-esmtp-c' | 'config-pmap-esmtp-p'
-  | 'config-ldap-attribute-map' | 'config-ca-trustpoint' | 'config-ca-crl' | 'config-ca-cert-map' | 'config-cert-chain' | 'config-ikev1-policy' | 'config-ikev2-policy' | 'config-ipsec-proposal' | 'config-ipsec-profile' | 'config-tunnel-general' | 'config-tunnel-ipsec' | 'config-group-policy'
+  | 'config-ldap-attribute-map' | 'config-ca-trustpoint' | 'config-ca-crl' | 'config-ca-cert-map' | 'config-cert-chain' | 'config-ikev1-policy' | 'config-ikev2-policy' | 'config-ipsec-proposal' | 'config-ipsec-profile' | 'config-tunnel-general' | 'config-tunnel-ipsec' | 'config-tunnel-webvpn' | 'config-webvpn' | 'config-group-webvpn' | 'config-username-webvpn' | 'config-group-policy'
   | 'config-aaa-server-group' | 'config-aaa-server-host' | 'config-username' | 'config-sla-monitor' | 'config-sla-monitor-echo' | 'config-route-map' | 'config-applet' | 'config-router-ospf6' | 'config-keychain' | 'config-keychain-key' | 'config-bfd' | 'config-dhcpv6' | 'config-ddns-method';
 
 const TYPED_SECRETS = [
@@ -162,6 +163,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   private readonly threat: AsaThreatCommands;
   private readonly pki: AsaPkiCommands;
   private readonly utilities: AsaUtilityCommands;
+  private readonly webvpn: AsaWebvpnCommands;
   private readonly debugs: AsaDebugSession;
   private readonly debugCommands: AsaDebugCommands;
   private readonly multicast: AsaMulticastCommands;
@@ -203,12 +205,13 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     this.system = new AsaSystemCommands(fw, () => this.typed);
     this.reachability = new AsaReachabilityCommands(fw, (mode) => { this.mode = mode as AsaMode; });
     this.siteToSite = new AsaVpnCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
-    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, this.siteToSite, this.failover, this.logging, this.aaa, this.time, this.snmp, this.reachability, () => this.routeMaps, () => this.events, () => this.flowExport, () => this.ipv6, () => this.ospf6, () => this.threat, () => this.multicast, () => this.pki, () => this.inspectPolicies, () => this.utilities, replay);
+    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, this.siteToSite, this.failover, this.logging, this.aaa, this.time, this.snmp, this.reachability, () => this.routeMaps, () => this.events, () => this.flowExport, () => this.ipv6, () => this.ospf6, () => this.threat, () => this.multicast, () => this.pki, () => this.inspectPolicies, () => this.utilities, () => this.webvpn, replay);
     this.interfaces = new AsaInterfaceCommands(fw, {
       enter: (mode) => { this.mode = mode; },
       configurationLines: () => this.configuration.lines(),
       replay,
     }, this.siteToSite, this.dhcp);
+    this.webvpn = new AsaWebvpnCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, policyAttributes: () => this.siteToSite.attributes, selectedTunnelGroup: () => this.siteToSite.selectedTunnelGroup() });
     this.debugs = new AsaDebugSession(() => fw.debugging());
     this.debugCommands = new AsaDebugCommands(this.debugs);
     this.utilities = new AsaUtilityCommands(fw, {
@@ -290,7 +293,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     if (!this.socleInstance) {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
-        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, reachability: () => this.reachability, routeMaps: () => this.routeMaps, files: () => this.files, ipv6: () => this.ipv6, dhcp6: () => this.dhcp6, ddns: () => this.ddns, ospf6: () => this.ospf6, bfd: () => this.bfd, guards: () => this.guards, maintenance: () => this.maintenance, keyChains: () => this.keyChains, bgpLists: () => this.bgpLists, threat: () => this.threat, multicast: () => this.multicast, pki: () => this.pki, utilities: () => this.utilities, debugging: () => this.debugCommands, flowExport: () => this.flowExport, events: () => this.events, pager: () => this, logging: () => this.logging, terminal: () => this,
+        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, reachability: () => this.reachability, routeMaps: () => this.routeMaps, files: () => this.files, ipv6: () => this.ipv6, dhcp6: () => this.dhcp6, ddns: () => this.ddns, ospf6: () => this.ospf6, bfd: () => this.bfd, guards: () => this.guards, maintenance: () => this.maintenance, keyChains: () => this.keyChains, bgpLists: () => this.bgpLists, threat: () => this.threat, multicast: () => this.multicast, pki: () => this.pki, utilities: () => this.utilities, debugging: () => this.debugCommands, webvpn: () => this.webvpn, flowExport: () => this.flowExport, events: () => this.events, pager: () => this, logging: () => this.logging, terminal: () => this,
         servicePolicies: () => this.servicePolicies, inspectPolicies: () => this.inspectPolicies, translations: () => this.translations,
         connections: () => this.connections, troubleshooting: () => this.troubleshooting,
       }, (mode) => { this.mode = mode as AsaMode; });

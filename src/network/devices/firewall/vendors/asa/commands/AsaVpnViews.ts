@@ -6,13 +6,15 @@ import type { IkeSaView, IpsecSaView } from '@/network/ipsec/views/IpsecReadMode
 import { lastAddressOf, localEnd, remoteEnd, type SelectorEnd } from '@/network/ipsec/views/SelectorText';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import type { AsaFirewall } from '../AsaFirewall';
+import { cell, sessionDuration } from './AsaSessionText';
+import { AsaSslSessionViews } from './AsaSslSessionViews';
+import type { AsaSslSession } from '../webvpn/AsaSslSession';
 import { renderEntry } from '../acl/AsaAccessEntry';
 import type { AsaVpnSession } from '../vpn/AsaVpnSessions';
 import type { IkeVersion } from '../vpn/AsaVpnConfiguration';
 
 const NO_IPSEC_SA = 'There are no ipsec sas';
 const RULE = '-'.repeat(75);
-const PADDED = 39;
 
 const SESSION_TITLES: Readonly<Record<string, string>> = { l2l: 'LAN-to-LAN', 'ra-ikev1-ipsec': 'IKEv1 IPsec', 'ra-ikev2-ipsec': 'Generic Remote-Access IKEv2 IPsec' };
 const kindOf = ({ client, ike }: AsaVpnSession): string => (client === undefined ? 'l2l' : `ra-ikev${ike.version}-ipsec`);
@@ -21,6 +23,14 @@ function filteredBy({ client, peer, group }: AsaVpnSession, by: string): string 
   if (by === 'name') return client?.user;
   if (by === 'a-ipaddress') return client?.address;
   return by === 'tunnel-group' ? group : by === 'p-ipaddress' ? peerAddress(peer) : client?.address ?? peer;
+}
+
+export const SSL_KIND = 'anyconnect';
+
+function sslFilteredBy({ client, publicAddress }: AsaSslSession, by: string): string | undefined {
+  if (by === 'name') return client.user;
+  if (by === 'tunnel-group') return client.group;
+  return by === 'p-ipaddress' ? publicAddress : client.address;
 }
 
 const hex = (value: number): string => (value >>> 0).toString(16).toUpperCase().padStart(8, '0');
@@ -43,11 +53,6 @@ const ikev1State = ({ aggressive }: IkeSaView): string => (aggressive ? 'AM_Acti
 const espCipher = (sa: Readonly<IPSec_SA>): string => sa.cryptoKeys.espEncAlgorithm;
 const espHash = (sa: Readonly<IPSec_SA>): string => sa.cryptoKeys.espAuthAlgorithm;
 
-const pair = (left: readonly [string, string | number], right?: readonly [string, string | number]): string => {
-  const cell = ([label, value]: readonly [string, string | number]): string => `${padToWidth(label, 13)}: ${value}`;
-  return right === undefined ? cell(left) : `${padToWidth(cell(left), PADDED)}${cell(right)}`;
-};
-
 export interface IpsecScope {
   readonly what?: 'entry' | 'identity' | 'map' | 'peer';
   readonly subject?: string;
@@ -55,7 +60,9 @@ export interface IpsecScope {
 }
 
 export class AsaVpnViews {
-  constructor(private readonly fw: AsaFirewall) {}
+  private readonly ssl: AsaSslSessionViews;
+
+  constructor(private readonly fw: AsaFirewall) { this.ssl = new AsaSslSessionViews(fw); }
 
   ike(version: IkeVersion | undefined, detail: boolean): string {
     const associations = this.fw.getIpsecEngine().ikeSecurityAssociations(version).filter(({ established }) => established);
@@ -203,9 +210,10 @@ export class AsaVpnViews {
   summary(): string {
     const sessions = this.fw.vpnSessions();
     const all = sessions.all();
+    const clients = this.fw.sslSessions().sessions();
     const sites = all.filter(({ client }) => client === undefined);
     const siteTotal = sessions.sessionTally[1].cumulative + sessions.sessionTally[2].cumulative;
-    const total = siteTotal + sessions.remoteTally[1].cumulative + sessions.remoteTally[2].cumulative;
+    const total = siteTotal + sessions.remoteTally[1].cumulative + sessions.remoteTally[2].cumulative + sessions.sslTally.cumulative;
     if (total === 0) return '';
     const row = (label: string, active: number, cumulative: number, peak?: number, width = 11): string => (
       `${padToWidth(label, 29)}:${String(active).padStart(7)} :${String(cumulative).padStart(11)}${peak === undefined ? '' : ` :${String(peak).padStart(width)}`}`);
@@ -215,15 +223,17 @@ export class AsaVpnViews {
     return [
       RULE, 'VPN Session Summary', RULE,
       `${' '.repeat(31)}Active : Cumulative : Peak Concur : Inactive`, `${' '.repeat(29)}${'-'.repeat(46)}`,
+      ...this.ssl.summaryRows((label, active, cumulative, peak) => row(label, active, cumulative, peak)),
       ...(sessions.remoteTally[2].cumulative === 0 ? [] : [row('Generic IKEv2 Remote Access', sessions.active(2, 'remote'), sessions.remoteTally[2].cumulative, sessions.remoteTally[2].peak, 12)]),
       ...(sessions.remoteTally[1].cumulative === 0 ? [] : [row('IKEv1 IPsec/L2TP IPsec', sessions.active(1, 'remote'), sessions.remoteTally[1].cumulative, sessions.remoteTally[1].peak, 12)]),
       ...(kinds.length === 0 ? [] : [row('Site-to-Site VPN', sites.length, siteTotal, sites.length === all.length ? sessions.overallPeak : Math.max(sessions.sessionTally[1].peak, sessions.sessionTally[2].peak), 12)]),
       ...kinds.map((version) => row(`  IKEv${version} IPsec`, sessions.active(version, 'l2l'), sessions.sessionTally[version].cumulative, sessions.sessionTally[version].peak, 12)),
-      RULE, `${row('Total Active and Inactive', all.length, 0).split(':').slice(0, 2).join(':').trimEnd()}             Total Cumulative : ${String(total).padStart(7)}`, RULE, '',
+      RULE, `${row('Total Active and Inactive', all.length + this.fw.sslSessions().sessions().length, 0).split(':').slice(0, 2).join(':').trimEnd()}             Total Cumulative : ${String(total).padStart(7)}`, RULE, '',
       RULE, 'Tunnels Summary', RULE,
       `${' '.repeat(31)}Active : Cumulative : Peak Concurrent`, `${' '.repeat(29)}${'-'.repeat(46)}`,
+      ...this.ssl.tunnelRows((label, held, cumulative, peak) => row(label, held, cumulative, peak, 16)),
       ...tunnels.map(([kind, tally]) => row(kind, sessions.activeTunnels(kind as 'IPsec'), tally.cumulative, tally.peak, 16)),
-      RULE, row('Totals', active, tunnels.reduce((sum, [, { cumulative }]) => sum + cumulative, 0)), RULE,
+      RULE, row('Totals', active + clients.length + clients.filter(({ isConnected }) => isConnected).length, tunnels.reduce((sum, [, { cumulative }]) => sum + cumulative, 2 * sessions.sslTally.cumulative)), RULE,
     ].join('\n');
   }
 
@@ -232,8 +242,10 @@ export class AsaVpnViews {
     const shown = this.fw.vpnSessions().all().filter((session) => (wanted.index === undefined || String(session.index) === wanted.index)
       && (wanted.subject === undefined || kindOf(session) === wanted.subject) && (filter === undefined || filteredBy(session, filter.by) === filter.value));
     const kinds = [...new Set(shown.map(kindOf))];
-    return kinds.flatMap((kind) => [`Session Type: ${SESSION_TITLES[kind]}${wanted.detail ? ' Detailed' : ''}`,
-      ...shown.filter((session) => kindOf(session) === kind).flatMap((session) => ['', ...this.session(session, wanted.detail)])]).join('\n');
+    const clients = this.fw.sslSessions().sessions().filter((session) => (wanted.index === undefined || String(session.index) === wanted.index)
+      && (wanted.subject === undefined || wanted.subject === SSL_KIND) && (filter === undefined || sslFilteredBy(session, filter.by) === filter.value));
+    return [...(clients.length === 0 ? [] : [`Session Type: AnyConnect${wanted.detail ? ' Detailed' : ''}`, ...clients.flatMap((session) => ['', ...this.ssl.lines(session, wanted.detail)])]), ...kinds.flatMap((kind) => [`Session Type: ${SESSION_TITLES[kind]}${wanted.detail ? ' Detailed' : ''}`,
+      ...shown.filter((session) => kindOf(session) === kind).flatMap((session) => ['', ...this.session(session, wanted.detail)])])].join('\n');
   }
 
   private session(session: AsaVpnSession, detail: boolean): string[] {
@@ -246,14 +258,14 @@ export class AsaVpnViews {
     const total = (read: (sa: Readonly<IPSec_SA>) => number): number => children.reduce((sum, { sa }) => sum + read(sa), 0);
     const now = this.fw.now();
     return [
-      ...(client === undefined ? [`Connection   : ${session.group}`, pair(['Index', index], ['IP Addr', session.peer])]
-        : [pair(['Username', client.user], ['Index', index]), pair(['Assigned IP', client.address ?? ''], ['Public IP', peerAddress(session.peer)])]),
-      pair(['Protocol', children.length === 0 ? ikeKind : `${ikeKind} ${childKind}`]),
-      pair(['Encryption', summed(cipherLabel(ike.encryption), children.map(({ sa }) => cipherLabel(espCipher(sa))))]),
-      pair(['Hashing', summed(hashLabel(ike.integrity), children.map(({ sa }) => hashLabel(espHash(sa))))]),
-      pair(['Bytes Tx', total((sa) => sa.bytesEncaps)], ['Bytes Rx', total((sa) => sa.bytesDecaps)]),
-      ...(client === undefined ? [] : [pair(['Group Policy', client.policyName], ['Tunnel Group', client.group])]),
-      pair(['Login Time', this.fw.deviceClock().weekdayStamp(session.startedMs)]), pair(['Duration', duration(now - session.startedMs)]),
+      ...(client === undefined ? [`Connection   : ${session.group}`, cell(['Index', index], ['IP Addr', session.peer])]
+        : [cell(['Username', client.user], ['Index', index]), cell(['Assigned IP', client.address ?? ''], ['Public IP', peerAddress(session.peer)])]),
+      cell(['Protocol', children.length === 0 ? ikeKind : `${ikeKind} ${childKind}`]),
+      cell(['Encryption', summed(cipherLabel(ike.encryption), children.map(({ sa }) => cipherLabel(espCipher(sa))))]),
+      cell(['Hashing', summed(hashLabel(ike.integrity), children.map(({ sa }) => hashLabel(espHash(sa))))]),
+      cell(['Bytes Tx', total((sa) => sa.bytesEncaps)], ['Bytes Rx', total((sa) => sa.bytesDecaps)]),
+      ...(client === undefined ? [] : [cell(['Group Policy', client.policyName], ['Tunnel Group', client.group])]),
+      cell(['Login Time', this.fw.deviceClock().weekdayStamp(session.startedMs)]), cell(['Duration', sessionDuration(now - session.startedMs)]),
       ...(detail ? ['', `${ikeKind} Tunnels: 1`, ...(children.length === 0 ? [] : [`${childKind} Tunnels: ${children.length}`]), '', ...this.ikeTunnel(session), ...this.childTunnels(session, childKind)] : []),
     ];
   }
@@ -263,12 +275,12 @@ export class AsaVpnViews {
     const proof = ike.authentication === 'pre-share' ? 'preSharedKeys' : 'rsaCertificate';
     const auth = ike.version === 1 && client !== undefined ? `${proof}Xauth` : proof;
     return [
-      `IKEv${ike.version}:`, `  ${pair(['Tunnel ID', `${index}.1`])}`, `  ${pair(['UDP Src Port', ike.port], ['UDP Dst Port', ike.port])}`,
-      ...(ike.version === 1 ? [`  ${pair(['IKE Neg Mode', ike.aggressive ? 'Aggressive' : 'Main'], ['Auth Mode', auth])}`]
-        : [`  ${pair(['Rem Auth Mode', ike.eap?.proves === 'remote' ? 'EAP' : auth])}`, `  ${pair(['Loc Auth Mode', auth])}`]),
-      `  ${pair(['Encryption', cipherLabel(ike.encryption)], ['Hashing', hashLabel(ike.integrity)])}`,
-      `  ${pair(['Rekey Int (T)', `${ike.lifetimeSeconds} Seconds`], ['Rekey Left(T)', `${ike.lifetimeSeconds - ike.ageSeconds} Seconds`])}`,
-      ...(ike.version === 1 ? [`  ${pair(['D/H Group', ike.dhGroup])}`] : [`  ${pair(['PRF', hashLabel(ike.prf ?? ike.integrity)], ['D/H Group', ike.dhGroup])}`]),
+      `IKEv${ike.version}:`, `  ${cell(['Tunnel ID', `${index}.1`])}`, `  ${cell(['UDP Src Port', ike.port], ['UDP Dst Port', ike.port])}`,
+      ...(ike.version === 1 ? [`  ${cell(['IKE Neg Mode', ike.aggressive ? 'Aggressive' : 'Main'], ['Auth Mode', auth])}`]
+        : [`  ${cell(['Rem Auth Mode', ike.eap?.proves === 'remote' ? 'EAP' : auth])}`, `  ${cell(['Loc Auth Mode', auth])}`]),
+      `  ${cell(['Encryption', cipherLabel(ike.encryption)], ['Hashing', hashLabel(ike.integrity)])}`,
+      `  ${cell(['Rekey Int (T)', `${ike.lifetimeSeconds} Seconds`], ['Rekey Left(T)', `${ike.lifetimeSeconds - ike.ageSeconds} Seconds`])}`,
+      ...(ike.version === 1 ? [`  ${cell(['D/H Group', ike.dhGroup])}`] : [`  ${cell(['PRF', hashLabel(ike.prf ?? ike.integrity)], ['D/H Group', ike.dhGroup])}`]),
       `  Filter Name  : ${filter ?? ''}`.trimEnd(),
     ];
   }
@@ -282,15 +294,15 @@ export class AsaVpnViews {
       const left = Math.max(0, Math.floor(((sa.idleTimeSec ?? 0) - (now - sa.lastActivityMs) / 1000) / 60));
       const kilobytes = view.outboundRemainingKilobytes;
       return [
-        '', `${kind}:`, `  ${pair(['Tunnel ID', `${index}.${at + 2}`])}`,
-        `  ${pair(['Local Addr', end(localEnd(sa.trafficSelectors), sa.trafficSelectors.protocol)])}`,
-        `  ${pair(['Remote Addr', end(remoteEnd(sa.trafficSelectors), sa.trafficSelectors.protocol)])}`,
-        `  ${pair(['Encryption', cipherLabel(espCipher(sa))], ['Hashing', hashLabel(espHash(sa))])}`,
-        `  ${sa.pfsGroup === undefined ? pair(['Encapsulation', sa.mode]) : pair(['Encapsulation', sa.mode], ['PFS Group', sa.pfsGroup.replace('group', '')])}`,
-        `  ${pair(['Rekey Int (T)', `${sa.lifetime} Seconds`], ['Rekey Left(T)', `${view.remainingSeconds} Seconds`])}`,
-        ...(kilobytes === null ? [] : [`  ${pair(['Rekey Int (D)', `${sa.lifetimeKB} K-Bytes`], ['Rekey Left(D)', `${kilobytes} K-Bytes`])}`]),
-        `  ${pair(['Idle Time Out', `${idle} Minutes`], ['Idle TO Left', `${left} Minutes`])}`,
-        `  ${pair(['Bytes Tx', sa.bytesEncaps], ['Bytes Rx', sa.bytesDecaps])}`, `  ${pair(['Pkts Tx', sa.pktsEncaps], ['Pkts Rx', sa.pktsDecaps])}`,
+        '', `${kind}:`, `  ${cell(['Tunnel ID', `${index}.${at + 2}`])}`,
+        `  ${cell(['Local Addr', end(localEnd(sa.trafficSelectors), sa.trafficSelectors.protocol)])}`,
+        `  ${cell(['Remote Addr', end(remoteEnd(sa.trafficSelectors), sa.trafficSelectors.protocol)])}`,
+        `  ${cell(['Encryption', cipherLabel(espCipher(sa))], ['Hashing', hashLabel(espHash(sa))])}`,
+        `  ${sa.pfsGroup === undefined ? cell(['Encapsulation', sa.mode]) : cell(['Encapsulation', sa.mode], ['PFS Group', sa.pfsGroup.replace('group', '')])}`,
+        `  ${cell(['Rekey Int (T)', `${sa.lifetime} Seconds`], ['Rekey Left(T)', `${view.remainingSeconds} Seconds`])}`,
+        ...(kilobytes === null ? [] : [`  ${cell(['Rekey Int (D)', `${sa.lifetimeKB} K-Bytes`], ['Rekey Left(D)', `${kilobytes} K-Bytes`])}`]),
+        `  ${cell(['Idle Time Out', `${idle} Minutes`], ['Idle TO Left', `${left} Minutes`])}`,
+        `  ${cell(['Bytes Tx', sa.bytesEncaps], ['Bytes Rx', sa.bytesDecaps])}`, `  ${cell(['Pkts Tx', sa.pktsEncaps], ['Pkts Rx', sa.pktsDecaps])}`,
       ];
     });
   }
@@ -300,11 +312,4 @@ function covers(address: { readonly kind: string; readonly address?: string; rea
   if (address.kind === 'host') return address.address === end.address;
   if (address.kind === 'subnet') return address.network === end.address && address.mask === end.mask;
   return address.kind === 'range' || end.mask === '0.0.0.0';
-}
-
-function duration(milliseconds: number): string {
-  const total = Math.max(0, Math.floor(milliseconds / 1000));
-  const padded = (value: number): string => String(value).padStart(2, '0');
-  const days = Math.floor(total / 86400);
-  return `${days > 0 ? `${days}d ` : ''}${Math.floor((total % 86400) / 3600)}h:${padded(Math.floor((total % 3600) / 60))}m:${padded(total % 60)}s`;
 }

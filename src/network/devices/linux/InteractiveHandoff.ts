@@ -28,7 +28,7 @@ export interface KeyedDialogHandoff {
 
 export interface VpnClientHandoff {
   readonly kind: 'vpn-client';
-  onQuestion(listener: (prompt: string) => void): void;
+  onQuestion(listener: (prompt: string, hidden: boolean) => void): void;
   onLine(listener: (line: string) => void): void;
   onEnd(listener: (exitCode: number) => void): void;
   start(): void;
