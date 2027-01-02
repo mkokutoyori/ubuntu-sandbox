@@ -13,10 +13,17 @@ export class UnauthorizedAccessError extends Error {
   }
 }
 
-const VIRUS_INFECTED = 225;
+const TRANSLATED_ELSEWHERE: ReadonlySet<number> = new Set([80, 87, 183, 206, 995]);
+const SHARING_VIOLATION = 32;
 
-export class VirusInfectedError extends Error {
-  constructor(readonly path: string) {
-    super(`${WIN32_MESSAGES.get(VIRUS_INFECTED)} : '${path}'.`);
+export class DotNetIoError extends Error {
+  private constructor(message: string, readonly path: string) {
+    super(message);
+  }
+
+  static fromWin32(win32Error: string, path: string): DotNetIoError | null {
+    const code = [...WIN32_MESSAGES].find(([, text]) => text === win32Error)?.[0];
+    if (code === undefined || TRANSLATED_ELSEWHERE.has(code)) return null;
+    return new DotNetIoError(code === SHARING_VIOLATION ? sharingViolationMessage(path) : `${win32Error} : '${path}'.`, path);
   }
 }

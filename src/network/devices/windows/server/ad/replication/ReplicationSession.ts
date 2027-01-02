@@ -34,6 +34,8 @@ const EPT_S_NOT_REGISTERED = 1753;
 const ERROR_DS_DRA_SOURCE_DISABLED = 8456;
 const ERROR_DS_DRA_SINK_DISABLED = 8457;
 
+export const NETWORK_REPLICATION_STATUSES: readonly number[] = [RPC_S_SERVER_UNAVAILABLE, RPC_S_CALL_FAILED, EPT_S_NOT_REGISTERED];
+
 const STATUS_OF_LOOKUP: Readonly<Record<Exclude<EndpointLookup['outcome'], 'mapped'>, number>> = {
   unavailable: RPC_S_SERVER_UNAVAILABLE,
   'not-registered': EPT_S_NOT_REGISTERED,
@@ -85,6 +87,7 @@ interface ReplicationStatusResponse {
   /** Set when the request carried `objectDn`: the object's replication stamp, or `null` if no such object exists on this DC. */
   objectMeta?: EntryReplMeta | null;
   options?: string[];
+  namingContexts?: string[];
 }
 /** PRD-Repadmin.md P8: `repadmin /options <DC> +|-OPTION` where `<DC>` is a remote DC — sets the option directly on that DC's own `ntdsOptions`. */
 interface ReplicationSetOptionRequest {
@@ -180,6 +183,7 @@ export class ReplicationServerHandler {
     /** PRD-Repadmin.md P8: applies a remote `/options <DC> +|-OPTION` directly to this DC's own option set. Omitted, setOptionRequest messages are refused. */
     private readonly onSetOption?: (option: string, enabled: boolean) => boolean,
     private readonly getOptions?: () => readonly string[],
+    private readonly getNamingContexts?: () => readonly string[],
   ) {}
 
   register(socket: TcpSocket): void {
@@ -212,6 +216,7 @@ export class ReplicationServerHandler {
           outboundVector: encodeHighWatermarkVector(this.store.getOutboundHighWatermark()),
           objectMeta: msg.objectDn !== undefined ? (this.getObjectMeta?.(msg.objectDn) ?? null) : undefined,
           options: [...(this.getOptions?.() ?? [])],
+          namingContexts: [...(this.getNamingContexts?.() ?? [])],
         };
         socket.send(new TextEncoder().encode(JSON.stringify(response)));
         return;
@@ -328,6 +333,7 @@ export interface RemoteReplicationStatus {
   /** Set only when the call passed `objectDn`: that object's replication stamp, or `null` if it doesn't exist on the target DC. */
   objectMeta?: EntryReplMeta | null;
   options?: string[];
+  namingContexts?: string[];
 }
 
 export function queryRemoteReplicationStatus(
@@ -336,6 +342,7 @@ export function queryRemoteReplicationStatus(
   const { reply } = exchange<ReplicationStatusResponse>(tcpStack, targetIp, { kind: 'statusRequest', objectDn }, 'statusResponse');
   return reply && {
     fqdn: reply.fqdn, invocationId: reply.invocationId, log: reply.log, outboundVector: reply.outboundVector, objectMeta: reply.objectMeta, options: reply.options,
+    namingContexts: reply.namingContexts,
   };
 }
 

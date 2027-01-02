@@ -1,6 +1,10 @@
 import { IPv6Address, type MACAddress, type NDPRouterAdvertisement } from '@/network/core/types';
 import type { AsaFirewall } from '../AsaFirewall';
 import { addressWithin } from '../dhcp/AsaDhcp6';
+import { advertisementsConflict } from '@/network/icmp/RouterAdvertisementConsistency';
+import { NDP_REACHABLE_TIME_MS, type NeighborParameters } from '../../../../host/NeighborCache';
+import type { Port } from '../../../../../hardware/Port';
+import { AsaDuplicateDetection, type WithheldAddress } from './AsaDuplicateDetection';
 
 export interface AsaIpv6Address { readonly address: string; readonly length: number; readonly eui64: boolean; readonly standby?: string; readonly prefixName?: string }
 
@@ -17,6 +21,7 @@ export interface AsaAdvertisedPrefix {
 interface LearnedPrefix { readonly prefix: string; readonly length: number; readonly untilMs: number }
 
 const SLAAC_LENGTH = 64;
+const LINK_LOCAL_LENGTH = 64;
 const EXPIRY_CHECK_MS = 1000;
 const autoconfiguredRoute = (port: string): string => `asa:autoconfig:${port}`;
 
@@ -41,6 +46,8 @@ export class AsaIpv6Interface {
   raLifetimeSec = IPV6_ND_DEFAULTS.raLifetimeSec;
   readonly prefixes: AsaAdvertisedPrefix[] = [];
 
+  get advertisedIntervalMs(): number { return this.nsIntervalMs === IPV6_ND_DEFAULTS.nsIntervalMs ? 0 : this.nsIntervalMs; }
+
   active(): boolean { return this.enabled || this.addresses.length > 0 || this.linkLocal !== undefined || this.autoconfig !== undefined; }
 }
 
@@ -63,8 +70,42 @@ export class AsaIpv6 {
   readonly neighbors: AsaIpv6Neighbor[] = [];
   readonly icmp: AsaIcmp6Rule[] = [];
   enabledEverywhere = false;
+  private readonly withheld = new Map<string, readonly WithheldAddress[]>();
+  readonly uniqueness = new AsaDuplicateDetection({
+    usable: (name) => this.fw.carries(name),
+    attempts: (name) => this.speakerFor(name).dadAttempts,
+    intervalMs: (name) => this.speakerFor(name).nsIntervalMs,
+    holderOf: (name, address) => this.holderOf(name, address),
+    after: (milliseconds, run) => this.fw.after(milliseconds, run),
+    conflicted: (name, address, holder) => { this.fw.duplicateAddress(name, address.withScopeId(null), holder); },
+    settled: (name) => { this.apply(name); },
+  });
 
   constructor(private readonly fw: AsaFirewall) {}
+
+  withheldOn(name: string): readonly WithheldAddress[] { return this.withheld.get(name) ?? []; }
+
+  neighborParameters(name: string): NeighborParameters {
+    const { reachableMs, nsIntervalMs } = this.speakerFor(name);
+    return { reachableTimeMs: reachableMs === 0 ? NDP_REACHABLE_TIME_MS : reachableMs, retransTimerMs: nsIntervalMs };
+  }
+
+  linkRestored(name: string): void {
+    if (!this.runsOn(name) || this.speakerFor(name).dadAttempts === 0) return;
+    const bridge = this.fw.bridgeOver(name);
+    for (const each of bridge === undefined ? [name] : [bridge, name]) this.uniqueness.forget(each);
+    this.apply(bridge ?? name);
+  }
+
+  private holderOf(name: string, address: IPv6Address): MACAddress | undefined {
+    const port = this.fw.getPort(name);
+    const idle = port?.isIPv6Enabled() === false;
+    if (idle && address.isLinkLocal()) port.configureIPv6(address, LINK_LOCAL_LENGTH);
+    else if (idle) port.enableIPv6();
+    const holder = this.fw.getIpv6().dataPlane().holderOnLink(name, address);
+    if (idle) port.disableIPv6();
+    return holder === undefined || this.fw.failover().ownsMac(name, holder) ? undefined : holder;
+  }
 
   on(port: string): AsaIpv6Interface {
     const held = this.interfaces.get(port);
@@ -181,6 +222,8 @@ export class AsaIpv6 {
   }
 
   advertised(name: string, router: IPv6Address, advertisement: NDPRouterAdvertisement): void {
+    const own = this.fw.getIpv6().dataPlane().advertisementOf(name);
+    if (own !== undefined && advertisementsConflict(own, advertisement)) this.fw.conflictingRouter(name, router.withScopeId(null));
     const settings = this.interfaces.get(name);
     if (settings === undefined) return;
     if (settings.autoconfig !== undefined) this.learnPrefixes(name, settings, advertisement);
@@ -216,8 +259,10 @@ export class AsaIpv6 {
     if (port === undefined) return;
     const engine = this.fw.getIpv6().dataPlane();
     port.disableIPv6();
+    this.withheld.delete(name);
     engine.setRoutingTable(engine.getRoutingTableInternal().filter((route) => route.type !== 'connected' || route.iface !== name));
     if (!this.runsOn(name) && !(own !== undefined && this.fw.dhcp6Service().engaged(name))) {
+      this.uniqueness.forget(name);
       engine.configureRA(name, { enabled: false, suppressAll: true });
       this.fw.setIpv6AllowAccess(name, []);
       return;
@@ -227,12 +272,13 @@ export class AsaIpv6 {
     const settings = this.speakerFor(name);
     const bridge = this.fw.bridgeOver(name);
     const linkLocal = carrying ? own?.linkLocal : own?.linkLocalStandby;
-    if (linkLocal !== undefined) port.configureIPv6(new IPv6Address(linkLocal), 64);
-    const resolved = this.addressesOf(bridge ?? name).flatMap((typed) => {
+    if (linkLocal !== undefined) port.configureIPv6(new IPv6Address(linkLocal), LINK_LOCAL_LENGTH);
+    const wanted = this.addressesOf(bridge ?? name).flatMap((typed) => {
       const address = this.heldOn(bridge ?? name, typed);
       const lease = typed.prefixName === undefined ? undefined : this.fw.dhcp6Service().delegatedPrefix(typed.prefixName)?.lease;
       return address === undefined ? [] : [{ address, length: typed.length, learned: settings.learned.has(typed.address) && !settings.addresses.includes(typed), valid: lease?.validLifetime ?? IPV6_ND_DEFAULTS.validSec, preferred: lease?.preferredLifetime ?? IPV6_ND_DEFAULTS.preferredSec }];
     });
+    const resolved = this.unique(name, port, bridge === undefined ? wanted : []) ? wanted.filter(({ address }) => !this.withheldOn(bridge ?? name).some((held) => held.address.equals(address))) : [];
     if (bridge === undefined) for (const { address, length } of resolved) this.fw.configureIpv6Interface(name, address.toString(), length);
     if (this.fw.isBridgeInterface(name)) for (const { address, origin } of port.getIPv6Addresses()) if (origin === 'link-local') port.removeIPv6Address(address);
     this.fw.setIpv6AllowAccess(name, ['ping']);
@@ -240,7 +286,7 @@ export class AsaIpv6 {
     const advertised = resolved.filter(({ learned }) => !learned).map(({ address, length, valid, preferred }) => ({ prefix: address.getNetworkPrefix(length), prefixLength: length, validLifetime: valid, preferredLifetime: preferred }))
       .filter(({ prefix, prefixLength }) => !settings.prefixes.some((held) => held.length === prefixLength && sameNetwork6(held.prefix, prefix.toString(), prefixLength)));
     engine.configureRA(name, {
-      enabled: advertises, suppressAll: !advertises, interval: settings.raIntervalMs, routerLifetime: settings.raLifetimeSec, managedFlag: settings.managed, otherConfigFlag: settings.other,
+      enabled: advertises, suppressAll: !advertises, interval: settings.raIntervalMs, routerLifetime: settings.raLifetimeSec, reachableTimeMs: settings.reachableMs, retransTimerMs: settings.advertisedIntervalMs, managedFlag: settings.managed, otherConfigFlag: settings.other,
       declaredPrefixesOnly: true,
       prefixes: [
         ...advertised.map((each) => ({ ...each, onLink: true, autonomous: true })),
@@ -252,6 +298,17 @@ export class AsaIpv6 {
     if (advertises) engine.advertiseOnInterface(name);
     this.fw.getRouting().refreshOspf6Interfaces();
     this.fw.dhcp6Service().attach(name);
+  }
+
+  private unique(name: string, port: Port, wanted: readonly { readonly address: IPv6Address; readonly length: number }[]): boolean {
+    const linkLocal = this.fw.isBridgeInterface(name) ? null : port.getLinkLocalIPv6();
+    this.uniqueness.retain(name, [...(linkLocal === null ? [] : [linkLocal]), ...wanted.map(({ address }) => address)]);
+    const own = linkLocal === null ? 'UNIQUE' : this.uniqueness.stateOf(name, linkLocal);
+    const held = wanted.map(({ address, length }) => ({ address, length, state: own === 'UNIQUE' ? this.uniqueness.stateOf(name, address) : 'TENTATIVE' as const }));
+    if (own !== 'UNIQUE') held.push({ address: linkLocal!, length: LINK_LOCAL_LENGTH, state: own });
+    this.withheld.set(name, held.flatMap(({ address, length, state }) => (state === 'UNIQUE' ? [] : [{ address, length, state }])));
+    if (own !== 'UNIQUE') port.disableIPv6();
+    return own === 'UNIQUE';
   }
 
   addRoute(route: AsaIpv6Route): boolean {

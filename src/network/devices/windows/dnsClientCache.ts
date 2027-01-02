@@ -17,10 +17,14 @@ export const DNS_CACHE_RECORD_TYPES: readonly DnsCacheRecordType[] =
 
 export const DNS_CACHE_CIM_CLASS = 'MSFT_DNSClientCache';
 
+const SINGLE_NAME_RDATA_LENGTH = 8;
+const SINGLE_NAME_TYPES: ReadonlySet<string> = new Set(['CNAME', 'PTR', 'NS']);
+
 export function dnsRdataLength(type: string, value: string): number {
   const upper = type.toUpperCase();
   if (upper === 'A') return 4;
   if (upper === 'AAAA') return 16;
+  if (SINGLE_NAME_TYPES.has(upper)) return SINGLE_NAME_RDATA_LENGTH;
   if (upper === 'TXT') return value.length + 1;
   return value.length + 2;
 }
@@ -98,7 +102,7 @@ export function dnsCacheRowsOf(views: readonly DnsCacheRecordView[]): DnsCacheRo
   return views.map((v) => ({
     entry: v.entry,
     recordName: v.name,
-    recordType: v.type,
+    recordType: v.negative && v.rcode !== DnsRcode.NXDOMAIN ? rrTypeName(v.typeNumber) : v.type,
     status: v.negative
       ? (v.rcode === DnsRcode.NXDOMAIN ? 'NotExist' : 'NoRecords')
       : 'Success',
@@ -151,29 +155,39 @@ export function dnsAnswerRowOf(record: ResourceRecord): DnsAnswerRow {
   }
 }
 
-const DISPLAY_DNS_HEADER = '\nWindows IP Configuration';
+const DISPLAY_DNS_HEADER = '\nWindows IP Configuration\n';
+const DISPLAY_DNS_EMPTY = 'Could not display the DNS Resolver Cache.';
+const DISPLAY_DNS_RULE = '----------------------------------------';
+const DISPLAY_DNS_LABEL_WIDTH = 22;
+
+const displayDnsLine = (label: string, value: string | number): string => {
+  const start = label.length % 2 === 0 ? `${label}  ` : `${label} `;
+  return `${start}${'. '.repeat((DISPLAY_DNS_LABEL_WIDTH - start.length) / 2)}: ${value}`;
+};
+
+function displayedEntry(row: DnsCacheRow): string[] {
+  if (row.status === 'NotExist') return ['Name does not exist.'];
+  if (row.status === 'NoRecords') return [`No records of type ${row.recordType}`];
+  return [
+    displayDnsLine('Record Name', row.recordName),
+    displayDnsLine('Record Type', rrTypeFromName(row.recordType) ?? 0),
+    displayDnsLine('Time To Live', row.timeToLive),
+    displayDnsLine('Data Length', row.dataLength),
+    displayDnsLine('Section', row.section),
+    displayDnsLine(row.recordType === 'A' ? 'A (Host) Record' : `${row.recordType} Record`, row.data),
+  ];
+}
+
+const continuesAnswer = (previous: DnsCacheRow | undefined, row: DnsCacheRow): boolean => previous !== undefined
+  && previous.entry === row.entry && previous.status === 'Success' && row.status === 'Success'
+  && (previous.recordType === 'CNAME' || (previous.recordType === row.recordType && previous.recordName === row.recordName));
 
 export function renderDisplayDns(rows: readonly DnsCacheRow[]): string {
-  if (rows.length === 0) {
-    return `${DISPLAY_DNS_HEADER}\n\n  Record Name . . . . . : (no entries)`;
-  }
-  const out: string[] = [`${DISPLAY_DNS_HEADER}\n`];
-  for (const r of rows) {
-    out.push(`    ${r.entry}`);
-    out.push(`    ----------------------------------------`);
-    if (r.status === 'NotExist') {
-      out.push('    Name does not exist.', '');
-      continue;
-    }
-    out.push(`    Record Name . . . . . : ${r.recordName}`);
-    out.push(`    Record Type . . . . . : ${rrTypeFromName(r.recordType) ?? 0}`);
-    out.push(`    Time To Live  . . . . : ${r.timeToLive}`);
-    out.push(`    Data Length . . . . . : ${r.dataLength}`);
-    out.push(`    Section . . . . . . . : ${r.section}`);
-    if (!r.data) { out.push(''); continue; }
-    const valueLabel = (r.recordType === 'A' || r.recordType === 'AAAA') ? 'Record' : 'Data';
-    out.push(`    ${r.recordType} (Host) ${valueLabel}  . . . : ${r.data}`);
-    out.push('');
-  }
-  return out.join('\n').trimEnd();
+  if (rows.length === 0) return `${DISPLAY_DNS_HEADER}\n${DISPLAY_DNS_EMPTY}`;
+  const blocks = rows.map((row, index) => {
+    const continued = continuesAnswer(rows[index - 1], row);
+    const heading = continued ? [] : [...(index === 0 ? [] : ['']), row.entry, DISPLAY_DNS_RULE];
+    return [...heading, ...displayedEntry(row)].map((line) => (line === '' ? '' : `    ${line}`)).join('\n');
+  });
+  return `${DISPLAY_DNS_HEADER}\n${blocks.join('\n\n')}`;
 }

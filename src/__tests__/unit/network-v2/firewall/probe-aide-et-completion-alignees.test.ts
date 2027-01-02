@@ -160,7 +160,7 @@ describe('FortiGate : l aide et la completion sont alignees', () => {
     const sh = coquille();
     sh.execute('config firewall policy');
     sh.execute('edit 1');
-    expect(sh.completions('set service TA')).toEqual(['set service TACACS+']);
+    expect(sh.completions('set service TAC')).toEqual(['set service TACACS+']);
   });
 
   it('GARDE-FOU : aucun prefixe atteignable ne fait diverger les deux', () => {

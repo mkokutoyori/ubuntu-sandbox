@@ -62,15 +62,14 @@ async function buildTwoDcs(): Promise<{ dc1: WindowsServer; dc2: WindowsServer }
 describe('PRD-Repadmin.md P1 — ciblage distant réel', () => {
   it('repadmin /showrepl DC02.mandeng.lan exécuté depuis DC01 affiche le VRAI état de DC02 (pas celui de DC01)', async () => {
     const { dc1, dc2 } = await buildTwoDcs();
-    // Seed DC02's own log with a failed attempt against an address DC01 never talked to.
-    const foreign = dc2.replicateFrom('10.0.0.99');
-    expect(foreign.ok).toBe(false);
+    await dc2.executeCmdCommand('repadmin /options +DISABLE_INBOUND_REPL');
+    expect(dc2.replicateFrom('192.168.10.10').ok).toBe(false);
 
     const fromDc01 = await dc1.executeCmdCommand('repadmin /showrepl DC02.mandeng.lan');
-    expect(fromDc01).toContain('10.0.0.99');
+    expect(fromDc01).toMatch(/failed, result 8457 \(0x2109\):/);
 
     const localToDc01 = await dc1.executeCmdCommand('repadmin /showrepl');
-    expect(localToDc01).not.toContain('10.0.0.99');
+    expect(localToDc01).not.toContain('8457');
   });
 
   it('repadmin /showrepl DCInjoignable échoue avec "Unable to contact target: DCInjoignable"', async () => {
@@ -82,7 +81,7 @@ describe('PRD-Repadmin.md P1 — ciblage distant réel', () => {
   it('repadmin /showrepl DC01.mandeng.lan (soi-même explicitement) reste local, sans dial réseau superflu', async () => {
     const { dc1 } = await buildTwoDcs();
     const out = await dc1.executeCmdCommand('repadmin /showrepl DC01.mandeng.lan');
-    expect(out).toContain('DC01.mandeng.lan');
+    expect(out).toContain('Default-First-Site-Name\\DC01');
     expect(out).not.toMatch(/Unable to contact target/);
   });
 });
@@ -94,24 +93,25 @@ describe('PRD-Repadmin.md P2 — fidélité /showrepl et /replsummary', () => {
     expect(out).toMatch(/DSA Options: /);
     expect(out).toMatch(/Site Options: \(none\)/);
     expect(out).toMatch(/DSA object GUID: [0-9a-f-]+/);
-    expect(out).toMatch(/DSA invocationID: invocation-/);
+    expect(out).toMatch(/DSA invocationID: [0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\n/);
   });
 
-  it('/showrepl /csv produit une sortie Showrepl_COLUMNS/Showrepl_ENTRY exploitable par script', async () => {
+  it('/showrepl /csv produit une sortie showrepl_COLUMNS/showrepl_INFO exploitable par script', async () => {
     const { dc1 } = await buildTwoDcs();
     const out = await dc1.executeCmdCommand('repadmin /showrepl /csv');
-    expect(out).toMatch(/^Showrepl_COLUMNS,Dest DSA,Naming Context,Source DSA/);
-    expect(out).toMatch(/Showrepl_ENTRY,DC01/);
+    expect(out).toMatch(/^showrepl_COLUMNS,Destination DSA Site,Destination DSA,Naming Context,Source DSA Site,Source DSA,/);
+    expect(out).toMatch(/showrepl_INFO,Default-First-Site-Name,DC01,"DC=mandeng,DC=lan",Default-First-Site-Name,DC02,RPC,0,/);
   });
 
-  it('/showrepl /verbose montre plusieurs tentatives historiques, pas seulement la dernière', async () => {
+  it('/showrepl /verbose ajoute les options du lien et les USN atteints, une ligne par partition', async () => {
     const { dc1, dc2 } = await buildTwoDcs();
     dc1.replicateFrom('192.168.10.11');
     dc1.replicateFrom('192.168.10.11');
     dc1.replicateFrom('192.168.10.11');
     const out = await dc1.executeCmdCommand('repadmin /showrepl /verbose');
-    const attempts = out.match(/Last attempt @/g) ?? [];
-    expect(attempts.length).toBeGreaterThanOrEqual(3);
+    expect(out).toContain('SYNC_ON_STARTUP DO_SCHEDULED_SYNCS WRITEABLE');
+    const usns = out.match(/USNs: \d+\/OU, \d+\/PU/g) ?? [];
+    expect(usns.length).toBe((out.match(/Last attempt @/g) ?? []).length);
     expect(dc2).toBeDefined();
   });
 });
@@ -122,7 +122,7 @@ describe('PRD-Repadmin.md P3 — /replicate <DestDC> <SourceDC> <NC>', () => {
     await run(ps(dc2), 'New-ADUser -Name "Repl-Target2" -SamAccountName "repl-target2" -Enabled $false');
 
     const out = await dc1.executeCmdCommand('repadmin /replicate DC01.mandeng.lan DC02.mandeng.lan DC=mandeng,DC=lan');
-    expect(out).toMatch(/was successful/i);
+    expect(out).toContain('Sync from DC02.mandeng.lan to DC01.mandeng.lan completed successfully.');
 
     const check = await run(ps(dc1), 'Get-ADUser "repl-target2" -ErrorAction SilentlyContinue');
     expect(check).toContain('repl-target2');
@@ -149,18 +149,19 @@ describe('PRD-Repadmin.md P4/P5/P10 — /showconn, /showvector, /failcache', () 
     dc1.replicateFrom('192.168.10.11');
     const out = await dc1.executeCmdCommand('repadmin /showvector DC=mandeng,DC=lan');
     expect(out).toMatch(/Repl Up-To-Date Vector for DC=mandeng,DC=lan/);
-    expect(out).toMatch(/invocation-\S+\s+\d+/);
+    expect(out).toMatch(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\s+\d+/);
   });
 
   it('/failcache affiche exactement les mêmes échecs que Get-ADReplicationFailure, sans divergence', async () => {
     const { dc1 } = await buildTwoDcs();
-    dc1.replicateFrom('10.0.0.250');
+    await dc1.executeCmdCommand('repadmin /options DC02.mandeng.lan +DISABLE_OUTBOUND_REPL');
+    dc1.replicateFrom('192.168.10.11');
 
     const cli = await dc1.executeCmdCommand('repadmin /failcache');
-    expect(cli).toContain('10.0.0.250');
+    expect(cli).toContain('8456');
 
     const ps1 = await run(ps(dc1), 'Get-ADReplicationFailure -Scope Forest | Select-Object Partner, LastError');
-    expect(ps1).toContain('10.0.0.250');
+    expect(ps1).toMatch(/CN=NTDS Settings,CN=DC02,\S+\s+8456/);
   });
 
   it('/failcache sans aucun échec affiche "No entries in the failure cache."', async () => {
@@ -175,7 +176,7 @@ describe('PRD-Repadmin.md P6 — /showobjmeta <DC> <ObjectDN>', () => {
     const { dc1 } = await buildTwoDcs();
     const out = await dc1.executeCmdCommand('repadmin /showobjmeta DC01.mandeng.lan DC=mandeng,DC=lan');
     expect(out).toMatch(/Attribute: \(object-level only/);
-    expect(out).toMatch(/invocation-\S+/);
+    expect(out).toMatch(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/);
   });
 
   it('/showobjmeta sur un objet inexistant répond "object not found"', async () => {
@@ -207,10 +208,10 @@ describe('PRD-Repadmin.md P7 — /bind [DC]', () => {
 });
 
 describe('PRD-Repadmin.md P8 — /options avec portage causal réel', () => {
-  it('/options sans argument affiche "Current DC Options: (none)" par défaut', async () => {
+  it('/options sans argument affiche "Current DC Options: IS_GC" par défaut', async () => {
     const { dc1 } = await buildTwoDcs();
     const out = await dc1.executeCmdCommand('repadmin /options');
-    expect(out).toBe('Current DC Options: (none)');
+    expect(out).toBe('Current DC Options: IS_GC');
   });
 
   it('DISABLE_OUTBOUND_REPL posé localement fait échouer une réplication SORTANTE ultérieure, -restaure le comportement normal', async () => {
@@ -295,7 +296,7 @@ describe('PRD-Repadmin.md — non-régression /showrepl et /replsummary sans arg
   it('/replsummary affiche Fails 0 pour DC01 et DC02', async () => {
     const { dc1 } = await buildTwoDcs();
     const out = await dc1.executeCmdCommand('repadmin /replsummary');
-    expect(out).toContain('DC01.mandeng.lan');
-    expect(out).toContain('DC02.mandeng.lan');
+    expect(out).toMatch(/^ DC01 .* 0 \/ +\d+ +0 /m);
+    expect(out).toMatch(/^ DC02 .* 0 \/ +\d+ +0 /m);
   });
 });

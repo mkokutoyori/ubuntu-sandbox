@@ -285,27 +285,34 @@ export class AsaIpv6Commands implements AsaIpv6Host {
   private briefly(port: string): string[] {
     const [admin, line] = this.states(port);
     const held = this.fw.getPort(port)?.getIPv6Addresses() ?? [];
-    return [`${this.nameOf(port)} [${admin}/${line}]`, ...(held.length === 0 ? ['    unassigned'] : held.map(({ address }) => `    ${bare(address)}`))];
+    const rows = [...held.map(({ address }) => bare(address)), ...this.ipv6.withheldOn(port).map(({ address, state }) => `${bare(address)} [${state}]`)];
+    return [`${this.nameOf(port)} [${admin}/${line}]`, ...(rows.length === 0 ? ['    unassigned'] : rows.map((row) => `    ${row}`))];
   }
 
   private inFull(port: string): string[] {
     const hardware = this.fw.getPort(port);
-    if (hardware === undefined || !hardware.isIPv6Enabled()) return [];
+    const withheld = this.ipv6.withheldOn(port);
+    if (hardware === undefined || (!hardware.isIPv6Enabled() && withheld.length === 0)) return [];
     const settings = this.ipv6.speakerFor(port);
     const [admin, line] = this.states(port);
     const all = hardware.getIPv6Addresses();
-    const globals = all.filter(({ origin }) => origin !== 'link-local');
+    const own = withheld.find(({ address }) => address.isLinkLocal());
+    const linkLocal = own === undefined ? hardware.getLinkLocalIPv6() : own.address;
+    const globals = [
+      ...all.filter(({ origin }) => origin !== 'link-local').map(({ address, prefixLength }) => ({ address, length: prefixLength, mark: '' })),
+      ...withheld.filter(({ address }) => !address.isLinkLocal()).map(({ address, length, state }) => ({ address, length, mark: ` [${state}]` })),
+    ];
     const groups = [...new Set(['ff02::1', 'ff02::2', ...all.map(({ address }) => solicitedNode(address))])];
     return [
       `${this.nameOf(port)} is ${admin}, line protocol is ${line}`,
-      `  IPv6 is enabled, link-local address is ${hardware.getLinkLocalIPv6() === null ? 'unassigned' : bare(hardware.getLinkLocalIPv6()!)}`,
-      ...(globals.length === 0 ? ['  No global unicast address is configured'] : ['  Global unicast address(es):', ...globals.map(({ address, prefixLength }) => `    ${bare(address)}, subnet is ${bare(address.getNetworkPrefix(prefixLength))}/${prefixLength}`)]),
+      `  IPv6 is enabled, link-local address is ${linkLocal === null ? 'unassigned' : bare(linkLocal)}${own === undefined ? '' : ` [${own.state}]`}`,
+      ...(globals.length === 0 ? ['  No global unicast address is configured'] : ['  Global unicast address(es):', ...globals.map(({ address, length, mark }) => `    ${bare(address)}, subnet is ${bare(address.getNetworkPrefix(length))}/${length}${mark}`)]),
       '  Joined group address(es):', ...groups.map((group) => `    ${group}`),
       `  MTU is ${hardware.getIPv6MTU()} bytes`,
       settings.dadAttempts === 0 ? '  ND DAD is disabled' : `  ND DAD is enabled, number of DAD attempts: ${settings.dadAttempts}`,
-      `  ND reachable time is ${settings.reachableMs === 0 ? 30000 : settings.reachableMs} milliseconds`,
+      `  ND reachable time is ${this.ipv6.neighborParameters(port).reachableTimeMs} milliseconds`,
       ...(settings.suppressesRa ? [] : [
-        `  ND advertised reachable time is ${settings.reachableMs} milliseconds`, `  ND advertised retransmit interval is ${settings.nsIntervalMs === IPV6_ND_DEFAULTS.nsIntervalMs ? 0 : settings.nsIntervalMs} milliseconds`,
+        `  ND advertised reachable time is ${settings.reachableMs} milliseconds`, `  ND advertised retransmit interval is ${settings.advertisedIntervalMs} milliseconds`,
         `  ND router advertisements are sent every ${settings.raIntervalMs / 1000} seconds`, `  ND router advertisements live for ${settings.raLifetimeSec} seconds`,
       ]),
       `  Hosts use ${settings.managed ? 'DHCP to obtain routable addresses' : 'stateless autoconfig for addresses'}.`,

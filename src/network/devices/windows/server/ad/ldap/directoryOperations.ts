@@ -1,12 +1,11 @@
-import type { DomainFsmoRole, DirectoryStore } from '../DirectoryStore';
+import type { DomainFsmoRole, DirectoryStore, FsmoRole } from '../DirectoryStore';
 import { featureWithGuid } from '../adOptionalFeatures';
 import { getForestForDomain } from '../forest/Forest';
 import type { Modification } from './DirectoryTree';
 import { ERROR_DS_COULDNT_CONTACT_FSMO, ERROR_DS_INSUFF_ACCESS_RIGHTS, ERROR_NOT_SUPPORTED, win32LdapResult } from './ldapDiagnostic';
 import { LdapResultCode, ldapResult, type LdapResult } from './LdapMessage';
 
-type ForestFsmoRole = 'SchemaMaster' | 'DomainNamingMaster';
-export type FsmoRole = DomainFsmoRole | ForestFsmoRole;
+export type { FsmoRole };
 
 export const ENABLE_OPTIONAL_FEATURE = 'enableOptionalFeature';
 
@@ -29,12 +28,24 @@ export function assignOperationMasterRole(store: DirectoryStore, role: FsmoRole,
   const forest = getForestForDomain(store.dnsName);
   if (role === 'SchemaMaster') forest?.transferFsmoRole('schemaMaster', holder);
   else if (role === 'DomainNamingMaster') forest?.transferFsmoRole('domainNamingMaster', holder);
-  else store.transferDomainFsmoRole(role, holder);
+  if (isDomainRole(role) || holdsForestRoot(store)) store.transferDomainFsmoRole(role, holder);
+}
+
+function holdsForestRoot(store: DirectoryStore): boolean {
+  const root = getForestForDomain(store.dnsName)?.getRootDomain();
+  return !root || root.dnsName.toLowerCase() === store.dnsName.toLowerCase();
+}
+
+export function operationMasterRoleHolder(store: DirectoryStore, role: FsmoRole): string {
+  if (isDomainRole(role)) return store.getDomainFsmoRoleOwner(role);
+  const { schemaMaster, domainNamingMaster } = store.forestFsmoRoles();
+  return role === 'SchemaMaster' ? schemaMaster : domainNamingMaster;
 }
 
 export interface RoleTaker {
   readonly hostName: string;
-  pullFromHolder(role: DomainFsmoRole): boolean;
+  pullFromHolder(role: FsmoRole): boolean;
+  informFormerHolder(holder: string): void;
 }
 
 export function isDomainRole(role: FsmoRole): role is DomainFsmoRole {
@@ -67,8 +78,10 @@ function perform(store: DirectoryStore, taker: RoleTaker, change: Modification):
   const name = change.type.toLowerCase();
   const role = FSMO_ROLES.find((candidate) => ROLE_OPERATIONS[candidate].toLowerCase() === name);
   if (role !== undefined) {
-    if (isDomainRole(role) && !taker.pullFromHolder(role)) return win32LdapResult(LdapResultCode.unavailable, ERROR_DS_COULDNT_CONTACT_FSMO);
+    if (!taker.pullFromHolder(role)) return win32LdapResult(LdapResultCode.unavailable, ERROR_DS_COULDNT_CONTACT_FSMO);
+    const formerHolder = operationMasterRoleHolder(store, role);
     assignOperationMasterRole(store, role, taker.hostName);
+    taker.informFormerHolder(formerHolder);
     return null;
   }
   const refused = win32LdapResult(LdapResultCode.unwillingToPerform, ERROR_NOT_SUPPORTED);

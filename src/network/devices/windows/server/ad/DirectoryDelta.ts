@@ -34,6 +34,7 @@ export interface ChildDomainPromotion {
 export interface ReplicaPromotion {
   kind: 'replica';
   siteName?: string;
+  globalCatalog?: boolean;
   promotedAt?: number;
   invocationId?: string;
   domainName: string;

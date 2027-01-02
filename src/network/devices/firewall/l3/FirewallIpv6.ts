@@ -1,8 +1,9 @@
 import type { Port } from '../../../hardware/Port';
+import { DEFAULT_NEIGHBOR_PARAMETERS, type NeighborParameters } from '../../host/NeighborCache';
 import { datagramOfIpv6 } from '../session/FlowProgress';
 import {
   IP_PROTO_ICMPV6,
-  type EthernetFrame, type ICMPv6Type, IPv6Address, type IPv6Packet, type UDPPacket,
+  type EthernetFrame, type ICMPv6Type, IPv6Address, type IPv6Packet, type MACAddress, type UDPPacket,
   type NDPRouterAdvertisement,
 } from '../../../core/types';
 import type { PolicyProbe } from '../policy/PolicyProbe';
@@ -49,6 +50,9 @@ export interface FirewallIpv6Deps {
   routesInterface?(iface: string): boolean;
   egressBehind?(iface: string, packet: IPv6Packet): string;
   addressHolderOf?(iface: string): string;
+  neighborParameters?(iface: string): NeighborParameters | undefined;
+  testsAddress?(iface: string, address: IPv6Address): boolean;
+  onAddressContested?(iface: string, address: IPv6Address, holder: MACAddress): void;
   acceptsWithoutSyn(iface: string): boolean;
   idleTimeout(iface: string, flow: { readonly protocol: number; readonly destPort: number }, rule: SecurityRule): number;
   tcpTimeouts(iface: string): TcpTimeouts | undefined;
@@ -141,6 +145,9 @@ export class FirewallIpv6 {
       getPorts: () => this.deps.ports(),
       sendFrame: (iface, frame) => { this.deps.sendFrame(iface, frame); },
       addressHolderOf: (iface) => this.deps.addressHolderOf?.(iface) ?? iface,
+      neighborParameters: (iface) => this.deps.neighborParameters?.(iface) ?? DEFAULT_NEIGHBOR_PARAMETERS,
+      testsAddress: (iface, address) => this.deps.testsAddress?.(iface, address) === true,
+      onAddressContested: (iface, address, holder) => { this.deps.onAddressContested?.(iface, address, holder); },
       getCounters: () => this.counters,
       getBus: () => this.deps.bus(),
       getScheduler: () => this.deps.scheduler(),

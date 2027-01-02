@@ -354,6 +354,8 @@ export class AsaFailover {
     return active === this.settings.isPrimary() ? this.ownMac(port) : this.peerMacs.get(port);
   }
 
+  ownsMac(port: string, mac: MACAddress): boolean { return this.settings.enabled && [true, false].some((active) => this.macFor(port, active)?.equals(mac) === true); }
+
   refreshIdentity(): void { if (this.settings.enabled) this.identify(); }
 
   private ownMac(port: string): MACAddress {

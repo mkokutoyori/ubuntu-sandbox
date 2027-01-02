@@ -27,7 +27,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   ps('foret', 'DC1', `Install-ADDSForest -DomainName boreal.local -DomainNetBiosName BOREAL -SafeModeAdministratorPassword ${SAFE(DOMAIN_PASSWORD)} -Force:$true`, [/Success/]),
   ps('verif-foret', 'DC1', 'Get-ADDomain\nGet-ADForest\nGet-ADDomainController -Filter *', [/DNSRoot\s*:\s*boreal\.local/, /ForestMode\s*:/, /Name\s*:\s*DC1/]),
   ps('dcdiag-dc1', 'DC1', 'dcdiag', [/passed test Connectivity/, /passed test Advertising/]),
-  ps('fsmo', 'DC1', 'netdom query fsmo', [/Schema owner\s+DC1\.boreal\.local/, /PDC\s+DC1\.boreal\.local/]),
+  ps('fsmo', 'DC1', 'netdom query fsmo', [/Schema master\s+DC1\.boreal\.local/, /PDC\s+DC1\.boreal\.local/]),
   ps('dns-srv', 'DC1', 'Get-DnsServerResourceRecord -ZoneName boreal.local', [/_ldap\._tcp\.dc\._msdcs/, /_kerberos\._tcp\.dc\._msdcs/]),
 
   ps('sites', 'DC1', `New-ADReplicationSite -Name ${LYON.site}\nNew-ADReplicationSubnet -Name ${PARIS.network}/24 -Site ${PARIS.site}\nNew-ADReplicationSubnet -Name ${LYON.network}/24 -Site ${LYON.site}`, [/LYON/]),
@@ -47,7 +47,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   ps('replication-avant', 'DC2', 'Get-ADUser -Filter "SamAccountName -eq \'acompta\'"', [/^$/], { forbids: [/acompta/] }),
   ps('replication-15s', 'DC2', 'Get-ADUser -Filter "SamAccountName -eq \'acompta\'"', [/^$/], { advanceMs: 16_000, forbids: [/acompta/] }),
   ps('replication-15min', 'DC2', 'Get-ADUser -Filter "SamAccountName -eq \'acompta\'"', [/acompta/], { advanceMs: 15 * 60_000 }),
-  ps('replication-forcee', 'DC1', 'repadmin /syncall /AdeP', [/notified to sync now: successful/]),
+  ps('replication-forcee', 'DC1', 'repadmin /syncall /AdeP', [/SyncAll terminated with no errors\./]),
 
   ps('role-dhcp', 'DC1', `Install-WindowsFeature DHCP -IncludeManagementTools\nAdd-DhcpServerInDC -DnsName dc1.boreal.local -IPAddress ${PARIS.dc1}\nAdd-DhcpServerv4Scope -Name PARIS -StartRange ${PARIS.scope.start} -EndRange ${PARIS.scope.end} -SubnetMask 255.255.255.0\nSet-DhcpServerv4OptionValue -ScopeId ${PARIS.network} -Router ${PARIS.gateway} -DnsServer ${PARIS.dc1} -DnsDomain boreal.local\nAdd-DhcpServerv4Scope -Name LYON -StartRange ${LYON.scope.start} -EndRange ${LYON.scope.end} -SubnetMask 255.255.255.0\nSet-DhcpServerv4OptionValue -ScopeId ${LYON.network} -Router ${LYON.gateway} -DnsServer ${PARIS.dc1} -DnsDomain boreal.local\nGet-DhcpServerv4Scope`, [/PARIS/, /LYON/]),
   ios('relais-dhcp', 'R-BOREAL', `enable\nconfigure terminal\ninterface GigabitEthernet0/1\nip helper-address ${PARIS.dc1}\nend\nshow running-config interface GigabitEthernet0/1`, [/ip helper-address 10\.30\.10\.10/]),
@@ -71,10 +71,10 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   ps('gpo-application', 'WS1', 'gpupdate /force\ngpresult /r\nGet-ItemProperty "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System" | Select-Object EnableSmartScreen', [/Postes-Securises/, /EnableSmartScreen/]),
 
   ps('mot-de-passe-oublie', 'DC1', `Set-ADAccountPassword -Identity ${IT.sam} -Reset -NewPassword ${SAFE('Nouveau@Bor3al1!')}\nDisable-ADAccount -Identity ${IT.sam}\nGet-ADUser -Identity ${IT.sam}\nEnable-ADAccount -Identity ${IT.sam}\nGet-ADUser -Identity ${IT.sam}`, [/Enabled\s*:\s*False/, /Enabled\s*:\s*True/]),
-  ps('panne-replication', 'DC1', 'repadmin /options DC2 +DISABLE_INBOUND_REPL\nrepadmin /options DC2', [/Current DC Options: DISABLE_INBOUND_REPL/]),
+  ps('panne-replication', 'DC1', 'repadmin /options DC2 +DISABLE_INBOUND_REPL\nrepadmin /options DC2', [/Current DC Options: IS_GC DISABLE_INBOUND_REPL/]),
   ps('panne-creation', 'DC1', `New-ADUser -Name "Test Panne" -SamAccountName panne -AccountPassword ${SAFE('Panne@Bor3al12!')} -Enabled $true`, [/^$/]),
   ps('panne-constat', 'DC2', 'Get-ADUser -Filter "SamAccountName -eq \'panne\'"\nrepadmin /failcache', [/The destination server is currently rejecting replication requests\./], { advanceMs: 16 * 60_000, forbids: [/SamAccountName\s*:\s*panne/] }),
-  ps('reparation-replication', 'DC1', 'repadmin /options DC2 -DISABLE_INBOUND_REPL\nrepadmin /syncall /AdeP', [/notified to sync now: successful/]),
+  ps('reparation-replication', 'DC1', 'repadmin /options DC2 -DISABLE_INBOUND_REPL\nrepadmin /syncall /AdeP', [/SyncAll terminated with no errors\./]),
   ps('reparation-constat', 'DC2', 'Get-ADUser -Filter "SamAccountName -eq \'panne\'"', [/SamAccountName\s*:\s*panne/]),
 ];
 void FIRST; void IT;

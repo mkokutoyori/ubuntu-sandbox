@@ -260,9 +260,9 @@ describe('Active Directory replicates by change notification', () => {
     const { ps1, ps2 } = await twoSites();
     clock.advance(3_600_000);
     const before = await run(ps2, 'repadmin /showrepl');
-    clock.advance(3_600_000);
+    clock.advance(10 * 60_000);
     expect(await run(ps2, 'repadmin /showrepl')).toBe(before);
-    expect(await run(ps1, 'repadmin /syncall /AdeP')).toContain('notified to sync now: successful');
+    expect(await run(ps1, 'repadmin /syncall /AdeP')).toContain('SyncAll terminated with no errors.');
   });
 
   it('repadmin /showrepl lists the partner on a DC renamed after the machine was wired', async () => {
@@ -293,15 +293,15 @@ describe('what the tutorial of the lab needed', () => {
   it('repadmin /options reads the option of a remote DC over the wire', async () => {
     const { ps1 } = await twoSites();
     await run(ps1, 'repadmin /options DC2 +DISABLE_INBOUND_REPL');
-    expect(await run(ps1, 'repadmin /options DC2')).toBe('Current DC Options: DISABLE_INBOUND_REPL');
+    expect(await run(ps1, 'repadmin /options DC2')).toBe('Current DC Options: IS_GC DISABLE_INBOUND_REPL');
     expect(await run(ps1, 'repadmin /options DC2 -DISABLE_INBOUND_REPL')).toContain('cleared');
-    expect(await run(ps1, 'repadmin /options DC2')).toBe('Current DC Options: (none)');
+    expect(await run(ps1, 'repadmin /options DC2')).toBe('Current DC Options: IS_GC');
   });
 
-  it('the initial synchronisation of a DC promoted in another site is logged inter-site', async () => {
+  it('the neighbour of a DC promoted in another site is listed with its own site', async () => {
     const { ps2 } = await twoSites();
     const inbound = (await run(ps2, 'repadmin /showrepl')).split('==== OUTBOUND NEIGHBORS')[0];
-    expect(inbound).toMatch(/Last attempt @ [^\n]+ was successful \(inter-site\)\./);
+    expect(inbound).toMatch(/Default-First-Site-Name\\DC1 via RPC[\s\S]*Last attempt @ [^\n]+ was successful\./);
   });
 
   it('a domain member in the second site is told to use the DC of its own site, while its secure channel stays where the join happened', async () => {

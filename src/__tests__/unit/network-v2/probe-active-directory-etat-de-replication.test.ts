@@ -183,10 +183,9 @@ describe('a controller remembers how far it has replicated', () => {
     const before = await lab.ps.replica('repadmin /showrepl');
     expect(before).toContain('was successful');
     const { ps } = await reopen(exportOf(lab.all, lab.connections));
-    const after = await ps.replica('repadmin /showrepl');
-    expect(after).not.toContain('(nothing yet)');
+    const after = await ps.replica('repadmin /showrepl /verbose');
     expect(after).toContain('DC1');
-    expect(after).toMatch(/USNs: \d+ \/ current/);
+    expect(after).toMatch(/USNs: [1-9]\d*\/OU, [1-9]\d*\/PU/);
     expect(after).toContain(`DSA invocationID: ${lab.replica.getDirectoryStore()!.getInvocationId()}`);
   });
 });
@@ -196,7 +195,7 @@ describe('the settings and the journal of replication', () => {
     const lab = await buildLab();
     await lab.ps.replica('repadmin /options DC2 +DISABLE_INBOUND_REPL');
     const { replica, ps } = await reopen(exportOf(lab.all, lab.connections));
-    expect(replica.getNtdsOptions().sort()).toEqual(['DISABLE_INBOUND_REPL', 'DISABLE_SPN_REGISTRATION']);
+    expect(replica.getNtdsOptions().sort()).toEqual(['DISABLE_INBOUND_REPL', 'DISABLE_SPN_REGISTRATION', 'IS_GC']);
     expect(await ps.replica('repadmin /options DC2')).toContain('DISABLE_INBOUND_REPL');
     expect(replica.replicateFrom(ROOT).ok).toBe(false);
   });

@@ -64,11 +64,11 @@ describe('Scénario 10 — rôles FSMO : vérification, transfert et saisie (man
     it('netdom query fsmo liste DC01.mandeng.lan pour les 5 rôles', async () => {
       const { dc1 } = await buildTwoDcs();
       const out = await dc1.executeCmdCommand('netdom query fsmo');
-      expect(out).toContain('Schema owner');
-      expect(out).toContain('Domain role owner');
+      expect(out).toContain('Schema master ');
+      expect(out).toContain('Domain naming master ');
       expect(out).toContain('PDC');
       expect(out).toContain('RID pool manager');
-      expect(out).toContain('Infrastructure');
+      expect(out).toContain('Infrastructure master ');
       expect(out).toMatch(/DC01\.mandeng\.lan/);
     });
   });

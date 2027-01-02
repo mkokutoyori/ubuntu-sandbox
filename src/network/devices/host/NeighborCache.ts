@@ -49,17 +49,22 @@ export class NeighborCache implements Iterable<[string, NeighborCacheEntry]> {
   }
 
   [Symbol.iterator](): IterableIterator<[string, NeighborCacheEntry]> {
-    return this.entries[Symbol.iterator]();
+    return this.aged()[Symbol.iterator]();
   }
 
   get(ip: string): NeighborCacheEntry | undefined {
     const entry = this.entries.get(ip);
-    if (!entry) return undefined;
-    if (entry.state === 'reachable'
-        && this.now() - entry.timestamp > this.parametersOf(entry).reachableTimeMs) {
-      entry.state = 'stale';
-    }
+    if (entry) this.age(entry);
     return entry;
+  }
+
+  private age(entry: NeighborCacheEntry): void {
+    if (entry.state === 'reachable' && this.now() - entry.timestamp > this.parametersOf(entry).reachableTimeMs) entry.state = 'stale';
+  }
+
+  private aged(): Map<string, NeighborCacheEntry> {
+    for (const entry of this.entries.values()) this.age(entry);
+    return this.entries;
   }
 
   has(ip: string): boolean {
@@ -68,12 +73,12 @@ export class NeighborCache implements Iterable<[string, NeighborCacheEntry]> {
 
   snapshot(): Map<string, NeighborCacheEntry> {
     const copy = new Map<string, NeighborCacheEntry>();
-    for (const [k, v] of this.entries) copy.set(k, { ...v });
+    for (const [k, v] of this.aged()) copy.set(k, { ...v });
     return copy;
   }
 
   internalMap(): Map<string, NeighborCacheEntry> {
-    return this.entries;
+    return this.aged();
   }
 
   learnFromSource(ip: string, mac: MACAddress, iface: string, isRouter: boolean): void {

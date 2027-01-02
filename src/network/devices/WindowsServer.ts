@@ -24,7 +24,7 @@ import type { IEventBus } from '@/events/EventBus';
 
 import { WindowsPC } from './WindowsPC';
 import { RoleManager } from './windows/server/RoleManager';
-import { DirectoryStore } from './windows/server/ad/DirectoryStore';
+import { DirectoryStore, DOMAIN_FSMO_ROLES, FOREST_FSMO_ROLES } from './windows/server/ad/DirectoryStore';
 import { DEFAULT_DOMAIN_CONTROLLERS_POLICY } from './windows/server/ad/adGpo';
 import { AD_NULL_GUID } from './windows/server/ad/AdTypes';
 import type { SharePermission } from './windows/server/smb/SmbTypes';
@@ -50,10 +50,10 @@ import { dialLdap } from './windows/server/ad/ldap/LdapClient';
 import { RID_POOL_EVENT_SOURCE, RID_POOL_EVENTS, type RidPoolEventId } from './windows/server/ad/ridPoolEvents';
 import { pullReplication, notifySyncNow, requestRidPool } from './windows/server/ad/replication/ReplicationSession';
 import { ChangeNotificationReplicator, type ReplicationPeer } from './windows/server/ad/replication/ChangeNotificationReplicator';
-import { replicationPartners } from './windows/server/ad/replication/ReplicationTopology';
+import { directoryNamingContexts, scheduledPartners } from './windows/server/ad/replication/ReplicationNeighbors';
 import { DirectoryMaintenance } from './windows/server/ad/DirectoryMaintenance';
 import { ROLE_HOLDER_UNREACHABLE } from './windows/server/ad/ldap/ldapDiagnostic';
-import { assignOperationMasterRole, fsmoRoleNamed, holdsPdcEmulator, isDomainRole } from './windows/server/ad/ldap/directoryOperations';
+import { assignOperationMasterRole, fsmoRoleNamed, holdsPdcEmulator, operationMasterRoleHolder } from './windows/server/ad/ldap/directoryOperations';
 import { createForest, joinForestAsChildDomain, getForestForDomain, getSchemaValidatorForDomain, type Forest } from './windows/server/ad/forest/Forest';
 import { getExchangeOrganization, getOrCreateExchangeOrganization, type ExchangeServerRecord } from './windows/server/exchange/ExchangeOrganization';
 import { MailboxStore, type MailboxOpResult, type DeliverResult, type StoredMailItem } from './windows/server/exchange/MailboxStore';
@@ -76,6 +76,7 @@ import { registerStandInForest } from './windows/server/ad/forest/StandInForest'
 import { mirroredDirection, type TrustDirection, type TrustInfo, type TrustRecord } from './windows/server/ad/forest/TrustRelationship';
 import { type AddsForestOptions, DEFAULT_AD_FUNCTIONAL_LEVEL, netbiosNameProblem, parseAdFunctionalLevel } from './windows/server/ad/adFunctionalLevels';
 import { firstAdministratorPassword } from './windows/server/ad/adPromotionPolicy';
+import { ntdsOptionBits } from './windows/WinRepadmin';
 import { promotionKind, snapshotAsDelta, type ChildDomainPromotion, type DirectoryPromotion, type ForestPromotion, type ReplicaPromotion } from './windows/server/ad/DirectoryDelta';
 import type { DirectorySnapshot } from './windows/server/ad/DirectoryStore';
 import { W32TIME_NTP_SERVER_KEY } from './windows/W32TimeRegistry';
@@ -132,6 +133,8 @@ interface TrackedMessage {
 const DESKTOP_ONLY_TASKS = ['googleupdatetaskuser', 'onedrive standalone update task', 'simtesttask'];
 
 const HOUR_MS = 3_600_000;
+const REPLICATION_SCHEDULE_STEP_MS = HOUR_MS / 4;
+const INTRA_SITE_SCHEDULE_MS = HOUR_MS;
 const NTDS_PARAMETERS_KEY = 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\NTDS\\Parameters';
 const PROTECTION_FREQUENCY_SECONDS = { min: 60, max: 7200, default: 3600 } as const;
 
@@ -597,10 +600,10 @@ export class WindowsServer extends WindowsPC {
     this.directoryStore.ensureKrbtgtPrincipal(randomSecret());
     this.directoryStore.newSite(DEFAULT_SITE_NAME);
     this.directoryStore.ensureDefaultSiteLink();
-    this.directoryStore.assignServerToSite(this.getHostname(), DEFAULT_SITE_NAME, this.getInterfaces().find(p => p.getIPAddress() !== null)?.getIPAddress()?.toString());
+    this.registerDirectoryAgent(this.directoryStore, DEFAULT_SITE_NAME, opts);
     const forest = createForest(domainName, netbios, this.directoryStore.getSchemaValidatorForSharing(), forestLevel.forestMode);
     forest.initializeFsmoRoles(this.getHostname());
-    this.directoryStore.initializeDomainFsmoRoles(this.getHostname());
+    this.directoryStore.initializeDomainFsmoRoles(this.getHostname(), [...DOMAIN_FSMO_ROLES, ...FOREST_FSMO_ROLES]);
     this.provisionSysvol(domainName);
     this.registerDcServices();
     this.armChangeNotificationReplication();
@@ -1505,7 +1508,8 @@ export class WindowsServer extends WindowsPC {
     this.directoryStore.ensureKrbtgtPrincipal(randomSecret());
     this.directoryStore.newSite(DEFAULT_SITE_NAME);
     this.directoryStore.ensureDefaultSiteLink();
-    this.directoryStore.assignServerToSite(this.getHostname(), DEFAULT_SITE_NAME, this.getInterfaces().find(p => p.getIPAddress() !== null)?.getIPAddress()?.toString());
+    this.registerDirectoryAgent(this.directoryStore, DEFAULT_SITE_NAME, promotion);
+    this.directoryStore.initializeDomainFsmoRoles(this.getHostname());
     this.provisionSysvol(newDomainDnsName);
     this.registerDcServices();
     this.armChangeNotificationReplication();
@@ -1534,10 +1538,13 @@ export class WindowsServer extends WindowsPC {
     for (const role of roles) {
       const named = fsmoRoleNamed(role);
       if (named === null) return { ok: false, message: `Move-ADDirectoryServerOperationMasterRole : "${role}" is not a valid operation master role.` };
-      if (isDomainRole(named) && !this.pullFromRoleHolder(named) && !force) {
+      const isHolderReached = this.pullFromRoleHolder(named);
+      if (!isHolderReached && !force) {
         return { ok: false, message: `Move-ADDirectoryServerOperationMasterRole : ${ROLE_HOLDER_UNREACHABLE}` };
       }
+      const formerHolder = operationMasterRoleHolder(this.directoryStore, named);
       assignOperationMasterRole(this.directoryStore, named, target);
+      if (isHolderReached) this.informFormerRoleHolder(formerHolder);
     }
     return { ok: true, message: '' };
   }
@@ -1694,7 +1701,7 @@ export class WindowsServer extends WindowsPC {
   installADDSDomainController(
     domainName: string, netbiosName: string | undefined, sourceDcAddress: string,
     credentialUser: string, credentialPassword: string, safeModeAdminPassword: string,
-    opts: { installDns?: boolean; siteName?: string } = {},
+    opts: { installDns?: boolean; siteName?: string; globalCatalog?: boolean } = {},
   ): AdDsOpResult {
     if (!this.roleManager.isInstalled('AD-Domain-Services')) {
       return { ok: false, message: 'Install-ADDSDomainController : The Active Directory Domain Services role is not installed on this computer.' };
@@ -1722,7 +1729,7 @@ export class WindowsServer extends WindowsPC {
     const netbios = netbiosName ?? domainName.split('.')[0].toUpperCase();
     const promotion: ReplicaPromotion = {
       kind: 'replica', domainName, netbiosName: netbios, sourceDcAddress, safeModeAdminPassword, installDns: opts.installDns,
-      ...(opts.siteName ? { siteName: opts.siteName } : {}),
+      ...(opts.siteName ? { siteName: opts.siteName } : {}), ...(opts.globalCatalog === false ? { globalCatalog: false } : {}),
     };
     const store = this.newReplicaStore(promotion);
     const sync = pullReplication(this.getTcpStack(), sourceDcAddress, store);
@@ -1793,7 +1800,7 @@ export class WindowsServer extends WindowsPC {
     const ownIp = iface?.getIPAddress()?.toString() ?? null;
     // Default-First-Site-Name always already exists at this point — replicated in above from the source DC, which created it at its own promotion.
     const initialSite = promotion.siteName ?? (ownIp ? store.siteForIp(ownIp) : null) ?? DEFAULT_SITE_NAME;
-    store.assignServerToSite(this.getHostname(), initialSite, ownIp ?? undefined);
+    this.registerDirectoryAgent(store, initialSite, promotion);
     this.directoryPromotion = { ...promotion, invocationId: store.getInvocationId(), promotedAt: promotion.promotedAt ?? this.directoryDate().getTime() };
     this.directoryStore = store;
     this.getUserManager().trustDomainGroups(store.netbiosName);
@@ -1950,11 +1957,25 @@ export class WindowsServer extends WindowsPC {
   private readonly directoryMaintenance = new DirectoryMaintenance([
     { intervalMs: () => this.administratorProtectionIntervalMs(), run: () => this.protectDirectoryAdministrators() },
     { intervalMs: () => (this.directoryStore?.garbageCollectionHours() ?? 1) * HOUR_MS, run: () => this.directoryStore?.collectGarbage() },
+    { intervalMs: () => REPLICATION_SCHEDULE_STEP_MS, run: () => this.pullScheduledPartners() },
   ]);
 
   protected override runDirectoryMaintenance(elapsedMs: number): void {
     const isServing = this.isPoweredOn && this.directoryStore !== null && this.getServiceManager().getService('NTDS')?.state === 'Running';
     if (isServing) this.directoryMaintenance.advance(this.directoryDate().getTime(), elapsedMs);
+  }
+
+  private pullScheduledPartners(): void {
+    const store = this.directoryStore;
+    if (store === null) return;
+    const log = this.getReplicationLog();
+    const nowMs = simulationNowMs();
+    for (const peer of this.replicationPeers(store)) {
+      const interval = peer.sameSite ? INTRA_SITE_SCHEDULE_MS : peer.intervalMs;
+      const lastMs = log.reduce((latest, entry) => (
+        (entry.direction ?? 'inbound') === 'inbound' && entry.partnerAddress === peer.address ? Math.max(latest, entry.timestamp * 1000) : latest), 0);
+      if (nowMs - lastMs >= interval) this.replicateFrom(peer.address);
+    }
   }
 
   private protectDirectoryAdministrators(): void {
@@ -1969,16 +1990,20 @@ export class WindowsServer extends WindowsPC {
   }
 
   private replicationPeers(store: DirectoryStore): ReplicationPeer[] {
-    const controllers = store.listDomainControllers().flatMap((dc) => {
-      const address = store.ipForDc(dc.name);
-      return address === null ? [] : [{ name: dc.name, address, site: store.siteForDc(dc.name) }];
-    });
-    const own = controllers.find((dc) => dc.name.toLowerCase() === this.getHostname().toLowerCase());
-    if (!own) return [];
-    const links = store.listSiteLinks().map((link) => ({ sites: link.sitesIncluded, minutes: link.replicationFrequencyInMinutes }));
-    return replicationPartners(own, controllers, links).map((partner) => ({
+    return scheduledPartners(store, this.getHostname()).map((partner) => ({
       address: partner.dc.address, sameSite: partner.sameSite, intervalMs: partner.minutes * 60_000,
     }));
+  }
+
+  private registerDirectoryAgent(store: DirectoryStore, site: string, promotion: { installDns?: boolean; globalCatalog?: boolean }): void {
+    if (promotion.globalCatalog !== false) this.restoreNtdsOptions([...this.getNtdsOptions(), 'IS_GC']);
+    const { os } = this.getIdentity();
+    const ownIp = this.getInterfaces().find((port) => port.getIPAddress() !== null)?.getIPAddress()?.toString();
+    store.assignServerToSite(this.getHostname(), site, ownIp, {
+      invocationId: store.getInvocationId(), options: ntdsOptionBits(this.getNtdsOptions()),
+      namingContexts: directoryNamingContexts(store, promotion.installDns !== false),
+      operatingSystem: os.prettyName.replace(/^Microsoft /, ''), operatingSystemVersion: os.version.replace(/^(\d+\.\d+)\.(\d+).*$/, '$1 ($2)'),
+    });
   }
 
   private registerDcServices(): void {

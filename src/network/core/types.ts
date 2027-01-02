@@ -1621,7 +1621,7 @@ export function createICMPv6EchoReply(id: number, sequence: number, dataSize: nu
  */
 export function createNeighborSolicitation(
   targetAddress: IPv6Address,
-  sourceLinkLayerAddress: MACAddress,
+  sourceLinkLayerAddress: MACAddress | undefined,
 ): ICMPv6Packet {
   return {
     type: 'icmpv6',
@@ -1630,7 +1630,7 @@ export function createNeighborSolicitation(
     ndp: {
       ndpType: 'neighbor-solicitation',
       targetAddress,
-      options: [{
+      options: sourceLinkLayerAddress === undefined ? [] : [{
         optionType: 'source-link-layer',
         address: sourceLinkLayerAddress,
       }],
@@ -1689,7 +1689,7 @@ export function createRouterSolicitation(sourceLinkLayerAddress?: MACAddress): I
 export function createRouterAdvertisement(
   prefixes: Array<{ prefix: IPv6Address; prefixLength: number; onLink?: boolean; autonomous?: boolean; validLifetime?: number; preferredLifetime?: number }>,
   sourceLinkLayerAddress: MACAddress,
-  config: { curHopLimit?: number; managed?: boolean; other?: boolean; routerLifetime?: number; mtu?: number } = {},
+  config: { curHopLimit?: number; managed?: boolean; other?: boolean; routerLifetime?: number; mtu?: number; reachableTimeMs?: number; retransTimerMs?: number } = {},
 ): ICMPv6Packet {
   const options: NDPOption[] = [
     { optionType: 'source-link-layer', address: sourceLinkLayerAddress },
@@ -1721,8 +1721,8 @@ export function createRouterAdvertisement(
       managedFlag: config.managed ?? false,
       otherConfigFlag: config.other ?? false,
       routerLifetime: config.routerLifetime ?? 1800, // 30 minutes
-      reachableTime: 0,
-      retransTimer: 0,
+      reachableTime: config.reachableTimeMs ?? 0,
+      retransTimer: config.retransTimerMs ?? 0,
       options,
     },
   };

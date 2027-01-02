@@ -95,7 +95,7 @@ import type {
   AdKdsRootKeyInfo, AdServiceAccountInfo,
   AdGenericObjectInfo, AdOptionalFeatureInfo, AddGroupMemberOptions, AdMemberLink, NetIPAddressOptions, NetIPAddressUpdate, NetRouteAttributes,
   AdAttributeSchemaInfo, AdObjectClassSchemaInfo, AdForestInfo, AdDomainInfo, AdTrustInfo,
-  AdReplicationConnectionInfo, AdReplicationFailureInfo, AdPasswordPolicyInfo, AdFineGrainedPasswordPolicyInfo, AdAccessRuleInfo, AdSecurityHeader,
+  AdReplicationConnectionInfo, AdReplicationReport, AdReplicationScope, AdDomainControllerInfo, AdPasswordPolicyInfo, AdFineGrainedPasswordPolicyInfo, AdAccessRuleInfo, AdSecurityHeader,
   IComputerProvider, DomainMembershipInfo,
   IGpoProvider, GpoInfo, GpLinkOptions, GpRegistryValueInfo,
   IIisProvider, IisOpResult, WebsiteInfo, AppPoolInfo, NewAppPoolOptions, WebModuleInfo,
@@ -136,7 +136,11 @@ import { reportingRefusals, type RemoteDirectoryStore } from '@/network/devices/
 import { DirectoryRefusal } from '@/network/devices/windows/server/ad/ldap/RemoteDirectoryTree';
 import { getForestForDomain } from '@/network/devices/windows/server/ad/forest/Forest';
 import { LDAP_PORT } from '@/network/ldap/openldap/ldapUrl';
-import { fsmoRoleNamed } from '@/network/devices/windows/server/ad/ldap/directoryOperations';
+import { fsmoRoleNamed, operationMasterRoleHolder, type FsmoRole } from '@/network/devices/windows/server/ad/ldap/directoryOperations';
+import {
+  directoryNamingContexts, dsaDnsAlias, invocationGuid, ntdsSettingsDn, replicationLinks, serverObjectDn, serverObjectGuid, type ReplicationDirection,
+} from '@/network/devices/windows/server/ad/replication/ReplicationNeighbors';
+import { isGlobalCatalog } from '@/network/devices/windows/WinRepadmin';
 import { PRIVILEGED_ACCESS_MANAGEMENT_FEATURE, TTL_WITHOUT_PAM_FEATURE } from '@/network/devices/windows/server/ad/adOptionalFeatures';
 import type { NetIPAddressEntry } from '@/network/devices/windows/netIpAddress';
 import {
@@ -162,7 +166,7 @@ import type { CredentialRequest } from '@/powershell/credential/CredentialReques
 import { newGuid } from '@/powershell/runtime/newGuid';
 import { WIN32_MESSAGES } from '@/network/devices/windows/Win32Messages';
 import { shippedImagePath } from '@/network/devices/windows/WinPrograms';
-import { directoryNotFoundMessage, fileNotFoundMessage, sharingViolationMessage, UnauthorizedAccessError, VirusInfectedError } from '@/powershell/runtime/semantics/DotNetIoMessages';
+import { directoryNotFoundMessage, DotNetIoError, fileNotFoundMessage, UnauthorizedAccessError } from '@/powershell/runtime/semantics/DotNetIoMessages';
 import { powerShellModulePath } from '@/powershell/runtime/ModulePath';
 
 function groupInfoOf(g: AdGroup): AdGroupInfo {
@@ -206,7 +210,6 @@ function userInfoOf(u: AdUser): AdUserInfo {
 const DOTNET_IO_MESSAGES: ReadonlyArray<readonly [string | undefined, (path: string) => string]> = [
   [WIN32_MESSAGES.get(3), directoryNotFoundMessage],
   [WIN32_MESSAGES.get(2), fileNotFoundMessage],
-  [WIN32_MESSAGES.get(32), sharingViolationMessage],
 ];
 
 function dotNetIoMessage(absPath: string, win32Error: string | undefined): string {
@@ -216,8 +219,10 @@ function dotNetIoMessage(absPath: string, win32Error: string | undefined): strin
 }
 
 function dotNetIoError(absPath: string, win32Error: string | undefined): Error {
-  if (win32Error === WIN32_MESSAGES.get(225)) return new VirusInfectedError(absPath);
-  return win32Error === WIN32_MESSAGES.get(5) ? new UnauthorizedAccessError(absPath) : new Error(dotNetIoMessage(absPath, win32Error));
+  if (win32Error === WIN32_MESSAGES.get(5)) return new UnauthorizedAccessError(absPath);
+  const translated = DOTNET_IO_MESSAGES.some(([win32]) => win32 === win32Error);
+  const failure = translated || win32Error === undefined ? null : DotNetIoError.fromWin32(win32Error, absPath);
+  return failure ?? new Error(dotNetIoMessage(absPath, win32Error));
 }
 
 class WindowsFileSystemAdapter implements IFileSystemProvider {
@@ -607,6 +612,7 @@ class WindowsSmbAdapter implements ISmbProvider {
 }
 
 const THIS_CONTROLLER: DirectoryServer = { address: '127.0.0.1', port: LDAP_PORT };
+const OPERATION_MASTER_ROLES: readonly FsmoRole[] = ['SchemaMaster', 'DomainNamingMaster', 'PDCEmulator', 'RIDMaster', 'InfrastructureMaster'];
 const NO_DEFAULT_SERVER = 'Unable to find a default server with Active Directory Web Services running.';
 
 // ── AD DS adapter (Server Manager — WindowsServer only, gated on AD-Domain-Services) ──
@@ -727,7 +733,7 @@ class WindowsAdAdapter implements IAdProvider {
   installDomainController(
     domainName: string, netbiosName: string | undefined, sourceDcAddress: string,
     credentialUser: string, credentialPassword: string, safeModeAdminPassword: string,
-    opts?: { installDns?: boolean; siteName?: string },
+    opts?: { installDns?: boolean; siteName?: string; globalCatalog?: boolean },
   ): AdOpResult {
     this.requireRole('Install-ADDSDomainController');
     const denied = this.requireAdmin('Install-ADDSDomainController');
@@ -739,18 +745,73 @@ class WindowsAdAdapter implements IAdProvider {
     return server.installADDSDomainController(domainName, netbiosName, sourceDcAddress, credentialUser, credentialPassword, safeModeAdminPassword, opts);
   }
 
-  listDomainControllers(): AdComputerInfo[] {
+  listDomainControllers(): AdDomainControllerInfo[] {
     const store = this.requireStore('Get-ADDomainController');
     const selfName = this.servedRemotely ? '' : this.pc.getHostname().toLowerCase();
-    const selfIface = this.pc.getInterfaces().find(p => p.getIPAddress() !== null);
-    const selfIp = selfIface?.getIPAddress()?.toString() ?? null;
+    const selfIp = this.pc.getInterfaces().find(p => p.getIPAddress() !== null)?.getIPAddress()?.toString() ?? null;
+    const forestRoot = store.getConfigurationNamingContext().split(',').slice(1).map((rdn) => rdn.slice(3)).join('.');
+    const roleHolders = OPERATION_MASTER_ROLES.map((role) => ({ role, holder: this.roleHolder(store, role).toLowerCase() }));
     return store.listDomainControllers().map(c => {
-      // The local DC's own address is always known directly; every other
-      // DC's is read from its recorded site assignment (`ipForDc` —
-      // DNS isn't replicated between DCs here, see forest/sites.ts header).
       const ip = c.name.toLowerCase() === selfName ? selfIp : store.ipForDc(c.name);
       const site = store.siteForDc(c.name) ?? (ip ? store.siteForIp(ip) : null);
-      return { name: c.name, dn: c.dn, enabled: c.enabled, servicePrincipalNames: c.servicePrincipalNames, site, ipv4Address: ip };
+      const agent = store.agentFacts(c.name);
+      return {
+        name: c.name, dn: c.dn, enabled: c.enabled, servicePrincipalNames: c.servicePrincipalNames, site, ipv4Address: ip,
+        domain: store.dnsName, forest: forestRoot, hostName: this.fqdn(c.name, store.dnsName), defaultPartition: store.getDomainDn(),
+        invocationId: agent.invocationId === undefined ? null : invocationGuid(agent.invocationId),
+        isGlobalCatalog: isGlobalCatalog(agent.options ?? 0),
+        ntdsSettingsObjectDn: ntdsSettingsDn(store, c.name), serverObjectDn: serverObjectDn(store, c.name), serverObjectGuid: serverObjectGuid(store, c.name),
+        operatingSystem: agent.operatingSystem ?? null, operatingSystemVersion: agent.operatingSystemVersion ?? null,
+        operationMasterRoles: roleHolders.filter(({ holder }) => holder === c.name.toLowerCase()).map(({ role }) => role),
+        partitions: [...(agent.namingContexts ?? directoryNamingContexts(store, false))],
+      };
+    });
+  }
+
+  private roleHolder(store: DirectoryStore, role: FsmoRole): string {
+    const remote = this.session?.remote ?? null;
+    return remote !== null && (role === 'SchemaMaster' || role === 'DomainNamingMaster') ? remote.forestRoleHolder(role) : operationMasterRoleHolder(store, role);
+  }
+
+  answeringDomainController(): string {
+    return this.session?.remote?.answeringServer ?? this.pc.getHostname();
+  }
+
+  replicationLinksOf(targets: readonly string[], scope: AdReplicationScope, direction: ReplicationDirection): AdReplicationReport[] {
+    const store = this.requireStore('Get-ADReplicationPartnerMetadata');
+    return this.controllersInScope(store, targets, scope).map(({ target, controller }) => {
+      const status = controller === null ? null : this.pc.replicationStatusOf(store, controller);
+      if (controller === null || status === null) return { target, links: null };
+      const links = replicationLinks({ store, controller, log: status.log, direction });
+      return {
+        target,
+        links: links.filter((link) => link.lastAttempt !== null).map((link) => ({
+          server: status.fqdn, partitions: [...status.namingContexts],
+          partner: ntdsSettingsDn(store, link.partner), partnerAddress: dsaDnsAlias(store, link.partner), partnerGuid: link.partnerGuid,
+          partnerInvocationId: link.partnerInvocationId === null ? null : invocationGuid(link.partnerInvocationId),
+          lastAttemptMs: (link.lastAttempt?.timestamp ?? 0) * 1000, lastResult: link.lastAttempt?.status ?? 0,
+          lastSuccessMs: link.lastSuccess === null ? null : link.lastSuccess.timestamp * 1000,
+          firstFailureMs: link.firstFailure === null ? null : link.firstFailure.timestamp * 1000,
+          consecutiveFailures: link.consecutiveFailures,
+          lastChangeUsn: link.partnerInvocationId === null ? 0
+            : status.outboundVector.find(([invocationId]) => invocationId === link.partnerInvocationId)?.[1] ?? 0,
+        })),
+      };
+    });
+  }
+
+  private controllersInScope(store: DirectoryStore, targets: readonly string[], scope: AdReplicationScope): Array<{ target: string; controller: string | null }> {
+    const controllers = store.listDomainControllers().map((dc) => dc.name);
+    const lastLabel = (name: string): string => name.split('.')[0].toLowerCase();
+    const wanted = targets.length > 0 ? targets : [scope === 'server' ? this.answeringDomainController() : '*'];
+    return wanted.flatMap((target) => {
+      if (target === '*') return controllers.map((controller) => ({ target: controller, controller }));
+      if (scope === 'server') return [{ target, controller: controllers.find((name) => name.toLowerCase() === lastLabel(target)) ?? null }];
+      if (scope === 'site') {
+        return store.getSite(target) === null ? [{ target, controller: null }]
+          : controllers.filter((name) => store.siteForDc(name)?.toLowerCase() === target.toLowerCase()).map((controller) => ({ target: controller, controller }));
+      }
+      return controllers.map((controller) => ({ target: controller, controller }));
     });
   }
 
@@ -909,28 +970,6 @@ class WindowsAdAdapter implements IAdProvider {
     const denied = this.requireAdmin('Add-ADComputerServiceAccount');
     if (denied) return denied;
     return store.addComputerServiceAccount(store.resolveIdentity(computerIdentity).replace(/\$$/, ''), store.resolveIdentity(serviceAccountIdentity));
-  }
-
-  listReplicationFailures(): AdReplicationFailureInfo[] {
-    const store = this.requireStore('Get-ADReplicationFailure');
-    const server = this.pc as WindowsServer;
-    const selfFqdn = `${server.getHostname()}.${store.dnsName}`;
-    const byPartner = new Map<string, { first: number; count: number; lastError: string }>();
-    for (const e of server.getReplicationSignals().log.get()) {
-      if (e.ok) continue;
-      const err = e.error ?? 'unspecified replication error';
-      const existing = byPartner.get(e.partnerAddress);
-      if (existing) { existing.count += 1; existing.lastError = err; }
-      else byPartner.set(e.partnerAddress, { first: e.timestamp, count: 1, lastError: err });
-    }
-    return [...byPartner.entries()].map(([partner, info]) => ({
-      server: selfFqdn,
-      partner,
-      firstFailureTime: new Date(info.first * 1000).toUTCString(),
-      failureCount: info.count,
-      lastError: info.lastError,
-      failureType: 'LinkFailure',
-    }));
   }
 
   removeDomainController(name: string): AdOpResult {
@@ -1296,12 +1335,12 @@ class WindowsAdAdapter implements IAdProvider {
     const store = this.requireStore('Get-ADForest');
     const remote = this.session?.remote ?? null;
     const forest = remote === null ? getForestForDomain(store.dnsName) : null;
-    const roles = remote === null ? forest?.getFsmoRoles() : {
+    const roles = remote === null ? store.forestFsmoRoles() : {
       schemaMaster: remote.forestRoleHolder('SchemaMaster'), domainNamingMaster: remote.forestRoleHolder('DomainNamingMaster'),
     };
     return {
       functionalLevel: store.forestMode(), domains: (forest?.listDomains() ?? store.forestDomains()).map(d => ({ ...d })),
-      schemaMaster: this.fqdn(roles?.schemaMaster ?? '', store.dnsName), domainNamingMaster: this.fqdn(roles?.domainNamingMaster ?? '', store.dnsName),
+      schemaMaster: this.fqdn(roles.schemaMaster, store.dnsName), domainNamingMaster: this.fqdn(roles.domainNamingMaster, store.dnsName),
     };
   }
 
@@ -1319,11 +1358,14 @@ class WindowsAdAdapter implements IAdProvider {
     const store = this.requireStore('Move-ADDirectoryServerOperationMasterRole');
     const denied = this.requireAdmin('Move-ADDirectoryServerOperationMasterRole');
     if (denied) return denied;
-    if (!this.servedRemotely) return (this.pc as WindowsServer).moveOperationMasterRole(targetHostname, roles, force);
+    const isOwnServer = targetHostname.split('.')[0].toLowerCase() === this.pc.getHostname().toLowerCase();
+    if (!this.servedRemotely && isOwnServer) return (this.pc as WindowsServer).moveOperationMasterRole(targetHostname, roles, force);
     const wanted = roles.map((role) => ({ role, named: fsmoRoleNamed(role) }));
     const unknown = wanted.find(({ named }) => named === null);
     if (unknown !== undefined) return { ok: false, message: `"${unknown.role}" is not a valid operation master role.` };
-    const holder = this.directoryServer(this.fqdn(targetHostname.split('.')[0], store.dnsName));
+    const controller = targetHostname.split('.')[0];
+    const recorded = this.servedRemotely ? null : store.ipForDc(controller);
+    const holder = recorded === null ? this.directoryServer(this.fqdn(controller, store.dnsName)) : { address: recorded, port: LDAP_PORT };
     if (holder === null) return { ok: false, message: UNREACHABLE };
     return this.connected(holder, target, (remote) => {
       for (const { named } of wanted) if (named !== null) remote.takeRole(named, force);
@@ -3148,9 +3190,7 @@ class WindowsComputerAdapter implements IComputerProvider {
   private device(): JoinableDevice { return this.pc as unknown as JoinableDevice; }
 
   join(domainName: string, credential: { username: string; password: string }, server?: string, opts?: { ouPath?: string; newName?: string }): AdOpResult {
-    const dcAddress = server
-      ?? this.pc.locateDomainControllerFor(domainName).located?.address.toString()
-      ?? this.pc.resolveHostnameSync(domainName)?.toString();
+    const dcAddress = server ?? this.pc.domainControllerToJoin(domainName);
     if (!dcAddress) {
       return { ok: false, message: `Computer '${this.pc.getHostname()}' failed to join domain '${domainName}': The specified domain either does not exist or could not be contacted.` };
     }
@@ -3166,7 +3206,7 @@ class WindowsComputerAdapter implements IComputerProvider {
   }
 
   discoverDomainController(): { hostName: string } | null {
-    const membership = this.device().getDomainMembership();
+    const membership = this.pc.servedDomainMembership();
     if (!membership) return null;
     const hostname = discoverDc(this.pc.getTcpStack(), membership.dcAddress, membership.dnsName)?.hostname ?? null;
     return hostname ? { hostName: `${hostname}.${membership.dnsName}` } : null;
@@ -3177,7 +3217,7 @@ class WindowsComputerAdapter implements IComputerProvider {
   }
 
   installServiceAccount(identity: string): AdOpResult {
-    const membership = this.device().getDomainMembership();
+    const membership = this.pc.servedDomainMembership();
     if (!membership) return { ok: false, message: 'Install-ADServiceAccount : The server is not joined to a domain.' };
     const conn = dialLdap(this.pc.getTcpStack(), membership.dcAddress);
     if (!conn.ok || !conn.client) return { ok: false, message: 'Install-ADServiceAccount : Unable to contact a domain controller.' };

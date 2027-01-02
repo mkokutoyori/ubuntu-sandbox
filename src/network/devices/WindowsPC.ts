@@ -208,7 +208,7 @@ import type { NetbiosName } from '@/network/netbios/NetbiosNamePacket';
 import {
   NETBIOS_NAME_PORT, NetbiosNameService, SUFFIX_DOMAIN_CONTROLLERS, SUFFIX_FILE_SERVER, SUFFIX_WORKSTATION, type NetbiosInterface,
 } from '@/network/netbios/NetbiosNameService';
-import type { DirectoryStore, DomainFsmoRole } from './windows/server/ad/DirectoryStore';
+import type { DirectoryStore, FsmoRole } from './windows/server/ad/DirectoryStore';
 import { ENDPOINT_MAPPER_PORT, serveEndpointMapper } from '../dcerpc/EndpointMapper';
 import { serveRpcInterfaces } from '../dcerpc/RpcServer';
 import { LSASS_IMAGE, LSASS_RPC_PORT, systemRpcServers, WindowsRpcServers } from './windows/WindowsRpcServers';
@@ -284,9 +284,10 @@ import { DirectoryWriteAudit } from './windows/server/ad/ldap/DirectoryWriteAudi
 import { selfSignedLdapCert } from './windows/server/ad/ldap/ldapStartTls';
 import { dialLdap } from './windows/server/ad/ldap/LdapClient';
 import { parseFilter as parseLdapFilter } from './windows/server/ad/ldap/LdapFilterString';
+import { LDAP_PORT } from '@/network/ldap/openldap/ldapUrl';
 import { getForestForDomain } from './windows/server/ad/forest/Forest';
 import { rankOfDomainMode, rankOfForestMode } from './windows/server/ad/adFunctionalLevels';
-import { performDirectoryOperation } from './windows/server/ad/ldap/directoryOperations';
+import { operationMasterRoleHolder, performDirectoryOperation } from './windows/server/ad/ldap/directoryOperations';
 import { verifyApReq } from '@/network/kerberos/ApReqVerifier';
 import { KdcSessionHandler } from '@/network/kerberos/KdcSession';
 import { dialKdc, buildApReq } from '@/network/kerberos/KerberosClient';
@@ -296,12 +297,12 @@ import { KerberosTicketCache, type CachedTicket } from '@/network/kerberos/Kerbe
 import { KerberosSignalStore } from '@/network/kerberos/observables';
 import { KerberosSignalRefreshActor } from '@/network/kerberos/actors/KerberosSignalRefreshActor';
 import {
-  ReplicationServerHandler, DIRECTORY_REPLICATION_INTERFACE, pullReplication, notifySyncNow, queryRemoteReplicationStatus, triggerRemotePull, setRemoteOption,
+  ReplicationServerHandler, DIRECTORY_REPLICATION_INTERFACE, pullReplication, queryRemoteReplicationStatus, triggerRemotePull, setRemoteOption, notifySyncNow,
   type ReplicationPullResult, type ReplicationLogEntry,
 } from './windows/server/ad/replication/ReplicationSession';
 import { encodeHighWatermarkVector } from './windows/server/ad/replication/HighWatermarkVector';
 import { parseDN } from './windows/server/ad/ldap/LdapDN';
-import { NTDS_OPTION_NAMES, type NtdsOption } from './windows/WinRepadmin';
+import { NTDS_OPTION_NAMES, ntdsOptionBits, type NtdsOption } from './windows/WinRepadmin';
 import { ReplicationSignalStore } from './windows/server/ad/replication/observables';
 import { ReplicationSignalRefreshActor } from './windows/server/ad/replication/actors/ReplicationSignalRefreshActor';
 import { AdcsSignalStore } from './windows/server/adcs/observables';
@@ -361,7 +362,9 @@ import { discoverDc, readClientSiteName } from './windows/domain/DcHostnameDisco
 import { directoryOfController, type DomainDirectory } from './windows/domain/DomainAccountQueries';
 import { listDomainControllers, openMemberDirectory, readDomainAccount } from './windows/domain/MemberDirectoryQueries';
 import { locateDomainController, type DnsRecordLookup } from './windows/domain/DcLocator';
-import { cmdRepadmin, type RepadminContext } from './windows/WinRepadmin';
+import { cmdRepadmin, type DirectoryReplicationStatus, type RepadminContext } from './windows/WinRepadmin';
+import type { EntryReplMeta } from './windows/server/ad/ldap/DirectoryTree';
+import { directoryNamingContexts } from './windows/server/ad/replication/ReplicationNeighbors';
 import { cmdDnscmd } from './windows/WinDnscmd';
 import { cmdCertreq, type CertReqContext } from './windows/WinCertReq';
 import { formatDotNetDate } from '@/powershell/runtime/dotnetDateFormat';
@@ -1121,7 +1124,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         resolvePath: (path) => fs.normalizePath(path, cwd),
         readFile: (path) => { const read = fs.readFile(path); return read.ok ? (read.content ?? '') : null; },
         writeFile: (path, content) => fs.createFile(path, content).ok,
+        appendFile: (path, content) => fs.appendFile(path, content).ok,
       },
+      localDateTime: () => WinSys.longDateTime(this.identity.timezone),
     }, args);
   }
 
@@ -1819,8 +1824,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private siteSubnets: string[] = [];
 
   private refreshSiteSubnets(): void {
-    const membership = this.domainMembership;
-    if (membership === null || this.getDirectoryStore()) return;
+    const membership = this.getDirectoryStore() ? null : this.servedDomainMembership();
+    if (membership === null) return;
     const conn = dialLdap(this.getTcpStack(), membership.dcAddress);
     if (!conn.ok || !conn.client) return;
     if (conn.client.bind(`${this.getHostname()}$`, membership.machineSecret).ok) {
@@ -2042,15 +2047,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       () => this.getReplicationSignals().log.get(),
       () => this.ntdsOptions.has('DISABLE_OUTBOUND_REPL'),
       (sourceIp) => this.replicateFrom(sourceIp),
-      (dn) => {
-        try { return store.getTree().getByDn(parseDN(dn))?.replMeta ?? null; } catch { return null; }
-      },
+      (dn) => this.replicationStampOf(store, dn),
       (option, enabled) => {
         if (!NTDS_OPTION_NAMES.includes(option as NtdsOption)) return false;
-        if (enabled) this.ntdsOptions.add(option as NtdsOption); else this.ntdsOptions.delete(option as NtdsOption);
+        this.setNtdsOption(store, option as NtdsOption, enabled);
         return true;
       },
       () => [...this.ntdsOptions],
+      () => this.heldNamingContexts(store),
     ).register(socket);
   }
 
@@ -2345,14 +2349,61 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return result;
   }
 
+  protected informFormerRoleHolder(holder: string): void {
+    const store = this.getDirectoryStore();
+    if (store === null || holder === '' || holder.toLowerCase() === this.getHostname().toLowerCase()) return;
+    const address = this.addressOfController(store, holder);
+    if (address !== null) notifySyncNow(this.getTcpStack(), address);
+  }
+
+  private reachesForestRoot(store: DirectoryStore, holder: string): boolean {
+    const root = getForestForDomain(store.dnsName)?.getRootDomain();
+    const address = root ? this.resolveHostnameSync(`${holder}.${root.dnsName}`) : null;
+    return address !== null && queryRemoteReplicationStatus(this.getTcpStack(), address.toString()) !== null;
+  }
+
+  private replicationStampOf(store: DirectoryStore, dn: string): EntryReplMeta | null {
+    try { return store.getTree().getByDn(parseDN(dn))?.replMeta ?? null; } catch { return null; }
+  }
+
+  private heldNamingContexts(store: DirectoryStore): string[] {
+    return directoryNamingContexts(store, this.getDnsServerRole()?.getZone(store.dnsName) != null);
+  }
+
+  private controllerAddressNamed(store: DirectoryStore, name: string): string | null {
+    const controller = name.toLowerCase().endsWith(`.${store.dnsName.toLowerCase()}`) ? name.slice(0, -store.dnsName.length - 1) : name;
+    return store.ipForDc(controller) ?? this.resolveHostnameSync(name)?.toString() ?? null;
+  }
+
+  replicationStatusOf(store: DirectoryStore, name: string, objectDn?: string): DirectoryReplicationStatus | null {
+    const fqdn = `${this.hostname}.${store.dnsName}`;
+    if ([fqdn, this.hostname, 'localhost'].some((own) => own.toLowerCase() === name.toLowerCase())) {
+      return {
+        fqdn, hostname: this.hostname, invocationId: store.getInvocationId(), log: this.getReplicationSignals().log.get(),
+        outboundVector: encodeHighWatermarkVector(store.getOutboundHighWatermark()), namingContexts: this.heldNamingContexts(store),
+        options: [...this.ntdsOptions], objectMeta: objectDn === undefined ? undefined : this.replicationStampOf(store, objectDn),
+      };
+    }
+    const address = this.controllerAddressNamed(store, name);
+    if (address === null) return null;
+    const started = simulationNowMs();
+    const answer = queryRemoteReplicationStatus(this.getTcpStack(), address, objectDn);
+    return answer && {
+      fqdn: answer.fqdn, hostname: answer.fqdn.split('.')[0], invocationId: answer.invocationId, log: answer.log,
+      outboundVector: answer.outboundVector, namingContexts: answer.namingContexts ?? directoryNamingContexts(store, false),
+      options: answer.options ?? [], objectMeta: answer.objectMeta, latencyMs: simulationNowMs() - started,
+    };
+  }
+
   protected addressOfController(store: DirectoryStore, name: string): string | null {
     return store.ipForDc(name) ?? this.resolveHostnameSync(`${name}.${store.dnsName}`)?.toString() ?? null;
   }
 
-  protected pullFromRoleHolder(role: DomainFsmoRole): boolean {
+  protected pullFromRoleHolder(role: FsmoRole): boolean {
     const store = this.getDirectoryStore();
-    const holder = store?.getDomainFsmoRoleOwner(role) ?? '';
+    const holder = store === null ? '' : operationMasterRoleHolder(store, role);
     if (store === null || holder === '' || holder.toLowerCase() === this.getHostname().toLowerCase()) return true;
+    if (!store.listDomainControllers().some((dc) => dc.name.toLowerCase() === holder.toLowerCase())) return this.reachesForestRoot(store, holder);
     const address = this.addressOfController(store, holder);
     return address !== null && this.replicateFrom(address).ok;
   }
@@ -2370,10 +2421,23 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       const mask = port.getSubnetMask();
       return own !== null && mask !== null && own.isInSameSubnet(address, mask);
     });
-    const anyDc = locateDomainController(dns, domainName, null, onLink);
+    const answers = (address: IPAddress): boolean => this.probeTcpReachable(address.toString(), LDAP_PORT);
+    const anyDc = locateDomainController(dns, domainName, null, onLink, answers);
     if (!anyDc) return { located: null, clientSite: null };
     const clientSite = readClientSiteName(this.getTcpStack(), anyDc.address.toString());
-    return { located: clientSite === null ? anyDc : (locateDomainController(dns, domainName, clientSite, onLink) ?? anyDc), clientSite };
+    return { located: clientSite === null ? anyDc : (locateDomainController(dns, domainName, clientSite, onLink, answers) ?? anyDc), clientSite };
+  }
+
+  domainControllerToJoin(domain: string): string {
+    return (this.locateDomainControllerFor(domain).located?.address ?? this.resolveHostnameSync(domain))?.toString() ?? '';
+  }
+
+  servedDomainMembership(): DomainMembership | null {
+    const membership = this.domainMembership;
+    if (membership === null || this.probeTcpReachable(membership.dcAddress, LDAP_PORT)) return membership;
+    const { located } = this.locateDomainControllerFor(membership.dnsName);
+    if (located !== null) this.domainMembership = { ...membership, dcAddress: located.address.toString() };
+    return this.domainMembership;
   }
 
   private locateDomainControllerBySite(): { hostname: string; address: string; site: string | null; clientSite: string | null } | null {
@@ -2395,12 +2459,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         controllers: store.listDomainControllers().map((dc) => ({ hostname: dc.name, site: store.siteForDc(dc.name), pdc: dc.name.toLowerCase() === pdc.toLowerCase() })),
       };
     }
-    if (!this.domainMembership) return null;
-    const listed = listDomainControllers(this.getTcpStack(), { computerName: this.getHostname(), membership: this.domainMembership });
+    const served = this.servedDomainMembership();
+    if (!served) return null;
+    const listed = listDomainControllers(this.getTcpStack(), { computerName: this.getHostname(), membership: served });
     if (!listed) return null;
-    const located = discoverDc(this.getTcpStack(), this.domainMembership.dcAddress, this.domainMembership.dnsName);
+    const located = discoverDc(this.getTcpStack(), served.dcAddress, served.dnsName);
     return {
-      dnsName: this.domainMembership.dnsName, source: located?.hostname ?? this.domainMembership.dcAddress,
+      dnsName: served.dnsName, source: located?.hostname ?? served.dcAddress,
       controllers: listed.map((dc) => ({ ...dc, pdc: false })),
     };
   }
@@ -2439,6 +2504,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
             },
           },
     );
+  }
+
+  private setNtdsOption(store: DirectoryStore, option: NtdsOption, enabled: boolean): void {
+    if (enabled) this.ntdsOptions.add(option); else this.ntdsOptions.delete(option);
+    store.recordAgentOptions(this.getHostname(), ntdsOptionBits(this.ntdsOptions));
   }
 
   getNtdsOptions(): NtdsOption[] { return [...this.ntdsOptions]; }
@@ -2818,10 +2888,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private lookedUpDomainSession(sam: string): DomainSession | null {
-    if (this.domainMembership === null || this.getDirectoryStore() !== null) return null;
+    const membership = this.getDirectoryStore() === null ? this.servedDomainMembership() : null;
+    if (membership === null) return null;
     this.authenticatedSession = lookupDomainSession(
-      this.getTcpStack(), this.domainMembership,
-      { user: `${this.getHostname()}$`, password: this.domainMembership.machineSecret }, sam);
+      this.getTcpStack(), membership,
+      { user: `${this.getHostname()}$`, password: membership.machineSecret }, sam);
     return this.authenticatedSession;
   }
 
@@ -2996,7 +3067,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (cached !== undefined) return cached;
     const tgt = this.kerberosTicketCache.getTgt();
     if (!tgt || !this.domainMembership) return null;
-    const conn = dialKdc(this.getTcpStack(), this.domainMembership.dcAddress);
+    const conn = dialKdc(this.getTcpStack(), (this.servedDomainMembership() ?? this.domainMembership).dcAddress);
     if (!conn.ok || !conn.client) return null;
     const tgs = conn.client.tgsExchange(tgt.ticket, tgt.sessionKey, cname, realm, serviceName, realm, KDC_OPT_FORWARDABLE | KDC_OPT_RENEWABLE);
     if (!tgs.ok || !tgs.ticket || !tgs.sessionKey || !tgs.encKdcRepPart) return null;
@@ -3132,10 +3203,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * matching real Windows' single boolean result.
    */
   testSecureChannel(): boolean {
-    if (!this.domainMembership) return false;
-    const conn = dialLdap(this.getTcpStack(), this.domainMembership.dcAddress);
+    const served = this.servedDomainMembership();
+    if (!served) return false;
+    const conn = dialLdap(this.getTcpStack(), served.dcAddress);
     if (!conn.ok || !conn.client) return false;
-    const bind = conn.client.bind(`${this.getHostname()}$`, this.domainMembership.machineSecret);
+    const bind = conn.client.bind(`${this.getHostname()}$`, served.machineSecret);
     conn.client.unbind();
     return bind.ok;
   }
@@ -3152,7 +3224,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (!this.domainMembership) return { ok: false, message: 'The computer is not joined to a domain.' };
     const newSecret = randomSecret();
     const result = resetComputerSecretOverWire(
-      this.getTcpStack(), dcAddressOverride || this.domainMembership.dcAddress, this.domainMembership.dnsName,
+      this.getTcpStack(), dcAddressOverride || this.servedDomainMembership()?.dcAddress || this.domainMembership.dcAddress, this.domainMembership.dnsName,
       this.getHostname(), newSecret, credentialUser, credentialPassword,
     );
     if (!result.ok) return result;
@@ -3170,7 +3242,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   removeFromDomain(credentialUser: string, credentialPassword: string): { ok: boolean; message: string } {
     if (!this.domainMembership) return { ok: false, message: 'The computer is not joined to a domain.' };
     const result = removeComputerAccountOverWire(
-      this.getTcpStack(), this.domainMembership.dcAddress, this.domainMembership.dnsName,
+      this.getTcpStack(), (this.servedDomainMembership() ?? this.domainMembership).dcAddress, this.domainMembership.dnsName,
       this.getHostname(), credentialUser, credentialPassword,
     );
     if (!result.ok) return result;
@@ -3202,7 +3274,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
     const oldName = this.getHostname();
     const result = renameComputerAccountOverWire(
-      this.getTcpStack(), this.domainMembership.dcAddress, this.domainMembership.dnsName,
+      this.getTcpStack(), (this.servedDomainMembership() ?? this.domainMembership).dcAddress, this.domainMembership.dnsName,
       oldName, newName, credential.username, credential.password,
     );
     if (!result.ok) return result;
@@ -3217,7 +3289,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
     const parsed = parseDomainQualifiedUser(rawUser, this.domainMembership);
     if (!parsed) return { ok: false, message: 'The user name or password is incorrect.' };
-    const result = logonDomainUser(this.getTcpStack(), this.domainMembership, parsed.sam, password);
+    const result = logonDomainUser(this.getTcpStack(), this.servedDomainMembership() ?? this.domainMembership, parsed.sam, password);
     if (!result.ok) return { ok: false, message: result.message };
     this.setCurrentUser(parsed.sam);
     this.domainSession = result.session ?? null;
@@ -3241,7 +3313,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private requestKerberosTgt(cache: KerberosTicketCache, sam: string, password: string): void {
     if (!this.domainMembership) return;
-    const conn = dialKdc(this.getTcpStack(), this.domainMembership.dcAddress);
+    const conn = dialKdc(this.getTcpStack(), (this.servedDomainMembership() ?? this.domainMembership).dcAddress);
     if (!conn.ok || !conn.client) return;
     const realm = this.domainMembership.dnsName.toUpperCase();
     const result = conn.client.asExchange(sam, password, realm);
@@ -3282,7 +3354,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (!this.domainMembership) return null;
     const parsed = parseDomainQualifiedUser(rawUser, this.domainMembership);
     if (!parsed) return null;
-    const result = logonDomainUser(this.getTcpStack(), this.domainMembership, parsed.sam, password);
+    const result = logonDomainUser(this.getTcpStack(), this.servedDomainMembership() ?? this.domainMembership, parsed.sam, password);
     if (!result.ok) return { ok: false, sam: parsed.sam, groups: [], ...(result.cause ? { cause: result.cause } : {}) };
     this.authenticatedSession = result.session ?? null;
     return { ok: true, sam: parsed.sam, groups: result.session?.groups ?? [] };
@@ -3842,7 +3914,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         filteredGpos: rsop.filteredGpos, filteredUserGpos: rsop.filteredUserGpos, computerIdentity,
       };
     } else {
-      const result = pullGroupPolicy(this.getTcpStack(), this.domainMembership, this.getHostname(), {
+      const result = pullGroupPolicy(this.getTcpStack(), this.servedDomainMembership()!, this.getHostname(), {
         userSam, user: this.userPolicyAudience(), wmi: this.wmiHost(),
       });
       if (!result.ok) {
@@ -3894,7 +3966,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return processLapsPolicy({
       computerName: this.getHostname(),
       tcpStack: () => this.getTcpStack(),
-      membership: () => this.domainMembership,
+      membership: () => this.servedDomainMembership(),
       policyValues: () => this.registry.getItemPropertyValues(LAPS_POLICY_KEY),
       managedAccount: configured => this.userMgr.managedAdministrator(configured),
       storeManagedPassword: (account, password) => this.userMgr.setManagedPassword(account, password),
@@ -4081,6 +4153,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const secret = this.userMgr.getSavedCredential(named)
       ?? this.userMgr.getSavedCredential(bare)
       ?? (this.activeDomainSession()?.sam.toLowerCase() === bare.toLowerCase() ? this.domainLogonSecret : null)
+      ?? this.getDirectoryStore()?.getUserSecret(bare)
       ?? this.userMgr.getLogonSecret(bare)
       ?? '';
     return { account: named, secret };
@@ -5995,7 +6068,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         return result.output;
       }
       case 'nltest':  return cmdNltest({
-        domainMembership: this.domainMembership,
+        domainMembership: this.servedDomainMembership(),
         probeDc: (address) => this.probeTcpReachable(address, 389),
         discoverDc: (address, dnsName) => discoverDc(this.getTcpStack(), address, dnsName),
         locateDc: () => this.locateDomainControllerBySite(),
@@ -6019,66 +6092,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'repadmin': {
         const store = this.getDirectoryStore();
         if (!store) return "'repadmin' requires this computer to be a domain controller.";
-        const resolveNameToIp = (name: string): string | null => this.resolveHostnameSync(name)?.toString() ?? null;
         const ctx: RepadminContext = {
           hostname: this.hostname,
           fqdn: `${this.hostname}.${store.dnsName}`,
-          domainDn: store.getDomainDn(),
-          invocationId: store.getInvocationId(),
-          log: this.getReplicationSignals().log.get(),
-          outboundVector: encodeHighWatermarkVector(store.getOutboundHighWatermark()),
-          knownDcFqdns: store.listDomainControllers()
-            .filter(c => c.name.toLowerCase() !== this.hostname.toLowerCase())
-            .map(c => `${c.name}.${store.dnsName}`),
-          // `dcForIp` (recorded at site-assignment time) is tried before
-          // the hosts-file reverse lookup — DNS isn't replicated between
-          // DCs here, so a partner's name is otherwise unresolvable
-          // unless a hosts entry happens to exist (forest/sites.ts header).
-          resolveIpToName: (ip) => store.dcForIp(ip) ?? this.reverseLookupClient(ip),
-          // A DC's explicit site assignment (Move-ADDirectoryServer) takes
-          // precedence over the subnet-derived guess — matching real AD's
-          // own reason that cmdlet exists (forest/sites.ts header).
-          // `dcForIp` looks the partner up by its recorded address rather
-          // than DNS (unreliable cross-DC here — same header).
-          resolveIpToSite: (ip) => {
-            const dcName = store.dcForIp(ip);
-            const explicit = dcName ? store.siteForDc(dcName) : null;
-            return explicit ?? store.siteForIp(ip);
-          },
-          pullFrom: (ip) => this.replicateFrom(ip),
-          pushTo: (ip) => notifySyncNow(this.getTcpStack(), ip),
-          resolveNameToIp,
-          usnForInvocation: (invocationId) => store.highestKnownUsnFor(invocationId),
-          getObjectReplMeta: (dn) => {
-            try {
-              const entry = store.getTree().getByDn(parseDN(dn));
-              return entry?.replMeta ?? null;
-            } catch { return null; }
-          },
+          store,
+          timezone: this.identity.timezone,
           options: this.ntdsOptions,
-          setOption: (opt, enabled) => { if (enabled) this.ntdsOptions.add(opt); else this.ntdsOptions.delete(opt); },
+          statusOf: (name, objectDn) => this.replicationStatusOf(store, name, objectDn),
+          addressOf: (name) => this.controllerAddressNamed(store, name),
+          pullFrom: (ip) => this.replicateFrom(ip),
+          triggerPull: (destinationIp, sourceIp) => triggerRemotePull(this.getTcpStack(), destinationIp, sourceIp),
+          setOption: (opt, enabled) => this.setNtdsOption(store, opt, enabled),
           setRemoteOption: (targetIp, opt, enabled) => setRemoteOption(this.getTcpStack(), targetIp, opt, enabled),
-          triggerRemoteReplicate: (destIp, sourceIp) => triggerRemotePull(this.getTcpStack(), destIp, sourceIp),
-          resolveTarget: (name, objectDn) => {
-            const isSelf = name.toLowerCase() === ctx.fqdn.toLowerCase() || name.toLowerCase() === this.hostname.toLowerCase();
-            if (isSelf) {
-              return {
-                ok: true, fqdn: ctx.fqdn, hostname: this.hostname, invocationId: store.getInvocationId(),
-                log: this.getReplicationSignals().log.get(), outboundVector: encodeHighWatermarkVector(store.getOutboundHighWatermark()),
-                objectMeta: objectDn !== undefined ? ctx.getObjectReplMeta(objectDn) : undefined,
-              };
-            }
-            const targetIp = resolveNameToIp(name);
-            if (!targetIp) return { ok: false, error: `Unable to contact target: ${name}`, fqdn: '', hostname: '', invocationId: '', log: [], outboundVector: [] };
-            const start = simulationNowMs();
-            const remote = queryRemoteReplicationStatus(this.getTcpStack(), targetIp, objectDn);
-            const latencyMs = simulationNowMs() - start;
-            if (!remote) return { ok: false, error: `Unable to contact target: ${name}`, fqdn: '', hostname: '', invocationId: '', log: [], outboundVector: [] };
-            return {
-              ok: true, fqdn: remote.fqdn, hostname: remote.fqdn.split('.')[0], invocationId: remote.invocationId,
-              log: remote.log, outboundVector: remote.outboundVector, latencyMs, objectMeta: remote.objectMeta, options: remote.options,
-            };
-          },
         };
         return cmdRepadmin(ctx, args);
       }
@@ -7310,8 +7335,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private openDomainDirectory(): DomainDirectory | null {
     const store = this.getDirectoryStore();
     if (store !== null) return directoryOfController(store, this.getHostname());
-    if (this.domainMembership === null) return null;
-    return openMemberDirectory(this.getTcpStack(), { computerName: this.getHostname(), membership: this.domainMembership });
+    const membership = this.servedDomainMembership();
+    return membership === null ? null : openMemberDirectory(this.getTcpStack(), { computerName: this.getHostname(), membership });
   }
 
   announceGroupEnumeration(kind: 'user-groups' | 'group-members', target: string, processName: string): void {
@@ -8352,7 +8377,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       subjectName: (name) => store.resolveIdentity(name.slice(name.lastIndexOf('\\') + 1)),
       constructedAttributes: (entry, wanted) => store.constructedAttributes(entry, wanted),
       deletion: store.deletion,
-      operate: (subject, changes) => performDirectoryOperation(store, { hostName: this.getHostname(), pullFromHolder: (role) => this.pullFromRoleHolder(role) }, subject, changes),
+      operate: (subject, changes) => performDirectoryOperation(store, { hostName: this.getHostname(), pullFromHolder: (role) => this.pullFromRoleHolder(role), informFormerHolder: (holder) => this.informFormerRoleHolder(holder) }, subject, changes),
       functionalLevels: () => ({ domain: rankOfDomainMode(store.domainMode), forest: rankOfForestMode(store.forestMode()) }),
       readAccess: (subject, dn, attribute) => new LapsDirectory(store).accessResult(subject, dn, attribute, 'read'),
       writeAccess: new DirectoryWriteAccess({
@@ -8780,7 +8805,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const ownNetbiosName = store?.netbiosName ?? this.domainMembership?.netbiosName;
     if (ownNetbiosName && domainPart.toUpperCase() === ownNetbiosName.toUpperCase()) {
       if (store === null && this.domainMembership) {
-        const account = readDomainAccount(this.getTcpStack(), { computerName: this.getHostname(), membership: this.domainMembership }, sam);
+        const account = readDomainAccount(this.getTcpStack(), { computerName: this.getHostname(), membership: this.servedDomainMembership() ?? this.domainMembership }, sam);
         return account ? { name: sam, enabled: account.enabled } : undefined;
       }
       const u = store?.getUser(sam);
@@ -8805,7 +8830,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    */
   private crossRealmRunasCheck(targetRealm: string, sam: string): RunasUserLookup | undefined {
     if (!this.domainMembership) return undefined;
-    const kdcConn = dialKdc(this.getTcpStack(), this.domainMembership.dcAddress);
+    const kdcConn = dialKdc(this.getTcpStack(), (this.servedDomainMembership() ?? this.domainMembership).dcAddress);
     if (!kdcConn.ok || !kdcConn.client) return undefined;
     const ownSam = `${this.hostname}$`;
     const realm = this.domainMembership.dnsName.toUpperCase();
@@ -9122,7 +9147,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (!domain || !userD) {
       return 'NETDOM JOIN /Domain:<Domain> /UserD:<User> /PasswordD:<Password> [/Server:<DC>]';
     }
-    const dcAddress = server || this.resolveHostnameSync(domain)?.toString() || '';
+    const dcAddress = server || this.domainControllerToJoin(domain);
     if (!dcAddress) {
       return `The specified domain either does not exist or could not be contacted.\nThe command failed to complete successfully.`;
     }
@@ -9161,7 +9186,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (!machineName || !domain || !userD) {
       return 'NETDOM ADD <MachineName> /Domain:<Domain> /UserD:<User> /PasswordD:<Password> [/OU:<OUPath>] [/Server:<DC>]';
     }
-    const dcAddress = server || this.resolveHostnameSync(domain)?.toString() || '';
+    const dcAddress = server || this.domainControllerToJoin(domain);
     if (!dcAddress) {
       return `The specified domain either does not exist or could not be contacted.\nThe command failed to complete successfully.`;
     }
@@ -9562,7 +9587,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       const address = pdc && pdc !== this.getHostname() ? store.ipForDc(pdc) : null;
       return address ? { name: `${pdc}.${store.dnsName}`, address } : null;
     }
-    const membership = this.domainMembership;
+    const membership = this.servedDomainMembership();
     if (!membership) return null;
     const address = this.resolveHostnameSync(membership.dcAddress)?.toString() ?? null;
     return address ? { name: membership.dcAddress, address } : null;
@@ -9607,16 +9632,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private cmdNetdomQueryFsmo(): string {
     const store = this.getDirectoryStore();
     if (!store) return 'This computer is not a domain controller.\nThe command failed to complete successfully.';
-    const server_ = this as unknown as { getForest?: () => { getFsmoRoles(): { schemaMaster: string; domainNamingMaster: string } } | null };
-    const forest = server_.getForest?.();
     const fqdn = (short: string) => short ? `${short}.${store.dnsName}` : '';
-    const forestFsmo = forest?.getFsmoRoles() ?? { schemaMaster: '', domainNamingMaster: '' };
+    const forestFsmo = store.forestFsmoRoles();
     return [
-      `Schema owner          ${fqdn(forestFsmo.schemaMaster)}`,
-      `Domain role owner     ${fqdn(forestFsmo.domainNamingMaster)}`,
-      `PDC                   ${fqdn(store.getDomainFsmoRoleOwner('PDCEmulator'))}`,
-      `RID pool manager      ${fqdn(store.getDomainFsmoRoleOwner('RIDMaster'))}`,
-      `Infrastructure        ${fqdn(store.getDomainFsmoRoleOwner('InfrastructureMaster'))}`,
+      `Schema master               ${fqdn(forestFsmo.schemaMaster)}`,
+      `Domain naming master        ${fqdn(forestFsmo.domainNamingMaster)}`,
+      `PDC                         ${fqdn(store.getDomainFsmoRoleOwner('PDCEmulator'))}`,
+      `RID pool manager            ${fqdn(store.getDomainFsmoRoleOwner('RIDMaster'))}`,
+      `Infrastructure master       ${fqdn(store.getDomainFsmoRoleOwner('InfrastructureMaster'))}`,
       'The command completed successfully.',
     ].join('\n');
   }

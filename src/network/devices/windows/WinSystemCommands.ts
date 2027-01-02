@@ -352,6 +352,10 @@ export function slashedTimestamp(timezone = 'UTC', atMs = simulationNowMs()): st
   return `${local.year}/${two(local.month)}/${two(local.day)} ${two(local.hour)}:${two(local.minute)}:${two(local.second)}`;
 }
 
+export function dashedTimestamp(timezone = 'UTC', atMs = simulationNowMs()): string {
+  return slashedTimestamp(timezone, atMs).replace(/\//g, '-');
+}
+
 export function clockTimeWithCentiseconds(timezone = 'UTC', atMs = simulationNowMs()): string {
   const zone = TimeZone.parse(timezone) ?? TimeZone.of('UTC');
   const local = partsAt(zone, atMs);
