@@ -40,7 +40,7 @@ import {
 } from '@/network/devices/windows/PSCertificatePaths';
 import { certificateObject } from './CertificateObject';
 import type { AuditRule, DirEntry, FileAccessRule } from '@/powershell/providers/PSProviders';
-import { directoryNotFoundMessage, UnauthorizedAccessError, VirusInfectedError, unauthorizedAccessMessage } from '@/powershell/runtime/semantics/DotNetIoMessages';
+import { directoryNotFoundMessage, DotNetIoError, UnauthorizedAccessError, unauthorizedAccessMessage } from '@/powershell/runtime/semantics/DotNetIoMessages';
 
 function isRegistryPath(path: string): boolean {
   return /^(HKLM|HKCU|HKCR|HKU|HKCC):/i.test(path) || /^HKEY_/i.test(path);
@@ -189,6 +189,13 @@ function unlessDenied(ctx: CmdletContext, deniedId: string, act: () => PSValue):
   try {
     return act();
   } catch (error) {
+    if (error instanceof DotNetIoError) {
+      ctx.emitFailure({
+        message: error.message, exceptionType: 'System.IO.IOException', category: 'WriteError',
+        errorId: deniedId.replace('UnauthorizedAccessError', 'IOError'), target: error.path,
+      });
+      return null;
+    }
     if (!(error instanceof UnauthorizedAccessError)) throw error;
     ctx.emitFailure(unauthorizedAccess(error.path, deniedId));
     return null;
@@ -648,7 +655,7 @@ export class GetContentCmdlet implements ICmdlet {
       try { text += fs.readFile(target); }
       catch (error) {
         if (error instanceof UnauthorizedAccessError) ctx.emitFailure(unauthorizedAccess(error.path, 'GetContentReaderUnauthorizedAccessError'));
-        else if (error instanceof VirusInfectedError) ctx.emitError(`Get-Content: ${error.message}`);
+        else if (error instanceof DotNetIoError) ctx.emitError(`Get-Content: ${error.message}`);
         else missingPath(ctx, fs, target);
       }
     }

@@ -230,8 +230,8 @@ describe('Scénario 11 — sites AD et réplication inter-sites (Douala/Kribi)',
       dc1.replicateFrom('192.168.10.11');
 
       const out = await dc1.executeCmdCommand('repadmin /showrepl DC01.mandeng.lan');
-      expect(out).toMatch(/Kribi-Agence\\DC02/);
-      expect(out).toMatch(/inter-site/i);
+      expect(out).toMatch(/Kribi-Agence\\DC02 via RPC/);
+      expect(out).toMatch(/Douala-Siege\\DC01|Default-First-Site-Name\\DC01/);
       expect(out).toMatch(/was successful/i);
     });
 

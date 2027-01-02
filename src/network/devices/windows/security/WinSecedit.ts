@@ -5,12 +5,14 @@ import {
   appendTemplate, parseTemplate, privilegeRightsChanges, renderPrivilegeRights, renderStoredTemplate, renderSystemAccess, renderTemplate,
   systemAccessChanges, valuesNamedBy, type BuiltinAccountState, type SecurityTemplate,
 } from './SecurityTemplate';
+import { renderAnalysisLog, type AnalyzedConfiguration, type HoldersByRight } from './SecurityAnalysis';
 import { canonicalUserRightName, type UserRightsAssignment } from './UserRights';
 
 export interface SeceditFileIO {
   resolvePath(path: string): string;
   readFile(path: string): string | null;
   writeFile(path: string, content: string): boolean;
+  appendFile(path: string, content: string): boolean;
 }
 
 export interface SeceditContext {
@@ -19,14 +21,16 @@ export interface SeceditContext {
   readonly users: WindowsUserManager;
   readonly rights: UserRightsAssignment;
   readonly io: SeceditFileIO;
+  localDateTime(): string;
 }
 
-const COMPLETED = [
-  'The task has completed successfully.',
-  'See log %windir%\\security\\logs\\scesrv.log for detail info.',
-].join('\n');
+const DEFAULT_LOG = 'C:\\Windows\\security\\logs\\scesrv.log';
+const DEFAULT_LOG_AS_SHOWN = '%windir%\\security\\logs\\scesrv.log';
 
-const completed = (options: Map<string, string[]>): string => (options.has('quiet') ? '' : COMPLETED);
+const completed = (options: Map<string, string[]>, log = DEFAULT_LOG_AS_SHOWN): string => (options.has('quiet') ? '' : [
+  'The task has completed successfully.',
+  `See log ${log} for detail info.`,
+].join('\n'));
 
 const SYNTAX = [
   'secedit /analyze /db <database file name> [/cfg <configuration file name>] [/overwrite] [/log <log file name>] [/quiet]',
@@ -170,12 +174,34 @@ function configure(ctx: SeceditContext, options: Map<string, string[]>): string 
   return completed(options);
 }
 
+const holdersByRight = (entries: ReadonlyArray<readonly [string, readonly string[]]>): HoldersByRight => new Map(
+  entries.map(([right, holders]) => [right, new Set(holders)]),
+);
+
+function systemState(ctx: SeceditContext): AnalyzedConfiguration {
+  return { settings: parseTemplate(systemConfiguration(ctx)), rights: holdersByRight(ctx.rights.entries()) };
+}
+
+function analyze(ctx: SeceditContext, options: Map<string, string[]>): string {
+  if (!ctx.isAdmin) return WIN32_MESSAGES.get(5)!;
+  if (options.has('overwrite') && options.get('cfg')?.[0] === undefined) return SYNTAX;
+  const configuration = importedConfiguration(ctx, options);
+  if (typeof configuration === 'string') return configuration;
+  const requestedLog = options.get('log')?.[0];
+  const log = requestedLog === undefined ? DEFAULT_LOG : ctx.io.resolvePath(requestedLog);
+  const changes = privilegeRightsChanges(configuration, ctx.users, canonicalUserRightName);
+  const stored = { settings: configuration, rights: holdersByRight(changes.map(({ right, holders }) => [right, holders])) };
+  if (!ctx.io.appendFile(log, renderAnalysisLog(ctx.localDateTime(), stored, systemState(ctx)))) return WIN32_MESSAGES.get(3)!;
+  return completed(options, requestedLog === undefined ? undefined : log);
+}
+
 export function cmdSecedit(ctx: SeceditContext, args: readonly string[]): string {
   const verb = args[0]?.toLowerCase();
   const options = parseOptions(args.slice(1));
   if (verb === '/export') return exportTemplate(ctx, options);
   if (verb === '/configure') return configure(ctx, options);
   if (verb === '/import') return importTemplate(ctx, options);
+  if (verb === '/analyze') return analyze(ctx, options);
   if (verb === '/generaterollback') return generateRollback(ctx, options);
   return SYNTAX;
 }

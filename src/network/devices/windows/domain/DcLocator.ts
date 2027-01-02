@@ -23,15 +23,17 @@ export function siteLocatorRecordName(domain: string, site: string): string {
 
 export function locateDomainController(
   dns: DnsRecordLookup, domain: string, clientSite: string | null = null, isNearest: (address: IPAddress) => boolean = () => false,
+  answers: (address: IPAddress) => boolean = () => true,
 ): LocatedDomainController | null {
   const owners = clientSite === null ? [dcLocatorRecordName(domain)] : [siteLocatorRecordName(domain, clientSite), dcLocatorRecordName(domain)];
   for (const owner of owners) {
-    const answered = orderedSrvTargets(dns, owner).flatMap((hostname) => {
+    const published = orderedSrvTargets(dns, owner).flatMap((hostname) => {
       const address = firstAddressOf(dns, hostname);
       return address ? [{ address, hostname }] : [];
     });
-    const first = answered.find((dc) => isNearest(dc.address)) ?? answered[0];
-    if (first) return first;
+    const serving = [...published.filter((dc) => isNearest(dc.address)), ...published.filter((dc) => !isNearest(dc.address))]
+      .find((dc) => answers(dc.address));
+    if (serving) return serving;
   }
   return null;
 }

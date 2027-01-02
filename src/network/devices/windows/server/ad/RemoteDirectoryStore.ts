@@ -6,7 +6,7 @@ import { describesInSddl } from './gpoSecurity';
 import { descriptorOf, objectSecurityOf, type ObjectSecurity } from './objectSecurity';
 import type { DirectoryEntry } from './ldap/DirectoryTree';
 import { ROLE_HOLDER_UNREACHABLE } from './ldap/ldapDiagnostic';
-import { ENABLE_OPTIONAL_FEATURE, ROLE_OPERATIONS, isDomainRole, type FsmoRole } from './ldap/directoryOperations';
+import { ENABLE_OPTIONAL_FEATURE, ROLE_OPERATIONS, type FsmoRole } from './ldap/directoryOperations';
 import type { LdapClient } from './ldap/LdapClient';
 import { DirectoryWriteRefusal, RemoteDirectoryTree } from './ldap/RemoteDirectoryTree';
 import { formatDN, parseDN, type DistinguishedName } from './ldap/LdapDN';
@@ -39,7 +39,7 @@ export class RemoteDirectoryStore extends DirectoryStore {
       this.remote.operate(ROLE_OPERATIONS[role], '1');
     } catch (refusal) {
       const holderLost = refusal instanceof DirectoryWriteRefusal && refusal.message === ROLE_HOLDER_UNREACHABLE;
-      if (!force || !holderLost || !isDomainRole(role)) throw refusal;
+      if (!force || !holderLost) throw refusal;
       this.transferDomainFsmoRole(role, this.answeringServer);
     }
   }

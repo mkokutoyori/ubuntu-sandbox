@@ -381,10 +381,12 @@ export interface IAdProvider {
   installDomainController(
     domainName: string, netbiosName: string | undefined, sourceDcAddress: string,
     credentialUser: string, credentialPassword: string, safeModeAdminPassword: string,
-    opts?: { installDns?: boolean; siteName?: string },
+    opts?: { installDns?: boolean; siteName?: string; globalCatalog?: boolean },
   ): AdOpResult;
   /** `Get-ADDomainController` — every domain controller this DC currently knows about (itself, plus any replicated in). */
-  listDomainControllers(): AdComputerInfo[];
+  listDomainControllers(): AdDomainControllerInfo[];
+  answeringDomainController(): string;
+  replicationLinksOf(targets: readonly string[], scope: AdReplicationScope, direction: 'inbound' | 'outbound'): AdReplicationReport[];
   /** `Remove-ADDomainController` — AD metadata cleanup for a DC that will never come back online (the `ntdsutil metadata cleanup` equivalent). */
   removeDomainController(name: string): AdOpResult;
 
@@ -510,7 +512,6 @@ export interface IAdProvider {
   /** `Get-ADReplicationConnection -Filter *` — this DC's connection objects to its replication partners (auto-generated only; no manual/KCC-computed topology modeled). */
   listReplicationConnections(): AdReplicationConnectionInfo[];
   /** `Get-ADReplicationFailure -Scope Forest` — every replication partner this DC currently has a persistent failure with (empty in a healthy lab). */
-  listReplicationFailures(): AdReplicationFailureInfo[];
 
   getAcl(dn: string): AdAccessRuleInfo[] | null;
   describeSecurity(dn: string): AdSecurityHeader | null;
@@ -582,13 +583,42 @@ export interface AdReplicationConnectionInfo {
   interSiteTransportProtocol: string;
 }
 
-export interface AdReplicationFailureInfo {
-  server: string;
-  partner: string;
-  firstFailureTime: string;
-  failureCount: number;
-  lastError: string;
-  failureType: string;
+export type AdReplicationScope = 'server' | 'site' | 'domain' | 'forest';
+
+export interface AdReplicationLinkInfo {
+  readonly server: string;
+  readonly partitions: readonly string[];
+  readonly partner: string;
+  readonly partnerAddress: string;
+  readonly partnerGuid: string | null;
+  readonly partnerInvocationId: string | null;
+  readonly lastAttemptMs: number;
+  readonly lastResult: number;
+  readonly lastSuccessMs: number | null;
+  readonly firstFailureMs: number | null;
+  readonly consecutiveFailures: number;
+  readonly lastChangeUsn: number;
+}
+
+export interface AdReplicationReport {
+  readonly target: string;
+  readonly links: readonly AdReplicationLinkInfo[] | null;
+}
+
+export interface AdDomainControllerInfo extends AdComputerInfo {
+  readonly domain: string;
+  readonly forest: string;
+  readonly hostName: string;
+  readonly defaultPartition: string;
+  readonly invocationId: string | null;
+  readonly isGlobalCatalog: boolean;
+  readonly ntdsSettingsObjectDn: string;
+  readonly serverObjectDn: string;
+  readonly serverObjectGuid: string | null;
+  readonly operatingSystem: string | null;
+  readonly operatingSystemVersion: string | null;
+  readonly operationMasterRoles: readonly string[];
+  readonly partitions: readonly string[];
 }
 
 export interface AdForestInfo {

@@ -168,23 +168,41 @@ RootDomain         : boreal.local
 SchemaMaster       : DC1.boreal.local
 DomainNamingMaster : DC1.boreal.local
 PS C:\Users\Administrator> Get-ADDomainController -Filter *
-Name              : DC1
-HostName          : DC1.boreal.local
-Enabled           : True
-DistinguishedName : CN=DC1,OU=Domain Controllers,DC=boreal,DC=local
-Site              : Default-First-Site-Name
-IPv4Address       : 10.30.10.10
+ComputerObjectDN           : CN=DC1,OU=Domain Controllers,DC=boreal,DC=local
+DefaultPartition           : DC=boreal,DC=local
+Domain                     : boreal.local
+Enabled                    : True
+Forest                     : boreal.local
+HostName                   : DC1.boreal.local
+InvocationId               : 896c0eee-23f0-4d15-94e9-6084ce844cc3
+IPv4Address                : 10.30.10.10
+IPv6Address                :
+IsGlobalCatalog            : True
+IsReadOnly                 : False
+LdapPort                   : 389
+Name                       : DC1
+NTDSSettingsObjectDN       : CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+OperatingSystem            : Windows Server 2022 Standard
+OperatingSystemHotfix      :
+OperatingSystemServicePack :
+OperatingSystemVersion     : 10.0 (20348)
+OperationMasterRoles       : {SchemaMaster, DomainNamingMaster, PDCEmulator, RIDMaster, InfrastructureMaster}
+Partitions                 : {DC=boreal,DC=local, CN=Configuration,DC=boreal,DC=local, CN=Schema,CN=Configuration,DC=boreal,DC=local, DC=DomainDnsZones,DC=boreal,DC=local, DC=ForestDnsZones,DC=boreal,DC=local}
+ServerObjectDN             : CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+ServerObjectGuid           : f0ef53dd-6031-4b9c-a5df-4b473099c5f6
+Site                       : Default-First-Site-Name
+SslPort                    : 636
 ```
 
 Les trois commandes disent la même chose sous trois angles : le domaine (`DNSRoot`, `PDCEmulator`…), la forêt (`SchemaMaster`, `DomainNamingMaster`) et la liste des contrôleurs. `DC1` porte **tous** les rôles de maître d'opérations (FSMO) :
 
 ```
 PS C:\Users\Administrator> netdom query fsmo
-Schema owner          DC1.boreal.local
-Domain role owner     DC1.boreal.local
-PDC                   DC1.boreal.local
-RID pool manager      DC1.boreal.local
-Infrastructure        DC1.boreal.local
+Schema master               DC1.boreal.local
+Domain naming master        DC1.boreal.local
+PDC                         DC1.boreal.local
+RID pool manager            DC1.boreal.local
+Infrastructure master       DC1.boreal.local
 The command completed successfully.
 ```
 
@@ -315,59 +333,107 @@ Success. DCPromo          False      0
 
 ```
 PS C:\Users\Administrator> Get-ADDomainController -Filter *
-Name              : DC1
-HostName          : DC1.boreal.local
-Enabled           : True
-DistinguishedName : CN=DC1,OU=Domain Controllers,DC=boreal,DC=local
-Site              : Default-First-Site-Name
-IPv4Address       : 10.30.10.10
+ComputerObjectDN           : CN=DC1,OU=Domain Controllers,DC=boreal,DC=local
+DefaultPartition           : DC=boreal,DC=local
+Domain                     : boreal.local
+Enabled                    : True
+Forest                     : boreal.local
+HostName                   : DC1.boreal.local
+InvocationId               : 896c0eee-23f0-4d15-94e9-6084ce844cc3
+IPv4Address                : 10.30.10.10
+IPv6Address                :
+IsGlobalCatalog            : True
+IsReadOnly                 : False
+LdapPort                   : 389
+Name                       : DC1
+NTDSSettingsObjectDN       : CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+OperatingSystem            : Windows Server 2022 Standard
+OperatingSystemHotfix      :
+OperatingSystemServicePack :
+OperatingSystemVersion     : 10.0 (20348)
+OperationMasterRoles       : {SchemaMaster, DomainNamingMaster, PDCEmulator, RIDMaster, InfrastructureMaster}
+Partitions                 : {DC=boreal,DC=local, CN=Configuration,DC=boreal,DC=local, CN=Schema,CN=Configuration,DC=boreal,DC=local, DC=DomainDnsZones,DC=boreal,DC=local, DC=ForestDnsZones,DC=boreal,DC=local}
+ServerObjectDN             : CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+ServerObjectGuid           : f0ef53dd-6031-4b9c-a5df-4b473099c5f6
+Site                       : Default-First-Site-Name
+SslPort                    : 636
 
-Name              : DC2
-HostName          : DC2.boreal.local
-Enabled           : True
-DistinguishedName : CN=DC2,OU=Domain Controllers,DC=boreal,DC=local
-Site              : LYON
-IPv4Address       : 10.30.20.10
+ComputerObjectDN           : CN=DC2,OU=Domain Controllers,DC=boreal,DC=local
+DefaultPartition           : DC=boreal,DC=local
+Domain                     : boreal.local
+Enabled                    : True
+Forest                     : boreal.local
+HostName                   : DC2.boreal.local
+InvocationId               : 846c070f-24f0-4ea8-8be9-5259db84613a
+IPv4Address                : 10.30.20.10
+IPv6Address                :
+IsGlobalCatalog            : True
+IsReadOnly                 : False
+LdapPort                   : 389
+Name                       : DC2
+NTDSSettingsObjectDN       : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+OperatingSystem            : Windows Server 2022 Standard
+OperatingSystemHotfix      :
+OperatingSystemServicePack :
+OperatingSystemVersion     : 10.0 (20348)
+OperationMasterRoles       : {}
+Partitions                 : {DC=boreal,DC=local, CN=Configuration,DC=boreal,DC=local, CN=Schema,CN=Configuration,DC=boreal,DC=local, DC=DomainDnsZones,DC=boreal,DC=local, DC=ForestDnsZones,DC=boreal,DC=local}
+ServerObjectDN             : CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+ServerObjectGuid           : 0b3f701b-8eb3-4876-ae20-cf9dc9070170
+Site                       : LYON
+SslPort                    : 636
 PS C:\Users\Administrator> repadmin /showrepl
-Repadmin: running command /showrepl against server DC2.boreal.local
-
-DC2.boreal.local
-DSA Options: (none)
+Repadmin: running command /showrepl against full DC localhost
+LYON\DC2
+DSA Options: IS_GC
 Site Options: (none)
-DSA object GUID: 9c6e2043-3185-9c6e-3185-9c6e2031851d
-DSA invocationID: invocation-1798407155216-h
+DSA object GUID: f1d4818c-8ec4-4607-b673-8262f60c05d5
+DSA invocationID: 846c070f-24f0-4ea8-8be9-5259db84613a
 
 ==== INBOUND NEIGHBORS ======================================
 
 DC=boreal,DC=local
     Default-First-Site-Name\DC1 via RPC
-        DC object GUID: 5f843df3-80ef-5f84-80ef-5f843d80ef89
-        Last attempt @ Sun, 27 Dec 2026 21:32:35 GMT was successful (inter-site).
-        USNs: 154 / current
+        DSA object GUID: d5610652-f49a-4079-bb8f-96d892979a2f
+        Last attempt @ 2027-01-02 10:59:32 was successful.
 
-==== OUTBOUND NEIGHBORS ======================================
-
-DC=boreal,DC=local
+CN=Configuration,DC=boreal,DC=local
     Default-First-Site-Name\DC1 via RPC
-        DC object GUID: 5f843df3-80ef-5f84-80ef-5f843d80ef89
-        Last attempt @ Sun, 27 Dec 2026 21:32:35 GMT was successful (inter-site).
+        DSA object GUID: d5610652-f49a-4079-bb8f-96d892979a2f
+        Last attempt @ 2027-01-02 10:59:32 was successful.
+
+CN=Schema,CN=Configuration,DC=boreal,DC=local
+    Default-First-Site-Name\DC1 via RPC
+        DSA object GUID: d5610652-f49a-4079-bb8f-96d892979a2f
+        Last attempt @ 2027-01-02 10:59:32 was successful.
+
+DC=DomainDnsZones,DC=boreal,DC=local
+    Default-First-Site-Name\DC1 via RPC
+        DSA object GUID: d5610652-f49a-4079-bb8f-96d892979a2f
+        Last attempt @ 2027-01-02 10:59:32 was successful.
+
+DC=ForestDnsZones,DC=boreal,DC=local
+    Default-First-Site-Name\DC1 via RPC
+        DSA object GUID: d5610652-f49a-4079-bb8f-96d892979a2f
+        Last attempt @ 2027-01-02 10:59:32 was successful.
 PS C:\Users\Administrator> repadmin /replsummary
-Replication Summary Start Time: Sun, 27 Dec 2026 21:32:35 GMT
+Replication Summary Start Time: 2027-01-02 10:59:32
+
 Beginning data collection for replication summary, this may take awhile:
-    .
+  .....
 
-Source DSA           largest delta    Fails/Total   Fails
- DC2.boreal.local             0s ago    0 / 1    Fails 0
- DC1.boreal.local                n/a    0 / 0    Fails 0
+Source DSA          largest delta    fails/total %%   error
+ DC1                          :00s    0 /   5    0
+ DC2                          :00s    0 /   5    0
 
-Destination DSA           largest delta    Fails/Total   Fails
- DC2.boreal.local             0s ago    0 / 1    Fails 0
- DC1.boreal.local                n/a    0 / 0    Fails 0
+Destination DSA     largest delta    fails/total %%   error
+ DC1                          :00s    0 /   5    0
+ DC2                          :00s    0 /   5    0
 ```
 
 👀 **Lire la sortie** :
 - `Get-ADDomainController` liste maintenant **deux** contrôleurs, chacun dans son site ;
-- `repadmin /showrepl` montre le **partenaire de réplication** de `DC2` (`DC1`) et le résultat de la dernière tentative ; la mention `inter-site` indique que la relation traverse deux sites ;
+- `repadmin /showrepl` montre le **partenaire de réplication** de `DC2` (`DC1`) et le résultat de la dernière tentative ; le nom du site, devant celui du partenaire, montre que la relation traverse deux sites ;
 - `repadmin /replsummary` résume l'état : `0 / 1  Fails 0` signifie zéro échec sur une tentative.
 
 Les deux contrôleurs se connaissent aussi par leur **nom** : la zone DNS de chacun contient désormais les enregistrements de l'autre.
@@ -518,7 +584,7 @@ Enabled           : True
 GivenName         : Awa
 Name              : Awa Compta
 ObjectClass       : user
-ObjectGUID        : 14235587-0af8-4e58-a808-1db97e678f4a
+ObjectGUID        : c6e89d04-bf78-4923-ae11-6b722e458fa1
 SamAccountName    : acompta
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1106
 Surname           : Compta
@@ -529,7 +595,7 @@ Enabled           : True
 GivenName         : Rene
 Name              : Rene Ressources
 ObjectClass       : user
-ObjectGUID        : 132353f4-0bf8-4feb-a708-1c267f6790dd
+ObjectGUID        : c7e89e97-be78-4790-af11-6d052d458e0e
 SamAccountName    : rrh
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1107
 Surname           : Ressources
@@ -540,7 +606,7 @@ Enabled           : True
 GivenName         : Tidiane
 Name              : Tidiane Admin
 ObjectClass       : user
-ObjectGUID        : 86203766-88fb-4349-aa05-e248fc6a943b
+ObjectGUID        : c4ead875-4175-4432-9c14-5733a0427180
 SamAccountName    : tit
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1108
 Surname           : Admin
@@ -549,7 +615,7 @@ PS C:\Users\Administrator> Get-ADGroupMember -Identity GG-Compta
 distinguishedName : CN=Awa Compta,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local
 name              : Awa Compta
 objectClass       : user
-objectGUID        : 14235587-0af8-4e58-a808-1db97e678f4a
+objectGUID        : c6e89d04-bf78-4923-ae11-6b722e458fa1
 SamAccountName    : acompta
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1106
 ```
@@ -584,7 +650,7 @@ Enabled           : True
 GivenName         : Rene
 Name              : Rene Ressources
 ObjectClass       : user
-ObjectGUID        : 132353f4-0bf8-4feb-a708-1c267f6790dd
+ObjectGUID        : c7e89e97-be78-4790-af11-6d052d458e0e
 SamAccountName    : rrh
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1107
 Surname           : Ressources
@@ -595,7 +661,7 @@ Enabled           : True
 GivenName         : Awa
 Name              : Awa Compta
 ObjectClass       : user
-ObjectGUID        : 14235587-0af8-4e58-a808-1db97e678f4a
+ObjectGUID        : c6e89d04-bf78-4923-ae11-6b722e458fa1
 SamAccountName    : acompta
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1106
 Surname           : Compta
@@ -639,7 +705,7 @@ Enabled           : True
 GivenName         : Awa
 Name              : Awa Compta
 ObjectClass       : user
-ObjectGUID        : 14235587-0af8-4e58-a808-1db97e678f4a
+ObjectGUID        : c6e89d04-bf78-4923-ae11-6b722e458fa1
 SamAccountName    : acompta
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1106
 Surname           : Compta
@@ -652,13 +718,59 @@ Le compte est arrivé, avec son identifiant (`SID`) d'origine : `DC2` a reçu **
 
 ```
 PS C:\Users\Administrator> repadmin /syncall /AdeP
-Syncing all naming context (NC) held on DC1 to all servers.
+Syncing all NC's held on DC1.
+Syncing partition: DC=ForestDnsZones,DC=boreal,DC=local
+CALLBACK MESSAGE: The following replication is in progress:
+    From: CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+    To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: The following replication completed successfully:
+    From: CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+    To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: SyncAll Finished.
+SyncAll terminated with no errors.
+
+Syncing partition: DC=DomainDnsZones,DC=boreal,DC=local
+CALLBACK MESSAGE: The following replication is in progress:
+    From: CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+    To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: The following replication completed successfully:
+    From: CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+    To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: SyncAll Finished.
+SyncAll terminated with no errors.
+
+Syncing partition: CN=Schema,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: The following replication is in progress:
+    From: CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+    To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: The following replication completed successfully:
+    From: CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+    To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: SyncAll Finished.
+SyncAll terminated with no errors.
+
+Syncing partition: CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: The following replication is in progress:
+    From: CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+    To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: The following replication completed successfully:
+    From: CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+    To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: SyncAll Finished.
+SyncAll terminated with no errors.
+
 Syncing partition: DC=boreal,DC=local
-DC2 via RPC notified to sync now: successful.
+CALLBACK MESSAGE: The following replication is in progress:
+    From: CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+    To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: The following replication completed successfully:
+    From: CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+    To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: SyncAll Finished.
 SyncAll terminated with no errors.
 ```
 
-`/AdeP` : toutes les partitions, ce contrôleur **pousse** vers ses partenaires. La réponse `notified to sync now: successful` signifie que `DC2` a été prévenu et est venu chercher ce qui lui manquait.
+`/AdeP` : toutes les partitions, ce contrôleur **pousse** vers ses partenaires. La réponse `SyncAll terminated with no errors.` signifie que `DC2` a été prévenu et est venu chercher ce qui lui manquait.
 
 ⚠️ **Piège** : se dire « mon compte n'existe pas sur l'autre site, c'est cassé ». Avant de conclure, compare le temps écoulé à la fréquence du lien de site.
 
@@ -711,7 +823,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-BOREAL(config)#interface GigabitEthernet0/1
 R-BOREAL(config-if)#ip helper-address 10.30.10.10
 R-BOREAL(config-if)#end
-*Dec 27 21:47:51.216: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  2 11:14:48.191: %SYS-5-CONFIG_I: Configured from console by console
 R-BOREAL#show running-config interface GigabitEthernet0/1
 Building configuration...
 
@@ -754,13 +866,13 @@ PS C:\Users\Administrator> Get-DhcpServerv4Lease -ScopeId 10.30.10.0
 IPAddress       : 10.30.10.100
 ClientId        : 02:00:00:00:00:3C
 ScopeId         : 10.30.10.0
-LeaseExpiryTime : 1/4/2027 9:47:51 PM
+LeaseExpiryTime : 1/10/2027 11:14:48 AM
 AddressState    : Active
 PS C:\Users\Administrator> Get-DhcpServerv4Lease -ScopeId 10.30.20.0
 IPAddress       : 10.30.20.100
 ClientId        : 02:00:00:00:00:44
 ScopeId         : 10.30.20.0
-LeaseExpiryTime : 1/4/2027 9:47:51 PM
+LeaseExpiryTime : 1/10/2027 11:14:48 AM
 AddressState    : Active
 ```
 
@@ -831,7 +943,7 @@ DNSHostName       : FS1.boreal.local
 Enabled           : True
 Name              : FS1
 ObjectClass       : computer
-ObjectGUID        : 872038f9-87fb-41b6-ab05-e3dbfb6a92a8
+ObjectGUID        : c3ead6e2-4275-45c5-9b14-55a0a1427313
 SamAccountName    : FS1$
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1109
 UserPrincipalName :
@@ -841,7 +953,7 @@ DNSHostName       : WS1.boreal.local
 Enabled           : True
 Name              : WS1
 ObjectClass       : computer
-ObjectGUID        : 84203440-86fb-4023-ac05-e56efe6a9761
+ObjectGUID        : c2ead54f-3f75-410c-9e14-5a59a24274a6
 SamAccountName    : WS1$
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1110
 UserPrincipalName :
@@ -851,7 +963,7 @@ DNSHostName       : WS2.boreal.local
 Enabled           : True
 Name              : WS2
 ObjectClass       : computer
-ObjectGUID        : 852035d3-85fb-4e90-ad05-e701fd6a95ce
+ObjectGUID        : c1ead3bc-4075-429f-9d14-58c6a3427639
 SamAccountName    : WS2$
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1111
 UserPrincipalName :
@@ -861,7 +973,7 @@ DNSHostName       : DC1.boreal.local
 Enabled           : True
 Name              : DC1
 ObjectClass       : computer
-ObjectGUID        : ab4ae7a8-d3be-482d-949c-75cebff14c9b
+ObjectGUID        : 2d129b19-fb5d-4334-8a7c-f713df4a33e6
 SamAccountName    : DC1$
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1000
 UserPrincipalName :
@@ -871,7 +983,7 @@ DNSHostName       : DC2.boreal.local
 Enabled           : True
 Name              : DC2
 ObjectClass       : computer
-ObjectGUID        : fb6039ba-1539-4929-a8b4-a6c0d90e828f
+ObjectGUID        : efb4bd38-e5c7-4d0f-bf13-169a94d9d701
 SamAccountName    : DC2$
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1600
 UserPrincipalName :
@@ -888,7 +1000,7 @@ DNSHostName       : WS1.boreal.local
 Enabled           : True
 Name              : WS1
 ObjectClass       : computer
-ObjectGUID        : 84203440-86fb-4023-ac05-e56efe6a9761
+ObjectGUID        : c2ead54f-3f75-410c-9e14-5a59a24274a6
 SamAccountName    : WS1$
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1110
 UserPrincipalName :
@@ -898,7 +1010,7 @@ DNSHostName       : WS2.boreal.local
 Enabled           : True
 Name              : WS2
 ObjectClass       : computer
-ObjectGUID        : 852035d3-85fb-4e90-ad05-e701fd6a95ce
+ObjectGUID        : c1ead3bc-4075-429f-9d14-58c6a3427639
 SamAccountName    : WS2$
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1111
 UserPrincipalName :
@@ -930,7 +1042,7 @@ PS C:\Users\Administrator> New-Item -ItemType Directory -Path C:\Partages\Compta
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
-d----          12/27/2026  9:47 PM                Compta
+d----            1/2/2027 11:14 AM                Compta
 PS C:\Users\Administrator> New-SmbShare -Name Compta -Path C:\Partages\Compta -ChangeAccess BOREAL\GG-Compta
 Name   ScopeName Path               Description
 ----   --------- ----               -----------
@@ -940,7 +1052,7 @@ PS C:\Users\Administrator> New-Item -ItemType Directory -Path C:\Partages\RH
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
-d----          12/27/2026  9:47 PM                RH
+d----            1/2/2027 11:14 AM                RH
 PS C:\Users\Administrator> New-SmbShare -Name RH -Path C:\Partages\RH -ChangeAccess BOREAL\GG-RH
 Name ScopeName Path           Description
 ---- --------- ----           -----------
@@ -1030,16 +1142,16 @@ PS C:\Users\Administrator> New-GPO -Name "Postes-Securises"
 DisplayName      : Postes-Securises
 DomainName       : boreal.local
 Owner            : BOREAL\Domain Admins
-Id               : 8a203db2-8cfb-4995-ae05-e894006a9a87
+Id               : c0ead229-3d75-4de6-a014-5d7fa44277cc
 GpoStatus        : AllSettingsEnabled
 Description      :
-CreationTime     : 12/27/2026 9:47:51 PM
-ModificationTime : 12/27/2026 9:47:51 PM
+CreationTime     : 1/2/2027 11:14:48 AM
+ModificationTime : 1/2/2027 11:14:48 AM
 UserVersion      : AD Version: 0, SysVol Version: 0
 ComputerVersion  : AD Version: 0, SysVol Version: 0
 WmiFilter        :
 PS C:\Users\Administrator> New-GPLink -Name "Postes-Securises" -Target "OU=Postes,OU=Boreal,DC=boreal,DC=local"
-GpoId       : 8a203db2-8cfb-4995-ae05-e894006a9a87
+GpoId       : c0ead229-3d75-4de6-a014-5d7fa44277cc
 DisplayName : Postes-Securises
 Enabled     : True
 Enforced    : False
@@ -1049,11 +1161,11 @@ PS C:\Users\Administrator> Set-GPRegistryValue -Name "Postes-Securises" -Key "HK
 DisplayName      : Postes-Securises
 DomainName       : boreal.local
 Owner            : BOREAL\Domain Admins
-Id               : 8a203db2-8cfb-4995-ae05-e894006a9a87
+Id               : c0ead229-3d75-4de6-a014-5d7fa44277cc
 GpoStatus        : AllSettingsEnabled
 Description      :
-CreationTime     : 12/27/2026 9:47:51 PM
-ModificationTime : 12/27/2026 9:47:51 PM
+CreationTime     : 1/2/2027 11:14:48 AM
+ModificationTime : 1/2/2027 11:14:48 AM
 UserVersion      : AD Version: 0, SysVol Version: 0
 ComputerVersion  : AD Version: 1, SysVol Version: 1
 WmiFilter        :
@@ -1064,8 +1176,8 @@ Owner            : BOREAL\Domain Admins
 Id               : 31b2f340-016d-11d2-945f-00c04fb984f9
 GpoStatus        : AllSettingsEnabled
 Description      :
-CreationTime     : 12/27/2026 9:32:35 PM
-ModificationTime : 12/27/2026 9:32:35 PM
+CreationTime     : 1/2/2027 10:59:32 AM
+ModificationTime : 1/2/2027 10:59:32 AM
 UserVersion      : AD Version: 0, SysVol Version: 0
 ComputerVersion  : AD Version: 2, SysVol Version: 2
 WmiFilter        :
@@ -1076,8 +1188,8 @@ Owner            : BOREAL\Domain Admins
 Id               : 6ac1786c-016f-11d2-945f-00c04fb984f9
 GpoStatus        : AllSettingsEnabled
 Description      :
-CreationTime     : 12/27/2026 9:32:35 PM
-ModificationTime : 12/27/2026 9:32:35 PM
+CreationTime     : 1/2/2027 10:59:32 AM
+ModificationTime : 1/2/2027 10:59:32 AM
 UserVersion      : AD Version: 0, SysVol Version: 0
 ComputerVersion  : AD Version: 0, SysVol Version: 0
 WmiFilter        :
@@ -1085,11 +1197,11 @@ WmiFilter        :
 DisplayName      : Postes-Securises
 DomainName       : boreal.local
 Owner            : BOREAL\Domain Admins
-Id               : 8a203db2-8cfb-4995-ae05-e894006a9a87
+Id               : c0ead229-3d75-4de6-a014-5d7fa44277cc
 GpoStatus        : AllSettingsEnabled
 Description      :
-CreationTime     : 12/27/2026 9:47:51 PM
-ModificationTime : 12/27/2026 9:47:51 PM
+CreationTime     : 1/2/2027 11:14:48 AM
+ModificationTime : 1/2/2027 11:14:48 AM
 UserVersion      : AD Version: 0, SysVol Version: 0
 ComputerVersion  : AD Version: 1, SysVol Version: 1
 WmiFilter        :
@@ -1127,7 +1239,7 @@ Connected over a slow link?: No
 COMPUTER SETTINGS
 ------------------
     CN=WS1,OU=Postes,OU=Boreal,DC=boreal,DC=local
-    Last time Group Policy was applied: 12/27/2026 at 9:47:51 PM
+    Last time Group Policy was applied: 1/2/2027 at 11:14:48 AM
     Group Policy was applied from:      DC1.boreal.local
     Group Policy slow link threshold:   500 kbps
     Domain Name:                        BOREAL
@@ -1156,7 +1268,7 @@ COMPUTER SETTINGS
 
 USER SETTINGS
 --------------
-    Last time Group Policy was applied: 12/27/2026 at 9:47:51 PM
+    Last time Group Policy was applied: 1/2/2027 at 11:14:48 AM
     Group Policy was applied from:      N/A
     Group Policy slow link threshold:   500 kbps
     Domain Name:                        WS1
@@ -1208,7 +1320,7 @@ Enabled           : False
 GivenName         : Tidiane
 Name              : Tidiane Admin
 ObjectClass       : user
-ObjectGUID        : 86203766-88fb-4349-aa05-e248fc6a943b
+ObjectGUID        : c4ead875-4175-4432-9c14-5733a0427180
 SamAccountName    : tit
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1108
 Surname           : Admin
@@ -1220,7 +1332,7 @@ Enabled           : True
 GivenName         : Tidiane
 Name              : Tidiane Admin
 ObjectClass       : user
-ObjectGUID        : 86203766-88fb-4349-aa05-e248fc6a943b
+ObjectGUID        : c4ead875-4175-4432-9c14-5733a0427180
 SamAccountName    : tit
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1108
 Surname           : Admin
@@ -1241,7 +1353,7 @@ On réinitialise le mot de passe, on **désactive** puis on **réactive** un com
 PS C:\Users\Administrator> repadmin /options DC2 +DISABLE_INBOUND_REPL
 [DC2] New DC Options: option DISABLE_INBOUND_REPL set.
 PS C:\Users\Administrator> repadmin /options DC2
-Current DC Options: DISABLE_INBOUND_REPL
+Current DC Options: IS_GC DISABLE_INBOUND_REPL
 ```
 
 ```
@@ -1253,7 +1365,7 @@ PS C:\Users\Administrator> New-ADUser -Name "Test Panne" -SamAccountName panne -
 ```
 PS C:\Users\Administrator> Get-ADUser -Filter "SamAccountName -eq 'panne'"
 PS C:\Users\Administrator> repadmin /failcache
-DC1	First failure: Sun, 27 Dec 2026 22:02:51 GMT	Failures: 1	Last error: The destination server is currently rejecting replication requests.
+DC1	First failure: 2027-01-02 11:29:48	Failures: 1	Last error: 8457 (0x2109) The destination server is currently rejecting replication requests.
 ```
 
 👀 **Lire la sortie** : le compte **n'est pas** là, et `repadmin /failcache` nomme le partenaire fautif (`DC1`), le nombre d'échecs et l'**erreur exacte** : `The destination server is currently rejecting replication requests.` Le diagnostic est immédiat : ce n'est ni le réseau ni le DNS, c'est une **option** posée sur `DC2`.
@@ -1264,9 +1376,55 @@ DC1	First failure: Sun, 27 Dec 2026 22:02:51 GMT	Failures: 1	Last error: The des
 PS C:\Users\Administrator> repadmin /options DC2 -DISABLE_INBOUND_REPL
 [DC2] New DC Options: option DISABLE_INBOUND_REPL cleared.
 PS C:\Users\Administrator> repadmin /syncall /AdeP
-Syncing all naming context (NC) held on DC1 to all servers.
+Syncing all NC's held on DC1.
+Syncing partition: DC=ForestDnsZones,DC=boreal,DC=local
+CALLBACK MESSAGE: The following replication is in progress:
+    From: CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+    To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: The following replication completed successfully:
+    From: CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+    To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: SyncAll Finished.
+SyncAll terminated with no errors.
+
+Syncing partition: DC=DomainDnsZones,DC=boreal,DC=local
+CALLBACK MESSAGE: The following replication is in progress:
+    From: CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+    To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: The following replication completed successfully:
+    From: CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+    To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: SyncAll Finished.
+SyncAll terminated with no errors.
+
+Syncing partition: CN=Schema,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: The following replication is in progress:
+    From: CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+    To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: The following replication completed successfully:
+    From: CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+    To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: SyncAll Finished.
+SyncAll terminated with no errors.
+
+Syncing partition: CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: The following replication is in progress:
+    From: CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+    To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: The following replication completed successfully:
+    From: CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+    To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: SyncAll Finished.
+SyncAll terminated with no errors.
+
 Syncing partition: DC=boreal,DC=local
-DC2 via RPC notified to sync now: successful.
+CALLBACK MESSAGE: The following replication is in progress:
+    From: CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+    To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: The following replication completed successfully:
+    From: CN=NTDS Settings,CN=DC1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=boreal,DC=local
+    To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=LYON,CN=Sites,CN=Configuration,DC=boreal,DC=local
+CALLBACK MESSAGE: SyncAll Finished.
 SyncAll terminated with no errors.
 ```
 
@@ -1279,7 +1437,7 @@ Enabled           : True
 GivenName         :
 Name              : Test Panne
 ObjectClass       : user
-ObjectGUID        : 88203a8c-8afb-466f-b005-ebba026a9dad
+ObjectGUID        : beeacf03-3b75-4ac0-a214-60a5a6427af2
 SamAccountName    : panne
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1112
 Surname           :

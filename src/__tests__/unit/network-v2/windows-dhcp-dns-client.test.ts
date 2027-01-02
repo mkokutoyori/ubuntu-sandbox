@@ -220,6 +220,6 @@ describe('cache du résolveur Windows', () => {
     await ps('Clear-DnsClientCache');
 
     const after = await win.executeCommand('ipconfig /displaydns');
-    expect(after).toContain('(no entries)');
+    expect(after).toContain('Could not display the DNS Resolver Cache.');
   }, 20000);
 });

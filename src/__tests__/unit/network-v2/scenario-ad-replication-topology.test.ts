@@ -101,9 +101,8 @@ describe('Scénario 7 — réplication AD entre DC01 et DC02 (mandeng.lan)', () 
     it('repadmin /replsummary affiche Fails = 0 pour DC01 et DC02', async () => {
       const { dc1 } = await buildTwoDcs();
       const out = await dc1.executeCmdCommand('repadmin /replsummary');
-      expect(out).toContain('DC01.mandeng.lan');
-      expect(out).toContain('DC02.mandeng.lan');
-      expect(out).toMatch(/Fails\s*0/);
+      expect(out).toMatch(/^ DC01 .* 0 \/ +\d+ +0 /m);
+      expect(out).toMatch(/^ DC02 .* 0 \/ +\d+ +0 /m);
     });
   });
 
