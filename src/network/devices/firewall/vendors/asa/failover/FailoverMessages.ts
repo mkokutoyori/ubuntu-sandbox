@@ -1,4 +1,5 @@
 import type { AsaKeyPair } from '../pki/AsaPki';
+import type { ReplicatedMac } from '../bridge/AsaBridging';
 import type { WebSessionReplica } from '../webvpn/WebSessionReplica';
 import { sha256Hex } from '@/crypto/hash';
 import type { HaSyncedRoutes, HaSyncedSession } from '../../../ha/HaTypes';
@@ -55,6 +56,7 @@ export type FailoverBody =
   | { readonly kind: 'routes'; readonly routes: HaSyncedRoutes }
   | { readonly kind: 'neighbours'; readonly family: 4 | 6; readonly learned: readonly ReplicatedNeighbour[]; readonly gone: readonly string[] }
   | { readonly kind: 'keys'; readonly pairs: readonly AsaKeyPair[] }
+  | { readonly kind: 'bridged-macs'; readonly learned: readonly ReplicatedMac[]; readonly gone: readonly ReplicatedMac[] }
   | { readonly kind: 'web-sessions'; readonly opened: readonly WebSessionReplica[]; readonly closed: readonly string[] }
   | { readonly kind: 'tunnels'; readonly opened: readonly IpsecTunnelReplica[]; readonly closed: readonly string[] };
 

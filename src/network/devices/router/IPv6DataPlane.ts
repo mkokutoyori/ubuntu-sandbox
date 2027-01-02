@@ -101,6 +101,7 @@ export interface IPv6RouterContext {
   getPorts(): Map<string, Port>;
   sendFrame(iface: string, frame: EthernetFrame): void;
   clientTunnel?(packet: IPv6Packet): Ipv6ClientTunnel | undefined;
+  addressHolderOf?(iface: string): string;
   getCounters(): RouterCounters;
   /** Reactive bus accessor (Phase 5.10 — NDP learn emissions). */
   getBus(): IEventBus;
@@ -188,6 +189,8 @@ export interface Ipv6Counters {
   ndInRouterSolicits: number;
   ndOutRouterAdverts: number;
 }
+
+function solicitingAddressOf(port: Port): IPv6Address | null { return port.getLinkLocalIPv6() ?? port.getGlobalIPv6(); }
 
 export function emptyIpv6Counters(): Ipv6Counters {
   return {
@@ -674,11 +677,11 @@ export class IPv6DataPlane {
   }
 
   /** Synchronous NDP resolution for a next-hop the relay hasn't seen yet — same cable-is-synchronous assumption as SwitchSvi.resolveArp. */
-  private resolveNeighborSync(iface: string, dstIp: IPv6Address): MACAddress | null {
+  resolveNeighborSync(iface: string, dstIp: IPv6Address): MACAddress | null {
     const cached = this.neighborCache.get(dstIp.toString());
     if (cached) return cached.mac;
     const port = this.ctx.getPorts().get(iface);
-    const srcIp = port?.getLinkLocalIPv6();
+    const srcIp = port && solicitingAddressOf(port);
     if (!port || !srcIp) return null;
     const solicitedNode = dstIp.toSolicitedNodeMulticast();
     this.v6Counters.ndOutSolicits++;
@@ -704,10 +707,11 @@ export class IPv6DataPlane {
     return port !== undefined && iosInterfaceUsable(port, name, ports);
   }
 
-  resolvePath(destIP: IPv6Address): IPv6PathResolution | null {
+  resolvePath(destIP: IPv6Address, link?: string): IPv6PathResolution | null {
     let iface: string | null = null;
     let nextHopIP = destIP;
-    if (destIP.isLinkLocal() || destIP.isMulticast()) {
+    if (destIP.isLinkLocal() && link !== undefined) iface = link;
+    else if (destIP.isLinkLocal() || destIP.isMulticast()) {
       for (const [name, p] of this.ctx.getPorts()) {
         if (p.isIPv6Enabled() && this.interfaceUsable(name)) { iface = name; break; }
       }
@@ -723,8 +727,8 @@ export class IPv6DataPlane {
     return { iface, port, nextHopIP };
   }
 
-  resolveEgress(destIP: IPv6Address, sourceIPStr?: string): IPv6EgressResolution | null {
-    const path = this.resolvePath(destIP);
+  resolveEgress(destIP: IPv6Address, sourceIPStr?: string, link?: string): IPv6EgressResolution | null {
+    const path = this.resolvePath(destIP, link);
     if (!path) return null;
     const { iface, port, nextHopIP } = path;
 
@@ -870,7 +874,7 @@ export class IPv6DataPlane {
     // measured, a router two hops away got no reply at all, because the
     // Neighbor Solicitation for its address went out on a segment that
     // does not hold it and nobody answered.
-    const egress = this.resolveEgress(ipv6.sourceIP, srcIP.toString());
+    const egress = this.resolveEgress(ipv6.sourceIP, srcIP.toString(), inPort);
     if (!egress) return;
     this.v6Counters.icmpOutEchoReplies++;
     this.v6Counters.outRequests++;
@@ -1211,6 +1215,12 @@ export class IPv6DataPlane {
     });
   }
 
+  probeNeighbor(iface: string, address: IPv6Address): void {
+    const known = this.neighborCache.get(address.toString());
+    if (known === undefined || known.iface !== iface) this.resolveNeighborSync(iface, address);
+    else this.sendUnicastNeighborSolicit(address.toString(), known);
+  }
+
   solicitNeighbors(iface: string, most: number): void {
     for (const [ip, entry] of [...this.neighborCache].filter(([, each]) => each.iface === iface).slice(-most)) this.sendUnicastNeighborSolicit(ip, entry);
   }
@@ -1246,7 +1256,7 @@ export class IPv6DataPlane {
   ): void {
     if (!mayGenerateICMPv6Error(offendingPkt, errorType)) return;
     if (!this.ctx.admitIcmpv6Error()) return;
-    const port = this.ctx.getPorts().get(inPort);
+    const port = this.ctx.getPorts().get(this.ctx.addressHolderOf?.(inPort) ?? inPort);
     if (!port) return;
     // RFC 4443 §2.2: a unicast address of the interface the packet came
     // in on. The global one when there is one — it is what a traceroute
@@ -1275,7 +1285,7 @@ export class IPv6DataPlane {
     // Routed for the same reason the echo reply is: a Hop Limit Exceeded
     // answers a source that is by definition several hops away — that is
     // what makes a traceroute work at all.
-    const egress = this.resolveEgress(offendingPkt.sourceIP, srcIP.toString());
+    const egress = this.resolveEgress(offendingPkt.sourceIP, srcIP.toString(), inPort);
     if (!egress) return;
     this.v6Counters.icmpOutErrors++;
     this.v6Counters.outRequests++;
@@ -1340,7 +1350,7 @@ export class IPv6DataPlane {
     if (!this.inFlightNDPs.has(key)) {
       this.inFlightNDPs.add(key);
 
-      const srcIP = port.getLinkLocalIPv6();
+      const srcIP = solicitingAddressOf(port);
       if (!srcIP) return;
 
       this.v6Counters.ndOutSolicits++;

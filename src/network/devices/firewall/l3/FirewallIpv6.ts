@@ -45,6 +45,10 @@ export interface FirewallIpv6Deps {
   onEchoFailed?(payload: { fromIp: string; reason: string }): void;
   clientTunnel?(packet: IPv6Packet): Ipv6ClientTunnel | undefined;
   transitDecision(probe: PolicyProbe, packet: IPv6Packet): PolicyDecision;
+  forwardsTransit?(): boolean;
+  routesInterface?(iface: string): boolean;
+  egressBehind?(iface: string, packet: IPv6Packet): string;
+  addressHolderOf?(iface: string): string;
   acceptsWithoutSyn(iface: string): boolean;
   idleTimeout(iface: string, flow: { readonly protocol: number; readonly destPort: number }, rule: SecurityRule): number;
   tcpTimeouts(iface: string): TcpTimeouts | undefined;
@@ -136,6 +140,7 @@ export class FirewallIpv6 {
       name: this.deps.name,
       getPorts: () => this.deps.ports(),
       sendFrame: (iface, frame) => { this.deps.sendFrame(iface, frame); },
+      addressHolderOf: (iface) => this.deps.addressHolderOf?.(iface) ?? iface,
       getCounters: () => this.counters,
       getBus: () => this.deps.bus(),
       getScheduler: () => this.deps.scheduler(),
@@ -196,8 +201,11 @@ export class FirewallIpv6 {
   private transitPermitted(
     egress: string, packet: IPv6Packet, ingress: string | undefined,
   ): boolean {
-    return this.admit(packet, probeOf(egress, packet, ingress), egress) !== null;
+    if (this.deps.forwardsTransit?.() === false || this.deps.routesInterface?.(egress) === false) return false;
+    return this.admitBridged(ingress, this.deps.egressBehind?.(egress, packet) ?? egress, packet);
   }
+
+  admitBridged(ingress: string | undefined, egress: string, packet: IPv6Packet): boolean { return this.admit(packet, probeOf(egress, packet, ingress), egress) !== null; }
 
   private admit(packet: IPv6Packet, probe: PolicyProbe, egress: string): AdmittedFlow | null {
     this.deps.observeForwarded?.(packet);
@@ -282,6 +290,7 @@ export function probeOf(egress: string, packet: IPv6Packet, ingress: string | un
     destIP: packet.destinationIP.toString(),
     protocol: protocolOfIpv6(packet),
     tos: packet.trafficClass,
+    ...(packet.destinationIP.isMulticast() ? { groupAddressed: true } : {}),
     ...icmpOf(packet),
     ...transportPortsOf(packet),
   };
