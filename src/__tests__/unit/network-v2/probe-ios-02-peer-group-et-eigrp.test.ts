@@ -74,7 +74,7 @@ describe('Scénario 1 — un groupe de pairs est un modèle, pas un pair', () =>
     await r.executeCommand('neighbor 10.0.0.2 peer-group IBGP');
     const sum = await r.executeCommand('do show ip bgp summary');
     expect(sum).toContain('10.0.0.2');
-    expect(sum).toMatch(/10\.0\.0\.2\s+4 65000/);
+    expect(sum).toMatch(/10\.0\.0\.2\s+4 +65000/);
   });
 
   it('l\'ordre ne compte pas : régler le gabarit APRÈS l\'adhésion marche', async () => {
@@ -82,7 +82,7 @@ describe('Scénario 1 — un groupe de pairs est un modèle, pas un pair', () =>
     await r.executeCommand('neighbor IBGP peer-group');
     await r.executeCommand('neighbor 10.0.0.3 peer-group IBGP');
     await r.executeCommand('neighbor IBGP remote-as 65000');
-    expect(await r.executeCommand('do show ip bgp summary')).toMatch(/10\.0\.0\.3\s+4 65000/);
+    expect(await r.executeCommand('do show ip bgp summary')).toMatch(/10\.0\.0\.3\s+4 +65000/);
   });
 
   it('le gabarit ne confisque pas un réglage explicite du voisin', async () => {
@@ -91,7 +91,7 @@ describe('Scénario 1 — un groupe de pairs est un modèle, pas un pair', () =>
     await r.executeCommand('neighbor 10.0.0.4 remote-as 65100');
     await r.executeCommand('neighbor 10.0.0.4 peer-group IBGP');
     await r.executeCommand('neighbor IBGP remote-as 65000');
-    expect(await r.executeCommand('do show ip bgp summary')).toMatch(/10\.0\.0\.4\s+4 65100/);
+    expect(await r.executeCommand('do show ip bgp summary')).toMatch(/10\.0\.0\.4\s+4 +65100/);
   });
 
   it('le groupe n\'apparaît JAMAIS dans le résumé, même réglé', async () => {

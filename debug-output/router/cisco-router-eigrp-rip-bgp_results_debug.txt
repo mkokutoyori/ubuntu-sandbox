@@ -1,6 +1,6 @@
 ============================================================
 Router (L3) debug transcript — cisco-router-eigrp-rip-bgp
-Generated: 2026-11-01T20:56:21.060Z
+Generated: 2027-01-02T13:14:04.155Z
 Topology: R1(Cisco) Gi0/0=L1 LAN 192.168.1.0/24, Gi0/1=WAN 10.0.0.0/30; R2(Cisco) Gi0/0=W1 LAN 192.168.2.0/24, Gi0/1=WAN
 focus=RIP/EIGRP(classic+named)/BGP: peers, redist, policy, show
 Total steps: 355
@@ -363,6 +363,8 @@ Total steps: 355
   Codes: P - Passive, A - Active, U - Update, Q - Query, R - Reply,
          r - reply Status, s - sia Status
   
+  P 192.168.1.0/24, 1 successors, FD is 2816
+          via Connected, GigabitEthernet0/0
   P 10.0.0.0/30, 1 successors, FD is 2816
           via Connected, GigabitEthernet0/1
   P 172.16.0.0/16, 1 successors, FD is 0
@@ -373,6 +375,8 @@ Total steps: 355
   Codes: P - Passive, A - Active, U - Update, Q - Query, R - Reply,
          r - reply Status, s - sia Status
   
+  P 192.168.1.0/24, 1 successors, FD is 2816
+          via Connected, GigabitEthernet0/0
   P 10.0.0.0/30, 1 successors, FD is 2816
           via Connected, GigabitEthernet0/1
   P 172.16.0.0/16, 1 successors, FD is 0
@@ -393,8 +397,8 @@ Total steps: 355
     Split-horizon is enabled
     Next xmit serial <none>
     Packetized sent/expedited: 0/0
-    Hello's sent/expedited: 15/0
-    Un/reliable mcasts: 0/15  Un/reliable ucasts: 0/0
+    Hello's sent/expedited: 17/0
+    Un/reliable mcasts: 0/17  Un/reliable ucasts: 0/0
     Mcast exceptions: 0  CR packets: 0  ACKs suppressed: 0
     Retransmissions sent: 0  Out-of-sequence rcvd: 0
     Topology-ids on interface - 0
@@ -405,7 +409,7 @@ Total steps: 355
 
 [107/355] r1 R1# show ip eigrp traffic
   IP-EIGRP Traffic Statistics for AS 100
-    Hellos sent/received: 17/0
+    Hellos sent/received: 19/0
     Updates sent/received: 0/0
     Queries sent/received: 0/0
     Replies sent/received: 0/0
@@ -875,21 +879,29 @@ Total steps: 355
 
 [224/355] r1 R1# show ip bgp
   BGP table version is 1, local router ID is 1.1.1.1
-       Network          Next Hop            Metric LocPrf Weight Path
-  *>   10.0.0.0/30      0.0.0.0             0         32768 i
-  *>   192.168.1.0/24   0.0.0.0             0         32768 i
+  Status codes: s suppressed, d damped, h history, * valid, > best, i - internal,
+                r RIB-failure, S Stale, m multipath, b backup-path, x best-external
+  Origin codes: i - IGP, e - EGP, ? - incomplete
+  
+     Network          Next Hop            Metric LocPrf Weight Path
+  *> 10.0.0.0/30      0.0.0.0                  0         32768 i
+  *>                  0.0.0.0                  0         32768 ?
+  *> 172.16.0.0/16    0.0.0.0                  0         32768 ?
+  *> 192.168.0.0/16   0.0.0.0                  0         32768 i
+  s> 192.168.1.0/24   0.0.0.0                  0         32768 i
+  s>                  0.0.0.0                  0         32768 ?
 
 [225/355] r1 R1# show ip bgp summary
   BGP router identifier 1.1.1.1, local AS number 65000
-  
-  Neighbor        V    AS  MsgRcvd  MsgSent  TblVer  InQ OutQ Up/Down  State/PfxRcd
-  10.0.0.2        4 65002        0        0       0    0    0    never Idle
-  10.0.0.3        4 65003        0        0       0    0    0    never Idle
-  10.0.0.4        4 65004        0        0       0    0    0    never Idle
-  10.0.0.5        4 65005        0        0       0    0    0    never Idle
-  10.0.0.6        4 65006        0        0       0    0    0    never Idle
-  10.0.0.10       4 65000        0        0       0    0    0    never Idle
-  10.0.0.1        4     0        2        4       0    0    0       0s Established
+  BGP table version is 1, main routing table version 1
+  Neighbor        V           AS MsgRcvd MsgSent   TblVer  InQ OutQ Up/Down  State/PfxRcd
+  10.0.0.2        4        65002       0       0        0    0    0 never    Idle
+  10.0.0.3        4        65003       0       0        0    0    0 never    Idle
+  10.0.0.4        4        65004       0       0        0    0    0 never    Idle
+  10.0.0.5        4        65005       0       0        0    0    0 never    Idle
+  10.0.0.6        4        65006       0       0        0    0    0 never    Idle
+  10.0.0.10       4        65000       0       0        0    0    0 never    Idle
+  10.0.0.1        4            0       2       9        1    0    0 00:00:00        0
 
 [226/355] r1 R1# show ip bgp neighbors
   BGP neighbor is 10.0.0.2, remote AS 65002
@@ -912,7 +924,7 @@ Total steps: 355
     BGP state = Idle
   BGP neighbor is 10.0.0.1, remote AS unset
     Description: (none)
-    BGP state = Established, up for 0s
+    BGP state = Established, up for 00:00:00
 
 [227/355] r1 R1# show ip bgp neighbors 10.0.0.2 advertised-routes
   Total number of prefixes 0
@@ -925,33 +937,71 @@ Total steps: 355
   Total number of prefixes 0
 
 [230/355] r1 R1# show ip bgp 192.168.1.0
-  BGP table version is 1, local router ID is 1.1.1.1
-       Network          Next Hop            Metric LocPrf Weight Path
-  *>   192.168.1.0/24   0.0.0.0             0         32768 i
+  BGP routing table entry for 192.168.1.0/24, version 1
+  Paths: (2 available, best #1, table default)
+    Not advertised to any peer
+    Local
+      0.0.0.0 from 0.0.0.0 (1.1.1.1)
+        Origin IGP, metric 0, localpref 100, weight 32768, valid, sourced, local, best
+    Local
+      0.0.0.0 from 0.0.0.0 (1.1.1.1)
+        Origin incomplete, metric 0, localpref 100, weight 32768, valid, sourced, local, best
 
 [231/355] r1 R1# show ip bgp paths
   BGP table version is 1, local router ID is 1.1.1.1
-       Network          Next Hop            Metric LocPrf Weight Path
-  *>   10.0.0.0/30      0.0.0.0             0         32768 i
-  *>   192.168.1.0/24   0.0.0.0             0         32768 i
+  Status codes: s suppressed, d damped, h history, * valid, > best, i - internal,
+                r RIB-failure, S Stale, m multipath, b backup-path, x best-external
+  Origin codes: i - IGP, e - EGP, ? - incomplete
+  
+     Network          Next Hop            Metric LocPrf Weight Path
+  *> 10.0.0.0/30      0.0.0.0                  0         32768 i
+  *>                  0.0.0.0                  0         32768 ?
+  *> 172.16.0.0/16    0.0.0.0                  0         32768 ?
+  *> 192.168.0.0/16   0.0.0.0                  0         32768 i
+  s> 192.168.1.0/24   0.0.0.0                  0         32768 i
+  s>                  0.0.0.0                  0         32768 ?
 
 [232/355] r1 R1# show ip bgp community
   BGP table version is 1, local router ID is 1.1.1.1
-       Network          Next Hop            Metric LocPrf Weight Path
-  *>   10.0.0.0/30      0.0.0.0             0         32768 i
-  *>   192.168.1.0/24   0.0.0.0             0         32768 i
+  Status codes: s suppressed, d damped, h history, * valid, > best, i - internal,
+                r RIB-failure, S Stale, m multipath, b backup-path, x best-external
+  Origin codes: i - IGP, e - EGP, ? - incomplete
+  
+     Network          Next Hop            Metric LocPrf Weight Path
+  *> 10.0.0.0/30      0.0.0.0                  0         32768 i
+  *>                  0.0.0.0                  0         32768 ?
+  *> 172.16.0.0/16    0.0.0.0                  0         32768 ?
+  *> 192.168.0.0/16   0.0.0.0                  0         32768 i
+  s> 192.168.1.0/24   0.0.0.0                  0         32768 i
+  s>                  0.0.0.0                  0         32768 ?
 
 [233/355] r1 R1# show ip bgp cidr-only
   BGP table version is 1, local router ID is 1.1.1.1
-       Network          Next Hop            Metric LocPrf Weight Path
-  *>   10.0.0.0/30      0.0.0.0             0         32768 i
-  *>   192.168.1.0/24   0.0.0.0             0         32768 i
+  Status codes: s suppressed, d damped, h history, * valid, > best, i - internal,
+                r RIB-failure, S Stale, m multipath, b backup-path, x best-external
+  Origin codes: i - IGP, e - EGP, ? - incomplete
+  
+     Network          Next Hop            Metric LocPrf Weight Path
+  *> 10.0.0.0/30      0.0.0.0                  0         32768 i
+  *>                  0.0.0.0                  0         32768 ?
+  *> 172.16.0.0/16    0.0.0.0                  0         32768 ?
+  *> 192.168.0.0/16   0.0.0.0                  0         32768 i
+  s> 192.168.1.0/24   0.0.0.0                  0         32768 i
+  s>                  0.0.0.0                  0         32768 ?
 
 [234/355] r1 R1# show ip bgp regexp ^65001
   BGP table version is 1, local router ID is 1.1.1.1
-       Network          Next Hop            Metric LocPrf Weight Path
-  *>   10.0.0.0/30      0.0.0.0             0         32768 i
-  *>   192.168.1.0/24   0.0.0.0             0         32768 i
+  Status codes: s suppressed, d damped, h history, * valid, > best, i - internal,
+                r RIB-failure, S Stale, m multipath, b backup-path, x best-external
+  Origin codes: i - IGP, e - EGP, ? - incomplete
+  
+     Network          Next Hop            Metric LocPrf Weight Path
+  *> 10.0.0.0/30      0.0.0.0                  0         32768 i
+  *>                  0.0.0.0                  0         32768 ?
+  *> 172.16.0.0/16    0.0.0.0                  0         32768 ?
+  *> 192.168.0.0/16   0.0.0.0                  0         32768 i
+  s> 192.168.1.0/24   0.0.0.0                  0         32768 i
+  s>                  0.0.0.0                  0         32768 ?
 
 [235/355] r1 R1# show bgp ipv6 unicast
   BGP local AS 65000, 7 neighbour(s), 1 established
@@ -1085,6 +1135,7 @@ Total steps: 355
   ROM: System Bootstrap, Version 15.0(1r)M15
   
   R1 uptime is 0 minutes
+  System returned to ROM by power-on
   System image file is "flash:c2900-universalk9-mz.SPA.157-3.M5.bin"
   
   Technology Package License Information for Module:'c2900'
@@ -1099,7 +1150,7 @@ Total steps: 355
   data          None          None           None
   
   Cisco CISCO2911/K9 (revision 1.0) with 491520K/32768K bytes of memory.
-  Processor board ID FTX5416R2YE
+  Processor board ID FTX6040YH1C
   4 Gigabit Ethernet interfaces
   DRAM configuration is 64 bits wide with parity enabled.
   255K bytes of non-volatile configuration memory.
@@ -1109,9 +1160,9 @@ Total steps: 355
 [248/355] r1 R1# show running-config
   Building configuration...
   
-  Current configuration : 4827 bytes
+  Current configuration : 4830 bytes
   !
-  ! Last configuration change at 20:56:21 UTC Sun Nov 1 2026 by console
+  ! Last configuration change at 13:14:04 UTC Sat Jan 2 2027 by console
   !
   service timestamps debug datetime msec
   service timestamps log datetime msec
@@ -1140,7 +1191,7 @@ Total steps: 355
    ip hold-time eigrp 100 15
    ip authentication mode eigrp 100 md5
    ip authentication key-chain eigrp 100 RIP-KEY
-   ip split-horizon eigrp 100
+   no ip split-horizon eigrp 100
    ip summary-address rip 10.0.0.0 255.0.0.0
    ip rip v2-broadcast
   !
@@ -1194,6 +1245,17 @@ Total steps: 355
   router bgp 65000
    bgp router-id 1.1.1.1
    no bgp default ipv4-unicast
+   bgp log-neighbor-changes
+   bgp always-compare-med
+   bgp deterministic-med
+   bgp bestpath as-path multipath-relax
+   bgp graceful-restart
+   timers bgp 10 30
+   network 192.168.1.0 mask 255.255.255.0
+   network 10.0.0.0 mask 255.255.255.252
+   redistribute connected
+   redistribute static
+   redistribute ospf 1 match internal external
    neighbor IBGP peer-group
    neighbor IBGP remote-as 65000
    neighbor 10.0.0.1 next-hop-self
@@ -1246,17 +1308,6 @@ Total steps: 355
    neighbor 10.0.0.6 password bgpsecret
    neighbor 10.0.0.6 timers 10 30
    neighbor 10.0.0.6 fall-over bfd
-   network 192.168.1.0 mask 255.255.255.0
-   network 10.0.0.0 mask 255.255.255.252
-   redistribute connected
-   redistribute static
-   redistribute ospf 1 match internal external
-   bgp log-neighbor-changes
-   bgp always-compare-med
-   bgp deterministic-med
-   bgp bestpath as-path multipath-relax
-   bgp graceful-restart
-   timers bgp 10 30
    aggregate-address 192.168.0.0 255.255.0.0 summary-only
    aggregate-address 172.16.0.0 255.255.0.0 as-set
    address-family vpnv4
@@ -1297,11 +1348,11 @@ Total steps: 355
     Queueing strategy: fifo
     5 minute input rate 0 bits/sec, 0 packets/sec
     5 minute output rate 0 bits/sec, 0 packets/sec
-       2 packets input, 160 bytes, 0 no buffer
-       Received 0 broadcasts (2 multicasts)
+       1 packets input, 74 bytes, 0 no buffer
+       Received 0 broadcasts (1 multicasts)
        0 runts, 0 giants, 0 throttles
        0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored
-       5 packets output, 402 bytes, 0 underruns
+       5 packets output, 354 bytes, 0 underruns
        0 output errors, 0 collisions, 0 interface resets
        0 input drops, 0 output drops
   GigabitEthernet0/1 is up, line protocol is up
@@ -1321,7 +1372,7 @@ Total steps: 355
        Received 0 broadcasts (2 multicasts)
        0 runts, 0 giants, 0 throttles
        0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored
-       92 packets output, 9200 bytes, 0 underruns
+       105 packets output, 12510 bytes, 0 underruns
        0 output errors, 0 collisions, 0 interface resets
        0 input drops, 0 output drops
   GigabitEthernet0/2 is down, line protocol is down
@@ -1502,6 +1553,8 @@ Total steps: 355
   Codes: P - Passive, A - Active, U - Update, Q - Query, R - Reply,
          r - reply Status, s - sia Status
   
+  P 192.168.1.0/24, 1 successors, FD is 2816
+          via Connected, GigabitEthernet0/0
   P 10.0.0.0/30, 1 successors, FD is 2816
           via Connected, GigabitEthernet0/1
   P 172.16.0.0/16, 1 successors, FD is 0
@@ -1509,29 +1562,36 @@ Total steps: 355
 
 [263/355] r1 R1# show ip bgp
   BGP table version is 1, local router ID is 1.1.1.1
-       Network          Next Hop            Metric LocPrf Weight Path
-  *>   10.0.0.0/30      0.0.0.0             0         32768 i
-  *>   192.168.1.0/24   0.0.0.0             0         32768 i
+  Status codes: s suppressed, d damped, h history, * valid, > best, i - internal,
+                r RIB-failure, S Stale, m multipath, b backup-path, x best-external
+  Origin codes: i - IGP, e - EGP, ? - incomplete
+  
+     Network          Next Hop            Metric LocPrf Weight Path
+  *> 10.0.0.0/30      0.0.0.0                  0         32768 i
+  *>                  0.0.0.0                  0         32768 ?
+  *> 172.16.0.0/16    0.0.0.0                  0         32768 ?
+  *> 192.168.0.0/16   0.0.0.0                  0         32768 i
+  s> 192.168.1.0/24   0.0.0.0                  0         32768 i
+  s>                  0.0.0.0                  0         32768 ?
 
 [264/355] r1 R1# show ip bgp summary
   BGP router identifier 1.1.1.1, local AS number 65000
-  
-  Neighbor        V    AS  MsgRcvd  MsgSent  TblVer  InQ OutQ Up/Down  State/PfxRcd
-  10.0.0.2        4 65002        0        0       0    0    0    never Idle
-  10.0.0.3        4 65003        0        0       0    0    0    never Idle
-  10.0.0.4        4 65004        0        0       0    0    0    never Idle
-  10.0.0.5        4 65005        0        0       0    0    0    never Idle
-  10.0.0.6        4 65006        0        0       0    0    0    never Idle
-  10.0.0.10       4 65000        0        0       0    0    0    never Idle
-  10.0.0.1        4     0        0        0       0    0    0    never Active
+  BGP table version is 1, main routing table version 1
+  Neighbor        V           AS MsgRcvd MsgSent   TblVer  InQ OutQ Up/Down  State/PfxRcd
+  10.0.0.2        4        65002       0       0        0    0    0 never    Idle
+  10.0.0.3        4        65003       0       0        0    0    0 never    Idle
+  10.0.0.4        4        65004       0       0        0    0    0 never    Idle
+  10.0.0.5        4        65005       0       0        0    0    0 never    Idle
+  10.0.0.6        4        65006       0       0        0    0    0 never    Idle
+  10.0.0.10       4        65000       0       0        0    0    0 never    Idle
+  10.0.0.1        4            0       0       0        0    0    0 00:00:00 Active
 
 [265/355] r1 R1# show ip rip database
   192.168.1.0/24    directly connected, GigabitEthernet0/0
   10.0.0.0/30    directly connected, GigabitEthernet0/1
 
 [266/355] r1 R1# show ip nat translations
-  Pro  Inside global          Inside local           Outside local          Outside global
-  No NAT translations.
+<empty>
 
 [267/355] r1 R1# show ip nat statistics
   Total active translations: 0 (0 static, 0 dynamic; 0 extended)
@@ -1604,35 +1664,39 @@ Total steps: 355
   
   No Active Message Discriminator.
   
+  
+  
+  No Inactive Message Discriminator.
+  
+  
       Console logging: level debugging, 11 messages logged, xml disabled,
                        filtering disabled
-      Monitor logging: level debugging, 11 messages logged, xml disabled,
+      Monitor logging: level debugging, 0 messages logged, xml disabled,
                        filtering disabled
       Buffer logging:  level debugging, 11 messages logged, xml disabled,
-                       filtering disabled
+                      filtering disabled
       Exception Logging: size (4096 bytes)
       Count and timestamp logging messages: disabled
       Persistent logging: disabled
-      Timestamp logging: debug datetime msec, log datetime msec
-      Sequence numbers: disabled
-      Facility: local7
+  
+  No active filter modules.
   
       Trap logging: level informational, 11 message lines logged
-          No active syslog hosts
+          Logging Source-Interface:       VRF Name:
   
   Log Buffer (4096 bytes):
   
-  *Nov  1 20:56:21.050: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
-  *Nov  1 20:56:21.051: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
-  *Nov  1 20:56:21.054: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-  *Nov  1 20:56:21.054: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
-  *Nov  1 20:56:21.104: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov  1 20:56:21.170: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov  1 20:56:21.245: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov  1 20:56:21.299: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov  1 20:56:21.411: %BGP-5-ADJCHANGE: neighbor 10.0.0.1 Up
-  *Nov  1 20:56:21.446: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov  1 20:56:21.493: %BGP-5-ADJCHANGE: neighbor 10.0.0.1 Down
+  *Jan  2 13:14:04.124: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
+  *Jan  2 13:14:04.125: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
+  *Jan  2 13:14:04.132: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+  *Jan  2 13:14:04.132: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+  *Jan  2 13:14:04.190: %SYS-5-CONFIG_I: Configured from console by console
+  *Jan  2 13:14:04.205: %SYS-5-CONFIG_I: Configured from console by console
+  *Jan  2 13:14:04.243: %SYS-5-CONFIG_I: Configured from console by console
+  *Jan  2 13:14:04.280: %SYS-5-CONFIG_I: Configured from console by console
+  *Jan  2 13:14:04.358: %BGP-5-ADJCHANGE: neighbor 10.0.0.1 Up
+  *Jan  2 13:14:04.418: %SYS-5-CONFIG_I: Configured from console by console
+  *Jan  2 13:14:04.476: %BGP-5-ADJCHANGE: neighbor 10.0.0.1 Down
 
 [282/355] r1 R1# show snmp
   Chassis: FTX1234567A
@@ -1643,8 +1707,8 @@ Total steps: 355
 [283/355] r1 R1# show ntp status
   Clock is unsynchronized, stratum 16, no reference clock
   nominal freq is 250.0000 Hz, actual freq is 250.0000 Hz, precision is 2**18
-  ntp uptime is 100 (1/100 of seconds), resolution is 4001
-  reference time is EE9225F5.999FB645 (20:56:21.600 UTC Sun Nov 1 2026)
+  ntp uptime is 200 (1/100 of seconds), resolution is 4001
+  reference time is EEE3769C.8A86E147 (13:14:04.541 UTC Sat Jan 2 2027)
   clock offset is 0.0000 msec, root delay is 0.00 msec
   root dispersion is 16000.00 msec, peer dispersion is 16000.00 msec
   loopfilter state is 'FSET' (Drift set from file), drift is 0.000000000 s/s
@@ -1655,7 +1719,7 @@ Total steps: 355
    * sys.peer, # selected, + candidate, - outlyer, x falseticker, ~ configured
 
 [285/355] r1 R1# show clock
-  *20:56:21.000 UTC Sun Nov 1 2026
+  *13:14:04.541 UTC Sat Jan 2 2027
 
 [286/355] r1 R1# show cdp neighbors
   Capability Codes: R - Router, T - Trans Bridge, B - Source Route Bridge
@@ -1748,11 +1812,11 @@ Total steps: 355
     Queueing strategy: fifo
     5 minute input rate 0 bits/sec, 0 packets/sec
     5 minute output rate 0 bits/sec, 0 packets/sec
-       2 packets input, 160 bytes, 0 no buffer
-       Received 0 broadcasts (2 multicasts)
+       1 packets input, 74 bytes, 0 no buffer
+       Received 0 broadcasts (1 multicasts)
        0 runts, 0 giants, 0 throttles
        0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored
-       5 packets output, 402 bytes, 0 underruns
+       5 packets output, 354 bytes, 0 underruns
        0 output errors, 0 collisions, 0 interface resets
        0 input drops, 0 output drops
 
@@ -1774,7 +1838,7 @@ Total steps: 355
        Received 0 broadcasts (2 multicasts)
        0 runts, 0 giants, 0 throttles
        0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored
-       97 packets output, 9710 bytes, 0 underruns
+       110 packets output, 13140 bytes, 0 underruns
        0 output errors, 0 collisions, 0 interface resets
        0 input drops, 0 output drops
 
@@ -1824,6 +1888,7 @@ Total steps: 355
   ROM: System Bootstrap, Version 15.0(1r)M15
   
   R1 uptime is 0 minutes
+  System returned to ROM by power-on
   System image file is "flash:c2900-universalk9-mz.SPA.157-3.M5.bin"
   
   Technology Package License Information for Module:'c2900'
@@ -1838,7 +1903,7 @@ Total steps: 355
   data          None          None           None
   
   Cisco CISCO2911/K9 (revision 1.0) with 491520K/32768K bytes of memory.
-  Processor board ID FTX5416R2YE
+  Processor board ID FTX6040YH1C
   4 Gigabit Ethernet interfaces
   DRAM configuration is 64 bits wide with parity enabled.
   255K bytes of non-volatile configuration memory.
@@ -1848,9 +1913,9 @@ Total steps: 355
   ------------------ show running-config ------------------
   Building configuration...
   
-  Current configuration : 4827 bytes
+  Current configuration : 4830 bytes
   !
-  ! Last configuration change at 20:56:21 UTC Sun Nov 1 2026 by console
+  ! Last configuration change at 13:14:04 UTC Sat Jan 2 2027 by console
   !
   service timestamps debug datetime msec
   service timestamps log datetime msec
@@ -1879,7 +1944,7 @@ Total steps: 355
    ip hold-time eigrp 100 15
    ip authentication mode eigrp 100 md5
    ip authentication key-chain eigrp 100 RIP-KEY
-   ip split-horizon eigrp 100
+   no ip split-horizon eigrp 100
    ip summary-address rip 10.0.0.0 255.0.0.0
    ip rip v2-broadcast
   !
@@ -1933,6 +1998,17 @@ Total steps: 355
   router bgp 65000
    bgp router-id 1.1.1.1
    no bgp default ipv4-unicast
+   bgp log-neighbor-changes
+   bgp always-compare-med
+   bgp deterministic-med
+   bgp bestpath as-path multipath-relax
+   bgp graceful-restart
+   timers bgp 10 30
+   network 192.168.1.0 mask 255.255.255.0
+   network 10.0.0.0 mask 255.255.255.252
+   redistribute connected
+   redistribute static
+   redistribute ospf 1 match internal external
    neighbor IBGP peer-group
    neighbor IBGP remote-as 65000
    neighbor 10.0.0.1 next-hop-self
@@ -1985,17 +2061,6 @@ Total steps: 355
    neighbor 10.0.0.6 password bgpsecret
    neighbor 10.0.0.6 timers 10 30
    neighbor 10.0.0.6 fall-over bfd
-   network 192.168.1.0 mask 255.255.255.0
-   network 10.0.0.0 mask 255.255.255.252
-   redistribute connected
-   redistribute static
-   redistribute ospf 1 match internal external
-   bgp log-neighbor-changes
-   bgp always-compare-med
-   bgp deterministic-med
-   bgp bestpath as-path multipath-relax
-   bgp graceful-restart
-   timers bgp 10 30
    aggregate-address 192.168.0.0 255.255.0.0 summary-only
    aggregate-address 172.16.0.0 255.255.0.0 as-set
    address-family vpnv4
@@ -2054,11 +2119,11 @@ Total steps: 355
     Queueing strategy: fifo
     5 minute input rate 0 bits/sec, 0 packets/sec
     5 minute output rate 0 bits/sec, 0 packets/sec
-       2 packets input, 160 bytes, 0 no buffer
-       Received 0 broadcasts (2 multicasts)
+       1 packets input, 74 bytes, 0 no buffer
+       Received 0 broadcasts (1 multicasts)
        0 runts, 0 giants, 0 throttles
        0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored
-       5 packets output, 402 bytes, 0 underruns
+       5 packets output, 354 bytes, 0 underruns
        0 output errors, 0 collisions, 0 interface resets
        0 input drops, 0 output drops
   GigabitEthernet0/1 is up, line protocol is up
@@ -2078,7 +2143,7 @@ Total steps: 355
        Received 0 broadcasts (2 multicasts)
        0 runts, 0 giants, 0 throttles
        0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored
-       97 packets output, 9710 bytes, 0 underruns
+       110 packets output, 13140 bytes, 0 underruns
        0 output errors, 0 collisions, 0 interface resets
        0 input drops, 0 output drops
   GigabitEthernet0/2 is down, line protocol is down
@@ -2158,8 +2223,7 @@ Total steps: 355
    240           0         0      0  0.00%  0.00%  0.00%   0 Spanning Tree
   
   ------------------ show ip nat translations ------------------
-  Pro  Inside global          Inside local           Outside local          Outside global
-  No NAT translations.
+  
   
   ------------------ show ip nat statistics ------------------
   Total active translations: 0 (0 static, 0 dynamic; 0 extended)
@@ -2195,39 +2259,43 @@ Total steps: 355
   
   No Active Message Discriminator.
   
+  
+  
+  No Inactive Message Discriminator.
+  
+  
       Console logging: level debugging, 11 messages logged, xml disabled,
                        filtering disabled
-      Monitor logging: level debugging, 11 messages logged, xml disabled,
+      Monitor logging: level debugging, 0 messages logged, xml disabled,
                        filtering disabled
       Buffer logging:  level debugging, 11 messages logged, xml disabled,
-                       filtering disabled
+                      filtering disabled
       Exception Logging: size (4096 bytes)
       Count and timestamp logging messages: disabled
       Persistent logging: disabled
-      Timestamp logging: debug datetime msec, log datetime msec
-      Sequence numbers: disabled
-      Facility: local7
+  
+  No active filter modules.
   
       Trap logging: level informational, 11 message lines logged
-          No active syslog hosts
+          Logging Source-Interface:       VRF Name:
   
   Log Buffer (4096 bytes):
   
-  *Nov  1 20:56:21.050: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
-  *Nov  1 20:56:21.051: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
-  *Nov  1 20:56:21.054: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-  *Nov  1 20:56:21.054: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
-  *Nov  1 20:56:21.104: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov  1 20:56:21.170: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov  1 20:56:21.245: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov  1 20:56:21.299: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov  1 20:56:21.411: %BGP-5-ADJCHANGE: neighbor 10.0.0.1 Up
-  *Nov  1 20:56:21.446: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov  1 20:56:21.493: %BGP-5-ADJCHANGE: neighbor 10.0.0.1 Down
+  *Jan  2 13:14:04.124: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
+  *Jan  2 13:14:04.125: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
+  *Jan  2 13:14:04.132: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+  *Jan  2 13:14:04.132: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+  *Jan  2 13:14:04.190: %SYS-5-CONFIG_I: Configured from console by console
+  *Jan  2 13:14:04.205: %SYS-5-CONFIG_I: Configured from console by console
+  *Jan  2 13:14:04.243: %SYS-5-CONFIG_I: Configured from console by console
+  *Jan  2 13:14:04.280: %SYS-5-CONFIG_I: Configured from console by console
+  *Jan  2 13:14:04.358: %BGP-5-ADJCHANGE: neighbor 10.0.0.1 Up
+  *Jan  2 13:14:04.418: %SYS-5-CONFIG_I: Configured from console by console
+  *Jan  2 13:14:04.476: %BGP-5-ADJCHANGE: neighbor 10.0.0.1 Down
 
 [299/355] r1 R1# show inventory
   NAME: "CISCO2911/K9 chassis", DESCR: "Cisco ISR 2911 Integrated Services Router"
-  PID: CISCO2911/K9        , VID: V01  , SN: FTX5416R2YE
+  PID: CISCO2911/K9        , VID: V01  , SN: FTX6040YH1C
 
 [300/355] r1 R1# show environment
   Number of Critical alarms:  0
@@ -2256,7 +2324,8 @@ Total steps: 355
   Host                      Port  Flags      Age Type   Address(es)
 
 [305/355] r1 R1# show ip ssh
-  SSH Enabled - version 1.99
+  SSH Disabled - version 1.99
+  %Please create RSA keys to enable SSH (and of atleast 768 bits for SSH v2).
   Authentication timeout: 120 secs; Authentication retries: 3
   Minimum expected Diffie Hellman key size : 1024 bits
   Hostkey Algorithms:x509v3-ssh-rsa,ssh-rsa
@@ -2313,7 +2382,7 @@ Total steps: 355
    ip hold-time eigrp 100 15
    ip authentication mode eigrp 100 md5
    ip authentication key-chain eigrp 100 RIP-KEY
-   ip split-horizon eigrp 100
+   no ip split-horizon eigrp 100
    ip summary-address rip 10.0.0.0 255.0.0.0
    ip rip v2-broadcast
   !
@@ -2330,7 +2399,7 @@ Total steps: 355
 [312/355] r1 R1# show running-config | exclude !
   Building configuration...
   
-  Current configuration : 4827 bytes
+  Current configuration : 4830 bytes
   service timestamps debug datetime msec
   service timestamps log datetime msec
   hostname R1
@@ -2353,7 +2422,7 @@ Total steps: 355
    ip hold-time eigrp 100 15
    ip authentication mode eigrp 100 md5
    ip authentication key-chain eigrp 100 RIP-KEY
-   ip split-horizon eigrp 100
+   no ip split-horizon eigrp 100
    ip summary-address rip 10.0.0.0 255.0.0.0
    ip rip v2-broadcast
   interface GigabitEthernet0/2
@@ -2402,6 +2471,17 @@ Total steps: 355
   router bgp 65000
    bgp router-id 1.1.1.1
    no bgp default ipv4-unicast
+   bgp log-neighbor-changes
+   bgp always-compare-med
+   bgp deterministic-med
+   bgp bestpath as-path multipath-relax
+   bgp graceful-restart
+   timers bgp 10 30
+   network 192.168.1.0 mask 255.255.255.0
+   network 10.0.0.0 mask 255.255.255.252
+   redistribute connected
+   redistribute static
+   redistribute ospf 1 match internal external
    neighbor IBGP peer-group
    neighbor IBGP remote-as 65000
    neighbor 10.0.0.1 next-hop-self
@@ -2454,17 +2534,6 @@ Total steps: 355
    neighbor 10.0.0.6 password bgpsecret
    neighbor 10.0.0.6 timers 10 30
    neighbor 10.0.0.6 fall-over bfd
-   network 192.168.1.0 mask 255.255.255.0
-   network 10.0.0.0 mask 255.255.255.252
-   redistribute connected
-   redistribute static
-   redistribute ospf 1 match internal external
-   bgp log-neighbor-changes
-   bgp always-compare-med
-   bgp deterministic-med
-   bgp bestpath as-path multipath-relax
-   bgp graceful-restart
-   timers bgp 10 30
    aggregate-address 192.168.0.0 255.255.0.0 summary-only
    aggregate-address 172.16.0.0 255.255.0.0 as-set
    address-family vpnv4
@@ -2684,6 +2753,7 @@ Total steps: 355
     Port-channel     Ethernet Channel of interfaces
     Serial           Serial
     Tunnel           Tunnel interface
+    range            interface range command
 
 [349/355] r1 R1(config)# ip ?
     access-list        Create a named extended access list
@@ -2713,6 +2783,7 @@ Total steps: 355
     nat                Wipe NAT configuration
     pim                Configure static PIM RP address
     prefix-list        Build a prefix list
+    radius             Specify interface for source address in RADIUS packets
     route              Establish static routes in a VRF
     route-cache        Enable NetFlow on all interfaces
     routing            Enable IP routing
@@ -2740,6 +2811,7 @@ Total steps: 355
     isakmp       Enable the default IKE policies
     key          Generate RSA key
     keyring      Define an ISAKMP keyring
+    logging      Generate a log message when a crypto session goes up or down
     map          Remove a crypto map or one of its entries
     pki          Get the CA certificate and authenticate it
 
@@ -2761,7 +2833,7 @@ Total steps: 355
     ip                Disable IP routing
     ipv6              Remove the IPv6 prefix pool
     kerberos          Remove the Kerberos realm of this router
-    key               Remove a key chain
+    key               Set the password encryption key
     l2                Remove the Layer 2 virtual forwarding instance
     line              Remove line configuration
     lldp              Enable LLDP globally
@@ -2771,6 +2843,7 @@ Total steps: 355
     ntp               Authenticate time sources
     object-group      Remove a network object group
     parser            Remove a CLI view
+    password          Encrypt stored keys with the AES cipher
     policy-map        Remove a policy map
     priority-list     Remove build a priority list
     privilege         Remove a command privilege rule
