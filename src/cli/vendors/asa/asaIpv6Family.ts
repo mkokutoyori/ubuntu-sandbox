@@ -7,6 +7,7 @@ export type AsaNdNumber = 'dad attempts' | 'ns-interval' | 'reachable-time' | 'r
 
 export interface AsaIpv6Host {
   enable(on: boolean): string;
+  enableEverywhere(on: boolean): string;
   address(text: string | undefined, present: boolean): string;
   ndFlag(which: 'suppress-ra' | 'managed-config-flag' | 'other-config-flag', on: boolean): string;
   ndNumber(which: AsaNdNumber, value: string | undefined): string;
@@ -43,6 +44,7 @@ export function asaIpv6Family(host: () => AsaIpv6Host): CommandSpec[] {
     asaSpec(`show-ipv6-${id}`, ['show', 'ipv6', what, ...(place === undefined ? [] : [rest('text', place, [], true)])], description, ASA_ENABLED_MODES, ({ text }) => run(text));
   return [
     asaSpec('ipv6-enable', ['ipv6', 'enable'], 'Enable IPv6 on interface', INTERFACE_MODES, () => host().enable(true), () => host().enable(false)),
+    asaSpec('ipv6-enable-transparent', ['ipv6', 'enable'], 'Enable IPv6 on the interfaces', ['config'], () => host().enableEverywhere(true), () => host().enableEverywhere(false)),
     kept('ipv6-address', ['ipv6', 'address', rest('text', 'Address and prefix length, then eui-64 or link-local', [], true)], 'Configure an IPv6 address on the interface', INTERFACE_MODES, (text, present) => host().address(text, present)),
     ...ND_FLAGS.map(([which, description]) => asaSpec(`ipv6-nd-${which}`, ['ipv6', 'nd', which], description, INTERFACE_MODES, () => host().ndFlag(which, true), () => host().ndFlag(which, false))),
     ...ND_NUMBERS.map(([which, description, range]) => asaSpec(`ipv6-nd-${which.replace(' ', '-')}`, ['ipv6', 'nd', ...which.split(' '), number('value', description, range)], description, INTERFACE_MODES,

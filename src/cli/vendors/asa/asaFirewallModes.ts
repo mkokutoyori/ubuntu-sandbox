@@ -30,4 +30,6 @@ const startsWithOne = (commands: readonly string[], { path }: CommandSpec): bool
 
 export const needsItsOwnNetwork = (spec: CommandSpec): boolean => spec.modes.some((mode) => mode === 'config-if') && startsWithOne(UNBRIDGED_COMMANDS, spec);
 
-export const needsRoutedMode = (spec: CommandSpec): boolean => spec.id === 'webvpn' || startsWithOne(ROUTED_MODE_COMMANDS, spec);
+export const needsTransparentMode = (spec: CommandSpec): boolean => spec.id === 'ipv6-enable-transparent';
+
+export const needsRoutedMode = (spec: CommandSpec): boolean => ['webvpn', 'ipv6-enable'].includes(spec.id) || startsWithOne(ROUTED_MODE_COMMANDS, spec);

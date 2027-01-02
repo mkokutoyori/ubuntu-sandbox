@@ -24,7 +24,7 @@ import { AsaDebugTracer } from './debug/AsaDebugTracer';
 import { AsaStackCounters } from './utilities/AsaStackCounters';
 import { flowKeyFromPacket, reverseFlowKey } from '../../session/FlowKey';
 import type { FrameDirection } from '@/network/hardware/PortTap';
-import { type ARPPacket, ETHERTYPE_IPV4, IPAddress, IPv6Address, IP_PROTO_ICMP, IP_PROTO_UDP, MACAddress, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet, type IPv6Packet, type NDPRouterAdvertisement, type UDPPacket } from '../../../../core/types';
+import { type ARPPacket, ETHERTYPE_IPV4, IPAddress, IPv6Address, IP_PROTO_ICMP, IP_PROTO_UDP, MACAddress, type DeviceType, type EthernetFrame, type ICMPPacket, type ICMPv6Packet, type IPv4Packet, type IPv6Packet, type NDPRouterAdvertisement, type UDPPacket } from '../../../../core/types';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { certificateMapPermits } from '@/network/devices/router/pki/CertificateMap';
 import type { SshHostKey, SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
@@ -66,7 +66,7 @@ import { AsaMulticast, type AsaRegisterFilter } from './multicast/AsaMulticast';
 import { isDenyAction, type SecurityRule } from '../../model/SecurityRule';
 import type { Ipv4SendRequest } from '@/network/layers/internet/Ipv4Egress';
 import { AsaThreatDetection } from './threat/AsaThreatDetection';
-import { ASA_L2_LOOKUP_FAILED, ASA_L2_RULE, ASA_SHUNNED, ASA_SPOOFED } from './asp/AsaDropReasons';
+import { ASA_DENIED, ASA_L2_LOOKUP_FAILED, ASA_L2_RULE, ASA_SAME_LAN_PORT, ASA_SHUNNED, ASA_SPOOFED } from './asp/AsaDropReasons';
 import { AsaNetflow, type AsaFlowEvent } from './netflow/AsaNetflow';
 import { AsaEventManager } from './commands/AsaEventCommands';
 import { AsaIpv6 } from './ipv6/AsaIpv6';
@@ -1310,11 +1310,19 @@ export class AsaFirewall extends Firewall {
 
   private managesOnly(port: string): boolean { return /^Management/.test(port) || this.isManagementOnly(port); }
 
-  mayJoinBridge(port: string): boolean { return bridgeGroupOfInterface(port) === undefined && !this.managesOnly(port) && !this.tunnelInterface(port) && this.failover().addressOf(port) === undefined; }
+  mayJoinBridge(port: string): boolean { return bridgeGroupOfInterface(port) === undefined && !this.managesOnly(port) && !this.tunnelInterface(port) && this.failover().addressOf(port) === undefined && this.ipv6State?.holdsNetwork(port) !== true; }
 
   mayBeNamed(port: string): boolean { return !this.transparent || bridgeGroupOfInterface(port) === undefined; }
 
   mayHoldAddress(port: string): boolean { return !this.bridgesOn(port) && (!this.transparent || bridgeGroupOfInterface(port) !== undefined || this.managesOnly(port)); }
+
+  isBridgeInterface(name: string): boolean { return bridgeGroupOfInterface(name) !== undefined; }
+
+  bridgeOver(port: string): string | undefined { const group = this.bridge?.groups.groupOf(port); return group === undefined ? undefined : bridgeInterfaceName(group); }
+
+  membersOfBridge(name: string): readonly string[] { const group = bridgeGroupOfInterface(name); return group === undefined ? [] : this.bridge.groups.membersOf(group); }
+
+  advertisesOn(name: string): boolean { return !this.transparent && !this.isBridgeInterface(name) && this.routesInterface(this.bridgeOver(name) ?? name); }
 
   inBridgeGroup(port: string): boolean { return this.bridgesOn(port) || bridgeGroupOfInterface(port) !== undefined; }
 
@@ -1326,12 +1334,14 @@ export class AsaFirewall extends Firewall {
     this.leaveBridgeGroup(port);
     this.bridge.groups.join(port, group);
     this.getInterfaceTable().borrowAddress(port, bridgeInterfaceName(group));
+    this.ipv6State?.settle(port);
     return true;
   }
 
   leaveBridgeGroup(port: string): void {
     this.bridge.release(port);
     this.getInterfaceTable().borrowAddress(port, undefined);
+    this.ipv6State?.settle(port);
   }
 
   openBridgeInterface(name: string): void {
@@ -1346,7 +1356,10 @@ export class AsaFirewall extends Firewall {
     this.configureInterface(name, { up: true });
   }
 
-  closeBridgeInterface(name: string): void { this.withdrawPort(name); }
+  closeBridgeInterface(name: string): void {
+    this.ipv6State?.forget(name);
+    this.withdrawPort(name);
+  }
 
   clearBridging(): void {
     for (const group of this.bridge.groups.inUse()) for (const member of this.bridge.groups.membersOf(group)) this.leaveBridgeGroup(member);
@@ -1452,9 +1465,7 @@ export class AsaFirewall extends Firewall {
     if (egress === ingressPort) return { kind: 'refused', reason: 'bridge-same-port' };
     if (egress === undefined) { this.discoverBehindBridge(ingressPort, target, packet.destinationIP.toString()); return { kind: 'refused', reason: 'mac-unknown' }; }
     if (this.bridgeAddressOf(ingressPort) !== undefined) return this.admitsFrame(egress, 'out', ETHERTYPE_IPV4) ? { kind: 'bridged', egress } : { kind: 'refused', reason: 'frame-type-denied', egress };
-    const { sourcePort = 0, destPort = 0 } = transportPorts(packet);
-    this.logNumbered('322004', `No management IP address configured for transparent firewall. Dropping protocol ${asaProtocolName(packet.protocol)} packet`
-      + ` from ${this.nameOf(ingressPort)}:${packet.sourceIP}/${sourcePort} to ${this.nameOf(egress)}:${packet.destinationIP}/${destPort}`);
+    this.refuseWithoutAddress(ingressPort, egress, packet);
     return { kind: 'refused', reason: 'bridge-without-address', egress };
   }
 
@@ -1464,6 +1475,70 @@ export class AsaFirewall extends Firewall {
     if (inSameSubnet(destination, held.ip, held.mask)) { this.probeAddressOnLink(this.getInterfaceTable().addressHolderOf(ingress), destination); return; }
     const probe = buildEchoRequest(held.ip, destination, 0, 0);
     for (const peer of this.bridgePeersOf(ingress)) this.sendFrame(peer, { srcMAC: this.getPort(this.getInterfaceTable().addressHolderOf(ingress))!.getMAC(), dstMAC: target, etherType: ETHERTYPE_IPV4, payload: probe });
+  }
+
+  protected override handleIpv6Frame(port: string, frame: EthernetFrame): void {
+    const group = this.bridge.groups.groupOf(port);
+    const packet = frame.payload as IPv6Packet;
+    if (group === undefined) {
+      if (this.transparent && !packet.destinationIP.isMulticast() && !this.ownsIpv6(packet.destinationIP)) { this.drops.add(ASA_DENIED); return; }
+      super.handleIpv6Frame(port, frame);
+      return;
+    }
+    const bridge = bridgeInterfaceName(group);
+    if (frame.dstMAC.isGroup()) {
+      for (const peer of this.bridgePeersOf(port)) this.carryIpv6(port, peer, frame);
+      super.handleIpv6Frame(this.holderOfDiscovery(port, bridge, packet), frame);
+      return;
+    }
+    if ([bridge, port].some((own) => this.getPort(own)?.getMAC().equals(frame.dstMAC) === true)) { this.receiveIpv6(port, bridge, frame); return; }
+    const egress = this.bridge.portOf(group, frame.dstMAC);
+    if (egress === port) { this.drops.add(ASA_SAME_LAN_PORT); return; }
+    if (egress === undefined) { this.drops.add(ASA_L2_LOOKUP_FAILED); this.discoverIpv6Behind(port, bridge, frame); return; }
+    if (this.bridgePeersOf(port).includes(egress)) this.carryIpv6(port, egress, frame);
+  }
+
+  private holderOfDiscovery(member: string, bridge: string, { payload }: IPv6Packet): string {
+    const discovery = (payload as ICMPv6Packet | undefined)?.ndp;
+    if (discovery === undefined || discovery.ndpType === 'router-solicitation') return member;
+    return 'targetAddress' in discovery && this.getPort(member)?.hasIPv6Address(discovery.targetAddress) === true ? member : bridge;
+  }
+
+  private receiveIpv6(member: string, bridge: string, frame: EthernetFrame): void {
+    const packet = frame.payload as IPv6Packet;
+    if (this.gatewayOf(member) === undefined && !this.ownsIpv6(packet.destinationIP)) { this.drops.add(ASA_L2_LOOKUP_FAILED); return; }
+    super.handleIpv6Frame(this.holderOfDiscovery(member, bridge, packet), frame);
+  }
+
+  private carryIpv6(ingress: string, egress: string, frame: EthernetFrame): void {
+    const packet = this.preparedIpv6(frame.payload as IPv6Packet);
+    if ([ingress, egress].some((member) => this.getPort(member)?.isIPv6Enabled() !== true)) { this.refuseWithoutAddress(ingress, egress, packet); return; }
+    if (this.getIpv6().admitBridged(ingress, egress, packet)) this.leaveBridge(egress, { ...frame, payload: packet });
+  }
+
+  private discoverIpv6Behind(ingress: string, bridge: string, frame: EthernetFrame): void {
+    const target = (frame.payload as IPv6Packet).destinationIP;
+    const port = this.getPort(bridge)!;
+    const held = port.getIPv6Addresses().find(({ origin }) => origin !== 'link-local');
+    const plane = this.getIpv6().dataPlane();
+    if (held === undefined || target.isLinkLocal()) return;
+    if (target.isInSameSubnet(held.address, held.prefixLength)) { plane.probeNeighbor(bridge, target); return; }
+    for (const peer of this.bridgePeersOf(ingress)) plane.sendEchoRequest({ iface: peer, port, sourceIP: held.address, nextHopMAC: frame.dstMAC }, target, 0, 0, 0);
+  }
+
+  protected override egressBehind6(iface: string, { destinationIP }: IPv6Packet): string {
+    const group = bridgeGroupOfInterface(iface);
+    if (group === undefined) return iface;
+    const plane = this.getIpv6().dataPlane();
+    const mac = plane.resolveNeighborSync(iface, plane.lookupRoute(destinationIP)?.nextHop ?? destinationIP);
+    return (mac === null ? undefined : this.bridge.portOf(group, mac)) ?? iface;
+  }
+
+  private refuseWithoutAddress(ingress: string, egress: string, packet: IPv4Packet | IPv6Packet): void {
+    const { sourcePort = 0, destPort = 0 } = transportPorts(packet);
+    const [protocol, source] = packet.type === 'ipv4' ? [packet.protocol, packet.sourceIP] : [packet.nextHeader, packet.sourceIP.withScopeId(null)];
+    this.logNumbered('322004', `No management IP address configured for transparent firewall. Dropping protocol ${asaProtocolName(protocol)} packet`
+      + ` from ${this.nameOf(ingress)}:${source}/${sourcePort} to ${this.nameOf(egress)}:${packet.destinationIP}/${destPort}`);
   }
 
   private gatewayOf(port: string): PolicyEndpoint | undefined {
@@ -1797,6 +1872,7 @@ export class AsaFirewall extends Firewall {
 
     if (!zones.has(zoneName)) zones.createZone(zoneName, { securityLevel });
     zones.assignInterface(zoneName, iface);
+    this.ipv6State?.apply(iface);
     this.vpn.apply();
     this.settleRouting();
   }
@@ -1806,6 +1882,7 @@ export class AsaFirewall extends Firewall {
     const zone = zones.zoneOf(iface);
     zones.removeInterface(iface);
     if (zone !== undefined) zones.deleteZone(zone);
+    this.ipv6State?.apply(iface);
     this.vpn.apply();
     this.settleRouting();
   }

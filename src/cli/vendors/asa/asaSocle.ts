@@ -10,7 +10,7 @@ import { asaAdministrationFamily, type AsaAdministrationHost } from './asaAdmini
 import { isArgumentSpec } from '../../ArgumentTypes';
 import { asaInterfaceFamily, type AsaInterfaceHost } from './asaInterfaceFamily';
 import { asaBridgeFamily, type AsaBridgeHost } from './asaBridgeFamily';
-import { needsItsOwnNetwork, needsRoutedMode } from './asaFirewallModes';
+import { needsItsOwnNetwork, needsRoutedMode, needsTransparentMode } from './asaFirewallModes';
 import { asaRoutingFamily, type AsaRoutingHosts } from './asaRoutingFamily';
 import { asaServicePolicyFamily, type AsaServicePolicyHost } from './asaServicePolicyFamily';
 import { asaInspectPolicyFamily, type AsaInspectPolicyHost } from './asaInspectPolicyFamily';
@@ -186,9 +186,9 @@ export class AsaSocle {
   }
 
   private declare(spec: CommandSpec): void {
-    const [routedOnly, unbridged] = [needsRoutedMode(spec), needsItsOwnNetwork(spec)];
-    this.table.declare(!routedOnly && !unbridged ? spec : {
-      ...spec, reachableWhen: (session) => !(routedOnly && this.transparent()) && !(unbridged && this.onBridge()) && spec.reachableWhen?.(session) !== false,
+    const [routedOnly, transparentOnly, unbridged] = [needsRoutedMode(spec), needsTransparentMode(spec), needsItsOwnNetwork(spec)];
+    this.table.declare(!routedOnly && !transparentOnly && !unbridged ? spec : {
+      ...spec, reachableWhen: (session) => !(this.transparent() ? routedOnly : transparentOnly) && !(unbridged && this.onBridge()) && spec.reachableWhen?.(session) !== false,
     });
   }
 

@@ -458,6 +458,9 @@ export class Firewall extends Equipment {
     },
     clientTunnel: (packet) => this.clientTunnelTowards6(packet),
     transitDecision: (probe, packet) => this.transitDecision6(probe, packet),
+    routesInterface: (iface) => this.routesInterface(iface),
+    egressBehind: (iface, packet) => this.egressBehind6(iface, packet),
+    addressHolderOf: (iface) => this.interfaces.addressHolderOf(iface),
     acceptsWithoutSyn: (iface) => this.vdoms.contextOfInterface(iface).settings.tcpSessionWithoutSyn,
     idleTimeout: (iface, flow, rule) => sessionTimeoutFor(
       { sessionTimeouts: this.sessionTimers }, this.vdoms.contextOfInterface(iface).sessionTtl, flow, rule),
@@ -4148,8 +4151,7 @@ export class Firewall extends Equipment {
       return;
     }
     if (frame.etherType === ETHERTYPE_IPV6) {
-      this.ipv6.dataPlane().processPacket(
-        iface, this.preparedIpv6(frame.payload as IPv6Packet), frame.srcMAC);
+      this.handleIpv6Frame(iface, frame);
       return;
     }
     if (frame.etherType === ETHERTYPE_IPV4) {
@@ -4159,6 +4161,12 @@ export class Firewall extends Equipment {
     }
     if (this.bridgesForeignFrame(iface, frame)) this.crossBridge(iface, frame);
   }
+
+  protected handleIpv6Frame(iface: string, frame: EthernetFrame): void {
+    this.ipv6.dataPlane().processPacket(iface, this.preparedIpv6(frame.payload as IPv6Packet), frame.srcMAC);
+  }
+
+  protected egressBehind6(iface: string, _packet: IPv6Packet): string { return iface; }
 
   protected admitsArrival(portName: string, frame: EthernetFrame): boolean {
     this.bridgeOf(portName).learn(frame.srcMAC.toString(), portName);
