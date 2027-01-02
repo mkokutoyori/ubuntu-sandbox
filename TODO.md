@@ -17,7 +17,7 @@ le commit qui le termine. Une ligne de plus de deux jours sans commit correspond
 
 | Commence le | Session | Chantier | Fichiers | Ne pas y toucher |
 |---|---|---|---|---|
-| - | - | aucun | - | - |
+| 2027-01-02 | 01AiX61p | ASA : `show object-group`, `show arp statistics`, `arp permit-nonconnected`, `arp rate-limit`, `show dns-hosts`, `established`, puis `tcp-map` | `firewall/vendors/asa/`, `firewall/l3/ArpService.ts` | ces commandes de l'ASA |
 
 Libres pour qui les veut : `show blocks`, `show resource usage`, `priority` et `shape`.
 
