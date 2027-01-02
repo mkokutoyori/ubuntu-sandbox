@@ -1,5 +1,5 @@
 diff --git a/TODO.md b/TODO.md
-index a320303fa..666e00f16 100644
+index a320303fa..4631119ef 100644
 --- a/TODO.md
 +++ b/TODO.md
 @@ -221,17 +221,29 @@ En `mode udp`, quitter l'objet avec un port autre que 514 pose la question captu
@@ -36,7 +36,27 @@ index a320303fa..666e00f16 100644
  
  ## Pile TCP/IP
  
-@@ -7039,6 +7051,16 @@ The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-sh
+@@ -379,11 +391,14 @@ ecrivent a cote de leur reponse (`bind-minimal-responses-oracle`). Restent, mesu
+ simulateur ne tient pas) ; BIND 9.18 minimise le nom des questions (`_tcp.banquehorizon.com` NS, `arpa.`... : les entrees `\-NS` du vrai cache), pas le simulateur, ce qui change aussi les questions vues sur le
+ fil par la racine et le TLD ; les questions `com NS`, `a.nic.com A` et `. NS` ne sont pas rejouees contre le resolveur recursif parce que le TLD du lab est un serveur Windows et non un BIND.
+ 
+-### [windows] `ipconfig /displaydns` : seule l'entree `Name does not exist.` est rendue comme Windows
+-Un NXDOMAIN retenu par le client s'affiche `Name does not exist.` sous le nom (Microsoft Learn, « Troubleshooting DNS clients »). L'entree NODATA (`Status: NoRecords`) garde la mise en page
+-d'un enregistrement faute d'un libelle atteste. Recherche refaite : ni la page Microsoft Learn ni le fil de la communaute Cisco (le seul resultat qui cite une ligne « Negative cache entry for no
+-records ») ne sont joignables depuis cet environnement (`getaddrinfo EAI_AGAIN`), et aucun autre resultat ne reproduit la sortie de `ipconfig /displaydns` pour une reponse sans enregistrement du type
+-demande ; le libelle n'est donc ni implemente ni devine. A reprendre des qu'une capture d'une vraie sortie ou la page Microsoft est lisible.
++### [windows] `ipconfig /displaydns` : SRV, MX, NS, SOA et TXT sans capture
++Les entrees A, AAAA, PTR, CNAME, NODATA et NXDOMAIN suivent des captures. Les libelles des enregistrements SRV, MX, NS, SOA et TXT
++suivent le meme patron (`<TYPE> Record . . . :`) sans qu'une capture publique l'atteste. **Bloque par** : aucune capture trouvee.
++
++### [windows] `Move-ADDirectoryServerOperationMasterRole` ne demande pas confirmation
++Le vrai cmdlet demande une confirmation par role, avec un choix « Yes to All » (Dell 000193715, Learn « Transfer or seize operations master
++roles »). **Bloque par** : aucune page lue (Learn, Dell, Netwrix, TechTarget, theitbros, woshub, alitajran, petri) n'en imprime le texte ;
++le role est donc deplace sans question, comme avec `-Confirm:$false`.
+ 
+ ### [horloge] des piles de protocole lisent l'heure globale, pas celle de leur machine
+ **Mesure** : les lecteurs bruts `Date.now()` / `new Date()` ont ete remplaces
+@@ -7039,6 +7054,16 @@ The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-sh
  
  ## Windows Server (mesures du livre « Administrer et sécuriser un serveur Windows »)
  
@@ -53,6 +73,53 @@ index a320303fa..666e00f16 100644
  ### [windows] droits utilisateur, jeton et UAC : ce qui n'est pas encore évalué
  Les droits d'ouverture de session (types 2, 3, 4, 5, 8 et 10), `SeBackupPrivilege`/`SeRestorePrivilege`
  (`robocopy /B` et `/ZB`), `SeTakeOwnershipPrivilege` (`takeown`), `SeSystemtimePrivilege` et
+@@ -7092,22 +7117,12 @@ le sien en dur, à la même largeur sauf pour `/svc`, et `getmac /fo list` align
+ (`Transport Name  :`). Faute d'une capture de `getmac /fo list` et de `tasklist /svc /fo list`, ni
+ l'un ni l'autre n'a été basculé sur le rendu partagé.
+ 
+-### [windows] PowerShell writes to a dead mapped drive without the .NET IOException shape
+-
+-Measured on a mapping whose reconnection fails with 1326 (password changed on the server, session
+-closed): `New-Item -ItemType File Z:\nouveau.txt` and `-ItemType Directory Z:\Dossier` print
+-`New-Item: The user name or password is incorrect.`, and `Set-Content Z:\clients.csv x` prints the
+-same text with no `Set-Content:` prefix at all. Sourced so far: .NET 10
+-`src/libraries/Common/src/System/IO/Win32Marshal.cs` (tag v10.0.0), whose default case appends
+-` : '<path>'.` to the system message, and PowerShell 7.6.0 `FileSystemProvider.cs`: a file is
+-created through `FileStream` and its `IOException` is written as `NewItemIOError`, so the file case
+-reads `New-Item: The user name or password is incorrect. : 'Z:\nouveau.txt'.`; a directory first
+-goes through `ItemExists(path, out error)`, whose `GetFileSystemInfo` reads `FileInfo.Attributes`
+-and lets the `IOException` escape, so `SessionStateContainer.NewItem` wraps it as
+-`NewItemProviderException` ("Attempting to perform the NewItem operation on the '{0}' provider
+-failed for the path '{1}'. {2}"). Not closed: the wrapping helper (`NewProviderInvocationException`,
+-SessionState.cs) and the content writer's open path (`FileSystemContentReaderWriter`) are not yet
+-read, and the three cases share one fix in the file system adapter.
++### [windows] `New-Item -ItemType Directory` on a dead mapped drive keeps the bare message
++
++The file case, `Set-Content` and `Add-Content` now read as .NET writes them (`<text> : '<path>'.`). For a directory,
++`SessionStateContainer.NewItem` wraps the failure as `NewItemProviderException` ("Attempting to perform the NewItem operation on
++the '{0}' provider failed for the path '{1}'. {2}"). Blocked by: the helper that wraps it (`NewProviderInvocationException`,
++SessionState.cs) has not been read, so which part of the sentence is displayed is not known.
+ 
+ ### [windows] SMB: what is still not modelled once signing is negotiated
+ 
+@@ -7170,12 +7185,12 @@ answers `The command syntax is invalid.` (NET HELPMSG 3500). The option exists o
+ Not implemented for that reason (rule 8); the book does not use it. To close: a capture of
+ `net user <name>` after `/logonpasswordchg:yes`, and of `smbclient` against such an account.
+ 
+-### [windows] `secedit /analyze` and `/validate` print the syntax
++### [windows] `secedit`: what is left after `/analyze`
+ 
+-The database of `secedit` is real (`/import`, `/configure`, `/export /db`, `/generaterollback`,
+-`/overwrite`), but `/analyze` only writes its result to a log, and `/validate` answers with a text: neither
+-the lines of `scesrv.log` nor the sentences of `/validate` are in the windows-commands pages. A capture
+-of both on a real machine closes it.
++`/analyze` compares the machine with the database and writes the log of `scesrv.dll`. Left: `/validate` prints the syntax (blocked by: no
++public page or capture gives its sentences); `/configure`, `/export` and `/import` do not write their part of the log; the sections
++`[Group Membership]`, `[Registry Values]`, `[Event Audit]` and `[System Log]` of a template are stored, ignored by `/configure` and not
++analysed (blocked by: no capture of their lines in the log).
+ 
+ ### [powershell] gaps measured while writing chapter 11 of the Syslog book, not closed in its batch
+ 
 diff --git a/src/__tests__/setupGlobalState.ts b/src/__tests__/setupGlobalState.ts
 index e56d7f903..5717335bc 100644
 --- a/src/__tests__/setupGlobalState.ts
@@ -1004,19 +1071,19 @@ index 000000000..c4dc580df
 +});
 diff --git a/src/__tests__/unit/network-v2/probe-repadmin-layouts-of-two-controllers.test.ts b/src/__tests__/unit/network-v2/probe-repadmin-layouts-of-two-controllers.test.ts
 new file mode 100644
-index 000000000..eeb2fe1c0
+index 000000000..83398c567
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-repadmin-layouts-of-two-controllers.test.ts
-@@ -0,0 +1,85 @@
+@@ -0,0 +1,92 @@
 +/**
 + * `repadmin` printed a layout of its own: /showrepl had no `==== INBOUND NEIGHBORS` banner per partition nor GUIDs, its
 + * /csv had invented columns, /replsummary and /syncall were two lines each, and a partner that stopped answering never
 + * showed until somebody typed a command, because no scheduled pull existed.
 + *
 + * Layouts: Microsoft Learn cc773062 (showrepl, syncall callbacks, replicate), cc742066, cc835086, the 1722 error page,
-+ * techcommunity 1876015 and serverfault captures 977988, 852938, 818195, 676522 (replsummary, csv columns).
++ * techcommunity 1876015, Learn "Active Directory replication error 1256" (the DsReplicaSync() failure of /replicate) and serverfault captures 977988, 852938, 818195, 676522 (replsummary, csv columns).
 + *
-+ * Discriminated against 0b6a0a271: 6 cases of 7 fall. Passes either way: the WITNESS (the lab replicates).
++ * Discriminated against 0b6a0a271: 7 cases of 8 fall. Passes either way: the WITNESS (the lab replicates).
 + */
 +import { describe, it, expect } from 'vitest';
 +import { twoDomainControllers } from '@/__tests__/support/twoDomainControllers';
@@ -1073,6 +1140,13 @@ index 000000000..eeb2fe1c0
 +    const broken = await lab.onDc2('repadmin /replsummary');
 +    expect(broken).toMatch(/^ DC1 .* 5 \/ +5 +100 +\(1722\) The RPC server is unavailable\./m);
 +    expect(broken).toContain('Experienced the following operational errors trying to retrieve replication information:\n          58 - DC1.arpege.lan');
++  });
++
++  it('/replicate from a silent partner gives the status and its system text', async () => {
++    const lab = await twoDomainControllers();
++    lab.dc1.powerOff();
++    expect(await lab.onDc2('repadmin /replicate dc2 dc1 DC=arpege,DC=lan'))
++      .toBe('DsReplicaSync() failed with status 1722 (0x6ba):\nThe RPC server is unavailable.');
 +  });
 +
 +  it('/syncall calls back for each partner and says how it ended', async () => {
@@ -1832,6 +1906,84 @@ index 000000000..ab77113a1
 +    expect(received.map(decodeRpcPdu)).toEqual([
 +      { type: RpcPduType.BIND_ACK, callId: 7, secondaryAddress: '49668', result: RpcContextResult.PROVIDER_REJECTION },
 +    ]);
++  });
++});
+diff --git a/src/__tests__/unit/network-v2/probe-windows-wmi-memory-and-processor-figures.test.ts b/src/__tests__/unit/network-v2/probe-windows-wmi-memory-and-processor-figures.test.ts
+new file mode 100644
+index 000000000..add90338c
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-windows-wmi-memory-and-processor-figures.test.ts
+@@ -0,0 +1,72 @@
++/**
++ * `Win32_OperatingSystem` carried no memory property at all, every number of the hardware classes came out as text (so
++ * `FreeSpace -lt 1GB` compared letters), `Win32_Processor.NumberOfCores` gave the count of sockets, and a process that grew
++ * never took a byte from the memory the machine announced as available.
++ *
++ * Authority: Microsoft Learn cimwin32prov pages (Win32_OperatingSystem, Win32_ComputerSystem, Win32_Processor,
++ * Win32_LogicalDisk, Win32_Process) for the names, the units and the integer types.
++ *
++ * Discriminated against 09ec91b52: 5 cases of 6 fall; the WITNESS passes either way.
++ */
++import { describe, it, expect, beforeEach } from 'vitest';
++import { WindowsPC } from '@/network/devices/WindowsPC';
++import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++
++let pc: WindowsPC;
++let run: (line: string) => Promise<string>;
++
++beforeEach(() => {
++  pc = new WindowsPC('windows-pc', 'PC1');
++  pc.setCurrentUser('Administrator');
++  const shell = PowerShellSubShell.create(pc).subShell;
++  run = async (line) => (await shell.processLine(line)).output.join('\n').trim();
++});
++
++describe('the memory of a Windows machine read through CIM', () => {
++  it('WITNESS: the system class answers with its name', async () => {
++    expect(await run('(Get-CimInstance Win32_OperatingSystem).CSName')).toBe('PC1');
++  });
++
++  it('gives the physical memory in kilobytes, equal to what systeminfo prints', async () => {
++    const total = Number(await run('(Get-CimInstance Win32_OperatingSystem).TotalVisibleMemorySize'));
++    const free = Number(await run('(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory'));
++    expect(total).toBe(pc.getHardware().memory.totalKib);
++    expect(free).toBeGreaterThan(0);
++    expect(free).toBeLessThan(total);
++    const info = await run('systeminfo');
++    expect(info).toContain(`Total Physical Memory:     ${Math.round(total / 1024).toLocaleString('en-US')} MB`);
++    expect(info).toContain(`Available Physical Memory: ${Math.round(free / 1024).toLocaleString('en-US')} MB`);
++  });
++
++  it('adds the paging file to the virtual memory, and counts the processes', async () => {
++    expect(await run('$os = Get-CimInstance Win32_OperatingSystem; $os.TotalVirtualMemorySize - $os.TotalVisibleMemorySize -eq $os.SizeStoredInPagingFiles')).toBe('True');
++    expect(await run('(Get-CimInstance Win32_OperatingSystem).NumberOfProcesses -eq @(Get-CimInstance Win32_Process).Count')).toBe('True');
++  });
++
++  it('types the numbers, so that they compare and divide as numbers', async () => {
++    expect(await run('(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory.GetType().Name')).toBe('UInt64');
++    expect(await run('(Get-CimInstance Win32_LogicalDisk -Filter "DeviceID=\'C:\'").FreeSpace -gt 9')).toBe('True');
++    expect(await run('[math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)')).toBe('3.8');
++  });
++
++  it('takes from the available memory what a leaking process takes, and gives it back when it is stopped', async () => {
++    const free = async (): Promise<number> => Number(await run('(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory'));
++    const leaking = pc.getProcessManager().spawnProcess('fuite.exe', 620, 'NT AUTHORITY\\SYSTEM');
++    const before = await free();
++    leaking.wsK += 1_048_576;
++    expect(before - await free()).toBe(1_048_576);
++    expect(await run(`(Get-CimInstance Win32_Process | Where-Object Name -eq 'fuite.exe').WorkingSetSize -gt 1GB`)).toBe('True');
++    await run(`Stop-Process -Id ${leaking.pid} -Force`);
++    expect(await free()).toBeGreaterThan(before);
++  });
++
++  it('counts the cores, and the load of a process that runs without pause', async () => {
++    expect(await run('(Get-CimInstance Win32_Processor).NumberOfCores')).toBe(String(pc.getHardware().cpu.coresPerSocket));
++    expect(await run('(Get-CimInstance Win32_Processor).LoadPercentage')).toBe('0');
++    const busy = pc.getProcessManager().spawnProcess('boucle.exe', 620, 'NT AUTHORITY\\SYSTEM');
++    pc.getProcessManager().demandCpu(busy.pid, 100);
++    expect(await run('(Get-CimInstance Win32_Processor).LoadPercentage')).toBe(String(Math.round(100 / pc.getHardware().cpu.logicalCpus)));
++    await run('Start-Sleep -Seconds 30');
++    expect(pc.getProcessManager().getProcess(busy.pid)!.cpuSec).toBeCloseTo(30, 0);
 +  });
 +});
 diff --git a/src/__tests__/unit/network-v2/scenario-ad-fsmo-roles.test.ts b/src/__tests__/unit/network-v2/scenario-ad-fsmo-roles.test.ts
@@ -2598,7 +2750,7 @@ index 000000000..907c70dcf
 +  });
 +}
 diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
-index b44ebc52c..40ce2f698 100644
+index b44ebc52c..03058018b 100644
 --- a/src/network/devices/WindowsPC.ts
 +++ b/src/network/devices/WindowsPC.ts
 @@ -29,7 +29,10 @@ import { cmdMpCmdRun } from './windows/defender/WinMpCmdRun';
@@ -2665,7 +2817,15 @@ index b44ebc52c..40ce2f698 100644
  import { cmdDnscmd } from './windows/WinDnscmd';
  import { cmdCertreq } from './windows/WinCertReq';
  import { cmdCertutil } from './windows/WinCertutil';
-@@ -419,7 +428,7 @@ import type { NetIPAddressEntry } from './windows/netIpAddress';
+@@ -412,6 +421,7 @@ import { cmdComp } from './windows/WinComp';
+ import { PATHPING_HELP, parseWinPathpingArgs, runPathping } from './windows/WinPathping';
+ import { cmdFsutil } from './windows/Fsutil';
+ import type { WmiHost } from './windows/WmiClasses';
++import { memoryStatusOf, type MemoryStatus } from './windows/MemoryStatus';
+ import { scanWords } from '@/terminal/completion/words';
+ import { CMD_COMPLETION_WORDS, completeWindowsPath, pathLooksLikeAPath } from './windows/PathCompletion';
+ import { CrossVendorRemoteShell } from '@/shell/CrossVendorRemoteShell';
+@@ -419,7 +429,7 @@ import type { NetIPAddressEntry } from './windows/netIpAddress';
  import type { NetRouteEntry } from './windows/netRoute';
  import {
    type FirewallAddress, type FirewallPacketFacts, type NetFirewallDirection, type NetFirewallRuleEntry,
@@ -2674,7 +2834,7 @@ index b44ebc52c..40ce2f698 100644
    firewallRuleKey,
  } from './windows/netFirewallRule';
  import {
-@@ -864,7 +873,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -864,7 +874,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      });
      this.fs.attachVolumeLocks(this.bitLocker);
      this.seedVolumesFromHardware();
@@ -2683,15 +2843,16 @@ index b44ebc52c..40ce2f698 100644
      // Materialise the event logs as .evtx files under winevt\Logs.
      this.eventLog.attachFilesystem(this.fs);
      this.eventLog.newEventLog('OpenSSH/Operational', 'OpenSSH');
-@@ -898,6 +907,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -898,6 +908,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      this.svcMgr.attachImageLocator({ locate: (commandLine) => launchedImage(commandLine, (path) => this.fs.isFile(path)) });
      this.procMgr = new WindowsProcessManager();
      this.procMgr.attachServiceManager(this.svcMgr, () => this.simulatedDate().getTime());
++    this.procMgr.attachProcessors(this.hardware.cpu.logicalCpus);
 +    if (!imageShipsOpenSshServer(this.getWindowsEdition())) removeOpenSsh(this.openSshHost(), openSshCapabilityNamed(OPENSSH_SERVER_CAPABILITY)!);
      // Une seule horloge pour la machine : celle que `Get-Date` lit est
      // celle qui horodate le journal, sans quoi un filtre temporel écarte
      // les événements que la machine vient d'écrire.
-@@ -1078,7 +1088,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1078,7 +1090,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          resolvePath: (path) => fs.normalizePath(path, cwd),
          readFile: (path) => { const read = fs.readFile(path); return read.ok ? (read.content ?? '') : null; },
          writeFile: (path, content) => fs.createFile(path, content).ok,
@@ -2701,7 +2862,7 @@ index b44ebc52c..40ce2f698 100644
      }, args);
    }
  
-@@ -1686,12 +1698,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1686,12 +1700,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        families: DUAL_STACK,
      });
      this.servicePortProjection.declare({
@@ -2717,7 +2878,7 @@ index b44ebc52c..40ce2f698 100644
      this.servicePortProjection.declare({
        ports: [DFSR_PORT],
        owner: { service: 'DFSR' },
-@@ -1775,8 +1788,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1775,8 +1790,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    private siteSubnets: string[] = [];
  
    private refreshSiteSubnets(): void {
@@ -2728,7 +2889,7 @@ index b44ebc52c..40ce2f698 100644
      const conn = dialLdap(this.getTcpStack(), membership.dcAddress);
      if (!conn.ok || !conn.client) return;
      if (conn.client.bind(`${this.getHostname()}$`, membership.machineSecret).ok) {
-@@ -1789,7 +1802,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1789,7 +1804,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      conn.client.unbind();
    }
  
@@ -2737,7 +2898,7 @@ index b44ebc52c..40ce2f698 100644
      const ports = [...this.getPorts()];
      const unique = (values: ReadonlyArray<string | null>): string[] => [...new Set(values.filter((value): value is string => value !== null && value !== ''))];
      return {
-@@ -1805,6 +1818,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1805,6 +1820,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          }),
          ...(this.getDirectoryStore()?.listSubnets().map((subnet) => subnet.cidr) ?? this.siteSubnets),
        ]),
@@ -2747,7 +2908,7 @@ index b44ebc52c..40ce2f698 100644
        localSubnets: () => unique(ports.flatMap((port) => {
          const address = port.getIPAddress();
          const mask = port.getSubnetMask();
-@@ -1956,7 +1972,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1956,7 +1974,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    private initDefaultSockets(): void {
      // Persist SSH server config + host key under C:\ProgramData\ssh\ on
      // first boot so OpenSSH-for-Windows files are visible from the shell.
@@ -2756,7 +2917,7 @@ index b44ebc52c..40ce2f698 100644
    }
  
    private winRmPorts(transport: WinRmTransport): number[] {
-@@ -1995,15 +2011,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1995,15 +2013,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        () => this.getReplicationSignals().log.get(),
        () => this.ntdsOptions.has('DISABLE_OUTBOUND_REPL'),
        (sourceIp) => this.replicateFrom(sourceIp),
@@ -2775,7 +2936,7 @@ index b44ebc52c..40ce2f698 100644
      ).register(socket);
    }
  
-@@ -2230,6 +2245,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2230,6 +2247,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      return this.getDirectoryStore()?.getUser(sam) != null;
    }
  
@@ -2790,7 +2951,7 @@ index b44ebc52c..40ce2f698 100644
    private isDomainController(): boolean {
      return Boolean(this.getDirectoryStore());
    }
-@@ -2269,7 +2292,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2269,7 +2294,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
  
    /**
     * One AD replication pull cycle against `partnerIp` (PRD-Windows-
@@ -2799,7 +2960,7 @@ index b44ebc52c..40ce2f698 100644
     * high-watermark vectors, and applies whatever the partner has that
     * this DC doesn't. Manually triggered (no KCC/scheduled replication
     * modeled, per PRD §2.2 scope).
-@@ -2286,14 +2309,61 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2286,14 +2311,61 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      return result;
    }
  
@@ -2863,7 +3024,7 @@ index b44ebc52c..40ce2f698 100644
      const address = this.addressOfController(store, holder);
      return address !== null && this.replicateFrom(address).ok;
    }
-@@ -2311,10 +2381,23 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2311,10 +2383,23 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        const mask = port.getSubnetMask();
        return own !== null && mask !== null && own.isInSameSubnet(address, mask);
      });
@@ -2889,7 +3050,7 @@ index b44ebc52c..40ce2f698 100644
    }
  
    private locateDomainControllerBySite(): { hostname: string; address: string; site: string | null; clientSite: string | null } | null {
-@@ -2336,12 +2419,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2336,12 +2421,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          controllers: store.listDomainControllers().map((dc) => ({ hostname: dc.name, site: store.siteForDc(dc.name), pdc: dc.name.toLowerCase() === pdc.toLowerCase() })),
        };
      }
@@ -2907,7 +3068,7 @@ index b44ebc52c..40ce2f698 100644
        controllers: listed.map((dc) => ({ ...dc, pdc: false })),
      };
    }
-@@ -2376,12 +2460,17 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2376,12 +2462,17 @@ export class WindowsPC extends EndHost implements UserAccountHost {
              topic: 'replication.pull.failed',
              payload: {
                deviceId: this.getHostname(), invocationId: store.getInvocationId(), partnerAddress: partnerIp,
@@ -2926,7 +3087,7 @@ index b44ebc52c..40ce2f698 100644
    getNtdsOptions(): NtdsOption[] { return [...this.ntdsOptions]; }
  
    restoreNtdsOptions(options: readonly NtdsOption[]): void {
-@@ -2759,10 +2848,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2759,10 +2850,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    }
  
    private lookedUpDomainSession(sam: string): DomainSession | null {
@@ -2941,7 +3102,7 @@ index b44ebc52c..40ce2f698 100644
      return this.authenticatedSession;
    }
  
-@@ -2937,7 +3027,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2937,7 +3029,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      if (cached !== undefined) return cached;
      const tgt = this.kerberosTicketCache.getTgt();
      if (!tgt || !this.domainMembership) return null;
@@ -2950,7 +3111,7 @@ index b44ebc52c..40ce2f698 100644
      if (!conn.ok || !conn.client) return null;
      const tgs = conn.client.tgsExchange(tgt.ticket, tgt.sessionKey, cname, realm, serviceName, realm, KDC_OPT_FORWARDABLE | KDC_OPT_RENEWABLE);
      if (!tgs.ok || !tgs.ticket || !tgs.sessionKey || !tgs.encKdcRepPart) return null;
-@@ -3073,10 +3163,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3073,10 +3165,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     * matching real Windows' single boolean result.
     */
    testSecureChannel(): boolean {
@@ -2965,7 +3126,7 @@ index b44ebc52c..40ce2f698 100644
      conn.client.unbind();
      return bind.ok;
    }
-@@ -3093,7 +3184,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3093,7 +3186,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      if (!this.domainMembership) return { ok: false, message: 'The computer is not joined to a domain.' };
      const newSecret = randomSecret();
      const result = resetComputerSecretOverWire(
@@ -2974,7 +3135,7 @@ index b44ebc52c..40ce2f698 100644
        this.getHostname(), newSecret, credentialUser, credentialPassword,
      );
      if (!result.ok) return result;
-@@ -3111,7 +3202,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3111,7 +3204,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    removeFromDomain(credentialUser: string, credentialPassword: string): { ok: boolean; message: string } {
      if (!this.domainMembership) return { ok: false, message: 'The computer is not joined to a domain.' };
      const result = removeComputerAccountOverWire(
@@ -2983,7 +3144,7 @@ index b44ebc52c..40ce2f698 100644
        this.getHostname(), credentialUser, credentialPassword,
      );
      if (!result.ok) return result;
-@@ -3143,7 +3234,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3143,7 +3236,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      }
      const oldName = this.getHostname();
      const result = renameComputerAccountOverWire(
@@ -2992,7 +3153,7 @@ index b44ebc52c..40ce2f698 100644
        oldName, newName, credential.username, credential.password,
      );
      if (!result.ok) return result;
-@@ -3158,7 +3249,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3158,7 +3251,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      }
      const parsed = parseDomainQualifiedUser(rawUser, this.domainMembership);
      if (!parsed) return { ok: false, message: 'The user name or password is incorrect.' };
@@ -3001,7 +3162,7 @@ index b44ebc52c..40ce2f698 100644
      if (!result.ok) return { ok: false, message: result.message };
      this.setCurrentUser(parsed.sam);
      this.domainSession = result.session ?? null;
-@@ -3182,7 +3273,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3182,7 +3275,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
  
    private requestKerberosTgt(cache: KerberosTicketCache, sam: string, password: string): void {
      if (!this.domainMembership) return;
@@ -3010,7 +3171,7 @@ index b44ebc52c..40ce2f698 100644
      if (!conn.ok || !conn.client) return;
      const realm = this.domainMembership.dnsName.toUpperCase();
      const result = conn.client.asExchange(sam, password, realm);
-@@ -3223,7 +3314,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3223,7 +3316,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      if (!this.domainMembership) return null;
      const parsed = parseDomainQualifiedUser(rawUser, this.domainMembership);
      if (!parsed) return null;
@@ -3019,7 +3180,7 @@ index b44ebc52c..40ce2f698 100644
      if (!result.ok) return { ok: false, sam: parsed.sam, groups: [], ...(result.cause ? { cause: result.cause } : {}) };
      this.authenticatedSession = result.session ?? null;
      return { ok: true, sam: parsed.sam, groups: result.session?.groups ?? [] };
-@@ -3783,7 +3874,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3783,7 +3876,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          filteredGpos: rsop.filteredGpos, filteredUserGpos: rsop.filteredUserGpos, computerIdentity,
        };
      } else {
@@ -3028,7 +3189,7 @@ index b44ebc52c..40ce2f698 100644
          userSam, user: this.userPolicyAudience(), wmi: this.wmiHost(),
        });
        if (!result.ok) {
-@@ -3835,7 +3926,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3835,7 +3928,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      return processLapsPolicy({
        computerName: this.getHostname(),
        tcpStack: () => this.getTcpStack(),
@@ -3037,7 +3198,7 @@ index b44ebc52c..40ce2f698 100644
        policyValues: () => this.registry.getItemPropertyValues(LAPS_POLICY_KEY),
        managedAccount: configured => this.userMgr.managedAdministrator(configured),
        storeManagedPassword: (account, password) => this.userMgr.setManagedPassword(account, password),
-@@ -4022,6 +4113,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -4022,6 +4115,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      const secret = this.userMgr.getSavedCredential(named)
        ?? this.userMgr.getSavedCredential(bare)
        ?? (this.activeDomainSession()?.sam.toLowerCase() === bare.toLowerCase() ? this.domainLogonSecret : null)
@@ -3045,7 +3206,7 @@ index b44ebc52c..40ce2f698 100644
        ?? this.userMgr.getLogonSecret(bare)
        ?? '';
      return { account: named, secret };
-@@ -5844,7 +5936,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -5844,7 +5938,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          return result.output;
        }
        case 'nltest':  return cmdNltest({
@@ -3054,7 +3215,7 @@ index b44ebc52c..40ce2f698 100644
          probeDc: (address) => this.probeTcpReachable(address, 389),
          discoverDc: (address, dnsName) => discoverDc(this.getTcpStack(), address, dnsName),
          locateDc: () => this.locateDomainControllerBySite(),
-@@ -5868,66 +5960,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -5868,66 +5962,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        case 'repadmin': {
          const store = this.getDirectoryStore();
          if (!store) return "'repadmin' requires this computer to be a domain controller.";
@@ -3128,7 +3289,17 @@ index b44ebc52c..40ce2f698 100644
          };
          return cmdRepadmin(ctx, args);
        }
-@@ -7168,8 +7212,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -6799,6 +6845,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+       nowMs: () => this.simulatedDate().getTime(),
+       timezone: this.identity.timezone,
+       hardware: this.hardware,
++      memoryStatus: () => this.memoryStatus(),
++      processCount: () => this.procMgr.getAllProcesses().length,
++      processorLoadPercent: () => this.procMgr.busyPercent(),
+       adapterIdentityOf: (portName: string) => this.adapterIdentityOf(portName),
+       volumes: {
+         letters: () => this.fs.listDrives(),
+@@ -7168,8 +7217,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    private openDomainDirectory(): DomainDirectory | null {
      const store = this.getDirectoryStore();
      if (store !== null) return directoryOfController(store, this.getHostname());
@@ -3139,7 +3310,18 @@ index b44ebc52c..40ce2f698 100644
    }
  
    announceGroupEnumeration(kind: 'user-groups' | 'group-members', target: string, processName: string): void {
-@@ -8205,7 +8249,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -7680,6 +7729,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+    * contexte des commandes cmd, `Get-CimInstance` par le fournisseur
+    * PowerShell : deux facades, une seule source.
+    */
++  memoryStatus(): MemoryStatus {
++    return memoryStatusOf(this.hardware.memory, this.procMgr);
++  }
++
+   wmiHost(): WmiHost {
+     return this.buildSystemContext();
+   }
+@@ -8205,7 +8258,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        subjectName: (name) => store.resolveIdentity(name.slice(name.lastIndexOf('\\') + 1)),
        constructedAttributes: (entry, wanted) => store.constructedAttributes(entry, wanted),
        deletion: store.deletion,
@@ -3148,7 +3330,7 @@ index b44ebc52c..40ce2f698 100644
        functionalLevels: () => ({ domain: rankOfDomainMode(store.domainMode), forest: rankOfForestMode(store.forestMode()) }),
        readAccess: (subject, dn, attribute) => new LapsDirectory(store).accessResult(subject, dn, attribute, 'read'),
        writeAccess: new DirectoryWriteAccess({
-@@ -8633,7 +8677,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -8633,7 +8686,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      const ownNetbiosName = store?.netbiosName ?? this.domainMembership?.netbiosName;
      if (ownNetbiosName && domainPart.toUpperCase() === ownNetbiosName.toUpperCase()) {
        if (store === null && this.domainMembership) {
@@ -3157,7 +3339,7 @@ index b44ebc52c..40ce2f698 100644
          return account ? { name: sam, enabled: account.enabled } : undefined;
        }
        const u = store?.getUser(sam);
-@@ -8658,7 +8702,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -8658,7 +8711,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     */
    private crossRealmRunasCheck(targetRealm: string, sam: string): RunasUserLookup | undefined {
      if (!this.domainMembership) return undefined;
@@ -3166,7 +3348,7 @@ index b44ebc52c..40ce2f698 100644
      if (!kdcConn.ok || !kdcConn.client) return undefined;
      const ownSam = `${this.hostname}$`;
      const realm = this.domainMembership.dnsName.toUpperCase();
-@@ -8975,7 +9019,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -8975,7 +9028,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      if (!domain || !userD) {
        return 'NETDOM JOIN /Domain:<Domain> /UserD:<User> /PasswordD:<Password> [/Server:<DC>]';
      }
@@ -3175,7 +3357,7 @@ index b44ebc52c..40ce2f698 100644
      if (!dcAddress) {
        return `The specified domain either does not exist or could not be contacted.\nThe command failed to complete successfully.`;
      }
-@@ -9014,7 +9058,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -9014,7 +9067,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      if (!machineName || !domain || !userD) {
        return 'NETDOM ADD <MachineName> /Domain:<Domain> /UserD:<User> /PasswordD:<Password> [/OU:<OUPath>] [/Server:<DC>]';
      }
@@ -3184,7 +3366,7 @@ index b44ebc52c..40ce2f698 100644
      if (!dcAddress) {
        return `The specified domain either does not exist or could not be contacted.\nThe command failed to complete successfully.`;
      }
-@@ -9415,7 +9459,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -9415,7 +9468,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        const address = pdc && pdc !== this.getHostname() ? store.ipForDc(pdc) : null;
        return address ? { name: `${pdc}.${store.dnsName}`, address } : null;
      }
@@ -3193,7 +3375,7 @@ index b44ebc52c..40ce2f698 100644
      if (!membership) return null;
      const address = this.resolveHostnameSync(membership.dcAddress)?.toString() ?? null;
      return address ? { name: membership.dcAddress, address } : null;
-@@ -9460,16 +9504,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -9460,16 +9513,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    private cmdNetdomQueryFsmo(): string {
      const store = this.getDirectoryStore();
      if (!store) return 'This computer is not a domain controller.\nThe command failed to complete successfully.';
@@ -3859,6 +4041,49 @@ index 69752cfed..e4e2928d8 100644
    { path: 'firewall service custom', names: ['protocol-number'], when: equals('protocol', 'IP') },
    { path: 'firewall service custom', names: ['tcp-portrange', 'udp-portrange', 'udplite-portrange', 'sctp-portrange'], when: equals('protocol', 'TCP/UDP/UDP-Lite/SCTP') },
    { path: 'firewall address', names: ['allow-routing'], when: (object) => value(object, 'type') !== 'iprange' },
+diff --git a/src/network/devices/windows/MemoryStatus.ts b/src/network/devices/windows/MemoryStatus.ts
+new file mode 100644
+index 000000000..ff423618e
+--- /dev/null
++++ b/src/network/devices/windows/MemoryStatus.ts
+@@ -0,0 +1,37 @@
++export interface MemoryAccounting {
++  readonly totalKib: number;
++  readonly availableKib: number;
++  readonly swapTotalKib: number;
++  readonly swapUsedKib: number;
++}
++
++export interface WorkingSets {
++  residentKib(): number;
++  readonly residentAtBootKib: number;
++}
++
++export interface MemoryStatus {
++  readonly totalKib: number;
++  readonly availableKib: number;
++  readonly pagingFileKib: number;
++  readonly pagingFileFreeKib: number;
++  readonly commitLimitKib: number;
++  readonly committedKib: number;
++}
++
++const ALWAYS_FREE_KIB = 51_200;
++
++export function memoryStatusOf(memory: MemoryAccounting, processes: WorkingSets): MemoryStatus {
++  const grown = processes.residentKib() - processes.residentAtBootKib;
++  const wanted = memory.totalKib - memory.availableKib + grown;
++  const resident = Math.max(0, Math.min(memory.totalKib - ALWAYS_FREE_KIB, wanted));
++  const paged = Math.min(memory.swapTotalKib, memory.swapUsedKib + Math.max(0, wanted - resident));
++  return {
++    totalKib: memory.totalKib,
++    availableKib: Math.round(memory.totalKib - resident),
++    pagingFileKib: memory.swapTotalKib,
++    pagingFileFreeKib: Math.round(memory.swapTotalKib - paged),
++    commitLimitKib: memory.totalKib + memory.swapTotalKib,
++    committedKib: Math.round(resident + paged),
++  };
++}
 diff --git a/src/network/devices/windows/WinNetstat.ts b/src/network/devices/windows/WinNetstat.ts
 index 4b0affd43..cb3d33912 100644
 --- a/src/network/devices/windows/WinNetstat.ts
@@ -3878,7 +4103,7 @@ index 4b0affd43..cb3d33912 100644
    const hosted = image.toLowerCase() === SHARED_SERVICE_HOST && service !== undefined;
    return hosted ? [`  ${service}`, ` [${image}]`] : [` [${image}]`];
 diff --git a/src/network/devices/windows/WinRepadmin.ts b/src/network/devices/windows/WinRepadmin.ts
-index 2409f0437..530e93c6b 100644
+index 2409f0437..1e6292769 100644
 --- a/src/network/devices/windows/WinRepadmin.ts
 +++ b/src/network/devices/windows/WinRepadmin.ts
 @@ -10,293 +10,376 @@
@@ -4461,7 +4686,7 @@ index 2409f0437..530e93c6b 100644
 -  if (!result.ok) return `SyncAll for ${nc ?? ctx.domainDn} from ${sourceArg} to ${destArg} failed: ${result.error ?? 'unknown error'}`;
 -  return `Replicate from ${sourceArg} to ${destArg} for ${nc ?? ctx.domainDn} was successful (${result.applied} object(s) applied).`;
 +function replicaSyncFailure(status: number): string {
-+  return `DsReplicaSync() failed with status ${statusCode(status)}:\n    ${WIN32_MESSAGES.get(status) ?? ''}`;
++  return `DsReplicaSync() failed with status ${statusCode(status)}:\n${WIN32_MESSAGES.get(status) ?? ''}`;
  }
  
  /** PRD-Repadmin.md P4: `/showconn [DC]` — this DC's (or a named DC's) connection objects. */
@@ -4656,10 +4881,56 @@ index 2409f0437..530e93c6b 100644
    }
  }
 diff --git a/src/network/devices/windows/WinSystemCommands.ts b/src/network/devices/windows/WinSystemCommands.ts
-index b5fb307c6..2dacd1801 100644
+index b5fb307c6..f83b8ba44 100644
 --- a/src/network/devices/windows/WinSystemCommands.ts
 +++ b/src/network/devices/windows/WinSystemCommands.ts
-@@ -352,6 +352,10 @@ export function slashedTimestamp(timezone = 'UTC', atMs = simulationNowMs()): st
+@@ -12,6 +12,7 @@ import type { CommandInput } from './WinFileCommands';
+ import { askLine } from './WinCommandInput';
+ import { isBuiltinServiceAccount } from './WindowsServiceManager';
+ import { taskLogonMode, taskLogonRefusal, type TaskAccounts, type TaskLogon } from './ScheduledTaskLogon';
++import type { MemoryStatus } from './MemoryStatus';
+ import type { StartupCommand } from './StartupPrograms';
+ import { TASK_HAS_NOT_RUN } from './TaskResult';
+ import { ZonedDate } from '@/network/core/time/ZonedDate';
+@@ -81,6 +82,9 @@ export interface WinSystemContext {
+   /** Boot timestamp, when the host lifecycle reports one. */
+   bootedAt(): Date | null;
+   readonly timezone?: string;
++  memoryStatus(): MemoryStatus;
++  processCount?(): number;
++  processorLoadPercent?(): number;
+   installedUpdates?(): readonly InstalledUpdate[];
+   startupCommands?(): readonly StartupCommand[];
+   accountNameOf?(sid: string): string;
+@@ -90,7 +94,7 @@ export interface WinSystemContext {
+     productName: string;
+     productUuid: string;
+     serialNumber: string;
+-    cpu: { sockets: number; cpuFamily: number; model: number; stepping: number; vendor: string; clockMhz: number };
++    cpu: { sockets: number; coresPerSocket: number; threadsPerCore: number; cpuFamily: number; model: number; stepping: number; vendor: string; clockMhz: number };
+     memory: {
+       totalKib: number; availableKib: number; swapTotalKib: number;
+       modules: ReadonlyArray<{
+@@ -204,7 +208,8 @@ export function cmdSysteminfo(ctx: WinSystemContext): string {
+  * host's hardware inventory so it stays coherent with the device model.
+  */
+ function systeminfoHardwareLines(ctx: WinSystemContext): string[] {
+-  const { cpu, memory, firmware } = ctx.hardware;
++  const { cpu, firmware } = ctx.hardware;
++  const memory = ctx.memoryStatus();
+   const mb = (kib: number): string =>
+     `${Math.round(kib / 1024).toLocaleString('en-US')} MB`;
+   return [
+@@ -216,7 +221,7 @@ function systeminfoHardwareLines(ctx: WinSystemContext): string[] {
+       `${firmware.releaseDate}`,
+     `Total Physical Memory:     ${mb(memory.totalKib)}`,
+     `Available Physical Memory: ${mb(memory.availableKib)}`,
+-    `Virtual Memory: Max Size:  ${mb(memory.totalKib + memory.swapTotalKib)}`,
++    `Virtual Memory: Max Size:  ${mb(memory.commitLimitKib)}`,
+   ];
+ }
+ 
+@@ -352,6 +357,10 @@ export function slashedTimestamp(timezone = 'UTC', atMs = simulationNowMs()): st
    return `${local.year}/${two(local.month)}/${two(local.day)} ${two(local.hour)}:${two(local.minute)}:${two(local.second)}`;
  }
  
@@ -4670,6 +4941,135 @@ index b5fb307c6..2dacd1801 100644
  export function clockTimeWithCentiseconds(timezone = 'UTC', atMs = simulationNowMs()): string {
    const zone = TimeZone.parse(timezone) ?? TimeZone.of('UTC');
    const local = partsAt(zone, atMs);
+diff --git a/src/network/devices/windows/WindowsProcessManager.ts b/src/network/devices/windows/WindowsProcessManager.ts
+index 78bb81ff2..ccfded8c9 100644
+--- a/src/network/devices/windows/WindowsProcessManager.ts
++++ b/src/network/devices/windows/WindowsProcessManager.ts
+@@ -112,6 +112,10 @@ export class WindowsProcessManager implements ServiceProcessHost {
+   private sharedHostOf: Map<string, number> = new Map();
+   private spawnedHosts: Set<number> = new Set();
+   private nextPid = 100;
++  private readonly cpuDemand: Map<number, number> = new Map();
++  private cpuSettledAtMs = 0;
++  private logicalCpus = 1;
++  readonly residentAtBootKib: number;
+   /** Reactive sink — null until the device attaches its bus. */
+   private bus: IEventBus | null = null;
+   private deviceId = '';
+@@ -124,6 +128,13 @@ export class WindowsProcessManager implements ServiceProcessHost {
+ 
+   constructor() {
+     this.initDefaults();
++    this.residentAtBootKib = this.residentKib();
++  }
++
++  residentKib(): number {
++    let total = 0;
++    for (const proc of this.processes.values()) total += proc.wsK;
++    return total;
+   }
+ 
+   attachServiceManager(mgr: WindowsServiceManager, nowMs: () => number): void {
+@@ -243,20 +254,72 @@ export class WindowsProcessManager implements ServiceProcessHost {
+       pid, startedAtMs: this.nowMs(), name, ppid, session, sessionId, owner,
+       handles, npmK, pmK, wsK, cpuSec,
+       threads: Math.max(1, Math.round(handles / 15)),
+-      cpuPercent: Math.min(100, cpuSec * 2),
++      cpuPercent: 0,
+       status, windowTitle,
+       critical, systemOwned, hostedServices,
+     });
+     if (pid >= this.nextPid) this.nextPid = pid + 4;
+   }
+ 
++  attachProcessors(logicalCpus: number): void {
++    this.logicalCpus = Math.max(1, logicalCpus);
++  }
++
++  demandCpu(pid: number, percentOfOneCpu: number): void {
++    const proc = this.processes.get(pid);
++    if (proc === undefined) return;
++    this.settleCpuTime();
++    if (percentOfOneCpu > 0) this.cpuDemand.set(pid, percentOfOneCpu);
++    else {
++      this.cpuDemand.delete(pid);
++      proc.cpuPercent = 0;
++    }
++    this.shareCpus();
++  }
++
++  busyPercent(): number {
++    this.settleCpuTime();
++    let busy = 0;
++    for (const proc of this.processes.values()) busy += proc.cpuPercent;
++    return Math.min(100, busy / this.logicalCpus);
++  }
++
++  private shareCpus(): void {
++    let wanted = 0;
++    for (const demand of this.cpuDemand.values()) wanted += demand;
++    const share = Math.min(1, (this.logicalCpus * 100) / Math.max(1, wanted));
++    for (const [pid, demand] of this.cpuDemand) {
++      const proc = this.processes.get(pid);
++      if (proc !== undefined) proc.cpuPercent = demand * share;
++    }
++  }
++
++  private settleCpuTime(): void {
++    const now = this.nowMs();
++    const elapsedSec = Math.max(0, now - this.cpuSettledAtMs) / 1000;
++    this.cpuSettledAtMs = now;
++    if (elapsedSec === 0) return;
++    for (const pid of this.cpuDemand.keys()) {
++      const proc = this.processes.get(pid);
++      if (proc !== undefined) proc.cpuSec += (proc.cpuPercent / 100) * elapsedSec;
++    }
++  }
++
++  private forget(pid: number): void {
++    this.settleCpuTime();
++    this.processes.delete(pid);
++    if (this.cpuDemand.delete(pid)) this.shareCpus();
++  }
++
+   // ─── Queries ─────────────────────────────────────────────────────
+ 
+   getProcess(pid: number): WindowsProcess | undefined {
++    this.settleCpuTime();
+     return this.processes.get(pid);
+   }
+ 
+   getProcessesByName(name: string): WindowsProcess[] {
++    this.settleCpuTime();
+     const lower = name.toLowerCase().replace(/\.exe$/, '');
+     return [...this.processes.values()].filter(p =>
+       p.name.toLowerCase().replace(/\.exe$/, '') === lower
+@@ -264,6 +327,7 @@ export class WindowsProcessManager implements ServiceProcessHost {
+   }
+ 
+   getAllProcesses(): WindowsProcess[] {
++    this.settleCpuTime();
+     return [...this.processes.values()].sort((a, b) => a.pid - b.pid);
+   }
+ 
+@@ -361,7 +425,7 @@ export class WindowsProcessManager implements ServiceProcessHost {
+     if (proc.critical) return `ERROR: The process "${proc.name}" with PID ${pid} could not be terminated.\nReason: ${WIN32_MESSAGES.get(5)}`;
+ 
+     this.publishProcess(pid, proc.name, false, force);
+-    this.processes.delete(pid);
++    this.forget(pid);
+     for (const serviceName of proc.hostedServices) {
+       this.sharedHostOf.delete(serviceName.toLowerCase());
+       this.serviceManager?.recordCrash(serviceName, this.nowMs());
+@@ -442,7 +506,7 @@ export class WindowsProcessManager implements ServiceProcessHost {
+ 
+   private exit(proc: WindowsProcess): void {
+     this.publishProcess(proc.pid, proc.name, false);
+-    this.processes.delete(proc.pid);
++    this.forget(proc.pid);
+   }
+ 
+   qualifiedOwner(proc: WindowsProcess, currentUser: string, hostname: string): string {
 diff --git a/src/network/devices/windows/WindowsRpcServers.ts b/src/network/devices/windows/WindowsRpcServers.ts
 new file mode 100644
 index 000000000..d2e533e8e
@@ -4732,6 +5132,157 @@ index 000000000..d2e533e8e
 +    return this.servers.filter((server) => server.active());
 +  }
 +}
+diff --git a/src/network/devices/windows/WmiClasses.ts b/src/network/devices/windows/WmiClasses.ts
+index 7f1ec579f..a65d93a16 100644
+--- a/src/network/devices/windows/WmiClasses.ts
++++ b/src/network/devices/windows/WmiClasses.ts
+@@ -1,6 +1,7 @@
+ import type { StartupCommand } from './StartupPrograms';
+ import type { InstalledUpdate } from './updates/InstalledUpdates';
+ import { productTypeOf, type WindowsDomainRole } from './domain/DomainRole';
++import type { MemoryStatus } from './MemoryStatus';
+ import { ZonedDate } from '@/network/core/time/ZonedDate';
+ 
+ export interface WmiHost {
+@@ -15,7 +16,7 @@ export interface WmiHost {
+     productName: string;
+     productUuid: string;
+     serialNumber: string;
+-    cpu: { sockets: number; vendor: string; clockMhz: number };
++    cpu: { sockets: number; coresPerSocket: number; threadsPerCore: number; vendor: string; clockMhz: number };
+     memory: {
+       totalKib: number;
+       modules: ReadonlyArray<{
+@@ -36,6 +37,9 @@ export interface WmiHost {
+     freeBytes(letter: string): number;
+     label(letter: string): string;
+   };
++  memoryStatus?(): MemoryStatus;
++  processCount?(): number;
++  processorLoadPercent?(): number;
+   getVolumeSerialNumber(letter: string): string;
+   installedUpdates?(): readonly InstalledUpdate[];
+   accountNameOf?(sid: string): string;
+@@ -44,6 +48,10 @@ export interface WmiHost {
+ 
+ export type WmiRow = Record<string, string>;
+ 
++export type CimIntegerType = 'uint16' | 'uint32' | 'uint64';
++
++export type CimIntegerTypes = Readonly<Record<string, CimIntegerType>>;
++
+ export interface WmiClass {
+   /** Le nom CIM, celui que `Get-CimInstance` prend. */
+   readonly name: string;
+@@ -51,6 +59,7 @@ export interface WmiClass {
+   readonly alias: string;
+   readonly properties: readonly string[];
+   readonly brief: readonly string[];
++  readonly integers: CimIntegerTypes;
+   rows(host: WmiHost): WmiRow[];
+ }
+ 
+@@ -114,6 +123,7 @@ function computerSystemRows(host: WmiHost): WmiRow[] {
+     Manufacturer: host.hardware.manufacturer,
+     Model: host.hardware.productName,
+     Name: host.hostname.toUpperCase(),
++    NumberOfLogicalProcessors: String(host.hardware.cpu.sockets * host.hardware.cpu.coresPerSocket * host.hardware.cpu.threadsPerCore),
+     NumberOfProcessors: String(host.hardware.cpu.sockets),
+     SystemType: X64_SYSTEM_TYPE,
+     TotalPhysicalMemory: String(host.hardware.memory.totalKib * 1024),
+@@ -156,14 +166,15 @@ function physicalMemoryRows(host: WmiHost): WmiRow[] {
+ 
+ function processorRows(host: WmiHost): WmiRow[] {
+   const cpu = host.hardware.cpu;
+-  return [{
++  return Array.from({ length: cpu.sockets }, () => ({
+     Architecture: '9',
++    ...(host.processorLoadPercent === undefined ? {} : { LoadPercentage: String(Math.round(host.processorLoadPercent())) }),
+     Manufacturer: cpu.vendor,
+     MaxClockSpeed: String(Math.round(cpu.clockMhz)),
+     Name: CPU_MODEL,
+-    NumberOfCores: String(cpu.sockets),
+-    NumberOfLogicalProcessors: String(cpu.sockets),
+-  }];
++    NumberOfCores: String(cpu.coresPerSocket),
++    NumberOfLogicalProcessors: String(cpu.coresPerSocket * cpu.threadsPerCore),
++  }));
+ }
+ 
+ const CIM_DATETIME = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})\.(\d{6})([+-]\d{3})$/;
+@@ -188,12 +199,22 @@ export function parseCimDateTime(text: string): number | null {
+ 
+ function operatingSystemRows(host: WmiHost): WmiRow[] {
+   const booted = host.bootedAt?.();
++  const memory = host.memoryStatus?.();
+   const build = /Build (\d+)/.exec(host.os.version)?.[1]
+     ?? host.os.version.split(' ')[0].split('.')[2] ?? '';
+   return [{
+     BuildNumber: build,
+     Caption: host.os.prettyName,
+     CSName: host.hostname.toUpperCase(),
++    ...(memory === undefined ? {} : {
++      FreePhysicalMemory: String(memory.availableKib),
++      FreeSpaceInPagingFiles: String(memory.pagingFileFreeKib),
++      FreeVirtualMemory: String(memory.commitLimitKib - memory.committedKib),
++      SizeStoredInPagingFiles: String(memory.pagingFileKib),
++      TotalVirtualMemorySize: String(memory.commitLimitKib),
++      TotalVisibleMemorySize: String(memory.totalKib),
++    }),
++    ...(host.processCount === undefined ? {} : { NumberOfProcesses: String(host.processCount()) }),
+     OSArchitecture: '64-bit',
+     ...(host.domainRole === undefined ? {} : { ProductType: String(productTypeOf(host.domainRole)) }),
+     Version: host.os.version.split(' ')[0],
+@@ -224,10 +245,24 @@ function startupCommandRows(host: WmiHost): WmiRow[] {
+   }));
+ }
+ 
++const INTEGER_PROPERTIES: Readonly<Record<string, CimIntegerTypes>> = {
++  Win32_LogicalDisk: { DriveType: 'uint32', FreeSpace: 'uint64', Size: 'uint64' },
++  Win32_DiskDrive: { Index: 'uint32', Partitions: 'uint32', Size: 'uint64' },
++  Win32_ComputerSystem: { DomainRole: 'uint16', NumberOfLogicalProcessors: 'uint32', NumberOfProcessors: 'uint32', TotalPhysicalMemory: 'uint64' },
++  Win32_PhysicalMemory: { Capacity: 'uint64', FormFactor: 'uint16', MemoryType: 'uint16', Speed: 'uint32' },
++  Win32_Processor: {
++    Architecture: 'uint16', LoadPercentage: 'uint16', MaxClockSpeed: 'uint32', NumberOfCores: 'uint32', NumberOfLogicalProcessors: 'uint32',
++  },
++  Win32_OperatingSystem: {
++    FreePhysicalMemory: 'uint64', FreeSpaceInPagingFiles: 'uint64', FreeVirtualMemory: 'uint64', NumberOfProcesses: 'uint32',
++    ProductType: 'uint32', SizeStoredInPagingFiles: 'uint64', TotalVirtualMemorySize: 'uint64', TotalVisibleMemorySize: 'uint64',
++  },
++};
++
+ function declare(
+   name: string, alias: string, rows: (host: WmiHost) => WmiRow[], properties: readonly string[], brief?: readonly string[],
+ ): WmiClass {
+-  return { name, alias, properties, rows, brief: brief ?? properties };
++  return { name, alias, properties, rows, brief: brief ?? properties, integers: INTEGER_PROPERTIES[name] ?? {} };
+ }
+ 
+ export const WMI_CLASSES: readonly WmiClass[] = [
+@@ -241,7 +276,7 @@ export const WMI_CLASSES: readonly WmiClass[] = [
+   declare('Win32_ComputerSystemProduct', 'csproduct', csProductRows, [
+     'IdentifyingNumber', 'Name', 'UUID', 'Vendor', 'Version']),
+   declare('Win32_ComputerSystem', 'computersystem', computerSystemRows, [
+-    'Caption', 'DomainRole', 'Manufacturer', 'Model', 'Name', 'NumberOfProcessors',
++    'Caption', 'DomainRole', 'Manufacturer', 'Model', 'Name', 'NumberOfLogicalProcessors', 'NumberOfProcessors',
+     'SystemType', 'TotalPhysicalMemory']),
+   declare('Win32_BIOS', 'bios', biosRows, [
+     'Manufacturer', 'Name', 'ReleaseDate', 'SerialNumber', 'SMBIOSBIOSVersion', 'Version']),
+@@ -251,10 +286,12 @@ export const WMI_CLASSES: readonly WmiClass[] = [
+     'Capacity', 'DeviceLocator', 'FormFactor', 'Manufacturer', 'MemoryType',
+     'PartNumber', 'Speed']),
+   declare('Win32_Processor', 'cpu', processorRows, [
+-    'Architecture', 'Manufacturer', 'MaxClockSpeed', 'Name',
++    'Architecture', 'LoadPercentage', 'Manufacturer', 'MaxClockSpeed', 'Name',
+     'NumberOfCores', 'NumberOfLogicalProcessors']),
+   declare('Win32_OperatingSystem', 'os', operatingSystemRows, [
+-    'BuildNumber', 'Caption', 'CSName', 'LastBootUpTime', 'LocalDateTime', 'OSArchitecture', 'ProductType', 'Version']),
++    'BuildNumber', 'Caption', 'CSName', 'FreePhysicalMemory', 'FreeSpaceInPagingFiles', 'FreeVirtualMemory', 'LastBootUpTime',
++    'LocalDateTime', 'NumberOfProcesses', 'OSArchitecture', 'ProductType', 'SizeStoredInPagingFiles', 'TotalVirtualMemorySize',
++    'TotalVisibleMemorySize', 'Version']),
+   declare('Win32_QuickFixEngineering', 'qfe', quickFixRows, [
+     'Caption', 'CSName', 'Description', 'FixComments', 'HotFixID', 'InstallDate',
+     'InstalledBy', 'InstalledOn', 'Name', 'ServicePackInEffect', 'Status'],
 diff --git a/src/network/devices/windows/builtInFirewallRules.ts b/src/network/devices/windows/builtInFirewallRules.ts
 index 6a8e4d307..17d777593 100644
 --- a/src/network/devices/windows/builtInFirewallRules.ts
@@ -6023,6 +6574,70 @@ index 68a41877d..d9deabbf5 100644
          else missingPath(ctx, fs, target);
        }
      }
+diff --git a/src/powershell/cmdlets/core/SystemMgmtCmdlets.ts b/src/powershell/cmdlets/core/SystemMgmtCmdlets.ts
+index 104fdf58f..e9107c02a 100644
+--- a/src/powershell/cmdlets/core/SystemMgmtCmdlets.ts
++++ b/src/powershell/cmdlets/core/SystemMgmtCmdlets.ts
+@@ -21,6 +21,7 @@ import type {
+   IScheduledTaskProvider, IDiskProvider, ScheduledTaskInfo,
+ } from '@/powershell/providers/PSProviders';
+ import { LICENSE_STATUS_CODE } from '@/network/devices/windows/licensing/LicensingState';
++import { boxInteger } from '@/powershell/runtime/semantics/PSNumber';
+ import { psValueToString } from '@/powershell/runtime/PSExpansion';
+ import { SubnetMask } from '@/network/core/types';
+ import { commandNotFoundMessage } from '@/powershell/commandNotFound';
+@@ -727,8 +728,11 @@ export class GetCimInstanceCmdlet implements ICmdlet {
+         Name:       p.name,
+         ParentProcessId: p.ppid,
+         SessionId:  p.sessionId,
+-        ExecutablePath: '',
+-        CommandLine: '',
++        ExecutablePath: p.path ?? '',
++        CommandLine: p.commandLine ?? p.name,
++        HandleCount: p.handles,
++        ThreadCount: p.threads,
++        WorkingSetSize: boxInteger('uint64', BigInt(Math.floor(p.wsK * 1024))),
+       } as Record<string, PSValue>)) as PSValue;
+     }
+     // Win32_Service → forward to the Service provider.
+@@ -854,7 +858,7 @@ export class GetCimInstanceCmdlet implements ICmdlet {
+       // Standard PC » quand cette classe repondait « Microsoft
+       // Corporation / Virtual Machine ». Seule l'appartenance au domaine
+       // reste ici : elle n'est pas du materiel.
+-      const chassis = ctx.providers.wmi?.instances('Win32_ComputerSystem')?.[0] ?? {};
++      const chassis = cimRowToObject(ctx.providers.wmi?.instances('Win32_ComputerSystem')?.[0] ?? {}, ctx.providers, ctx.providers.wmi?.integerTypes('Win32_ComputerSystem'));
+       return {
+         ...chassis,
+         Name:                hostname,
+@@ -869,27 +873,7 @@ export class GetCimInstanceCmdlet implements ICmdlet {
+     // Les classes adossees a l'inventaire materiel : une seule
+     // declaration les porte, et `wmic` la lit aussi.
+     const hardwareClass = ctx.providers.wmi?.instances(className);
+-    if (hardwareClass) return hardwareClass.map((row) => cimRowToObject(row, ctx.providers)) as unknown as PSValue;
+-    if (className === 'win32_operatingsystem') {
+-      const registry = ctx.providers.registry;
+-      const values = registry?.getItemPropertyValues?.(CURRENT_VERSION_KEY) ?? {};
+-      const hostname = ctx.providers.network?.getHostname?.() ?? '';
+-      const build = String(values['CurrentBuildNumber'] ?? '');
+-      const currentVersion = String(values['CurrentVersion'] ?? '10.0');
+-      return {
+-        Caption:         `Microsoft ${String(values['ProductName'] ?? 'Windows')}`,
+-        Version:         build ? `${currentVersion}.${build}` : currentVersion,
+-        BuildNumber:     build,
+-        CSName:          hostname,
+-        InstallationType: String(values['InstallationType'] ?? 'Client'),
+-        OSArchitecture:  '64-bit',
+-        SystemDirectory: 'C:\\Windows\\system32',
+-        WindowsDirectory: 'C:\\Windows',
+-        RegisteredUser:  String(values['RegisteredOwner'] ?? 'User'),
+-        Organization:    String(values['RegisteredOrganization'] ?? ''),
+-        SerialNumber:    String(values['ProductId'] ?? ''),
+-      } as Record<string, PSValue>;
+-    }
++    if (hardwareClass) return hardwareClass.map((row) => cimRowToObject(row, ctx.providers, ctx.providers.wmi?.integerTypes(className))) as unknown as PSValue;
+     throw new CimInvalidClass(className);
+   }
+ }
 diff --git a/src/powershell/cmdlets/core/index.ts b/src/powershell/cmdlets/core/index.ts
 index 8d6489b30..4f933526c 100644
 --- a/src/powershell/cmdlets/core/index.ts
@@ -6088,10 +6703,26 @@ index 353412973..28459704e 100644
        statements.push(this.parseStatement());
        if (this.pos === prevPos) break; // infinite-loop guard
 diff --git a/src/powershell/providers/PSProviders.ts b/src/powershell/providers/PSProviders.ts
-index 5eec00137..63ca24575 100644
+index 5eec00137..fbc4e8bba 100644
 --- a/src/powershell/providers/PSProviders.ts
 +++ b/src/powershell/providers/PSProviders.ts
-@@ -381,10 +381,12 @@ export interface IAdProvider {
+@@ -12,6 +12,7 @@
+  *     → all nulls, used by the standalone PSInterpreter (no Windows device)
+  */
+ 
++import type { CimIntegerTypes } from '@/network/devices/windows/WmiClasses';
+ import type { TaskLogon } from '@/network/devices/windows/ScheduledTaskLogon';
+ import type { WebsiteInfo } from '@/network/devices/windows/server/iis/WindowsIisRole';
+ import type { IisBinding } from '@/network/devices/windows/server/iis/IisBindings';
+@@ -108,6 +109,7 @@ export interface ProcessInfo {
+   sessionId: number;
+   critical: boolean;
+   path?: string;
++  commandLine?: string;
+ }
+ 
+ export interface UserInfo {
+@@ -381,10 +383,12 @@ export interface IAdProvider {
    installDomainController(
      domainName: string, netbiosName: string | undefined, sourceDcAddress: string,
      credentialUser: string, credentialPassword: string, safeModeAdminPassword: string,
@@ -6106,7 +6737,7 @@ index 5eec00137..63ca24575 100644
    /** `Remove-ADDomainController` — AD metadata cleanup for a DC that will never come back online (the `ntdsutil metadata cleanup` equivalent). */
    removeDomainController(name: string): AdOpResult;
  
-@@ -510,7 +512,6 @@ export interface IAdProvider {
+@@ -510,7 +514,6 @@ export interface IAdProvider {
    /** `Get-ADReplicationConnection -Filter *` — this DC's connection objects to its replication partners (auto-generated only; no manual/KCC-computed topology modeled). */
    listReplicationConnections(): AdReplicationConnectionInfo[];
    /** `Get-ADReplicationFailure -Scope Forest` — every replication partner this DC currently has a persistent failure with (empty in a healthy lab). */
@@ -6114,7 +6745,7 @@ index 5eec00137..63ca24575 100644
  
    getAcl(dn: string): AdAccessRuleInfo[] | null;
    describeSecurity(dn: string): AdSecurityHeader | null;
-@@ -582,13 +583,42 @@ export interface AdReplicationConnectionInfo {
+@@ -582,13 +585,42 @@ export interface AdReplicationConnectionInfo {
    interSiteTransportProtocol: string;
  }
  
@@ -6164,6 +6795,14 @@ index 5eec00137..63ca24575 100644
  }
  
  export interface AdForestInfo {
+@@ -2046,6 +2078,7 @@ export interface PartitionInfo {
+  */
+ export interface IWmiProvider {
+   instances(className: string): Array<Record<string, string>> | null;
++  integerTypes(className: string): CimIntegerTypes;
+ }
+ 
+ export interface IDiskProvider {
 diff --git a/src/powershell/providers/WindowsLapsAdapter.ts b/src/powershell/providers/WindowsLapsAdapter.ts
 index 98167327b..b412ceefe 100644
 --- a/src/powershell/providers/WindowsLapsAdapter.ts
@@ -6178,9 +6817,18 @@ index 98167327b..b412ceefe 100644
      const session = this.pc.getDomainSession();
      const ticketGranting = credential ? undefined : this.pc.getKerberosTicketCache().getTgt() ?? undefined;
 diff --git a/src/powershell/providers/WindowsPSProviders.ts b/src/powershell/providers/WindowsPSProviders.ts
-index e11fefa52..660344411 100644
+index e11fefa52..2493a4120 100644
 --- a/src/powershell/providers/WindowsPSProviders.ts
 +++ b/src/powershell/providers/WindowsPSProviders.ts
+@@ -25,7 +25,7 @@ import { certificateThumbprint } from '@/network/pki/thumbprint';
+ import type { RouteRemovalFilter } from '@/network/devices/EndHost';
+ import type { DnsLookupFailure } from '@/network/devices/windows/dnsLookupFailure';
+ import type { DhcpFailoverChanges, DhcpFailoverRequest } from '@/network/devices/windows/server/dhcp/WindowsDhcpServerRole';
+-import { findWmiClass } from '@/network/devices/windows/WmiClasses';
++import { findWmiClass, type CimIntegerTypes } from '@/network/devices/windows/WmiClasses';
+ import { isAceInheritFlag, type WindowsFileSystem } from '@/network/devices/windows/WindowsFileSystem';
+ import { CmdletRegistry } from '@/powershell/runtime/PSCmdletRegistry';
+ import { ACTIVE_DIRECTORY_CAPABILITY, RSAT_CAPABILITIES } from '@/powershell/cmdlets/core/rsatCapabilities';
 @@ -90,7 +90,7 @@ import type {
    AdKdsRootKeyInfo, AdServiceAccountInfo,
    AdGenericObjectInfo, AdOptionalFeatureInfo, AddGroupMemberOptions, AdMemberLink, NetIPAddressOptions, NetIPAddressUpdate, NetRouteAttributes,
@@ -6392,7 +7040,23 @@ index e11fefa52..660344411 100644
      if (holder === null) return { ok: false, message: UNREACHABLE };
      return this.connected(holder, target, (remote) => {
        for (const { named } of wanted) if (named !== null) remote.takeRole(named, force);
-@@ -3155,9 +3197,7 @@ class WindowsComputerAdapter implements IComputerProvider {
+@@ -1724,6 +1766,7 @@ function toProcessInfo(p: import('@/network/devices/windows/WindowsProcessManage
+     sessionId: p.sessionId,
+     critical: p.critical,
+     path: p.imagePath ?? shippedImagePath(p.name),
++    commandLine: p.commandLine,
+   };
+ }
+ 
+@@ -3054,6 +3097,7 @@ class WindowsWmiAdapter implements IWmiProvider {
+     const klass = findWmiClass(className);
+     return klass ? klass.rows(this.pc.wmiHost()) : null;
+   }
++  integerTypes(className: string): CimIntegerTypes { return findWmiClass(className)?.integers ?? {}; }
+ }
+ 
+ /** Windows aligne sa premiere partition sur 1 Mio. */
+@@ -3155,9 +3199,7 @@ class WindowsComputerAdapter implements IComputerProvider {
    private device(): JoinableDevice { return this.pc as unknown as JoinableDevice; }
  
    join(domainName: string, credential: { username: string; password: string }, server?: string, opts?: { ouPath?: string; newName?: string }): AdOpResult {
@@ -6403,7 +7067,7 @@ index e11fefa52..660344411 100644
      if (!dcAddress) {
        return { ok: false, message: `Computer '${this.pc.getHostname()}' failed to join domain '${domainName}': The specified domain either does not exist or could not be contacted.` };
      }
-@@ -3173,7 +3213,7 @@ class WindowsComputerAdapter implements IComputerProvider {
+@@ -3173,7 +3215,7 @@ class WindowsComputerAdapter implements IComputerProvider {
    }
  
    discoverDomainController(): { hostName: string } | null {
@@ -6412,7 +7076,7 @@ index e11fefa52..660344411 100644
      if (!membership) return null;
      const hostname = discoverDc(this.pc.getTcpStack(), membership.dcAddress, membership.dnsName)?.hostname ?? null;
      return hostname ? { hostName: `${hostname}.${membership.dnsName}` } : null;
-@@ -3184,7 +3224,7 @@ class WindowsComputerAdapter implements IComputerProvider {
+@@ -3184,7 +3226,7 @@ class WindowsComputerAdapter implements IComputerProvider {
    }
  
    installServiceAccount(identity: string): AdOpResult {
@@ -6421,6 +7085,42 @@ index e11fefa52..660344411 100644
      if (!membership) return { ok: false, message: 'Install-ADServiceAccount : The server is not joined to a domain.' };
      const conn = dialLdap(this.pc.getTcpStack(), membership.dcAddress);
      if (!conn.ok || !conn.client) return { ok: false, message: 'Install-ADServiceAccount : Unable to contact a domain controller.' };
+diff --git a/src/powershell/runtime/dotnetDateTime.ts b/src/powershell/runtime/dotnetDateTime.ts
+index 7a3993825..b39b678c3 100644
+--- a/src/powershell/runtime/dotnetDateTime.ts
++++ b/src/powershell/runtime/dotnetDateTime.ts
+@@ -9,12 +9,12 @@ import { PSRuntimeError } from './PSRuntime';
+ import type { PSProviders } from '@/powershell/providers/PSProviders';
+ import { makeTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
+ import { formatDotNetDate } from './dotnetDateFormat';
+-import { parseCimDateTime } from '@/network/devices/windows/WmiClasses';
++import { parseCimDateTime, type CimIntegerTypes } from '@/network/devices/windows/WmiClasses';
+ import type { PSValue } from './PSEnvironment';
+ import { fromFileTime, toFileTime } from '@/network/devices/windows/fileTime';
+ import { failing } from './semantics/DotNetString';
+ import { castToNumeric } from './semantics/PSConvert';
+-import { PSNumber } from './semantics/PSNumber';
++import { boxInteger, PSNumber } from './semantics/PSNumber';
+ import { psValueToString } from './PSExpansion';
+ 
+ const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+@@ -209,10 +209,15 @@ function calendarMidnight(text: string, zoneName: string | undefined): number |
+   return zone === null ? wall : utcMsForLocal(zone, wall);
+ }
+ 
+-export function cimRowToObject(row: Record<string, string>, providers: PSProviders): Record<string, PSValue> {
++export function cimRowToObject(row: Record<string, string>, providers: PSProviders, integers: CimIntegerTypes = {}): Record<string, PSValue> {
+   const zone = providers.identity?.timezone;
+   const out: Record<string, PSValue> = {};
+   for (const [key, value] of Object.entries(row)) {
++    const integer = integers[key];
++    if (integer !== undefined && /^\d+$/.test(value)) {
++      out[key] = boxInteger(integer, BigInt(value)) as PSValue;
++      continue;
++    }
+     const instant = typeof value === 'string' ? parseCimDateTime(value) ?? (key === 'InstalledOn' ? calendarMidnight(value, zone) : null) : null;
+     out[key] = instant === null ? value : (ZonedDate.in(instant, zone) as unknown as PSValue);
+   }
 diff --git a/src/powershell/runtime/semantics/DotNetIoMessages.ts b/src/powershell/runtime/semantics/DotNetIoMessages.ts
 index 395a81924..bda1fe0fc 100644
 --- a/src/powershell/runtime/semantics/DotNetIoMessages.ts
