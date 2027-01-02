@@ -1,4 +1,5 @@
 import { parseWebtypeEntry } from '../acl/AsaWebtypeEntry';
+import { parseEtherTypeEntry } from '../acl/AsaEtherType';
 import type { AsaAccessHost, AsaGroupFamily, AsaObjectKind } from '@/cli/vendors/asa/asaAccessFamily';
 import type { AsaFirewall } from '../AsaFirewall';
 import { parseAclAddress, parseHost, parseNetwork, parseRange, type AsaAddress } from '../acl/AsaAddress';
@@ -48,6 +49,7 @@ export class AsaAccessCommands implements AsaAccessHost {
     }
     const line = words.accept('line')
       ? words.require((word) => (/^[1-9]\d{0,9}$/.test(word) ? Number(word) : undefined)) : undefined;
+    if (words.accept('ethertype')) return this.etherType(name, words, line, present);
     const entry = this.parseEntry(words);
     if (!present) {
       if (!this.policy.lists.remove(name, entry)) return ASA_ACCESS_LIST_ABSENT;
@@ -59,6 +61,14 @@ export class AsaAccessCommands implements AsaAccessHost {
     if (!this.policy.lists.add(name, entry, line)) return ASA_INVALID_INPUT;
     this.policy.refreshIfBound(name);
     return '';
+  }
+
+  private etherType(name: string, words: WordCursor, line: number | undefined, present: boolean): string {
+    const { entries, savedAs } = parseEtherTypeEntry(words);
+    words.finish();
+    const { lists } = this.policy;
+    if (!present) return entries.map((entry) => lists.remove(name, entry)).some(Boolean) ? '' : ASA_ACCESS_LIST_ABSENT;
+    return entries.every((entry, at) => lists.add(name, entry, line === undefined ? undefined : line + at)) ? savedAs.join('\n') : ASA_INVALID_INPUT;
   }
 
   private parseEntry(words: WordCursor): AsaAclEntry {
@@ -95,9 +105,11 @@ export class AsaAccessCommands implements AsaAccessHost {
       else if (direction === 'in') perUserOverride = words.accept('per-user-override');
     }
     words.finish();
-    if (present && !this.policy.lists.isUsable(acl)) return asaAccessListMissing(acl);
-    if (present) this.policy.lists.bind({ acl, direction, nameif, perUserOverride });
-    else if (!this.policy.lists.unbind({ direction, nameif })) return ASA_INVALID_INPUT;
+    const { lists } = this.policy;
+    if (present && lists.filtersFrames(acl) && !(nameif !== undefined && direction !== 'control-plane' && !perUserOverride && this.fw.bridgesNamed(nameif))) return ASA_INVALID_INPUT;
+    if (present && !lists.isUsable(acl) && !lists.filtersFrames(acl)) return asaAccessListMissing(acl);
+    if (present) lists.bind({ acl, direction, nameif, perUserOverride });
+    else if (!lists.unbind({ acl, direction, nameif })) return ASA_INVALID_INPUT;
     this.policy.refresh();
     return '';
   }

@@ -1,3 +1,4 @@
+import { renderEtherTypeEntry, type AsaEtherTypeEntry } from './AsaEtherType';
 import { renderWebtypeEntry, type AsaWebtypeEntry } from './AsaWebtypeEntry';
 import { LOGGING_SEVERITIES } from '../../../../inspection/config/LoggingConfig';
 import { parseAclAddress, renderAddress, type AsaAddress, type AsaNameResolver } from './AsaAddress';
@@ -44,7 +45,7 @@ export interface AsaRemark {
   readonly text: string;
 }
 
-export type AsaAclEntry = AsaExtendedEntry | AsaStandardEntry | AsaWebtypeEntry | AsaRemark;
+export type AsaAclEntry = AsaExtendedEntry | AsaStandardEntry | AsaWebtypeEntry | AsaEtherTypeEntry | AsaRemark;
 
 export type GroupKind = 'network' | 'service' | 'protocol' | 'icmp-type';
 
@@ -162,6 +163,7 @@ export function renderOptions(entry: AsaExtendedEntry, rendering: LogRendering):
 export function renderEntry(entry: AsaAclEntry, rendering: LogRendering = 'configuration'): string {
   if (entry.kind === 'remark') return `remark ${entry.text}`;
   if (entry.kind === 'webtype') return renderWebtypeEntry(entry);
+  if (entry.kind === 'ethertype') return renderEtherTypeEntry(entry);
   if (entry.kind === 'standard') return `standard ${entry.action} ${renderAddress(entry.destination)}`;
   const icmp = entry.icmpGroup === undefined
     ? renderIcmp({ protocol: 'icmp', icmpType: entry.icmpType, icmpCode: entry.icmpCode }) : ` object-group ${entry.icmpGroup}`;

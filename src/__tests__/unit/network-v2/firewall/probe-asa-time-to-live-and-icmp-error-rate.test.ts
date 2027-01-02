@@ -123,9 +123,10 @@ describe('ASA ICMP error rate', () => {
   it('the limit also holds for the "fragmentation needed" messages', async () => {
     const { fw, pc } = await lab('mtu outside 1000');
     const told = async (first: number): Promise<number> => {
-      const out = await onClock(pc, `for host in ${[0, 1, 2, 3, 4].map((at) => first + at).join(' ')}; do ping -c 1 -M do -s 1200 203.0.113.$host; done`);
+      const out = await onClock(pc, `for host in ${[0, 1, 2, 3, 4].map((at) => first + at).join(' ')}; do ping -c 1 -M do -s 1200 203.0.113.$host & done; wait`);
       return (out.match(/Frag needed and DF set \(mtu = 1000\)/g) ?? []).length;
     };
+    await onClock(pc, 'ping -c 1 203.0.113.9');
     await play(fw, 'icmp unreachable rate-limit 1 burst-size 3');
     expect(await told(20)).toBe(3);
     await play(fw, QUICK_ERRORS);

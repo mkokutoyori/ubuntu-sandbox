@@ -9,6 +9,7 @@ export const ASA_NO_ADJACENCY = reason('no-v4-adjacency', 'No valid V4 adjacency
 const DENIED = reason('acl-drop', 'Flow is denied by configured rule');
 const NO_ROUTE = reason('no-route', 'No route to host');
 const NAT_FAILED = reason('nat-xlate-failed', 'NAT failed');
+export const ASA_L2_RULE = reason('l2_acl', 'FP L2 rule drop');
 export const ASA_SHUNNED = reason('shunned', 'Packet shunned');
 export const ASA_SPOOFED = reason('rpf-violated', 'Reverse-path verify failed');
 const INSPECTION = reason('inspect-fail', 'Inspection failure');
@@ -27,6 +28,9 @@ const BY_VERDICT: Partial<Readonly<Record<VerdictReason, AsaDropReason>>> = Obje
   'interface-down': reason('interface-down', 'Interface is down'),
   'ttl-expired': reason('ttl-exceeded', 'ttl exceeded'),
   'reverse-path-failed': ASA_SPOOFED,
+  'mac-unknown': reason('dst-l2_lookup-fail', 'Dst MAC L2 Lookup Failed'),
+  'frame-type-denied': ASA_L2_RULE,
+  'bridge-same-port': reason('l2_same-lan-port', 'L2 Src/Dst same LAN port'),
   'ha-subordinate': reason('fo-standby', 'Dropped by standby unit'),
 });
 

@@ -1,3 +1,4 @@
+import { bridgeGroupOfInterface } from '../../../l2/BridgeGroups';
 import { networkAddress } from '@/network/core/ip';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import type { FirewallRoute } from '../../../l3/RouteTable';
@@ -53,8 +54,8 @@ function codeOf(route: FirewallRoute): string {
 function connectedLines(fw: AsaFirewall): Line[] {
   return fw.interfaceNames().flatMap((iface) => {
     const info = fw.getInterfaceTable().get(iface);
-    const nameif = fw.getZoneTable().zoneOf(iface);
-    if (!info?.ip || !info.mask || nameif === undefined || !fw.interfaceForwards(iface)) return [];
+    const nameif = fw.getZoneTable().zoneOf(iface) ?? (bridgeGroupOfInterface(iface) === undefined ? undefined : iface);
+    if (!info?.ip || !info.mask || nameif === undefined || fw.getInterfaceTable().addressHolderOf(iface) !== iface || !fw.interfaceForwards(iface)) return [];
     const path = [`is directly connected, ${nameif}`];
     return [
       ...(info.mask === HOST_MASK ? [] : [{ protocol: 'connected', code: 'C', network: networkAddress(info.ip, info.mask), mask: info.mask, iface, paths: path }]),

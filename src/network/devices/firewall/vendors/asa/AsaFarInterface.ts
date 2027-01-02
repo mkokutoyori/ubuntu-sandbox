@@ -4,6 +4,7 @@ import type { TunnelArrival } from '../../vpn/IpsecDataPlane';
 
 export interface FarInterfaceDeps {
   ownerOf(address: string): string | undefined;
+  addressHolderOf(iface: string): string;
   managementAccessPort(): string | undefined;
   holdsConnection(traffic: LocalInTraffic): boolean;
   snmpPort(): number;
@@ -16,7 +17,7 @@ export class AsaFarInterface {
 
   admits(ingress: string, traffic: LocalInTraffic, arrival: TunnelArrival | undefined): boolean {
     const owner = this.deps.ownerOf(traffic.destIP);
-    if (owner === undefined || owner === ingress || !this.opensAnExchange(traffic)) return true;
+    if (owner === undefined || owner === this.deps.addressHolderOf(ingress) || !this.opensAnExchange(traffic)) return true;
     return arrival !== undefined && traffic.protocol !== IP_PROTO_UDP && owner === this.deps.managementAccessPort();
   }
 

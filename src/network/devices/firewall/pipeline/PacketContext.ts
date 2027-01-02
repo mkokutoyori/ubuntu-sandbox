@@ -45,6 +45,10 @@ export type VerdictReason =
   | 'ttl-expired'
   | 'blackhole-route'
   | 'mtu-exceeded-df'
+  | 'mac-unknown'
+  | 'bridge-same-port'
+  | 'frame-type-denied'
+  | 'bridge-without-address'
   | 'dos-anomaly'
   | 'banned-source'
   | 'reverse-path-failed'
@@ -80,6 +84,7 @@ export interface PacketContext {
   egressZone?: string;
   vdom?: string;
   bridged?: boolean;
+  readonly groupAddressed: boolean;
   readonly ingressFrameDestination?: MACAddress;
   readonly ingressFrameSource?: MACAddress;
 
@@ -127,6 +132,7 @@ export interface PacketContextInit {
   arrival?: TunnelArrival;
   ingressFrameDestination?: MACAddress;
   ingressFrameSource?: MACAddress;
+  floodedTo?: string;
 }
 
 let nextContextId = 1;
@@ -136,7 +142,10 @@ export function makePacketContext(init: PacketContextInit): PacketContext {
     id: nextContextId++,
     arrivedAt: init.arrivedAt,
     ingressPort: init.ingressPort,
+    egressPort: init.floodedTo,
     ingressZone: init.ingressZone,
+    bridged: init.floodedTo === undefined ? undefined : true,
+    groupAddressed: init.floodedTo !== undefined,
     packet: init.packet,
     originalPacket: init.packet,
     isFirstPacket: init.isFirstPacket ?? true,

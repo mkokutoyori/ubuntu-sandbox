@@ -9,6 +9,7 @@ export const ASA_PIPELINE: readonly string[] = Object.freeze([
   'session-lookup',
   'tcp-state-check',
   'nat-destination',
+  'mac-lookup',
   'policy-route',
   'route-lookup',
   'mtu-check',

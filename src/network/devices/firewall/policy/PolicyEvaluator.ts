@@ -144,7 +144,7 @@ export class PolicyEvaluator {
   }
 
   private securityLevelAllows(probe: PolicyProbe): boolean {
-    if (this.implicitMode !== 'security-level') return false;
+    if (this.implicitMode !== 'security-level' || probe.groupAddressed === true) return false;
     if (this.deps.interfaceHasBoundPolicy?.(probe.ingressInterface)) return false;
 
     const from = this.deps.securityLevelOf?.(probe.ingressZone);

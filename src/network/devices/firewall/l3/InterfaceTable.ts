@@ -75,6 +75,7 @@ export class InterfaceTable {
   private readonly interfaces = new Map<string, InterfaceRecord>();
   private readonly vrfs = new Map<string, number>();
   private readonly loopbacks = new Set<string>();
+  private readonly lenders = new Map<string, string>();
   private readonly portOf: InterfacePortLookup;
 
   constructor(portOf: InterfacePortLookup = () => undefined) {
@@ -84,6 +85,13 @@ export class InterfaceTable {
   vrfOf(name: string): number { return this.vrfs.get(name) ?? 0; }
 
   isLoopback(name: string): boolean { return this.loopbacks.has(name); }
+
+  borrowAddress(name: string, lender: string | undefined): void {
+    if (lender === undefined) this.lenders.delete(name);
+    else this.lenders.set(name, lender);
+  }
+
+  addressHolderOf(name: string): string { return this.lenders.get(name) ?? name; }
 
   configure(name: string, config: InterfaceConfig): void {
     if (config.loopback === true) this.loopbacks.add(name);
@@ -121,6 +129,7 @@ export class InterfaceTable {
   remove(name: string): boolean {
     this.portOf(name)?.clearIP();
     this.loopbacks.delete(name);
+    this.lenders.delete(name);
     return this.interfaces.delete(name);
   }
 
@@ -137,7 +146,11 @@ export class InterfaceTable {
 
   get(name: string): L3Interface | undefined {
     const record = this.read(name);
-    return record ? Object.freeze({ ...record }) : undefined;
+    if (!record) return undefined;
+    const lender = this.lenders.get(name);
+    if (lender === undefined) return Object.freeze({ ...record });
+    const lent = this.read(lender);
+    return Object.freeze({ ...record, ip: lent?.ip, mask: lent?.mask });
   }
 
   names(): readonly string[] {

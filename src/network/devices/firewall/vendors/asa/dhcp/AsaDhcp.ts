@@ -89,6 +89,8 @@ export class AsaDhcp {
     });
   }
 
+  servesSomewhere(): boolean { return [...this.pools.values()].some(({ enabled }) => enabled); }
+
   settingsFor(nameif: string | undefined): AsaDhcpSettings {
     if (nameif === undefined) return this.everywhere;
     const known = this.specific.get(nameif) ?? settings();

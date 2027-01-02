@@ -36,7 +36,7 @@ export class AsaPolicyCompiler {
     const stores = this.target.stores();
     for (const store of Object.values(stores)) for (const rule of store.ordered()) if (rule.id.includes(ID_SEPARATOR)) store.remove(rule.id);
 
-    const ordered = [...this.lists.bindings].sort((left, right) => Number(left.nameif === undefined) - Number(right.nameif === undefined));
+    const ordered = [...this.lists.packetBindings()].sort((left, right) => Number(left.nameif === undefined) - Number(right.nameif === undefined));
     const ingress: string[] = [];
     const egress: string[] = [];
     let everywhere = false;
@@ -83,7 +83,7 @@ export class AsaPolicyCompiler {
   private detachedRules(list: AsaAccessList, addressesOnly: boolean): readonly SecurityRule[] {
     const store = new PolicyStore();
     for (const stored of list.entries) {
-      if (stored.entry.kind === 'remark' || stored.entry.kind === 'webtype' || (stored.entry.kind === 'extended' && stored.entry.inactive)) continue;
+      if (stored.entry.kind === 'remark' || stored.entry.kind === 'webtype' || stored.entry.kind === 'ethertype' || (stored.entry.kind === 'extended' && stored.entry.inactive)) continue;
       const entry = stored.entry.kind === 'standard' ? asExtended(stored.entry) : stored.entry;
       this.installEntry(list, stored, entry, { acl: list.name, direction: 'in', perUserOverride: false }, undefined, store, 0, { addressesOnly });
     }

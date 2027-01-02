@@ -37,6 +37,7 @@ const NAME = (description: string): ArgumentSpec => ({ name: 'name', type: 'WORD
 
 const ENTRY_FORMS: readonly EnumValue[] = [
   { keyword: '<1-4096>', description: 'After alert-interval or deny-flow-max: the value' },
+  { keyword: 'ethertype', description: 'Configure access policy for non-IP traffic' },
   { keyword: 'extended', description: 'Configure access policy for IP traffic through the system' },
   { keyword: 'line', description: 'Use this to specify line number at which ACE should be entered' },
   { keyword: 'permit', description: 'Specify packets to forward' },

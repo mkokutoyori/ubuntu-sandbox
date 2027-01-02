@@ -131,7 +131,7 @@ import type { UtmVerdict } from './inspection/ContentInspector';
 import { ProxiedSessions } from './session/ProxiedSessions';
 import { answersProxiedConnection, upstreamLegOf, type UpstreamLeg } from './inspection/TcpInterceptor';
 import { withHostHeader, safeSearchRewrite, translatedRequest } from './inspection/ContentInspector';
-import { createCoreStages, type FirewallServices, firstBlocking, inspectedFlowOf, sessionTimeoutFor, tcpTimeoutsFor } from './pipeline/stages/coreStages';
+import { createCoreStages, type BridgeDecision, type FirewallServices, firstBlocking, inspectedFlowOf, sessionTimeoutFor, tcpTimeoutsFor } from './pipeline/stages/coreStages';
 import type { MssBounds } from './pipeline/stages/coreStages';
 import { buildSimulatedPacket } from './pipeline/SimulatedPacket';
 import {
@@ -883,7 +883,9 @@ export class Firewall extends Equipment {
       bridgedWith: (ingress, egress) => this.sameSwitchInterface(ingress, egress),
       intraSwitchPolicy: (ingress) =>
         this.switchGroups.groupOf(ingress)?.intraSwitchPolicy,
-      macLookup: (destination, ingress) => this.lookupMac(destination, ingress),
+      bridgeDecision: (context) => this.bridgeDecision(context),
+      staysOnBridge: (context) => this.staysOnBridge(context),
+      portBehind: (iface, nextHop) => this.portBehind(iface, nextHop),
       nat46: {
         destinationOf: (...arrival) => this.nat46.destinationOf(...arrival),
         egressOf: (destination) => this.nat46.egressOf(destination),
@@ -3982,10 +3984,14 @@ export class Firewall extends Equipment {
 
   removeVlanInterface(name: string): boolean {
     if (!this.vlanInterfaces.unregister(name)) return false;
+    this.withdrawPort(name);
+    return true;
+  }
+
+  protected withdrawPort(name: string): void {
     this.interfaces.remove(name);
     this.vdoms.releaseInterface(name);
     this.ports.delete(name);
-    return true;
   }
 
   isPhysicalPort(name: string): boolean {
@@ -4102,7 +4108,7 @@ export class Firewall extends Equipment {
     this.capture.record({
       at: this.services.now(), iface: portName, direction: 'in', frame,
     });
-    this.bridgeOf(portName).learn(frame.srcMAC.toString(), portName);
+    if (!this.admitsToBridge(portName, frame)) return;
     const sniffing = this.sniffers.listening(portName);
     if (sniffing.length > 0) { this.sniffFrame(portName, frame, sniffing); return; }
     if (this.bridgeSoftSwitch(portName, frame) === 'consumed') return;
@@ -4130,8 +4136,7 @@ export class Firewall extends Equipment {
     this.devices.observe(iface, frame.srcMAC, observationOf(frame));
 
     if (frame.etherType === ETHERTYPE_ARP) {
-      if (!this.subordinateIsSilentOn(iface)) this.crossBridge(iface, frame);
-      this.handleArpFrame(iface, frame.payload as ARPPacket);
+      this.handleArpFrame(iface, frame);
       return;
     }
     if (frame.etherType === ETHERTYPE_IPV6) {
@@ -4142,8 +4147,19 @@ export class Firewall extends Equipment {
     if (frame.etherType === ETHERTYPE_IPV4) {
       if (this.refusesSource(iface, frame.payload as IPv4Packet)) return;
       this.handleIpv4Frame(iface, frame.payload as IPv4Packet, frame);
+      return;
     }
+    if (this.bridgesForeignFrame(iface, frame)) this.crossBridge(iface, frame);
   }
+
+  protected admitsToBridge(portName: string, frame: EthernetFrame): boolean {
+    this.bridgeOf(portName).learn(frame.srcMAC.toString(), portName);
+    return true;
+  }
+
+  protected bridgesForeignFrame(_portName: string, _frame: EthernetFrame): boolean { return false; }
+
+  protected bridgesGroupPacket(_portName: string, _frame: EthernetFrame): boolean { return false; }
 
   protected sessionCarried(_session: FirewallSession, _direction: FlowDirection, _bytes: number): void { return; }
 
@@ -4164,6 +4180,8 @@ export class Firewall extends Equipment {
   protected policyMatched(_rule: SecurityRule): void { return; }
 
   protected refusesArp(_iface: string, _packet: ARPPacket): boolean { return false; }
+
+  protected bridgeRefusesArp(_iface: string, _packet: ARPPacket): boolean { return false; }
 
   protected neighbourAwaited(_resolved: boolean): void { return; }
 
@@ -4346,13 +4364,27 @@ export class Firewall extends Equipment {
   }
 
   private acceptsAtLinkLayer(portName: string, frame: EthernetFrame): boolean {
-    if (this.isTransparentOn(portName)) return true;
+    if (this.bridgesOn(portName)) return true;
     return this.getLinkLayer().deliver(portName, frame) !== null;
   }
 
   private isTransparentOn(portName: string): boolean {
     return this.vdoms.contextOfInterface(portName).settings.opmode === 'transparent';
   }
+
+  protected bridgesOn(portName: string): boolean { return this.isTransparentOn(portName); }
+
+  protected bridgeDecision({ ingressPort, ingressFrameDestination }: PacketContext): BridgeDecision {
+    if (!this.bridgesOn(ingressPort)) return { kind: 'routed' };
+    const egress = ingressFrameDestination === undefined ? undefined : this.lookupMac(ingressFrameDestination, ingressPort);
+    return egress === undefined ? { kind: 'flooded' } : { kind: 'bridged', egress };
+  }
+
+  protected staysOnBridge({ ingressPort }: PacketContext): boolean { return this.bridgesOn(ingressPort); }
+
+  protected keepsFrame(context: PacketContext): boolean { return context.bridged === true || this.staysOnBridge(context); }
+
+  protected portBehind(iface: string, _nextHop: string): string { return iface; }
 
   protected bridgePeersOf(portName: string): readonly string[] {
     if (!this.isTransparentOn(portName)) return [];
@@ -4364,13 +4396,17 @@ export class Firewall extends Equipment {
 
   private crossBridge(ingress: string, frame: EthernetFrame): void {
     const peers = this.bridgePeersOf(ingress);
-    const learned = this.bridgeOf(ingress).lookup(frame.dstMAC.toString());
+    const learned = this.portHoldingMac(ingress, frame.dstMAC);
     if (learned === ingress) return;
-    for (const peer of learned !== undefined && peers.includes(learned) ? [learned] : peers) this.sendFrame(peer, { ...frame });
+    for (const peer of learned !== undefined && peers.includes(learned) ? [learned] : peers) this.leaveBridge(peer, { ...frame });
   }
 
+  protected leaveBridge(egress: string, frame: EthernetFrame): void { this.sendFrame(egress, frame); }
+
+  protected portHoldingMac(ingress: string, mac: MACAddress): string | undefined { return this.bridgeOf(ingress).lookup(mac.toString()); }
+
   private lookupMac(destination: MACAddress, ingress: string): string | undefined {
-    const learned = this.bridgeOf(ingress).lookup(destination.toString());
+    const learned = this.portHoldingMac(ingress, destination);
     return learned === undefined || learned === ingress ? undefined : learned;
   }
 
@@ -4617,8 +4653,11 @@ export class Firewall extends Equipment {
     return created;
   }
 
-  private handleArpFrame(portName: string, packet: ARPPacket): void {
-    if (!packet || packet.type !== 'arp' || this.refusesArp(portName, packet)) return;
+  private handleArpFrame(portName: string, frame: EthernetFrame): void {
+    const packet = frame.payload as ARPPacket;
+    if (!packet || packet.type !== 'arp' || this.bridgeRefusesArp(portName, packet)) return;
+    if (!this.subordinateIsSilentOn(portName)) this.crossBridge(portName, frame);
+    if (this.refusesArp(portName, packet)) return;
     if (packet.operation === 'reply') { this.arp.handleReply(packet, portName); return; }
     if (this.subordinateIsSilentOn(portName)) return;
     const answer = this.arp.handleRequest(packet, portName);
@@ -4644,6 +4683,8 @@ export class Firewall extends Equipment {
     this.noteIgmp(portName, packet);
 
     if (this.nat64.forward4(packet)) return;
+    const flooded = frame !== undefined && this.bridgesGroupPacket(portName, frame);
+    if (flooded) for (const peer of this.bridgePeersOf(portName)) this.carryTransit(portName, packet, frame, undefined, peer);
 
     const vdom = this.vdoms.contextOfInterface(portName);
     const decision = classifyIpv4(this.ingressHost(), portName, vdom, packet, frame);
@@ -4665,6 +4706,7 @@ export class Firewall extends Equipment {
       return;
     }
 
+    if (flooded) return;
     if (this.carriesRoutedMulticast(packet)) { this.forwardMulticast(portName, packet); return; }
 
     if (this.discardsDuplicate(portName, packet)) return;
@@ -4692,12 +4734,15 @@ export class Firewall extends Equipment {
       this.sslOffload.resume(portName, packet);
       return;
     }
+    this.carryTransit(portName, packet, frame, arrival);
+  }
 
+  private carryTransit(portName: string, packet: IPv4Packet, frame?: EthernetFrame, arrival?: TunnelArrival, floodedTo?: string): void {
     const context = makePacketContext({
       ingressPort: portName, packet, arrivedAt: this.services.now(),
       ingressFrameDestination: frame?.dstMAC,
       ingressFrameSource: frame?.srcMAC,
-      arrival,
+      arrival, floodedTo,
     });
     const outcome = this.processPipeline(context);
     this.traces.remember(context);
@@ -4745,8 +4790,7 @@ export class Firewall extends Equipment {
     if (!recorded) return;
     this.forward(forwarded.egressPort, recorded,
       forwarded.policyRouteGateway,
-      bridgedFrameOf(frame, forwarded.bridged === true
-        || vdom.settings.opmode === 'transparent'));
+      bridgedFrameOf(frame, this.keepsFrame(forwarded)));
     this.duplicateOverZone(portName, forwarded.egressPort, recorded);
   }
 
@@ -5138,8 +5182,8 @@ export class Firewall extends Equipment {
 
   private servingInterface(ingress: string, packet: IPv4Packet): string {
     const vdom = this.vdoms.vdomOfInterface(ingress);
-    return this.interfaces.owningInterface(packet.destinationIP.toString(),
-      (iface) => this.vdoms.vdomOfInterface(iface) === vdom) ?? ingress;
+    const owner = this.interfaces.owningInterface(packet.destinationIP.toString(), (iface) => this.vdoms.vdomOfInterface(iface) === vdom);
+    return owner === undefined || owner === this.interfaces.addressHolderOf(ingress) ? ingress : owner;
   }
 
   localInVerdict(iface: string, packet: IPv4Packet): LocalInVerdict {
@@ -5300,14 +5344,14 @@ export class Firewall extends Equipment {
     this.sendFrame(iface, arpFrame(this.portMac(iface), packet));
   }
 
-  private probeAddressOnLink(iface: string, address: string): boolean {
+  protected probeAddressOnLink(iface: string, address: string): boolean {
     this.arp.forget(address, iface);
     this.askWhoHas(address, iface);
     return this.arp.resolved(address, iface) !== undefined;
   }
 
   private portMac(iface: string) {
-    return this.getPort(iface)!.getMAC();
+    return (this.getPort(this.interfaces.addressHolderOf(iface)) ?? this.getPort(iface))!.getMAC();
   }
 
   private egressDeps(): EgressDeps {

@@ -19,4 +19,5 @@ export interface PolicyProbe {
   readonly nat64?: boolean;
   readonly nat46?: boolean;
   readonly centralNat?: boolean;
+  readonly groupAddressed?: boolean;
 }
