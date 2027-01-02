@@ -334,25 +334,25 @@ Repadmin: running command /showrepl against server DC2.boreal.local
 DC2.boreal.local
 DSA Options: (none)
 Site Options: (none)
-DSA object GUID: d88137b3-8b1e-d881-8b1e-d881378b1e1b
-DSA invocationID: invocation-1798350644050-h
+DSA object GUID: 9c6e2043-3185-9c6e-3185-9c6e2031851d
+DSA invocationID: invocation-1798407155216-h
 
 ==== INBOUND NEIGHBORS ======================================
 
 DC=boreal,DC=local
     Default-First-Site-Name\DC1 via RPC
         DC object GUID: 5f843df3-80ef-5f84-80ef-5f843d80ef89
-        Last attempt @ Sun, 27 Dec 2026 05:50:44 GMT was successful (inter-site).
-        USNs: 120 / current
+        Last attempt @ Sun, 27 Dec 2026 21:32:35 GMT was successful (inter-site).
+        USNs: 154 / current
 
 ==== OUTBOUND NEIGHBORS ======================================
 
 DC=boreal,DC=local
     Default-First-Site-Name\DC1 via RPC
         DC object GUID: 5f843df3-80ef-5f84-80ef-5f843d80ef89
-        Last attempt @ Sun, 27 Dec 2026 05:50:44 GMT was successful (inter-site).
+        Last attempt @ Sun, 27 Dec 2026 21:32:35 GMT was successful (inter-site).
 PS C:\Users\Administrator> repadmin /replsummary
-Replication Summary Start Time: Sun, 27 Dec 2026 05:50:44 GMT
+Replication Summary Start Time: Sun, 27 Dec 2026 21:32:35 GMT
 Beginning data collection for replication summary, this may take awhile:
     .
 
@@ -518,7 +518,7 @@ Enabled           : True
 GivenName         : Awa
 Name              : Awa Compta
 ObjectClass       : user
-ObjectGUID        : 7d1034c2-dec9-4991-9778-13d4466a0063
+ObjectGUID        : 14235587-0af8-4e58-a808-1db97e678f4a
 SamAccountName    : acompta
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1106
 Surname           : Compta
@@ -529,7 +529,7 @@ Enabled           : True
 GivenName         : Rene
 Name              : Rene Ressources
 ObjectClass       : user
-ObjectGUID        : 78102ce3-dfc9-4b24-9678-12414b6a0842
+ObjectGUID        : 132353f4-0bf8-4feb-a708-1c267f6790dd
 SamAccountName    : rrh
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1107
 Surname           : Ressources
@@ -540,7 +540,7 @@ Enabled           : True
 GivenName         : Tidiane
 Name              : Tidiane Admin
 ObjectClass       : user
-ObjectGUID        : 77102b50-e0c9-4cb7-9578-10ae4c6a09d5
+ObjectGUID        : 86203766-88fb-4349-aa05-e248fc6a943b
 SamAccountName    : tit
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1108
 Surname           : Admin
@@ -549,7 +549,7 @@ PS C:\Users\Administrator> Get-ADGroupMember -Identity GG-Compta
 distinguishedName : CN=Awa Compta,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local
 name              : Awa Compta
 objectClass       : user
-objectGUID        : 7d1034c2-dec9-4991-9778-13d4466a0063
+objectGUID        : 14235587-0af8-4e58-a808-1db97e678f4a
 SamAccountName    : acompta
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1106
 ```
@@ -584,7 +584,7 @@ Enabled           : True
 GivenName         : Rene
 Name              : Rene Ressources
 ObjectClass       : user
-ObjectGUID        : 78102ce3-dfc9-4b24-9678-12414b6a0842
+ObjectGUID        : 132353f4-0bf8-4feb-a708-1c267f6790dd
 SamAccountName    : rrh
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1107
 Surname           : Ressources
@@ -595,7 +595,7 @@ Enabled           : True
 GivenName         : Awa
 Name              : Awa Compta
 ObjectClass       : user
-ObjectGUID        : 7d1034c2-dec9-4991-9778-13d4466a0063
+ObjectGUID        : 14235587-0af8-4e58-a808-1db97e678f4a
 SamAccountName    : acompta
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1106
 Surname           : Compta
@@ -639,7 +639,7 @@ Enabled           : True
 GivenName         : Awa
 Name              : Awa Compta
 ObjectClass       : user
-ObjectGUID        : 7d1034c2-dec9-4991-9778-13d4466a0063
+ObjectGUID        : 14235587-0af8-4e58-a808-1db97e678f4a
 SamAccountName    : acompta
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1106
 Surname           : Compta
@@ -711,7 +711,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-BOREAL(config)#interface GigabitEthernet0/1
 R-BOREAL(config-if)#ip helper-address 10.30.10.10
 R-BOREAL(config-if)#end
-*Dec 27 06:06:00.050: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 27 21:47:51.216: %SYS-5-CONFIG_I: Configured from console by console
 R-BOREAL#show running-config interface GigabitEthernet0/1
 Building configuration...
 
@@ -754,13 +754,13 @@ PS C:\Users\Administrator> Get-DhcpServerv4Lease -ScopeId 10.30.10.0
 IPAddress       : 10.30.10.100
 ClientId        : 02:00:00:00:00:3C
 ScopeId         : 10.30.10.0
-LeaseExpiryTime : 1/4/2027 6:06:00 AM
+LeaseExpiryTime : 1/4/2027 9:47:51 PM
 AddressState    : Active
 PS C:\Users\Administrator> Get-DhcpServerv4Lease -ScopeId 10.30.20.0
 IPAddress       : 10.30.20.100
 ClientId        : 02:00:00:00:00:44
 ScopeId         : 10.30.20.0
-LeaseExpiryTime : 1/4/2027 6:06:00 AM
+LeaseExpiryTime : 1/4/2027 9:47:51 PM
 AddressState    : Active
 ```
 
@@ -831,7 +831,7 @@ DNSHostName       : FS1.boreal.local
 Enabled           : True
 Name              : FS1
 ObjectClass       : computer
-ObjectGUID        : 7a103009-e1c9-4e4a-9478-0f1b496a051c
+ObjectGUID        : 872038f9-87fb-41b6-ab05-e3dbfb6a92a8
 SamAccountName    : FS1$
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1109
 UserPrincipalName :
@@ -841,7 +841,7 @@ DNSHostName       : WS1.boreal.local
 Enabled           : True
 Name              : WS1
 ObjectClass       : computer
-ObjectGUID        : 79102e76-e2c9-4fdd-9378-0d884a6a06af
+ObjectGUID        : 84203440-86fb-4023-ac05-e56efe6a9761
 SamAccountName    : WS1$
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1110
 UserPrincipalName :
@@ -851,7 +851,7 @@ DNSHostName       : WS2.boreal.local
 Enabled           : True
 Name              : WS2
 ObjectClass       : computer
-ObjectGUID        : 84103fc7-d3c9-4840-9278-0bf54f6a0e8e
+ObjectGUID        : 852035d3-85fb-4e90-ad05-e701fd6a95ce
 SamAccountName    : WS2$
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1111
 UserPrincipalName :
@@ -861,7 +861,7 @@ DNSHostName       : DC1.boreal.local
 Enabled           : True
 Name              : DC1
 ObjectClass       : computer
-ObjectGUID        : 61f5c447-ff25-4486-9f39-abe17ab23cc0
+ObjectGUID        : ab4ae7a8-d3be-482d-949c-75cebff14c9b
 SamAccountName    : DC1$
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1000
 UserPrincipalName :
@@ -871,7 +871,7 @@ DNSHostName       : DC2.boreal.local
 Enabled           : True
 Name              : DC2
 ObjectClass       : computer
-ObjectGUID        : 535209fa-b86c-4491-a302-3784246eff1b
+ObjectGUID        : fb6039ba-1539-4929-a8b4-a6c0d90e828f
 SamAccountName    : DC2$
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1600
 UserPrincipalName :
@@ -888,7 +888,7 @@ DNSHostName       : WS1.boreal.local
 Enabled           : True
 Name              : WS1
 ObjectClass       : computer
-ObjectGUID        : 79102e76-e2c9-4fdd-9378-0d884a6a06af
+ObjectGUID        : 84203440-86fb-4023-ac05-e56efe6a9761
 SamAccountName    : WS1$
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1110
 UserPrincipalName :
@@ -898,7 +898,7 @@ DNSHostName       : WS2.boreal.local
 Enabled           : True
 Name              : WS2
 ObjectClass       : computer
-ObjectGUID        : 84103fc7-d3c9-4840-9278-0bf54f6a0e8e
+ObjectGUID        : 852035d3-85fb-4e90-ad05-e701fd6a95ce
 SamAccountName    : WS2$
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1111
 UserPrincipalName :
@@ -930,7 +930,7 @@ PS C:\Users\Administrator> New-Item -ItemType Directory -Path C:\Partages\Compta
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
-d----          12/27/2026  6:06 AM                Compta
+d----          12/27/2026  9:47 PM                Compta
 PS C:\Users\Administrator> New-SmbShare -Name Compta -Path C:\Partages\Compta -ChangeAccess BOREAL\GG-Compta
 Name   ScopeName Path               Description
 ----   --------- ----               -----------
@@ -940,7 +940,7 @@ PS C:\Users\Administrator> New-Item -ItemType Directory -Path C:\Partages\RH
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
-d----          12/27/2026  6:06 AM                RH
+d----          12/27/2026  9:47 PM                RH
 PS C:\Users\Administrator> New-SmbShare -Name RH -Path C:\Partages\RH -ChangeAccess BOREAL\GG-RH
 Name ScopeName Path           Description
 ---- --------- ----           -----------
@@ -1030,16 +1030,16 @@ PS C:\Users\Administrator> New-GPO -Name "Postes-Securises"
 DisplayName      : Postes-Securises
 DomainName       : boreal.local
 Owner            : BOREAL\Domain Admins
-Id               : 83103e34-d4c9-49d3-9178-0a62506a1021
+Id               : 8a203db2-8cfb-4995-ae05-e894006a9a87
 GpoStatus        : AllSettingsEnabled
 Description      :
-CreationTime     : 12/27/2026 6:06:00 AM
-ModificationTime : 12/27/2026 6:06:00 AM
+CreationTime     : 12/27/2026 9:47:51 PM
+ModificationTime : 12/27/2026 9:47:51 PM
 UserVersion      : AD Version: 0, SysVol Version: 0
 ComputerVersion  : AD Version: 0, SysVol Version: 0
 WmiFilter        :
 PS C:\Users\Administrator> New-GPLink -Name "Postes-Securises" -Target "OU=Postes,OU=Boreal,DC=boreal,DC=local"
-GpoId       : 83103e34-d4c9-49d3-9178-0a62506a1021
+GpoId       : 8a203db2-8cfb-4995-ae05-e894006a9a87
 DisplayName : Postes-Securises
 Enabled     : True
 Enforced    : False
@@ -1049,11 +1049,11 @@ PS C:\Users\Administrator> Set-GPRegistryValue -Name "Postes-Securises" -Key "HK
 DisplayName      : Postes-Securises
 DomainName       : boreal.local
 Owner            : BOREAL\Domain Admins
-Id               : 83103e34-d4c9-49d3-9178-0a62506a1021
+Id               : 8a203db2-8cfb-4995-ae05-e894006a9a87
 GpoStatus        : AllSettingsEnabled
 Description      :
-CreationTime     : 12/27/2026 6:06:00 AM
-ModificationTime : 12/27/2026 6:06:00 AM
+CreationTime     : 12/27/2026 9:47:51 PM
+ModificationTime : 12/27/2026 9:47:51 PM
 UserVersion      : AD Version: 0, SysVol Version: 0
 ComputerVersion  : AD Version: 1, SysVol Version: 1
 WmiFilter        :
@@ -1064,8 +1064,8 @@ Owner            : BOREAL\Domain Admins
 Id               : 31b2f340-016d-11d2-945f-00c04fb984f9
 GpoStatus        : AllSettingsEnabled
 Description      :
-CreationTime     : 12/27/2026 5:50:44 AM
-ModificationTime : 12/27/2026 5:50:44 AM
+CreationTime     : 12/27/2026 9:32:35 PM
+ModificationTime : 12/27/2026 9:32:35 PM
 UserVersion      : AD Version: 0, SysVol Version: 0
 ComputerVersion  : AD Version: 2, SysVol Version: 2
 WmiFilter        :
@@ -1076,8 +1076,8 @@ Owner            : BOREAL\Domain Admins
 Id               : 6ac1786c-016f-11d2-945f-00c04fb984f9
 GpoStatus        : AllSettingsEnabled
 Description      :
-CreationTime     : 12/27/2026 5:50:44 AM
-ModificationTime : 12/27/2026 5:50:44 AM
+CreationTime     : 12/27/2026 9:32:35 PM
+ModificationTime : 12/27/2026 9:32:35 PM
 UserVersion      : AD Version: 0, SysVol Version: 0
 ComputerVersion  : AD Version: 0, SysVol Version: 0
 WmiFilter        :
@@ -1085,18 +1085,21 @@ WmiFilter        :
 DisplayName      : Postes-Securises
 DomainName       : boreal.local
 Owner            : BOREAL\Domain Admins
-Id               : 83103e34-d4c9-49d3-9178-0a62506a1021
+Id               : 8a203db2-8cfb-4995-ae05-e894006a9a87
 GpoStatus        : AllSettingsEnabled
 Description      :
-CreationTime     : 12/27/2026 6:06:00 AM
-ModificationTime : 12/27/2026 6:06:00 AM
+CreationTime     : 12/27/2026 9:47:51 PM
+ModificationTime : 12/27/2026 9:47:51 PM
 UserVersion      : AD Version: 0, SysVol Version: 0
 ComputerVersion  : AD Version: 1, SysVol Version: 1
 WmiFilter        :
 PS C:\Users\Administrator> Get-GPInheritance -Target "OU=Postes,OU=Boreal,DC=boreal,DC=local"
-Path                                   GpoInheritanceBlocked GpoLinks
-----                                   --------------------- --------
-OU=Postes,OU=Boreal,DC=boreal,DC=local                 False {DisplayName=Postes-Securises; Enabled=True; Enforced=False; Order=1}
+Name                  : Postes
+ContainerType         : OU
+Path                  : OU=Postes,OU=Boreal,DC=boreal,DC=local
+GpoInheritanceBlocked : No
+GpoLinks              : {Postes-Securises}
+InheritedGpoLinks     : {Postes-Securises, Default Domain Policy}
 ```
 
 Sur `WS1` — un poste de l'OU `Postes` — on force l'application et on constate le résultat :
@@ -1124,7 +1127,7 @@ Connected over a slow link?: No
 COMPUTER SETTINGS
 ------------------
     CN=WS1,OU=Postes,OU=Boreal,DC=boreal,DC=local
-    Last time Group Policy was applied: 12/27/2026 at 6:06:00 AM
+    Last time Group Policy was applied: 12/27/2026 at 9:47:51 PM
     Group Policy was applied from:      DC1.boreal.local
     Group Policy slow link threshold:   500 kbps
     Domain Name:                        BOREAL
@@ -1153,7 +1156,7 @@ COMPUTER SETTINGS
 
 USER SETTINGS
 --------------
-    Last time Group Policy was applied: 12/27/2026 at 6:06:00 AM
+    Last time Group Policy was applied: 12/27/2026 at 9:47:51 PM
     Group Policy was applied from:      N/A
     Group Policy slow link threshold:   500 kbps
     Domain Name:                        WS1
@@ -1205,7 +1208,7 @@ Enabled           : False
 GivenName         : Tidiane
 Name              : Tidiane Admin
 ObjectClass       : user
-ObjectGUID        : 77102b50-e0c9-4cb7-9578-10ae4c6a09d5
+ObjectGUID        : 86203766-88fb-4349-aa05-e248fc6a943b
 SamAccountName    : tit
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1108
 Surname           : Admin
@@ -1217,7 +1220,7 @@ Enabled           : True
 GivenName         : Tidiane
 Name              : Tidiane Admin
 ObjectClass       : user
-ObjectGUID        : 77102b50-e0c9-4cb7-9578-10ae4c6a09d5
+ObjectGUID        : 86203766-88fb-4349-aa05-e248fc6a943b
 SamAccountName    : tit
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1108
 Surname           : Admin
@@ -1250,10 +1253,10 @@ PS C:\Users\Administrator> New-ADUser -Name "Test Panne" -SamAccountName panne -
 ```
 PS C:\Users\Administrator> Get-ADUser -Filter "SamAccountName -eq 'panne'"
 PS C:\Users\Administrator> repadmin /failcache
-DC1	First failure: Sun, 27 Dec 2026 06:21:00 GMT	Failures: 1	Last error: Inbound replication is disabled
+DC1	First failure: Sun, 27 Dec 2026 22:02:51 GMT	Failures: 1	Last error: The destination server is currently rejecting replication requests.
 ```
 
-👀 **Lire la sortie** : le compte **n'est pas** là, et `repadmin /failcache` nomme le partenaire fautif (`DC1`), le nombre d'échecs et l'**erreur exacte** : `Inbound replication is disabled`. Le diagnostic est immédiat : ce n'est ni le réseau ni le DNS, c'est une **option** posée sur `DC2`.
+👀 **Lire la sortie** : le compte **n'est pas** là, et `repadmin /failcache` nomme le partenaire fautif (`DC1`), le nombre d'échecs et l'**erreur exacte** : `The destination server is currently rejecting replication requests.` Le diagnostic est immédiat : ce n'est ni le réseau ni le DNS, c'est une **option** posée sur `DC2`.
 
 🔧 **Réparation** — on retire l'option puis on demande à `DC1` de pousser :
 
@@ -1276,7 +1279,7 @@ Enabled           : True
 GivenName         :
 Name              : Test Panne
 ObjectClass       : user
-ObjectGUID        : f60d21a6-61cc-4661-9475-d0844d6c49ff
+ObjectGUID        : 88203a8c-8afb-466f-b005-ebba026a9dad
 SamAccountName    : panne
 SID               : S-1-5-21-3161917295-3139274308-2740240993-1112
 Surname           :

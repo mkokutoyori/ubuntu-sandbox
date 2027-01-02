@@ -53,6 +53,19 @@ describe('& <script.ps1> — call operator', () => {
     expect(out).toContain('Hello, Alice');
   });
 
+  it.each([
+    ['(C:\\Sc\\two.ps1) -join "+"', 'one+two'],
+    ['(C:\\Sc\\two.ps1).Count', '2'],
+    ['Compare-Object one (C:\\Sc\\two.ps1) | Select-Object -ExpandProperty InputObject', 'two'],
+    ['$got = C:\\Sc\\two.ps1; $got[1]', 'two'],
+    ['"$(C:\\Sc\\two.ps1)"', 'one two'],
+  ])('runs a script named by its path inside an expression: %s', async (line, expected) => {
+    const sh = createShell();
+    await run(sh, 'New-Item -Path C:\\Sc -ItemType Directory -Force');
+    await run(sh, "Set-Content -Path C:\\Sc\\two.ps1 -Value '\"one\"; \"two\"'");
+    expect((await run(sh, line)).trim()).toBe(expected);
+  });
+
   it('reports a useful error for a non-existent script', async () => {
     const out = await run(createShell(), '& C:\\NoSuchDir\\absent.ps1');
     expect(out).toContain('not recognized');

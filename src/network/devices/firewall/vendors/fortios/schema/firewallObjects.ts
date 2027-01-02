@@ -1,8 +1,8 @@
 import * as rejections from './rejections';
 import { ADDRESS_REFERENCE_ATTRIBUTES } from './firewallAddressReference';
 import {
-  icmpService, ipProtocolService, makeService,
-  type PortRange, type ServiceEntry,
+  PORTED_PROTOCOLS, ipProtocolService, makeService,
+  type PortRange, type ServiceEntry, type ServiceProtocol,
 } from '../../../model/ServiceObject';
 import {
   address, addressMask, choice, clock, count, enable, moment, reference, refList, text, word,
@@ -17,17 +17,25 @@ function isKind(kind: string) {
   return (object: FortiObjectView): boolean => object.effective('type')[0] === kind;
 }
 
-function parseRanges(raw: readonly string[]): PortRange[] {
-  const out: PortRange[] = [];
-  for (const token of raw) {
-    const destination = token.split(':')[0];
-    const [from, to] = destination.split('-');
-    const low = Number.parseInt(from, 10);
-    if (!Number.isFinite(low)) continue;
-    const high = to === undefined ? low : Number.parseInt(to, 10);
-    out.push({ from: low, to: Number.isFinite(high) ? high : low });
+function parseRange(raw: string): PortRange {
+  const [from, to = from] = raw.split('-').map(bound => Number.parseInt(bound, 10));
+  return { from, to };
+}
+
+function portEntries(protocol: ServiceProtocol, tokens: readonly string[]): ServiceEntry[] {
+  const typed = tokens.filter(token => token !== '');
+  const anySource = typed.filter(token => !token.includes(':'));
+  const entries: ServiceEntry[] = anySource.length === 0 ? [] : [{ protocol, destinationPorts: anySource.map(parseRange) }];
+  for (const token of typed.filter(candidate => candidate.includes(':'))) {
+    const [destination, source] = token.split(':');
+    entries.push({ protocol, destinationPorts: [parseRange(destination)], sourcePorts: [parseRange(source)] });
   }
-  return out;
+  return entries;
+}
+
+function explicitCount(object: FortiObjectView, attribute: string): number | undefined {
+  const count = object.isExplicit(attribute) ? Number.parseInt(object.effective(attribute)[0] ?? '', 10) : Number.NaN;
+  return Number.isFinite(count) ? count : undefined;
 }
 
 const NO_ADDRESS_CONNECTOR = 'a dynamic address is filled by an external connector, FortiClient EMS or a NAC, and none runs here.';
@@ -341,6 +349,7 @@ export const FIREWALL_SERVICE_CUSTOM: FortiTableSpec = {
     choice('protocol', 'Protocol type based on IANA numbers.', [
       { keyword: 'TCP/UDP/UDP-Lite/SCTP', description: 'TCP, UDP, UDP-Lite and SCTP.' },
       { keyword: 'ICMP', description: 'ICMP.' },
+      { keyword: 'ICMP6', description: 'ICMP6.' },
       { keyword: 'IP', description: 'Other IP protocol.' },
     ], 'TCP/UDP/UDP-Lite/SCTP'),
     word('helper', 'Helper name.', 'auto'),
@@ -417,10 +426,12 @@ export const FIREWALL_SERVICE_CUSTOM: FortiTableSpec = {
     const options = { sessionTtlSec: ttl > 0 ? ttl : undefined };
     context.objects.removeService(object.key);
 
-    if (protocol === 'ICMP') {
-      const type = Number.parseInt(object.isExplicit('icmptype') ? object.effective('icmptype')[0] ?? '' : '', 10);
-      context.objects.addService(icmpService(object.key,
-        Number.isFinite(type) ? type : undefined));
+    if (protocol === 'ICMP' || protocol === 'ICMP6') {
+      context.objects.addService(makeService(object.key, [{
+        protocol: protocol === 'ICMP' ? 'icmp' : 'icmp6',
+        icmpType: explicitCount(object, 'icmptype'),
+        icmpCode: explicitCount(object, 'icmpcode'),
+      }]));
       return;
     }
     if (protocol === 'IP') {
@@ -430,11 +441,7 @@ export const FIREWALL_SERVICE_CUSTOM: FortiTableSpec = {
       return;
     }
 
-    const entries: ServiceEntry[] = [];
-    const tcp = parseRanges(object.effective('tcp-portrange'));
-    const udp = parseRanges(object.effective('udp-portrange'));
-    if (tcp.length > 0) entries.push({ protocol: 'tcp', destinationPorts: tcp });
-    if (udp.length > 0) entries.push({ protocol: 'udp', destinationPorts: udp });
+    const entries = PORTED_PROTOCOLS.flatMap(ported => portEntries(ported, object.effective(`${ported}-portrange`)));
     if (entries.length === 0) return;
     context.objects.addService(makeService(object.key, entries, options));
   },

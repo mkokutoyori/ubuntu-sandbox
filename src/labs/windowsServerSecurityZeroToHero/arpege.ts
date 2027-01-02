@@ -5,6 +5,7 @@ import type { DeviceType } from '@/network/core/types';
 import { useNetworkStore } from '@/store/networkStore';
 import { LabWorkbench } from '../LabWorkbench';
 import { configureLinuxAddressing, configureWindowsAddressing, staticAddressing } from '../hostAddressing';
+import { installOpenSshServer } from '../openSshServer';
 import { ADMINISTRATOR_PASSWORD, ARPEGE, DOMAIN, STAFF } from './plan';
 
 export interface ArpegeLab {
@@ -35,11 +36,12 @@ const secure = (text: string): string => `(ConvertTo-SecureString "${text}" -AsP
 
 const ADMINISTRATOR_ACCOUNT = `Set-LocalUser -Name Administrator -Password ${secure(ADMINISTRATOR_PASSWORD)}`;
 
-async function enableOfficeAdministrator(bench: LabWorkbench, office: WindowsPC): Promise<void> {
+async function prepareOffice(bench: LabWorkbench, office: WindowsPC): Promise<void> {
   const employee = office.getUserManager().currentUser;
   office.setCurrentUser('Administrator');
   await bench.powershell(office, ADMINISTRATOR_ACCOUNT);
   office.setCurrentUser(employee);
+  await installOpenSshServer(bench, office);
 }
 
 async function configureArpegeServer(bench: LabWorkbench, server: Equipment): Promise<void> {
@@ -48,8 +50,6 @@ async function configureArpegeServer(bench: LabWorkbench, server: Equipment): Pr
     'Remove-Item C:\\numbers.txt,C:\\nums.txt,C:\\users.txt',
     'Remove-Item C:\\oracle -Recurse',
     'New-Item -ItemType Directory -Path C:\\PerfLogs',
-    'Remove-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0',
-    'Remove-Item C:\\ProgramData\\ssh -Recurse -Force',
     `Set-Content -Path C:\\Windows\\Temp\\simple.inf -Value '[System Access]','PasswordComplexity = 0','[Version]','signature="$CHICAGO$"','Revision=1'`,
     'secedit /configure /db C:\\Windows\\Temp\\simple.sdb /cfg C:\\Windows\\Temp\\simple.inf /areas SECURITYPOLICY /quiet',
     'Remove-Item C:\\Windows\\Temp\\simple.inf',
@@ -107,7 +107,7 @@ export async function buildArpege(): Promise<ArpegeLab> {
   await configureWindowsAddressing(bench, accounting, host(o.accounting, o.prefix, r.offices, 'PC-COMPTA'));
   await configureLinuxAddressing(bench, backup, host(s.backup, s.prefix, r.servers, 'srv-sauvegarde'));
   await configureLinuxAddressing(bench, attacker, staticAddressing(i.attacker, i.prefix, r.internet, [], 'pc-pirate'));
-  for (const office of [admin, accounting]) await enableOfficeAdministrator(bench, office as WindowsPC);
+  for (const office of [admin, accounting]) await prepareOffice(bench, office as WindowsPC);
   await configureArpegeServer(bench, windows);
   return { bench, devices };
 }

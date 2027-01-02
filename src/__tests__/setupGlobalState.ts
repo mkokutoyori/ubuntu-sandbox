@@ -9,6 +9,7 @@
 // singletons (Oracle instances, PKI CA registry, AD forest registry, …)
 // stay the responsibility of the tests that actually use them.
 import { __setPromotionLeniencies } from '@/network/devices/windows/server/ad/adPromotionPolicy';
+import { __setImageShipsOpenSshServer } from '@/network/devices/windows/openSshServerImage';
 import { __setSuperuserIsOsdba } from '@/network/devices/linux/OracleOsAuthentication';
 import { __setOpenNoarchivelogBackupAllowed } from '@/terminal/subshells/rman/job/NoarchivelogBackupPolicy';
 import { beforeEach } from 'vitest';
@@ -26,6 +27,7 @@ import {
 } from '@/network/devices/inspection/InterfaceStatusView';
 
 __setSuperuserIsOsdba(true);
+__setImageShipsOpenSshServer(true);
 __setOpenNoarchivelogBackupAllowed(true);
 
 beforeEach(() => {
@@ -74,6 +76,7 @@ beforeEach(() => {
   // `__setLegacyRouterPortCount(null)`.
   __setLegacyRouterPortCount(4);
   __setPromotionLeniencies(true);
+  __setImageShipsOpenSshServer(true);
   __setSuperuserIsOsdba(true);
   __setOpenNoarchivelogBackupAllowed(true);
 });

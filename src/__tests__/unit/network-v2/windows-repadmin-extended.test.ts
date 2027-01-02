@@ -221,7 +221,7 @@ describe('PRD-Repadmin.md P8 — /options avec portage causal réel', () => {
     await dc2.executeCmdCommand('repadmin /options +DISABLE_OUTBOUND_REPL');
     const blocked = dc1.replicateFrom('192.168.10.11');
     expect(blocked.ok).toBe(false);
-    expect(blocked.error).toMatch(/Replication is disabled/);
+    expect(blocked.error).toMatch(/The source server is currently rejecting replication requests\./);
 
     await dc2.executeCmdCommand('repadmin /options -DISABLE_OUTBOUND_REPL');
     const restored = dc1.replicateFrom('192.168.10.11');
@@ -245,7 +245,7 @@ describe('PRD-Repadmin.md P8 — /options avec portage causal réel', () => {
     await dc1.executeCmdCommand('repadmin /options +DISABLE_INBOUND_REPL');
     const result = dc1.replicateFrom('192.168.10.11');
     expect(result.ok).toBe(false);
-    expect(result.error).toMatch(/Inbound replication is disabled/);
+    expect(result.error).toMatch(/The destination server is currently rejecting replication requests\./);
     expect(dc2).toBeDefined();
   });
 

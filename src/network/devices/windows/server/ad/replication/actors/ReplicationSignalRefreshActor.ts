@@ -39,7 +39,7 @@ export class ReplicationSignalRefreshActor {
       this.bus.subscribeWhere('replication.pull.failed', isOurs, (e) => {
         const entry: ReplicationLogEntry = {
           timestamp: Math.floor(simulationNowMs() / 1000), partnerAddress: e.payload.partnerAddress,
-          applied: 0, ok: false, siteRelation: e.payload.siteRelation, direction: 'inbound', error: e.payload.error,
+          applied: 0, ok: false, siteRelation: e.payload.siteRelation, direction: 'inbound', error: e.payload.error, status: e.payload.status,
         };
         this.store.recordPull(entry);
       }),

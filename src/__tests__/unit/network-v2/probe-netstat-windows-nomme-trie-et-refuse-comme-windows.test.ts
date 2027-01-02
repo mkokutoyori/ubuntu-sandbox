@@ -132,6 +132,8 @@ describe('a row is laid out the way the real tool lays it out', () => {
   });
 });
 
+const RPC_PORTS = [49664, 49665, 49666, 49667, 49668, 49669];
+
 describe('the rows come in the order of the real tool', () => {
   it('TCP rows are sorted by local address, numerically, and then by port; IPv4 before IPv6', async () => {
     const { win } = await bench();
@@ -145,8 +147,9 @@ describe('the rows come in the order of the real tool', () => {
     win.getTcpStack().listen(7200, never, '::');
     const tcp = dataRows(await win.executeCommand('netstat -an')).filter((row) => /^\s*TCP/.test(row));
     expect(tcp.map((row) => cellsOf(row)[1])).toEqual([
-      '0.0.0.0:22', '0.0.0.0:135', '0.0.0.0:445', '0.0.0.0:7100', '0.0.0.0:9100',
-      '9.9.9.9:8300', '10.0.0.7:139', '10.0.0.7:8100', '127.0.0.1:8200', '[::]:22', '[::]:135', '[::]:445', '[::]:7200', '[::1]:7300',
+      '0.0.0.0:22', '0.0.0.0:135', '0.0.0.0:445', '0.0.0.0:7100', '0.0.0.0:9100', ...RPC_PORTS.map((port) => `0.0.0.0:${port}`),
+      '9.9.9.9:8300', '10.0.0.7:139', '10.0.0.7:8100', '127.0.0.1:8200', '[::]:22', '[::]:135', '[::]:445', '[::]:7200',
+      ...RPC_PORTS.map((port) => `[::]:${port}`), '[::1]:7300',
     ]);
   });
 
@@ -294,7 +297,7 @@ describe('the protocols the listing is restricted to', () => {
     const { win } = await bench();
     win.getTcpStack().listen(7200, { onAccept: () => undefined }, '::');
     const rows = dataRows(await win.executeCommand('netstat -a -p tcpv6'));
-    expect(rows.map((row) => cellsOf(row)[1])).toEqual(['[::]:22', '[::]:135', '[::]:445', '[::]:7200']);
+    expect(rows.map((row) => cellsOf(row)[1])).toEqual(['[::]:22', '[::]:135', '[::]:445', '[::]:7200', ...RPC_PORTS.map((port) => `[::]:${port}`)]);
   });
 
   it('-p udp without -a lists no endpoint: UDP has no connection', async () => {

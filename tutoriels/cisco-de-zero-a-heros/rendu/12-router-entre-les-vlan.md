@@ -55,25 +55,25 @@ SW-COEUR(config)#ip routing
 SW-COEUR(config)#interface vlan 10
 SW-COEUR(config-if)#ip address 10.1.10.1 255.255.255.0
 SW-COEUR(config-if)#no shutdown
-*Jan  4 07:34:43.090: %LINK-3-UPDOWN: Interface Vlan10, changed state to up
-*Jan  4 07:34:43.090: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan10, changed state to up
+*Jan  4 07:34:43.650: %LINK-3-UPDOWN: Interface Vlan10, changed state to up
+*Jan  4 07:34:43.650: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan10, changed state to up
 SW-COEUR(config-if)#interface vlan 20
 SW-COEUR(config-if)#ip address 10.1.20.1 255.255.255.0
 SW-COEUR(config-if)#no shutdown
-*Jan  4 07:34:43.090: %LINK-3-UPDOWN: Interface Vlan20, changed state to up
-*Jan  4 07:34:43.090: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan20, changed state to up
+*Jan  4 07:34:43.650: %LINK-3-UPDOWN: Interface Vlan20, changed state to up
+*Jan  4 07:34:43.650: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan20, changed state to up
 SW-COEUR(config-if)#interface vlan 40
 SW-COEUR(config-if)#ip address 10.1.40.1 255.255.255.0
 SW-COEUR(config-if)#no shutdown
-*Jan  4 07:34:43.090: %LINK-3-UPDOWN: Interface Vlan40, changed state to up
-*Jan  4 07:34:43.090: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan40, changed state to up
+*Jan  4 07:34:43.650: %LINK-3-UPDOWN: Interface Vlan40, changed state to up
+*Jan  4 07:34:43.650: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan40, changed state to up
 SW-COEUR(config-if)#interface vlan 50
 SW-COEUR(config-if)#ip address 10.1.50.1 255.255.255.0
 SW-COEUR(config-if)#no shutdown
-*Jan  4 07:34:43.091: %LINK-3-UPDOWN: Interface Vlan50, changed state to up
-*Jan  4 07:34:43.091: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan50, changed state to up
+*Jan  4 07:34:43.651: %LINK-3-UPDOWN: Interface Vlan50, changed state to up
+*Jan  4 07:34:43.651: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan50, changed state to up
 SW-COEUR(config-if)#end
-*Jan  4 07:34:43.091: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:34:43.651: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 - `ip routing` transforme le commutateur en routeur. Sans cette ligne, tout le reste est décoratif, et c'est *l'oubli* classique ;
@@ -110,16 +110,16 @@ Voilà la table de routage d'un commutateur, et elle se lit comme celle d'un rou
 ```console
 root@pc-reseau:~# ping -c 2 10.1.50.20
 PING 10.1.50.20 (10.1.50.20) 56(84) bytes of data.
-64 bytes from 10.1.50.20: icmp_seq=1 ttl=63 time=0.059 ms
-64 bytes from 10.1.50.20: icmp_seq=2 ttl=63 time=0.059 ms
+64 bytes from 10.1.50.20: icmp_seq=1 ttl=63 time=0.053 ms
+64 bytes from 10.1.50.20: icmp_seq=2 ttl=63 time=0.053 ms
 
 --- 10.1.50.20 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.059/0.059/0.059/0.000 ms
+rtt min/avg/max/mdev = 0.053/0.053/0.053/0.000 ms
 root@pc-reseau:~# traceroute -n 10.1.50.20
 traceroute to 10.1.50.20 (10.1.50.20), 30 hops max, 60 byte packets
  1  10.1.99.1  0.028 ms  0.028 ms  0.028 ms
- 2  10.1.50.20  0.053 ms  0.053 ms  0.053 ms
+ 2  10.1.50.20  0.049 ms  0.049 ms  0.049 ms
 ```
 
 Regardez le `traceroute`, il raconte le voyage : première étape `10.1.99.1`, le carrefour ; deuxième étape, le serveur. Avant, il n'y avait pas d'étape. **C'est là, à l'étape 1, que nous poserons un jour un contrôle.**
@@ -140,10 +140,10 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-COEUR(config)#interface vlan 1
 SW-COEUR(config-if)#no ip address
 SW-COEUR(config-if)#shutdown
-*Jan  4 07:34:44.091: %LINK-5-CHANGED: Interface Vlan1, changed state to administratively down
-*Jan  4 07:34:44.091: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to down
+*Jan  4 07:34:44.651: %LINK-5-CHANGED: Interface Vlan1, changed state to administratively down
+*Jan  4 07:34:44.651: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to down
 SW-COEUR(config-if)#end
-*Jan  4 07:34:44.091: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:34:44.651: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ::: warning
@@ -167,13 +167,13 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-ACCUEIL(config)#interface vlan 1
 SW-ACCUEIL(config-if)#no ip address
 SW-ACCUEIL(config-if)#shutdown
-*Jan  4 07:34:44.091: %LINK-5-CHANGED: Interface Vlan1, changed state to administratively down
-*Jan  4 07:34:44.091: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to down
+*Jan  4 07:34:44.651: %LINK-5-CHANGED: Interface Vlan1, changed state to administratively down
+*Jan  4 07:34:44.651: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to down
 SW-ACCUEIL(config-if)#exit
 SW-ACCUEIL(config)#no ip default-gateway
 SW-ACCUEIL(config)#ip default-gateway 10.1.99.1
 SW-ACCUEIL(config)#end
-*Jan  4 07:34:44.091: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:34:44.651: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -182,13 +182,13 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-ATELIER(config)#interface vlan 1
 SW-ATELIER(config-if)#no ip address
 SW-ATELIER(config-if)#shutdown
-*Jan  4 07:34:44.091: %LINK-5-CHANGED: Interface Vlan1, changed state to administratively down
-*Jan  4 07:34:44.091: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to down
+*Jan  4 07:34:44.651: %LINK-5-CHANGED: Interface Vlan1, changed state to administratively down
+*Jan  4 07:34:44.651: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan1, changed state to down
 SW-ATELIER(config-if)#exit
 SW-ATELIER(config)#no ip default-gateway
 SW-ATELIER(config)#ip default-gateway 10.1.99.1
 SW-ATELIER(config)#end
-*Jan  4 07:34:44.091: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:34:44.651: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```console
@@ -197,13 +197,13 @@ PING 10.1.99.3 (10.1.99.3) 56(84) bytes of data.
 
 --- 10.1.99.3 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.039/0.039/0.039/0.000 ms
+rtt min/avg/max/mdev = 0.036/0.036/0.036/0.000 ms
 root@srv-musee:~# ping -c 2 -q 10.1.99.4
 PING 10.1.99.4 (10.1.99.4) 56(84) bytes of data.
 
 --- 10.1.99.4 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.039/0.039/0.039/0.000 ms
+rtt min/avg/max/mdev = 0.036/0.036/0.036/0.000 ms
 ```
 
 La réponse des deux commutateurs doit *revenir* dans une autre pièce : c'est la passerelle qui rend ce retour possible. Oubliez-la, et l'aller arriverait quand même, sans que vous receviez jamais rien. Vous avez déjà vu cette histoire, au chapitre 6.

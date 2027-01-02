@@ -1,4 +1,6 @@
 import { IPAddress, IPv6Address } from '@/network/core/types';
+import { ENDPOINT_MAPPER_PORT } from '@/network/dcerpc/EndpointMapper';
+import { RPC_OVER_HTTP_ENDPOINT_MAPPER_PORT } from './server/ad/domainControllerPorts';
 import { matchEnumValue } from './netIpAddress';
 import { applyCimCriteria, cimNotFound } from './cimQuery';
 
@@ -87,15 +89,13 @@ function listTokens(raw: string | readonly string[]): string[] {
     .filter(part => part !== '');
 }
 
-const RPC_ENDPOINT_MAPPER_PORTS: readonly number[] = [135, 593];
+const RPC_ENDPOINT_MAPPER_PORTS: readonly number[] = [ENDPOINT_MAPPER_PORT.value, RPC_OVER_HTTP_ENDPOINT_MAPPER_PORT];
 
-const RPC_PORT_KEYWORDS: ReadonlyMap<string, readonly number[]> = new Map([
-  ['RPC', []],
-  ['RPCEPMap', RPC_ENDPOINT_MAPPER_PORTS],
-]);
+const RPC_DYNAMIC_PORTS = 'RPC';
+const RPC_ENDPOINT_MAPPER = 'RPCEPMap';
 
 function rpcPortKeyword(token: string): string | undefined {
-  return [...RPC_PORT_KEYWORDS.keys()].find((keyword) => keyword.toLowerCase() === token.toLowerCase());
+  return [RPC_DYNAMIC_PORTS, RPC_ENDPOINT_MAPPER].find((keyword) => keyword.toLowerCase() === token.toLowerCase());
 }
 
 export function parsePortSpec(raw: string | readonly string[]): string | null {
@@ -122,12 +122,12 @@ export function parsePortSpec(raw: string | readonly string[]): string | null {
   return kept.join(',');
 }
 
-export function portSpecMatches(spec: string, port: number): boolean {
+export function portSpecMatches(spec: string, port: number, rpcPorts: () => readonly number[] = () => []): boolean {
   if (spec === '' || spec === ANY) return true;
   return spec.split(',').some(part => {
     const range = /^(\d+)-(\d+)$/.exec(part);
-    const announced = RPC_PORT_KEYWORDS.get(part);
-    if (announced !== undefined) return announced.includes(port);
+    if (part === RPC_DYNAMIC_PORTS) return rpcPorts().includes(port);
+    if (part === RPC_ENDPOINT_MAPPER) return RPC_ENDPOINT_MAPPER_PORTS.includes(port);
     if (range) return port >= parseInt(range[1], 10) && port <= parseInt(range[2], 10);
     return parseInt(part, 10) === port;
   });
@@ -140,6 +140,11 @@ export interface FirewallAddressSets {
   defaultGateway(): readonly string[];
   localSubnets(): readonly string[];
   intranet(): readonly string[];
+}
+
+export interface FirewallKeywordSets extends FirewallAddressSets {
+  rpcPorts(): readonly number[];
+  programListeningOn(localPort: number): string | null;
 }
 
 const ADDRESS_KEYWORDS: Readonly<Record<string, keyof FirewallAddressSets>> = {
@@ -315,6 +320,7 @@ export interface NetFirewallRuleEntry {
   remotePort: string;
   localAddress: string;
   remoteAddress: string;
+  program?: string;
   builtIn: boolean;
 }
 
@@ -463,7 +469,12 @@ export interface FirewallPacketFacts {
   profile: NetFirewallProfile;
 }
 
-export function firewallRuleMatches(rule: NetFirewallRuleEntry, packet: FirewallPacketFacts, sets?: FirewallAddressSets): boolean {
+function programMatches(program: string | undefined, listening: string | null): boolean {
+  if (program === undefined) return true;
+  return listening?.toLowerCase() === program.slice(program.lastIndexOf('\\') + 1).toLowerCase();
+}
+
+export function firewallRuleMatches(rule: NetFirewallRuleEntry, packet: FirewallPacketFacts, sets?: FirewallKeywordSets): boolean {
   if (!rule.enabled) return false;
   if (rule.direction !== packet.direction) return false;
   const wanted = protocolNumberOf(rule.protocol);
@@ -472,9 +483,9 @@ export function firewallRuleMatches(rule: NetFirewallRuleEntry, packet: Firewall
   if (!icmpTypeSpecMatches(rule.icmpType, packet.icmpType, packet.icmpCode)) return false;
   if (!addressSpecMatches(rule.localAddress, packet.localAddress, sets)) return false;
   if (!addressSpecMatches(rule.remoteAddress, packet.remoteAddress, sets)) return false;
-  if (!portSpecMatches(rule.localPort, packet.localPort)) return false;
+  if (!portSpecMatches(rule.localPort, packet.localPort, sets?.rpcPorts)) return false;
   if (!portSpecMatches(rule.remotePort, packet.remotePort)) return false;
-  return true;
+  return programMatches(rule.program, sets?.programListeningOn(packet.localPort) ?? null);
 }
 
 export function firewallRuleKey(name: string): string {

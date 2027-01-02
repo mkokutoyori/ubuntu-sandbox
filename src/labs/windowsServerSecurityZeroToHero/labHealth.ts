@@ -73,9 +73,9 @@ const closedServer = (lab: string, ports: string, ruleCount: number, sophie: str
   powershell('bureau-a-distance-technicien', 'PC-ADMIN', `${MSTSC}\nhostname\nlogoff`, [/^SRV-ARPEGE$/m], { typed: TECHNICIAN_CREDENTIALS }),
 ])];
 
-const endOfPartThree = (lab: string): readonly TutorialStep[] => closedServer(lab, '22 135 445 3389 5986', 22);
+const endOfPartThree = (lab: string): readonly TutorialStep[] => closedServer(lab, '22 135 445 3389 5986 49664 49665 49666 49667 49668 49669', 22);
 
-const endOfPartFour = (lab: string, sophie?: string): readonly TutorialStep[] => [...closedServer(lab, '22 135 445 3389 5986 8530', 23, sophie), ...health(lab, [
+const endOfPartFour = (lab: string, sophie?: string): readonly TutorialStep[] => [...closedServer(lab, '22 135 445 3389 5986 8530 49664 49665 49666 49667 49669', 23, sophie), ...health(lab, [
   server('controle', 'pwsh -File C:\\Administration\\controle.ps1', [
     /^Dernier correctif\s+: KB5073457$/m, /^Protection active\s+: True$/m, /^Age des signatures\s+: [01] jour/m, /^Exclusions\s+:\s*$/m,
     /^Services modifies\s+:\s*$/m, /^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m,

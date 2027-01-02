@@ -252,17 +252,29 @@ En `mode udp`, quitter l'objet avec un port autre que 514 pose la question captu
 port 514. », « Port set to 514 » sur refus). En `legacy-reliable` et `reliable`, aucune capture ne dit si la question existe ni
 quel port par defaut elle cite (514 ? 601 de la RFC 6587 ?) : le simulateur ne demande rien. A capturer avant d'etendre.
 
-### [fortios] seul l'assistant de session `ftp` agit
+### [fortios] seuls les assistants de session `ftp` et `dcerpc` (TCP) agissent
 `config system session-helper` porte la table d'usine de FortiOS (vingt
 entrees, source : un `show full-configuration` FortiOS 5.04 publie dans
 Azure/Azure-vpn-config-samples) et c'est elle qui dit ou l'assistant FTP
-ecoute. Les dix-neuf autres noms (pptp, h323, ras, tns, tftp, rtsp, mms,
-pmap, sip, dns-udp, rsh, dcerpc, mgcp, ...) sont acceptes et affiches
+et l'assistant DCE-RPC ecoutent. Les autres noms (pptp, h323, ras, tns, tftp,
+rtsp, mms, pmap, sip, dns-udp, rsh, mgcp, ...) sont acceptes et affiches
 comme sur un vrai boitier, mais n'ouvrent aucune connexion attendue : un
 flux TNS redirige, un canal TFTP de donnees ou une session SIP media
 restent soumis a la politique comme n'importe quel flux. C'est le cote
 sur (un assistant ELARGIT ce qui passe), mais une maquette qui compte sur
-eux echouera.
+eux echouera. L'entree 18 (`dcerpc` sur UDP 135) attend un mappeur sur UDP :
+celui du simulateur, comme la replication, ne parle que TCP.
+
+### [fortios] onze services predefinis absents : le nom ecrit au journal n'a pas de source
+La table d'usine (`show full-configuration` FortiOS 5.04, Azure/Azure-vpn-config-samples)
+porte aussi FTP_GET, FTP_PUT, Internet-Locator-Service, H323, NetMeeting, NFS,
+ONC-RPC, AFS3, VDOLIVE, MMS et webproxy. Chacun partage un port avec un autre
+service (FTP, LDAP, 1720, 111, 7000-7009, les ports UDP 1024-5000, tout) et le
+journal de trafic nomme le service d'apres le port : aucune page Fortinet lue ne
+dit lequel est ecrit dans `service=`. FTP_GET et FTP_PUT refusent en plus STOR et
+RETR dans le canal de commande, ce qui reste a evaluer. A l'inverse TACACS+, SQL
+et ORACLE sont dans `schema/predefined.ts` et pas dans cette table ; une capture
+de la 7.6 dirait s'il faut les retirer.
 
 ## Pile TCP/IP
 
@@ -7093,6 +7105,16 @@ The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-sh
 6. **The multi-user rule of `_mergeFailure`** (a nofail line counts when several users were tried in one connection) is ported, the rest of the mlfid cache (`maxlines` > 1, `prefregex` of other filters) is not, since only the sshd filter with `maxlines = 1` runs.
 
 ## Windows Server (mesures du livre « Administrer et sécuriser un serveur Windows »)
+
+### [windows] ports RPC dynamiques : numéros fixes, et un mappeur qui ne connaît que la réplication
+lsass, wininit, EventLog, Schedule, Spooler et services.exe écoutent de 49664 à 49669, en IPv4 et en IPv6, et chaque port se ferme
+avec son service. Simplification assumée : sur un vrai Windows ces numéros sont attribués au démarrage dans la plage 49152-65535 et
+peuvent changer d'un redémarrage à l'autre ; ici ils sont fixes et ne dépendent pas de l'ordre d'arrêt ou de relance des services, si
+bien qu'une liste de ports relevée avant un redémarrage reste comparable après. Le mappeur (135) ne rend que l'interface drsuapi d'un
+contrôleur de domaine : les interfaces des autres services (journaux, planificateur, impression, gestionnaire de services) ne sont pas
+servies, donc pas annoncées, et leur port refuse la liaison (bind_ack, abstract_syntax_not_supported). Ce qui manque est leur protocole
+([MS-EVEN6], [MS-TSCH], [MS-RPRN], [MS-SCMR]). Le programme d'une règle de pare-feu n'est évalué que pour la règle prédéfinie
+ADDS-RPC-TCP-In (lsass.exe) ; `-Program` reste refusé à la saisie.
 
 ### [windows] droits utilisateur, jeton et UAC : ce qui n'est pas encore évalué
 Les droits d'ouverture de session (types 2, 3, 4, 5, 8 et 10), `SeBackupPrivilege`/`SeRestorePrivilege`

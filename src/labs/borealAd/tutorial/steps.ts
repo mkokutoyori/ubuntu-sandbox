@@ -73,7 +73,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   ps('mot-de-passe-oublie', 'DC1', `Set-ADAccountPassword -Identity ${IT.sam} -Reset -NewPassword ${SAFE('Nouveau@Bor3al1!')}\nDisable-ADAccount -Identity ${IT.sam}\nGet-ADUser -Identity ${IT.sam}\nEnable-ADAccount -Identity ${IT.sam}\nGet-ADUser -Identity ${IT.sam}`, [/Enabled\s*:\s*False/, /Enabled\s*:\s*True/]),
   ps('panne-replication', 'DC1', 'repadmin /options DC2 +DISABLE_INBOUND_REPL\nrepadmin /options DC2', [/Current DC Options: DISABLE_INBOUND_REPL/]),
   ps('panne-creation', 'DC1', `New-ADUser -Name "Test Panne" -SamAccountName panne -AccountPassword ${SAFE('Panne@Bor3al12!')} -Enabled $true`, [/^$/]),
-  ps('panne-constat', 'DC2', 'Get-ADUser -Filter "SamAccountName -eq \'panne\'"\nrepadmin /failcache', [/Inbound replication is disabled/], { advanceMs: 16 * 60_000, forbids: [/SamAccountName\s*:\s*panne/] }),
+  ps('panne-constat', 'DC2', 'Get-ADUser -Filter "SamAccountName -eq \'panne\'"\nrepadmin /failcache', [/The destination server is currently rejecting replication requests\./], { advanceMs: 16 * 60_000, forbids: [/SamAccountName\s*:\s*panne/] }),
   ps('reparation-replication', 'DC1', 'repadmin /options DC2 -DISABLE_INBOUND_REPL\nrepadmin /syncall /AdeP', [/notified to sync now: successful/]),
   ps('reparation-constat', 'DC2', 'Get-ADUser -Filter "SamAccountName -eq \'panne\'"', [/SamAccountName\s*:\s*panne/]),
 ];

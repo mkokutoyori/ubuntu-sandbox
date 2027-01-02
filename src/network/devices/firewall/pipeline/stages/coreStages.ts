@@ -42,6 +42,7 @@ import type { FirewallSession, SessionTable, SessionTranslation } from '../../se
 import type { PolicyProbe } from '../../policy/PolicyProbe';
 import type { FlowDirection } from '../../session/TcpStateMachine';
 import { segmentPayloadSize } from '../../../../tcp/TcpStack';
+import { dceRpcExpectedFlow } from '../../session/DceRpcSessionHelper';
 import { ftpDataAnnouncement } from '../../session/FtpSessionHelper';
 import { StreamShift } from '../../../../nat/StreamShift';
 import { translateDnsAddresses } from '../../inspection/DnsInspection';
@@ -664,11 +665,16 @@ function observeSessionHelpers(
   }
   if (packet.protocol !== IP_PROTO_TCP) return undefined;
   const tcp = packet.payload as TcpSegment | null | undefined;
-  if (tcp?.type !== 'tcp' || typeof tcp.payload !== 'string') return undefined;
-  const helped = session.treatment === undefined
-    ? services.sessionHelperFor?.(session.c2s.protocol, session.c2s.destPort) === 'ftp' : inspects(session, 'ftp');
-  if (!helped) return undefined;
+  if (tcp?.type !== 'tcp') return undefined;
+  const helper = session.treatment === undefined
+    ? services.sessionHelperFor?.(session.c2s.protocol, session.c2s.destPort) : inspects(session, 'ftp') ? 'ftp' : undefined;
   const flows = vdom(services, context).expectedFlows;
+  if (helper === 'dcerpc' && tcp.payload instanceof Uint8Array) {
+    const endpoint = dceRpcExpectedFlow(session, direction, tcp.payload);
+    if (endpoint) flows?.expect(endpoint);
+    return undefined;
+  }
+  if (helper !== 'ftp' || typeof tcp.payload !== 'string') return undefined;
   const announced = ftpDataAnnouncement(session, direction, tcp.payload,
     ({ protocol, sourceIP, destIP, destPort }) => flows?.peek(protocol, sourceIP, destIP, destPort) !== undefined);
   if (announced) flows?.expect(announced.flow);

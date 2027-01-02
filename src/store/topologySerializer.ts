@@ -76,7 +76,10 @@ import type { DHCPClientLease } from '@/network/dhcp/types';
 import { followSavedAccountNumbers } from './linuxAccountNumbers';
 import { bondOptionLines } from '@/network/devices/linux/net/LinuxBonding';
 import { USERSPACE_READY_MS } from '@/network/devices/linux/power/BootImage';
-import { OPENSSH_CAPABILITIES, installOpenSsh, openSshInstalled, removeOpenSsh } from '@/network/devices/windows/openSshCapabilities';
+import {
+  OPENSSH_CAPABILITIES, OPENSSH_SERVER_CAPABILITY, installOpenSsh, openSshInstalled, removeOpenSsh,
+} from '@/network/devices/windows/openSshCapabilities';
+import { withOpenSshServerInImage } from '@/network/devices/windows/openSshServerImage';
 import {
   type NetFirewallRuleEntry, firewallRuleKey,
 } from '@/network/devices/windows/netFirewallRule';
@@ -1922,8 +1925,9 @@ function installationInstant(devices: Iterable<Equipment>): string | undefined {
 }
 
 function installedDevice(saved: TopologyDeviceExport): Equipment {
+  const hasOpenSshServer = !(saved.windowsCapabilities?.removed ?? []).includes(OPENSSH_SERVER_CAPABILITY);
   const running = factoryUnitsOf(saved.type);
-  const build = (): Equipment => createDevice(saved.type, saved.x, saved.y, saved.name);
+  const build = (): Equipment => withOpenSshServerInImage(hasOpenSshServer, () => createDevice(saved.type, saved.x, saved.y, saved.name));
   const device = running === undefined ? build() : withUnitsLeftToTheRestoredDisk(running, build);
   device.setName(saved.name);
   device.setHostname(saved.hostname ?? saved.name);

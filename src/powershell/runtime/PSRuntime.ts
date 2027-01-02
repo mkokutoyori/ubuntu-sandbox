@@ -1920,6 +1920,21 @@ export class PSRuntime {
     return this.scriptPaths[this.scriptPaths.length - 1] ?? null;
   }
 
+  private scriptFileBlock(typedPath: string): PSScriptBlock | null {
+    if (!/\.ps1$/i.test(typedPath) || this.providers.filesystem === null) return null;
+    let content: string;
+    try { content = this.providers.filesystem.readFile(typedPath); }
+    catch { return null; }
+    if (content === '') return null;
+    const refusal = this.scriptPolicyRefusal(typedPath, content);
+    if (refusal) throw new PSRuntimeError(refusal);
+    const ast = this.parseCached(content);
+    return {
+      type: 'ScriptBlock', paramBlock: ast.paramBlock ?? null, beginBlock: null, processBlock: null, endBlock: null,
+      body: ast.body, position: ast.position,
+    } as PSScriptBlock;
+  }
+
   private runScriptFile(
     block: PSScriptBlock,
     namedArgs: Record<string, PSValue>,
@@ -2761,6 +2776,8 @@ export class PSRuntime {
     const lname = node.name.toLowerCase();
     const fn = this.functions.get(lname);
     if (fn) return this.pipelineResult(this.invokeScriptBlock(fn.block, {}, [], env, undefined));
+    const script = this.scriptFileBlock(node.name);
+    if (script !== null) return this.pipelineResult(this.runScriptFile(script, {}, [], env, undefined, node.name));
     return this.pipelineResult(this.dispatchCmdlet(lname, [], {}, undefined, env));
   }
 
@@ -3624,28 +3641,8 @@ export class PSRuntime {
       if (tfn) {
         return this.callUserFunction(tfn, this.applyDefaultParams(tname, named, env), positional, env, pipeInput);
       }
-      // `& C:\path\to\script.ps1 args...` — invoke a script file as if it
-      // were a function. Param block / pipeline behave like a normal call.
-      if (/\.ps1$/i.test(tname) && this.providers.filesystem) {
-        let scriptContent: string | undefined;
-        try { scriptContent = this.providers.filesystem.readFile(psValueToString(target ?? '')); }
-        catch { scriptContent = undefined; }
-        if (scriptContent) {
-          const refusal = this.scriptPolicyRefusal(rawName, scriptContent);
-          if (refusal) throw new PSRuntimeError(refusal);
-          const ast = this.parseCached(scriptContent);
-          const block: PSScriptBlock = {
-            type: 'ScriptBlock',
-            paramBlock: ast.paramBlock ?? null,
-            beginBlock: null,
-            processBlock: null,
-            endBlock: null,
-            body: ast.body,
-            position: ast.position,
-          } as PSScriptBlock;
-          return this.runScriptFile(block, named, positional, env, pipeInput, psValueToString(target ?? ''));
-        }
-      }
+      const called = this.scriptFileBlock(psValueToString(target ?? ''));
+      if (called !== null) return this.runScriptFile(called, named, positional, env, pipeInput, psValueToString(target ?? ''));
       return this.dispatchCmdlet(tname, positional, named, pipeInput, env, this.rawArguments(node, parameterValues, positional, argumentSpans, true), undefined, this.parameterSlots(node, argumentSpans, true));
     }
 
@@ -3660,29 +3657,8 @@ export class PSRuntime {
     const fn = this.functions.get(lname);
     if (fn) return this.callUserFunction(fn, this.applyDefaultParams(lname, named, env), positional, env, pipeInput);
 
-    // Script-file invocation: `C:\foo\bar.ps1 -X y` (with or without a leading
-    // `&`, since parseCommandName silently consumes the ampersand). Loads the
-    // file from the device filesystem and invokes it like a function.
-    if (/\.ps1$/i.test(lname) && this.providers.filesystem) {
-      let scriptContent: string | undefined;
-      try { scriptContent = this.providers.filesystem.readFile(rawName); }
-      catch { scriptContent = undefined; }
-      if (scriptContent) {
-        const refusal = this.scriptPolicyRefusal(rawName, scriptContent);
-        if (refusal) throw new PSRuntimeError(refusal);
-        const ast = this.parseCached(scriptContent);
-        const block: PSScriptBlock = {
-          type: 'ScriptBlock',
-          paramBlock: ast.paramBlock ?? null,
-          beginBlock: null,
-          processBlock: null,
-          endBlock: null,
-          body: ast.body,
-          position: ast.position,
-        } as PSScriptBlock;
-        return this.runScriptFile(block, named, positional, env, pipeInput, rawName);
-      }
-    }
+    const typed = this.scriptFileBlock(rawName);
+    if (typed !== null) return this.runScriptFile(typed, named, positional, env, pipeInput, rawName);
 
     // Registry dispatch
     return this.dispatchCmdlet(lname, positional, named, pipeInput, env, this.rawArguments(node, parameterValues, positional, argumentSpans), invocationName, this.parameterSlots(node, argumentSpans));

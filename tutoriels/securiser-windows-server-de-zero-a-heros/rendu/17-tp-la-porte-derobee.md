@@ -43,7 +43,7 @@ Votre mission :
 On refait la liste des ports, et on la compare à la photographie :
 
 ```powershell
-PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\ports.txt) (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique)
+PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\ports.txt) (C:\Administration\ports.ps1)
 InputObject SideIndicator
 ----------- -------------
        8445 =>
@@ -98,11 +98,11 @@ Se servir des outils déjà présents plutôt que d'apporter les siens est une t
 
 #### 3. Ce que voit le pirate
 
-Sans option, `nmap` n'essaie que les mille ports les plus courants, et le 8445 n'en fait pas partie. Un pirate patient élargit :
+Rappelez-vous : sans option, `nmap` n'essaie que les mille ports les plus courants, et le 8445 n'en fait pas partie. Un pirate patient élargit :
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 1-10000 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:41 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:39 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 9999 filtered tcp ports (no-response)
@@ -116,7 +116,7 @@ Le 445 est toujours fermé pour lui, comme au chapitre 16. Mais il y a le 8445. 
 
 ```console
 user@pc-pirate:~$ smbclient -p 8445 //192.168.20.10/Compta -U 'sophie%Un-bureau-pres-de-la-fenetre!' -c 'get clients.csv /tmp/butin.csv'
-getting file \clients.csv of size 94 as /tmp/butin.csv (91.8 KiloBytes/sec) (average 91.8 KiloBytes/sec)
+getting file \clients.csv of size 94 as /tmp/butin.csv (940000.0 KiloBytes/sec) (average inf KiloBytes/sec)
 user@pc-pirate:~$ head -n 2 /tmp/butin.csv
 id;client;solde
 1;Boulangerie Dupain;1250.40
@@ -141,7 +141,7 @@ Le pare-feu tient un journal de ses propres réglages :
 
 ```powershell
 PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName="Microsoft-Windows-Windows Firewall With Advanced Security/Firewall";Id=2004} | Where-Object Message -like "*MajPilotes*" | Format-List TimeCreated,Id,Message
-TimeCreated : 12/21/2026 11:41:29 AM
+TimeCreated : 12/21/2026 11:39:08 AM
 Id          : 2004
 Message     : A rule has been added to the Windows Defender Firewall exception list.
 
@@ -171,10 +171,10 @@ Il y a deux choses à retirer, le relais **et** la règle. Oublier la seconde la
 ```powershell
 PS C:\Users\Administrator> netsh interface portproxy delete v4tov4 listenport=8445 listenaddress=0.0.0.0
 PS C:\Users\Administrator> Remove-NetFirewallRule -Name MajPilotes
-PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\ports.txt) (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique)
+PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\ports.txt) (C:\Administration\ports.ps1)
 PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\regles.txt) (Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object)
-PS C:\Users\Administrator> (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique) -join ' '
-22 135 445 3389 5986
+PS C:\Users\Administrator> (C:\Administration\ports.ps1) -join ' '
+22 135 445 3389 5986 lsass services spoolsv svchost wininit
 ```
 
 Les deux `Compare-Object` ne répondent rien : aucune différence. Le serveur est revenu à son état de référence, et ce n'est pas une impression, c'est une preuve.
@@ -206,7 +206,7 @@ PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 1 packets transmitted, 1 received, 0% packet loss, time 0ms
 rtt min/avg/max/mdev = 0.035/0.035/0.035/0.000 ms
 root@srv-sauvegarde:~# nmap -Pn -p 22,135,445,3389,5986 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:43 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:40 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000024s latency).
 PORT     STATE    SERVICE
@@ -255,7 +255,7 @@ PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
 --- 192.168.20.10 ping statistics ---
 1 packets transmitted, 0 received, 100% packet loss, time 0ms
 user@pc-pirate:~$ nmap -Pn -p 1-10000 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:43 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 11:40 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 10000 scanned ports on 192.168.20.10 are in ignored states.
@@ -281,7 +281,7 @@ Et reprenons notre liste des défauts :
 | 2 | Trop de comptes administrateurs | critique | **fermé** (chapitres 5 et 9) |
 | 3 | Aucune exigence sur les mots de passe, aucun verrouillage | critique | **fermé** (chapitre 6) |
 | 4 | Le partage `Compta` est ouvert à tous en contrôle total | critique | **fermé** (chapitres 7 et 8) |
-| 5 | Cinq ports ouverts à tout le réseau | élevée | **fermé** (chapitres 15 et 16) |
+| 5 | Onze ports ouverts à tout le réseau | élevée | **fermé** (chapitres 15 et 16) |
 | 6 | Pare-feu qui laisse tout entrer par défaut | critique | **fermé** (chapitre 16) |
 | 7 | Échanges SMB non signés | moyenne | **fermé** (chapitre 8) |
 | 8 | Bureau à distance ouvert à tous | élevée | **fermé** (chapitres 11 et 12) |

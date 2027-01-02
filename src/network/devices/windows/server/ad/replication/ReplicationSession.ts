@@ -2,7 +2,8 @@
  * ReplicationSession — multi-DC AD replication (PRD-Windows-Server-
  * Advanced.md §5 P4, inspired by MS-DRSR — a Microsoft-proprietary RPC
  * spec this simulator doesn't reproduce byte-for-byte, so the wire
- * payload is a JSON PDU over a real TCP/135 connection, the same
+ * payload is a JSON PDU over a real TCP connection to the port the partner's
+ * endpoint mapper returns for the drsuapi interface, the same
  * convention `SmbServerHandler`/`WinRmServerHandler` use for their own
  * JSON-over-TCP protocols, rather than a byte-exact DRSUAPI encoding).
  *
@@ -21,8 +22,29 @@ import {
 } from './HighWatermarkVector';
 import { type IEventBus } from '@/events/EventBus';
 import { detachedBus } from '@/events/BusHolder';
+import { mapEndpoint, type EndpointLookup } from '@/network/dcerpc/EndpointMapper';
+import type { RpcSyntaxId } from '@/network/dcerpc/RpcPdu';
+import { WIN32_MESSAGES } from '../../../Win32Messages';
 
-export const AD_REPLICATION_PORT = 135;
+export const DIRECTORY_REPLICATION_INTERFACE: RpcSyntaxId = { uuid: 'e3514235-4b06-11d1-ab04-00c04fc2dcd2', major: 4, minor: 0 };
+
+const RPC_S_SERVER_UNAVAILABLE = 1722;
+const RPC_S_CALL_FAILED = 1726;
+const EPT_S_NOT_REGISTERED = 1753;
+const ERROR_DS_DRA_SOURCE_DISABLED = 8456;
+const ERROR_DS_DRA_SINK_DISABLED = 8457;
+
+const STATUS_OF_LOOKUP: Readonly<Record<Exclude<EndpointLookup['outcome'], 'mapped'>, number>> = {
+  unavailable: RPC_S_SERVER_UNAVAILABLE,
+  'not-registered': EPT_S_NOT_REGISTERED,
+  'call-failed': RPC_S_CALL_FAILED,
+};
+
+export interface ReplicationFailure { readonly ok: false; readonly error: string; readonly status: number }
+
+function replicationFailure(status: number): ReplicationFailure {
+  return { ok: false, status, error: WIN32_MESSAGES.get(status) ?? '' };
+}
 
 interface ReplicationPullRequest {
   kind: 'pullRequest';
@@ -38,7 +60,7 @@ interface ReplicationPullResponse {
   responderInvocationId: string;
   changes: ReplicatedObject[];
   /** PRD-Repadmin.md P8: set when the responder has `DISABLE_OUTBOUND_REPL` posed — `changes` is always empty alongside this. */
-  error?: string;
+  status?: number;
 }
 /** `repadmin /syncall ... /P` (push mode): the source DC notifies a partner to pull from it right now, instead of waiting for that partner's own schedule. */
 interface ReplicationSyncNotify {
@@ -84,6 +106,7 @@ interface ReplicationTriggerPullAck {
   ok: boolean;
   applied: number;
   error?: string;
+  status?: number;
 }
 interface RidAllocationRequest {
   kind: 'ridAllocationRequest';
@@ -98,11 +121,17 @@ type ReplicationRequest =
   | ReplicationPullRequest | ReplicationSyncNotify | ReplicationStatusRequest | ReplicationTriggerPull | ReplicationSetOptionRequest
   | RidAllocationRequest;
 
-interface ReplicationExchange<T> { readonly reached: boolean; readonly reply: T | null }
+type ReplicationExchange<T> = { readonly reply: T; readonly failure: null } | { readonly reply: null; readonly failure: ReplicationFailure };
+
+function unanswered(status: number): { readonly reply: null; readonly failure: ReplicationFailure } {
+  return { reply: null, failure: replicationFailure(status) };
+}
 
 function exchange<T extends { kind: string }>(tcpStack: TcpStack, address: string, request: ReplicationRequest, expected: T['kind']): ReplicationExchange<T> {
-  const socket = tcpStack.connectNow(address, AD_REPLICATION_PORT);
-  if (!socket) return { reached: false, reply: null };
+  const endpoint = mapEndpoint(tcpStack, address, DIRECTORY_REPLICATION_INTERFACE);
+  if (endpoint.outcome !== 'mapped') return unanswered(STATUS_OF_LOOKUP[endpoint.outcome]);
+  const socket = tcpStack.connectNow(address, endpoint.port.value);
+  if (!socket) return unanswered(RPC_S_SERVER_UNAVAILABLE);
   const received: T[] = [];
   const unsubscribe = socket.onData((data) => {
     if (!(data instanceof Uint8Array)) return;
@@ -110,7 +139,9 @@ function exchange<T extends { kind: string }>(tcpStack: TcpStack, address: strin
   });
   socket.send(new TextEncoder().encode(JSON.stringify(request)));
   unsubscribe();
-  return { reached: true, reply: received.find((message) => message.kind === expected) ?? null };
+  socket.close();
+  const reply = received.find((message) => message.kind === expected);
+  return reply === undefined ? unanswered(RPC_S_CALL_FAILED) : { reply, failure: null };
 }
 
 export function requestRidPool(tcpStack: TcpStack, masterIp: string, request: RidPoolRequest): RidPool | null {
@@ -166,8 +197,8 @@ export class ReplicationServerHandler {
         return;
       }
       if (msg.kind === 'triggerPull') {
-        const result = this.onTriggerPull?.(msg.sourceIp) ?? { ok: false, error: 'this DC does not support remote-triggered replication', applied: 0 };
-        const ack: ReplicationTriggerPullAck = { kind: 'triggerPullAck', ok: result.ok, applied: result.applied, error: result.error };
+        const result = this.onTriggerPull?.(msg.sourceIp) ?? { ...replicationFailure(RPC_S_CALL_FAILED), applied: 0 };
+        const ack: ReplicationTriggerPullAck = { kind: 'triggerPullAck', ok: result.ok, applied: result.applied, error: result.error, status: result.status };
         socket.send(new TextEncoder().encode(JSON.stringify(ack)));
         return;
       }
@@ -202,7 +233,7 @@ export class ReplicationServerHandler {
       if (this.isOutboundReplDisabled?.()) {
         const response: ReplicationPullResponse = {
           kind: 'pullResponse', responderInvocationId: this.store.getInvocationId(), changes: [],
-          error: 'Replication is disabled',
+          status: ERROR_DS_DRA_SOURCE_DISABLED,
         };
         socket.send(new TextEncoder().encode(JSON.stringify(response)));
         return;
@@ -239,6 +270,7 @@ export class ReplicationServerHandler {
 export interface ReplicationPullResult {
   ok: boolean;
   error?: string;
+  status?: number;
   /** Number of objects the partner sent and this DC applied. */
   applied: number;
   /** PRD-Repadmin.md P2: the partner's invocationID, as returned in the pull response — lets the caller look up how caught-up it now is with that specific partner (`DirectoryStore.highestKnownUsnFor`) for `/showrepl`'s USN column. Unset on failure. */
@@ -256,12 +288,13 @@ export interface ReplicationLogEntry {
   readonly direction?: 'inbound' | 'outbound';
   /** Set when `ok` is false — the reason the pull failed (`Get-ADReplicationFailure`'s LastError). */
   readonly error?: string;
+  readonly status?: number;
   /** PRD-Repadmin.md P2: the partner's invocationID, when this entry is an inbound pull that got a real reply — `/showrepl`'s USN column looks up `DirectoryStore.highestKnownUsnFor(remoteInvocationId)` with it. */
   readonly remoteInvocationId?: string;
 }
 
 /**
- * One replication cycle: dial `partnerIp`'s TCP/135, send this DC's
+ * One replication cycle: dial `partnerIp`, send this DC's
  * outbound high-watermark vector, and apply every object the partner
  * returns — advancing this DC's record of how caught-up it is with the
  * partner (and, transitively, any DC the partner had already absorbed).
@@ -271,19 +304,18 @@ export function pullReplication(
   /** PRD-Repadmin.md P8: `DISABLE_INBOUND_REPL` posed locally — the dial and exchange still happen (a real network round trip), but the received changes are discarded rather than applied. */
   opts: { inboundReplDisabled?: boolean } = {},
 ): ReplicationPullResult {
-  const { reached, reply: response } = exchange<ReplicationPullResponse>(tcpStack, partnerIp, {
+  const { failure, reply: response } = exchange<ReplicationPullResponse>(tcpStack, partnerIp, {
     kind: 'pullRequest', requesterVector: encodeHighWatermarkVector(localStore.getOutboundHighWatermark()),
   }, 'pullResponse');
-  if (!reached) return { ok: false, error: "A local error occurred (Can't contact the replication partner)", applied: 0 };
-  if (!response) return { ok: false, error: 'no reply from replication partner', applied: 0 };
-  if (response.error) return { ok: false, error: response.error, applied: 0 };
-  if (opts.inboundReplDisabled) return { ok: false, error: 'Inbound replication is disabled', applied: 0 };
+  if (failure !== null) return { ...failure, applied: 0 };
+  if (response.status !== undefined) return { ...replicationFailure(response.status), applied: 0 };
+  if (opts.inboundReplDisabled) return { ...replicationFailure(ERROR_DS_DRA_SINK_DISABLED), applied: 0 };
   for (const change of response.changes) localStore.applyReplicatedEntry(change.dn, change.attributes, change.stamp);
   return { ok: true, applied: response.changes.length, responderInvocationId: response.responderInvocationId };
 }
 
 /**
- * PRD-Repadmin.md P1: dial `targetIp`'s TCP/135 and ask it for its own
+ * PRD-Repadmin.md P1: dial `targetIp` and ask it for its own
  * replication status — the real-wire mechanism a remote `repadmin`
  * targeting a named DC uses instead of reading the caller's own local
  * state under a different label.
@@ -309,32 +341,29 @@ export function queryRemoteReplicationStatus(
 
 /**
  * PRD-Repadmin.md P8: `repadmin /options <DC> +|-OPTION` where `<DC>` is a
- * remote DC — dial its TCP/135 and set the option directly there.
+ * remote DC — dial it and set the option directly there.
  */
 export function setRemoteOption(tcpStack: TcpStack, targetIp: string, option: string, enabled: boolean): boolean {
   return exchange<ReplicationSetOptionAck>(tcpStack, targetIp, { kind: 'setOptionRequest', option, enabled }, 'setOptionAck').reply?.ok ?? false;
 }
 
 /**
- * PRD-Repadmin.md P3: dial `destIp`'s TCP/135 and tell it to pull from
+ * PRD-Repadmin.md P3: dial `destIp` and tell it to pull from
  * `sourceIp` right now — the remote-triggered form of `/replicate` used
  * when `<DestDC>` isn't the DC running the command.
  */
-export function triggerRemotePull(tcpStack: TcpStack, destIp: string, sourceIp: string): { ok: boolean; applied: number; error?: string } {
-  const { reached, reply } = exchange<ReplicationTriggerPullAck>(tcpStack, destIp, { kind: 'triggerPull', sourceIp }, 'triggerPullAck');
-  if (!reached) return { ok: false, error: "A local error occurred (Can't contact the replication partner)", applied: 0 };
-  if (!reply) return { ok: false, error: 'no reply from replication partner', applied: 0 };
-  return { ok: reply.ok, applied: reply.applied, error: reply.error };
+export function triggerRemotePull(tcpStack: TcpStack, destIp: string, sourceIp: string): ReplicationPullResult {
+  const { failure, reply } = exchange<ReplicationTriggerPullAck>(tcpStack, destIp, { kind: 'triggerPull', sourceIp }, 'triggerPullAck');
+  if (failure !== null) return { ...failure, applied: 0 };
+  return { ok: reply.ok, applied: reply.applied, error: reply.error, status: reply.status };
 }
 
 /**
- * `repadmin /syncall ... /P` (push mode): dial `partnerIp`'s TCP/135 and
+ * `repadmin /syncall ... /P` (push mode): dial `partnerIp` and
  * tell it to pull from us right now, instead of pulling changes ourselves.
  * The partner's `ReplicationServerHandler.onSyncNotify` hook is what
  * actually performs that pull.
  */
-export function notifySyncNow(tcpStack: TcpStack, partnerIp: string): { ok: boolean; error?: string } {
-  const { reached, reply } = exchange<ReplicationSyncNotifyAck>(tcpStack, partnerIp, { kind: 'syncNotify' }, 'syncNotifyAck');
-  if (!reached) return { ok: false, error: "A local error occurred (Can't contact the replication partner)" };
-  return reply ? { ok: true } : { ok: false, error: 'no reply from replication partner' };
+export function notifySyncNow(tcpStack: TcpStack, partnerIp: string): { ok: true } | ReplicationFailure {
+  return exchange<ReplicationSyncNotifyAck>(tcpStack, partnerIp, { kind: 'syncNotify' }, 'syncNotifyAck').failure ?? { ok: true };
 }

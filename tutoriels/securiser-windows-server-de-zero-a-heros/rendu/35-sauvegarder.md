@@ -39,6 +39,7 @@ definitions.ps1
 envoye.txt
 envoyer.ps1
 lsa.reg
+ports.ps1
 ports.txt
 regles.txt
 schannel.reg
@@ -110,16 +111,16 @@ The backup of files reported by 'WMI Writer' is complete.
 Please wait while files to backup for volume (C:) are identified.
 This might take several minutes.
 Scanning the file system...
-Found (18) files.
+Found (19) files.
 Creating a backup of volume (C:), copied (100%).
 Summary of the backup operation:
 ------------------
 
 The backup operation successfully completed.
-The backup of the system state successfully completed [1/13/2027 10:30 AM].
+The backup of the system state successfully completed [1/13/2027 10:29 AM].
 The backup of volume (C:) completed successfully.
 Log of files successfully backed up:
-C:\Windows\Logs\WindowsServerBackup\Backup-13-01-2027_10-30-10.log
+C:\Windows\Logs\WindowsServerBackup\Backup-13-01-2027_10-29-22.log
 ```
 
 Lisons la commande :
@@ -140,11 +141,11 @@ PS C:\Users\Administrator> wbadmin get versions
 wbadmin 1.0 - Backup command-line tool
 (C) Copyright Microsoft Corporation. All rights reserved.
 
-Backup time: 1/13/2027 10:30 AM
+Backup time: 1/13/2027 10:29 AM
 Backup target: Fixed Disk labeled D:
-Version identifier: 01/13/2027-10:30
+Version identifier: 01/13/2027-10:29
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {aed8c1ca-8f80-458e-a72c-985165771976}
+Snapshot ID: {0a590246-a4eb-4e6c-82d1-c90dcbfe78ba}
 ```
 
 Trois lignes à savoir lire. `Version identifier` est le nom de cette copie : il faudra le donner pour restaurer. `Can recover` dit ce qu'elle contient. `Backup target` dit où elle est.
@@ -154,9 +155,9 @@ PS C:\Users\Administrator> Get-ChildItem D:\WindowsImageBackup -Recurse | Format
 Name                                      Length
 ----                                      ------
 SRV-ARPEGE
-Backup 2027-01-13 103010
+Backup 2027-01-13 102922
 Catalog
-a3eb57ad-4855-4f08-b1f6-1c8284e69dbe.vhdx 44681
+c9f01aba-5a96-452a-ac1c-7ed3757ed756.vhdx 45034
 SystemState.xml                           74477
 GlobalCatalog                             349
 ```
@@ -261,7 +262,7 @@ password = Une-copie-loin-du-feu-3
 FIN
 root@srv-sauvegarde:~# chmod 600 /root/.arpege
 root@srv-sauvegarde:~# ls -l /root/.arpege
--rw------- 1 root root 57 Jan 13 10:30 /root/.arpege
+-rw------- 1 root root 57 Jan 13 10:29 /root/.arpege
 ```
 
 Puis le script :
@@ -277,9 +278,9 @@ chmod -R a-w "$jour"
 FIN
 root@srv-sauvegarde:~# chmod 700 /usr/local/bin/copier-arpege
 root@srv-sauvegarde:~# copier-arpege
-getting file \SRV-ARPEGE\Backup 2027-01-13 103010\a3eb57ad-4855-4f08-b1f6-1c8284e69dbe.vhdx of size 44681 as SRV-ARPEGE/Backup 2027-01-13 103010/a3eb57ad-4855-4f08-b1f6-1c8284e69dbe.vhdx (446810000.0 KiloBytes/sec) (average inf KiloBytes/sec)
-getting file \SRV-ARPEGE\Backup 2027-01-13 103010\SystemState.xml of size 74477 as SRV-ARPEGE/Backup 2027-01-13 103010/SystemState.xml (72724.3 KiloBytes/sec) (average 116365.2 KiloBytes/sec)
-getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 349 as SRV-ARPEGE/Catalog/GlobalCatalog (3490000.0 KiloBytes/sec) (average 116706.1 KiloBytes/sec)
+getting file \SRV-ARPEGE\Backup 2027-01-13 102922\c9f01aba-5a96-452a-ac1c-7ed3757ed756.vhdx of size 45034 as SRV-ARPEGE/Backup 2027-01-13 102922/c9f01aba-5a96-452a-ac1c-7ed3757ed756.vhdx (450340000.0 KiloBytes/sec) (average inf KiloBytes/sec)
+getting file \SRV-ARPEGE\Backup 2027-01-13 102922\SystemState.xml of size 74477 as SRV-ARPEGE/Backup 2027-01-13 102922/SystemState.xml (72724.3 KiloBytes/sec) (average 116710.0 KiloBytes/sec)
+getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 349 as SRV-ARPEGE/Catalog/GlobalCatalog (3490000.0 KiloBytes/sec) (average 117050.8 KiloBytes/sec)
 root@srv-sauvegarde:~# du -sh /srv/copies/*
 144K	/srv/copies/2027-01-13
 ```
@@ -290,8 +291,8 @@ L'empreinte sert à cela :
 
 ```console
 root@srv-sauvegarde:~# cd /srv/copies/* && sha256sum -c empreintes.txt
-SRV-ARPEGE/Backup 2027-01-13 103010/a3eb57ad-4855-4f08-b1f6-1c8284e69dbe.vhdx: OK
-SRV-ARPEGE/Backup 2027-01-13 103010/SystemState.xml: OK
+SRV-ARPEGE/Backup 2027-01-13 102922/c9f01aba-5a96-452a-ac1c-7ed3757ed756.vhdx: OK
+SRV-ARPEGE/Backup 2027-01-13 102922/SystemState.xml: OK
 SRV-ARPEGE/Catalog/GlobalCatalog: OK
 ```
 
@@ -360,17 +361,17 @@ The backup of the system state successfully completed [1/14/2027 1:00 AM].
 The backup of volume (C:) completed successfully.
 Log of files successfully backed up:
 PS C:\Users\Administrator> wbadmin get versions | Select-String identifier
-Version identifier: 01/13/2027-10:30
+Version identifier: 01/13/2027-10:29
 Version identifier: 01/14/2027-01:00
 ```
 
 ```console
 root@srv-sauvegarde:/srv/copies/2027-01-13# du -sh /srv/copies/*
 144K	/srv/copies/2027-01-13
-268K	/srv/copies/2027-01-14
+272K	/srv/copies/2027-01-14
 root@srv-sauvegarde:/srv/copies/2027-01-13# tail -n 2 /var/log/copier-arpege.log
-getting file \SRV-ARPEGE\Backup 2027-01-14 010000\SystemState.xml of size 74919 as SRV-ARPEGE/Backup 2027-01-14 010000/SystemState.xml (73155.9 KiloBytes/sec) (average 116627.9 KiloBytes/sec)
-getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 697 as SRV-ARPEGE/Catalog/GlobalCatalog (6970000.0 KiloBytes/sec) (average 116968.3 KiloBytes/sec)
+getting file \SRV-ARPEGE\Backup 2027-01-14 010000\SystemState.xml of size 74919 as SRV-ARPEGE/Backup 2027-01-14 010000/SystemState.xml (73155.9 KiloBytes/sec) (average 116972.7 KiloBytes/sec)
+getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 697 as SRV-ARPEGE/Catalog/GlobalCatalog (6970000.0 KiloBytes/sec) (average 117313.0 KiloBytes/sec)
 ```
 
 Deux versions sur `D:`, deux dossiers dans le coffre. Personne n'a rien tapé.
@@ -392,7 +393,7 @@ root@srv-sauvegarde:/srv/copies/2027-01-13# cp -r "$(ls -d /srv/copies/* | tail 
 root@srv-sauvegarde:/srv/copies/2027-01-13# chmod -R u+w /tmp/essai
 root@srv-sauvegarde:/srv/copies/2027-01-13# printf x >> "$(find /tmp/essai -name GlobalCatalog)"
 root@srv-sauvegarde:/srv/copies/2027-01-13# ls -l "$(find /tmp/essai -name GlobalCatalog)"
--rw-r--r-- 1 root root 698 Jan 14 10:30 /tmp/essai/SRV-ARPEGE/Catalog/GlobalCatalog
+-rw-r--r-- 1 root root 698 Jan 14 10:29 /tmp/essai/SRV-ARPEGE/Catalog/GlobalCatalog
 ```
 
 Un seul caractère a été ajouté, à un seul fichier. Rien n'a changé à l'œil nu. Comment le découvrir, et combien de fichiers seront signalés ? Une fois la réponse trouvée, jetez cette copie abîmée.
@@ -403,9 +404,9 @@ Un seul caractère a été ajouté, à un seul fichier. Rien n'a changé à l'œ
 
 ```console
 root@srv-sauvegarde:/srv/copies/2027-01-13# cd /tmp/essai && sha256sum -c empreintes.txt; echo "code $?"
-SRV-ARPEGE/Backup 2027-01-13 103010/a3eb57ad-4855-4f08-b1f6-1c8284e69dbe.vhdx: OK
-SRV-ARPEGE/Backup 2027-01-13 103010/SystemState.xml: OK
-SRV-ARPEGE/Backup 2027-01-14 010000/c72fc2dc-f416-45de-b5da-478951978b1f.vhdx: OK
+SRV-ARPEGE/Backup 2027-01-13 102922/c9f01aba-5a96-452a-ac1c-7ed3757ed756.vhdx: OK
+SRV-ARPEGE/Backup 2027-01-13 102922/SystemState.xml: OK
+SRV-ARPEGE/Backup 2027-01-14 010000/c5c202a9-eab0-4c36-a027-30e7851712f8.vhdx: OK
 SRV-ARPEGE/Backup 2027-01-14 010000/SystemState.xml: OK
 SRV-ARPEGE/Catalog/GlobalCatalog: FAILED
 sha256sum: WARNING: 1 computed checksum did NOT match

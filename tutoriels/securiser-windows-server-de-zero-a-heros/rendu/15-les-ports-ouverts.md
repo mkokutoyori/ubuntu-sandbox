@@ -24,6 +24,12 @@ Active Connections
   TCP    0.0.0.0:445            0.0.0.0:0              LISTENING       4
   TCP    0.0.0.0:3389           0.0.0.0:0              LISTENING       1096
   TCP    0.0.0.0:5986           0.0.0.0:0              LISTENING       4
+  TCP    0.0.0.0:49664          0.0.0.0:0              LISTENING       636
+  TCP    0.0.0.0:49665          0.0.0.0:0              LISTENING       548
+  TCP    0.0.0.0:49666          0.0.0.0:0              LISTENING       912
+  TCP    0.0.0.0:49667          0.0.0.0:0              LISTENING       964
+  TCP    0.0.0.0:49668          0.0.0.0:0              LISTENING       1800
+  TCP    0.0.0.0:49669          0.0.0.0:0              LISTENING       620
   TCP    192.168.20.10:139      0.0.0.0:0              LISTENING       4
   TCP    192.168.20.10:3389     192.168.10.10:49157    TIME_WAIT       1096
   TCP    [::]:22                [::]:0                 LISTENING       5292
@@ -31,11 +37,18 @@ Active Connections
   TCP    [::]:445               [::]:0                 LISTENING       4
   TCP    [::]:3389              [::]:0                 LISTENING       1096
   TCP    [::]:5986              [::]:0                 LISTENING       4
+  TCP    [::]:49664             [::]:0                 LISTENING       636
+  TCP    [::]:49665             [::]:0                 LISTENING       548
+  TCP    [::]:49666             [::]:0                 LISTENING       912
+  TCP    [::]:49667             [::]:0                 LISTENING       964
+  TCP    [::]:49668             [::]:0                 LISTENING       1800
+  TCP    [::]:49669             [::]:0                 LISTENING       620
   UDP    0.0.0.0:123            *:*                                    912
   UDP    0.0.0.0:5353           *:*                                    836
   UDP    0.0.0.0:5355           *:*                                    836
   UDP    192.168.20.10:137      *:*                                    4
   UDP    192.168.20.10:138      *:*                                    4
+  UDP    [::]:123               *:*                                    912
   UDP    [::]:5353              *:*                                    836
   UDP    [::]:5355              *:*                                    836
 ```
@@ -68,6 +81,18 @@ LocalPort LocalAddress  Programme
      3389 0.0.0.0       svchost
      5986 ::            System
      5986 0.0.0.0       System
+    49664 ::            lsass
+    49664 0.0.0.0       lsass
+    49665 ::            wininit
+    49665 0.0.0.0       wininit
+    49666 ::            svchost
+    49666 0.0.0.0       svchost
+    49667 ::            svchost
+    49667 0.0.0.0       svchost
+    49668 ::            spoolsv
+    49668 0.0.0.0       spoolsv
+    49669 ::            services
+    49669 0.0.0.0       services
 ```
 
 `sshd` se reconnaît tout de suite. `System`, c'est le noyau de Windows lui-même : il tient le partage de fichiers et WinRM. Mais `svchost` ?
@@ -93,16 +118,22 @@ user@pc-pirate:~$ nmap -Pn -p- 192.168.20.10
 Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 09:59 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
-Not shown: 65532 filtered tcp ports (no-response)
-PORT    STATE SERVICE
-135/tcp open  msrpc
-139/tcp open  netbios-ssn
-445/tcp open  microsoft-ds
+Not shown: 65526 filtered tcp ports (no-response)
+PORT      STATE SERVICE
+135/tcp   open  msrpc
+139/tcp   open  netbios-ssn
+445/tcp   open  microsoft-ds
+49664/tcp open  unknown
+49665/tcp open  unknown
+49666/tcp open  unknown
+49667/tcp open  unknown
+49668/tcp open  unknown
+49669/tcp open  unknown
 
-Nmap done: 1 IP address (1 host up) scanned in 129.00 seconds
+Nmap done: 1 IP address (1 host up) scanned in 128.90 seconds
 ```
 
-Sur 65 535 portes, 65 532 se taisent. Parmi elles, il y a celles que nous avons fermées aux inconnus dans les trois derniers chapitres (22, 3389, 5985 et 5986), et toutes celles où aucun programme n'écoute : grâce au mode furtif du chapitre 12, le pirate ne peut pas les distinguer. Mais trois portes sont grandes ouvertes : **135**, **139** et **445**.
+Sur 65 535 portes, 65 526 se taisent. Parmi elles, il y a celles que nous avons fermées aux inconnus dans les trois derniers chapitres (22, 3389, 5985 et 5986), et toutes celles où aucun programme n'écoute : grâce au mode furtif du chapitre 12, le pirate ne peut pas les distinguer. Mais neuf portes sont grandes ouvertes : **135**, **139**, **445**, et six numéros à cinq chiffres que nous n'avons jamais demandés, de **49664** à **49669**.
 
 ::: question
 Faut-il regarder de l'intérieur ou de l'extérieur ?
@@ -117,7 +148,8 @@ C'est maintenant que le métier commence. Pour chaque port, une seule question c
 | Port | Service | Qui en a besoin | Décision |
 |------|---------|-----------------|----------|
 | 22 TCP | SSH | les bureaux | garder, limiter |
-| 135 TCP | RPC, l'aiguilleur des services de Windows | Windows lui-même, en local | garder, fermer au pare-feu |
+| 135 TCP | RPC, le standard des services de Windows | Windows lui-même, en local | garder, fermer au pare-feu |
+| 49664 à 49669 TCP | RPC : six services internes de Windows, les postes intérieurs du standard | Windows lui-même, en local | garder, fermer au pare-feu |
 | 139 TCP, 137 et 138 UDP | partage de fichiers par NetBIOS, et l'annonce des noms qui va avec | **personne** | **fermer** |
 | 445 TCP | partage de fichiers SMB | les bureaux, la sauvegarde | garder, limiter |
 | 3389 TCP | Bureau à distance | les bureaux | garder, limiter |
@@ -126,9 +158,13 @@ C'est maintenant que le métier commence. Pour chaque port, une seule question c
 | 5353 UDP | mDNS | **personne** | **fermer** |
 | 5355 UDP | LLMNR | **personne** | **fermer** |
 
-Le 135 est un cas à part : des services internes de Windows s'appuient sur RPC, et l'arrêter casserait le serveur. On ne ferme donc pas le programme, on empêchera les visiteurs d'y arriver ; ce sera le travail du pare-feu, au chapitre 16. Les trois lignes « personne », en revanche, sont pour nous.
+Le 135 et les six numéros étranges forment une famille. **RPC** (*Remote Procedure Call*, « appel de procédure à distance ») permet à un programme de demander à un autre, sur la même machine ou ailleurs, de faire un travail pour lui : « arrête ce service », « donne-moi la liste des tâches ».
 
-Sur un vrai serveur, vous verriez aussi quelques numéros à partir de 49664. Ce sont encore des services RPC, qui prennent un port libre au démarrage et le confient au 135. Notre laboratoire ne les montre pas ; chez vous, traitez-les comme le 135.
+Des dizaines de services de Windows répondent ainsi. Plutôt que de réserver un numéro célèbre à chacun, Windows leur donne au démarrage un port libre, pris entre 49152 et 65535. Mais comment les appeler, si l'on ne connaît pas leur numéro ? On passe par le **standard**, comme dans une grande entreprise. Le port **135** est la standardiste : on lui demande un service, elle répond « poste 49667 », et l'on rappelle ce numéro.
+
+Voilà pourquoi votre liste contient ces ports : `lsass` (qui vérifie les mots de passe), `wininit` (le démarrage de Windows), les journaux et le planificateur de tâches (chacun dans son `svchost`), `spoolsv`, le spouleur d'impression (qui fait patienter les documents devant l'imprimante) et `services` (le chef des services eux-mêmes). Sur un autre serveur, ou après un redémarrage, les numéros peuvent être distribués autrement : c'est le programme qui compte, pas le numéro.
+
+On ne ferme pas ces programmes : Windows ne vivrait pas sans eux. On empêche les visiteurs d'y arriver, et ce sera le travail du pare-feu, au chapitre 16. Un seul fait exception, le spouleur : nous le retrouverons au chapitre 20. Les trois lignes « personne », en revanche, sont pour nous.
 
 ::: warning
 « Je ne sais pas à quoi ça sert » n'est pas une raison de fermer. C'est une raison de **chercher**. Fermez un port dont vous ignorez le rôle, et vous découvrirez à quoi il servait au pire moment, un lundi à neuf heures.
@@ -193,12 +229,25 @@ PS C:\Users\Administrator> netstat -an | Select-String "LISTENING|UDP"
   TCP    0.0.0.0:445            0.0.0.0:0              LISTENING
   TCP    0.0.0.0:3389           0.0.0.0:0              LISTENING
   TCP    0.0.0.0:5986           0.0.0.0:0              LISTENING
+  TCP    0.0.0.0:49664          0.0.0.0:0              LISTENING
+  TCP    0.0.0.0:49665          0.0.0.0:0              LISTENING
+  TCP    0.0.0.0:49666          0.0.0.0:0              LISTENING
+  TCP    0.0.0.0:49667          0.0.0.0:0              LISTENING
+  TCP    0.0.0.0:49668          0.0.0.0:0              LISTENING
+  TCP    0.0.0.0:49669          0.0.0.0:0              LISTENING
   TCP    [::]:22                [::]:0                 LISTENING
   TCP    [::]:135               [::]:0                 LISTENING
   TCP    [::]:445               [::]:0                 LISTENING
   TCP    [::]:3389              [::]:0                 LISTENING
   TCP    [::]:5986              [::]:0                 LISTENING
+  TCP    [::]:49664             [::]:0                 LISTENING
+  TCP    [::]:49665             [::]:0                 LISTENING
+  TCP    [::]:49666             [::]:0                 LISTENING
+  TCP    [::]:49667             [::]:0                 LISTENING
+  TCP    [::]:49668             [::]:0                 LISTENING
+  TCP    [::]:49669             [::]:0                 LISTENING
   UDP    0.0.0.0:123            *:*
+  UDP    [::]:123               *:*
 ```
 
 Les ports 137, 138, 139, 5353 et 5355 ont disparu. En UDP, il ne reste que l'heure.
@@ -214,7 +263,7 @@ Et du point de vue du pirate :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:10 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:08 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 998 filtered tcp ports (no-response)
@@ -225,7 +274,7 @@ PORT    STATE SERVICE
 Nmap done: 1 IP address (1 host up) scanned in 29.60 seconds
 ```
 
-Le 139 n'est plus là. Restent le 135 et le 445, ouverts à Internet tout entier. Nous ne pouvons pas arrêter ces deux programmes : l'un est vital pour Windows, l'autre pour la comptabilité. Il faut donc que quelqu'un, à l'entrée, trie les visiteurs. C'est tout l'objet du prochain chapitre.
+Le 139 n'est plus là. Dans cette liste, restent le 135 et le 445, ouverts à Internet tout entier. Les six ports RPC sont toujours là, eux aussi : sans `-p-`, `nmap` n'essaie que les mille ports les plus courants, et il ne les a pas demandés. Nous ne pouvons pas arrêter ces programmes : RPC est vital pour Windows, et le partage pour la comptabilité. Il faut donc que quelqu'un, à l'entrée, trie les visiteurs. C'est tout l'objet du prochain chapitre.
 
 ### À vous de jouer
 
@@ -241,16 +290,29 @@ PS C:\Users\User> netstat -an | Select-String "LISTENING|UDP"
   TCP    0.0.0.0:135            0.0.0.0:0              LISTENING
   TCP    0.0.0.0:445            0.0.0.0:0              LISTENING
   TCP    0.0.0.0:5985           0.0.0.0:0              LISTENING
+  TCP    0.0.0.0:49664          0.0.0.0:0              LISTENING
+  TCP    0.0.0.0:49665          0.0.0.0:0              LISTENING
+  TCP    0.0.0.0:49666          0.0.0.0:0              LISTENING
+  TCP    0.0.0.0:49667          0.0.0.0:0              LISTENING
+  TCP    0.0.0.0:49668          0.0.0.0:0              LISTENING
+  TCP    0.0.0.0:49669          0.0.0.0:0              LISTENING
   TCP    192.168.10.20:139      0.0.0.0:0              LISTENING
   TCP    [::]:22                [::]:0                 LISTENING
   TCP    [::]:135               [::]:0                 LISTENING
   TCP    [::]:445               [::]:0                 LISTENING
   TCP    [::]:5985              [::]:0                 LISTENING
+  TCP    [::]:49664             [::]:0                 LISTENING
+  TCP    [::]:49665             [::]:0                 LISTENING
+  TCP    [::]:49666             [::]:0                 LISTENING
+  TCP    [::]:49667             [::]:0                 LISTENING
+  TCP    [::]:49668             [::]:0                 LISTENING
+  TCP    [::]:49669             [::]:0                 LISTENING
   UDP    0.0.0.0:123            *:*
   UDP    0.0.0.0:5353           *:*
   UDP    0.0.0.0:5355           *:*
   UDP    192.168.10.20:137      *:*
   UDP    192.168.10.20:138      *:*
+  UDP    [::]:123               *:*
   UDP    [::]:5353              *:*
   UDP    [::]:5355              *:*
 ```
@@ -258,6 +320,7 @@ PS C:\Users\User> netstat -an | Select-String "LISTENING|UDP"
 | Port | Qui en a besoin ? |
 |------|-------------------|
 | 135, 445 | personne au cabinet : Marie ne partage rien, elle **utilise** le partage du serveur |
+| 49664 à 49669 | Windows lui-même : ce sont les postes intérieurs du standard 135, et aucune machine du cabinet n'appelle chez Marie |
 | 137, 138 (UDP), 139 | personne, c'est NetBIOS, comme sur le serveur |
 | 22 | personne : c'est un choix de notre laboratoire. Sur un vrai poste Windows, le serveur SSH est une option à installer |
 | 123 (UDP) | l'horloge du poste, qui doit rester à l'heure |
@@ -275,6 +338,7 @@ Nous ne changeons rien ici pour l'instant. Les crieurs publics des postes se tai
 - `netstat -ano` et `Get-NetTCPConnection -State Listen` montrent l'intérieur ; `tasklist /svc` dit quels services se cachent dans un `svchost` ; `nmap` montre l'extérieur. Il faut les deux points de vue.
 - `0.0.0.0` et `[::]` : toutes les adresses ; `127.0.0.1` : le serveur seul.
 - Pour chaque port : **qui en a besoin ?** Personne : on arrête le programme. Quelques-uns : on le garde, et on trie au pare-feu.
+- **135** est le standard de **RPC**, et les ports au-dessus de **49152** sont ses postes intérieurs : on ne les ferme pas, on les cache derrière le pare-feu.
 - **NetBIOS** (137 à 139) se coupe carte par carte avec `SetTcpipNetbios`, valeur 2 ; le partage continue par le 445.
 - **LLMNR** (5355) et **mDNS** (5353) laissent n'importe qui se faire passer pour un serveur ; `EnableMulticast` et `EnableMDNS` à 0 les font taire.
 - Après chaque fermeture, on vérifie que ce qui doit marcher marche encore.

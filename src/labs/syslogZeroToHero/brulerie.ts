@@ -5,7 +5,9 @@ import { useNetworkStore } from '@/store/networkStore';
 import { LabWorkbench } from '../LabWorkbench';
 import { configureCiscoSwitchManagement, configureLinuxAddressing, configureWindowsAddressing, staticAddressing } from '../hostAddressing';
 import { asShippedByUbuntu } from '../ubuntuImage';
+import { installOpenSshServer } from '../openSshServer';
 import { publishWebSite } from '../ecommerceLumiere/services';
+import type { WindowsPC } from '@/network/devices/WindowsPC';
 import { BRULERIE, DOMAIN, WEBMASTER } from './plan';
 
 export interface BrulerieLab {
@@ -62,6 +64,7 @@ export async function buildBrulerie(): Promise<BrulerieLab> {
   for (const server of [logs, web]) await asShippedByUbuntu(bench, server, true);
   await asShippedByUbuntu(bench, admin, false);
   await publishWebSite(bench, web, 'Brulerie Mirabelle - la boutique en ligne');
+  await installOpenSshServer(bench, files as WindowsPC);
   await bench.shell(web,
     `sudo useradd -m -s /bin/bash -c '${WEBMASTER.fullName}' ${WEBMASTER.login}`,
     `echo '${WEBMASTER.login}:${WEBMASTER.password}' | sudo chpasswd`);

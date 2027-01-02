@@ -13,6 +13,9 @@
  * keyword RPCEPMap was refused.
  *
  * Discrimination: against the base, 6 of 7 cases fall. The WITNESS passes either way: a server that is not a controller has none of it.
+ *
+ * Added later: a rule whose description holds brackets, `[TCP 389]`, was not found when it came through the pipeline (its description was read as a
+ * wildcard pattern only), so 14 of the controller's rules stayed enabled. That case falls against the previous cimQuery.ts, alone of the file.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WindowsServer } from '@/network/devices/WindowsServer';
@@ -104,6 +107,12 @@ describe('the predefined firewall rules of a domain controller', () => {
     for (const port of [88, 135, 389, 445, 464, 593, 636, 3268, 9389]) expect(`${port} ${(await reach(port)).trim()}`).toBe(`${port} True`);
     await onDc(`Disable-NetFirewallRule -DisplayGroup ${GROUPS}`);
     for (const port of [88, 135, 389, 464, 593, 9389]) expect(`${port} ${(await reach(port)).trim()}`).toBe(`${port} False`);
+  });
+
+  it('are all disabled when they come through the pipeline, brackets in their description included', async () => {
+    await promote();
+    expect(await onDc('Get-NetFirewallRule | Where-Object Direction -eq Inbound | Disable-NetFirewallRule')).toBe('');
+    expect(await onDc("(Get-NetFirewallRule | Where-Object { $_.Direction -eq 'Inbound' -and $_.Enabled } | Measure-Object).Count")).toBe('0');
   });
 
   it('the endpoint mapper rule carries the RPCEPMap keyword, which opens 135 and 593 and nothing else', async () => {
