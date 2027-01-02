@@ -106,7 +106,7 @@ export class TrafficAccess {
 
   private async challenge(address: string, request: HttpMessage): Promise<HttpMessage> {
     const credentials = parseBasicCredentials(request.headers.get('Authorization') ?? '');
-    const rule = this.rules.find(({ service, nameif }) => service === 'authentication' && this.fw.portNamed(nameif) === this.fw.egressInterfaceOf(address));
+    const rule = this.rules.find(({ service, nameif }) => service === 'authentication' && this.fw.reachesThrough(address, nameif));
     if (credentials === null || rule === undefined || !await this.proves(rule, credentials.username, credentials.password, address)) return this.closing(401, 'Unauthorized', ['WWW-Authenticate', buildBasicChallengeHeader({ scheme: 'Basic', realm: this.httpPrompt })]);
     return this.closing(302, 'Found', ['Location', `http://${request.headers.get('Host') ?? ''}${request.target ?? '/'}`]);
   }

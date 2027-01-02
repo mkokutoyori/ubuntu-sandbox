@@ -66,7 +66,7 @@ import { AsaMulticast, type AsaRegisterFilter } from './multicast/AsaMulticast';
 import { isDenyAction, type SecurityRule } from '../../model/SecurityRule';
 import type { Ipv4SendRequest } from '@/network/layers/internet/Ipv4Egress';
 import { AsaThreatDetection } from './threat/AsaThreatDetection';
-import { ASA_L2_RULE, ASA_SHUNNED, ASA_SPOOFED } from './asp/AsaDropReasons';
+import { ASA_L2_LOOKUP_FAILED, ASA_L2_RULE, ASA_SHUNNED, ASA_SPOOFED } from './asp/AsaDropReasons';
 import { AsaNetflow, type AsaFlowEvent } from './netflow/AsaNetflow';
 import { AsaEventManager } from './commands/AsaEventCommands';
 import { AsaIpv6 } from './ipv6/AsaIpv6';
@@ -100,6 +100,8 @@ import { AsaBfd } from './bfd/AsaBfd';
 import { AsaLocalHosts } from './connections/AsaLocalHosts';
 import { AsaEstablished } from './connections/AsaEstablished';
 import { AsaArpGuard } from './arp/AsaArpGuard';
+import type { PolicyEndpoint, PolicyGateways } from '../../policy/PolicyProbe';
+import { isPriorityTagged } from '../../../../layers/link/vlan/VlanTag';
 import { AsaBridging, crossesBridge, TRANSPARENT_LINE, type BridgeAddress } from './bridge/AsaBridging';
 import { isBridgeProtocolFrame } from './acl/AsaEtherType';
 import { bridgeGroupOfInterface, bridgeInterfaceName, isBridgeGroupNumber } from '../../l2/BridgeGroups';
@@ -405,7 +407,7 @@ export class AsaFirewall extends Firewall {
   private readonly aaaGroups = new AsaAaaServers({
     now: () => this.now(), radius: () => this.radius, accounting: () => this.radiusAccounting, tacacs: () => this.tacacs,
     ldap: (address, host, profile, user, password) => authenticateOverLdap({ tcp: this.getTcpStack(), authority: () => undefined }, address, host, profile, user, password),
-    addressOf: (host) => this.addressOfHost(host), reaches: (address, nameif) => this.egressInterfaceOf(address) === this.portNamed(nameif),
+    addressOf: (host) => this.addressOfHost(host), reaches: (address, nameif) => this.reachesThrough(address, nameif),
     sourceToward: (address) => this.localAddressToward(address) ?? '', fallsBackToLocal: ({ tag }) => this.administrators().fallsBackToLocal(tag),
     marked: ({ tag, protocol }, server, state) => {
       this.logNumbered(state === 'FAILED' ? '113022' : '113023', `AAA Marking ${protocol.toUpperCase()} server ${server} in aaa-server group ${tag} as ${state}`);
@@ -759,7 +761,7 @@ export class AsaFirewall extends Firewall {
   }
 
   private sendSyslog(host: AsaLogHost, severity: Severity, line: string): boolean {
-    if (this.egressInterfaceOf(host.address) !== this.portNamed(host.nameif) && this.syslogSourceToward(host.address) === undefined) return false;
+    if (!this.reachesThrough(host.address, host.nameif) && this.syslogSourceToward(host.address) === undefined) return false;
     if (host.transport === 'tcp' && !this.failover().isActive()) return false;
     const agent = this.getSyslogAgent();
     const sent = (): number => agent.listServers().find(({ ip }) => ip === host.address)?.count ?? 0;
@@ -781,14 +783,15 @@ export class AsaFirewall extends Firewall {
   private limitReached(context: PacketContext): void {
     if (context.limitExceeded === undefined) return;
     const { count, limit } = context.limitExceeded;
-    const { sourceIP, sourcePort, destinationIP, destinationPort, ingressZone, egressZone } = logFactsOf(context, this.getZoneTable());
-    const level = (zone: string): number => this.getZoneTable().getZone(zone)?.securityLevel ?? 0;
-    this.logNumbered('201011', `Connection limit exceeded ${count}/${limit} for ${level(ingressZone) < level(egressZone) ? 'inbound' : 'outbound'} packet from ${sourceIP}/${sourcePort} to ${destinationIP}/${destinationPort} on interface ${ingressZone}`);
+    const { sourceIP, sourcePort, destinationIP, destinationPort, ingressZone } = logFactsOf(context, this.getZoneTable());
+    const { from, to } = this.levelsAcross(context.ingressPort, context.egressPort ?? '');
+    this.logNumbered('201011', `Connection limit exceeded ${count}/${limit} for ${from < to ? 'inbound' : 'outbound'} packet from ${sourceIP}/${sourcePort} to ${destinationIP}/${destinationPort} on interface ${ingressZone}`);
   }
 
   private refusedByLevels({ protocol, reason, ingressZone }: FirewallLogFacts): boolean {
+    const gateway = this.gatewayOf(this.portNamed(ingressZone) ?? '')?.zone;
     return protocol === 'TCP' && reason === 'implicit-deny'
-      && !this.accessRules.lists.packetBindings().some(({ direction, nameif }) => direction === 'global' || (direction === 'in' && nameif === ingressZone));
+      && !this.accessRules.lists.packetBindings().some(({ direction, nameif }) => direction === 'global' || (direction === 'in' && (nameif === ingressZone || (nameif !== undefined && nameif === gateway))));
   }
 
   dropCounters(): AsaDropCounters { return this.drops; }
@@ -935,8 +938,8 @@ export class AsaFirewall extends Firewall {
 
   crosses(port: string, direction: FrameDirection, packet: IPv4Packet): 'Inbound' | 'Outbound' | undefined {
     if (this.isForItself(direction, packet)) return undefined;
-    const levelOf = (name: string | undefined): number => this.getZoneTable().getZone(this.nameOf(name ?? ''))?.securityLevel ?? 0;
-    return levelOf(port) > levelOf(this.egressInterfaceOf(packet.destinationIP.toString())) ? 'Outbound' : 'Inbound';
+    const { from, to } = this.levelsAcross(port, this.egressInterfaceOf(packet.destinationIP.toString()) ?? '');
+    return from > to ? 'Outbound' : 'Inbound';
   }
 
   tunnelGroupOf(peer: string): string { return this.vpn.groupOf(peer); }
@@ -949,7 +952,7 @@ export class AsaFirewall extends Firewall {
 
   private guardPackets(): void {
     this.setStrictSourceCheck(true);
-    this.bindIngressInterfaceOptions((port) => ({ ...INGRESS_INTERFACE_DEFAULTS, srcCheck: this.guards().reversePath.has(this.nameOf(port)) }));
+    this.bindIngressInterfaceOptions((port) => ({ ...INGRESS_INTERFACE_DEFAULTS, srcCheck: this.verifiesSourcesOn(port) }));
     this.answerClosedPortsWhen((port) => this.guards().resetsOutside || !this.isLeastSecure(port));
     this.boundMssWith(() => this.guards().mss);
     this.getFragmentReassembly().watchWith({
@@ -984,15 +987,21 @@ export class AsaFirewall extends Firewall {
   }
 
   protected override refusesLocally(iface: string, packet: IPv4Packet): boolean {
-    if (!this.guards().reversePath.has(this.nameOf(iface)) || packet.sourceIP.toUint32() === 0) return false;
-    if (this.getVdom().routes.resolveNextHop(packet.sourceIP.toString())?.iface === iface) return false;
+    if (!this.verifiesSourcesOn(iface) || packet.sourceIP.toUint32() === 0) return false;
+    if (this.getVdom().routes.resolveNextHop(packet.sourceIP.toString())?.iface === this.getInterfaceTable().addressHolderOf(iface)) return false;
     this.drops.add(ASA_SPOOFED);
     this.reversePathFailed(iface, asaProtocolName(packet.protocol), packet.sourceIP.toString(), packet.destinationIP.toString());
     return true;
   }
 
+  private verifiesSourcesOn(port: string): boolean { return this.verifiedNameOf(port) !== undefined; }
+
+  private verifiedNameOf(port: string): string | undefined {
+    return [this.nameOf(port), this.gatewayOf(port)?.zone].find((nameif) => nameif !== undefined && this.guards().reversePath.has(nameif));
+  }
+
   private reversePathFailed(iface: string, protocol: string, source: string, destination: string): void {
-    const nameif = this.nameOf(iface);
+    const nameif = this.verifiedNameOf(iface) ?? this.nameOf(iface);
     this.guards().countReversePath(nameif);
     this.logNumbered('106021', `Deny ${protocol.toUpperCase()} reverse path check from ${source} to ${destination} on interface ${nameif}`);
   }
@@ -1001,7 +1010,8 @@ export class AsaFirewall extends Firewall {
     const { originalPacket: packet, ingressPort, verdict } = context;
     if (!isTcp(packet) || !RESET_REASONS.has(verdict?.reason ?? '') || !this.failover().isActive()) return false;
     const egress = context.egressPort ?? this.egressInterfaceOf(packet.destinationIP.toString());
-    return egress !== undefined && this.guards().answersDenied(this.nameOf(ingressPort), this.securityLevelOf(ingressPort) ?? 0, this.securityLevelOf(egress) ?? 0);
+    const { from, to } = this.levelsAcross(ingressPort, egress ?? '');
+    return egress !== undefined && this.guards().answersDenied(this.nameOf(ingressPort), from, to);
   }
 
   protected override localRefused(iface: string, packet: IPv4Packet): void {
@@ -1035,7 +1045,7 @@ export class AsaFirewall extends Firewall {
 
   protected override createNatEngine(deps: FirewallNatEngineDeps): FirewallNatEngine {
     return new TwiceNatEngine({
-      ...deps, now: () => this.now(), portOf: (nameif) => this.portNamed(nameif),
+      ...deps, now: () => this.now(), portOf: (nameif) => this.portNamed(nameif), escapesAny: (nameif) => this.bridgesNamed(nameif),
       watcher: {
         created: (slot) => { this.trafficLog.translationBuilt(slot); },
         dropped: (slot) => { this.trafficLog.translationTornDown(slot); },
@@ -1120,6 +1130,8 @@ export class AsaFirewall extends Firewall {
   dynamicRouting(): AsaRouting { return this.routing; }
 
   protected override routesInterface(name: string): boolean { return this.getZoneTable().zoneOf(name) !== undefined; }
+
+  protected override speaksRoutingOn(name: string): boolean { return super.speaksRoutingOn(name) && !this.inBridgeGroup(name); }
 
   isReplaying(): boolean { return this.replayShell !== undefined; }
 
@@ -1298,11 +1310,15 @@ export class AsaFirewall extends Firewall {
 
   private managesOnly(port: string): boolean { return /^Management/.test(port) || this.isManagementOnly(port); }
 
-  mayJoinBridge(port: string): boolean { return this.transparent && bridgeGroupOfInterface(port) === undefined && !this.managesOnly(port); }
+  mayJoinBridge(port: string): boolean { return bridgeGroupOfInterface(port) === undefined && !this.managesOnly(port) && !this.tunnelInterface(port) && this.failover().addressOf(port) === undefined; }
 
   mayBeNamed(port: string): boolean { return !this.transparent || bridgeGroupOfInterface(port) === undefined; }
 
-  mayHoldAddress(port: string): boolean { return !this.transparent || bridgeGroupOfInterface(port) !== undefined || this.managesOnly(port); }
+  mayHoldAddress(port: string): boolean { return !this.bridgesOn(port) && (!this.transparent || bridgeGroupOfInterface(port) !== undefined || this.managesOnly(port)); }
+
+  inBridgeGroup(port: string): boolean { return this.bridgesOn(port) || bridgeGroupOfInterface(port) !== undefined; }
+
+  leadsOut(nameif: string): boolean { const port = this.portNamed(nameif); return port !== undefined && (this.transparent || !this.bridgesOn(port)); }
 
   joinBridgeGroup(port: string, group: number): boolean {
     if (this.bridge.groups.groupOf(port) === group) return true;
@@ -1318,9 +1334,8 @@ export class AsaFirewall extends Firewall {
     this.getInterfaceTable().borrowAddress(port, undefined);
   }
 
-  openBridgeInterface(name: string): boolean {
-    if (!this.transparent) return false;
-    if (this.getPort(name) !== undefined) return true;
+  openBridgeInterface(name: string): void {
+    if (this.getPort(name) !== undefined) return;
     const group = bridgeGroupOfInterface(name)!;
     const nic = new Port(name, 'ethernet', undefined, { socketless: true });
     nic.attachMedium({
@@ -1329,7 +1344,6 @@ export class AsaFirewall extends Firewall {
     });
     this.addPort(nic);
     this.configureInterface(name, { up: true });
-    return true;
   }
 
   closeBridgeInterface(name: string): void { this.withdrawPort(name); }
@@ -1359,9 +1373,25 @@ export class AsaFirewall extends Firewall {
     return group === undefined ? undefined : this.bridge.portOf(group, mac);
   }
 
-  protected override admitsToBridge(port: string, frame: EthernetFrame): boolean {
+  private readonly undecoded = new Map<string, number>();
+
+  decodeDrops(port: string): number { return this.undecoded.get(port) ?? 0; }
+
+  private decodes(port: string, frame: EthernetFrame): boolean {
+    const named = this.getZoneTable().zoneOf(port) !== undefined || this.failover().settings.reserves(port);
+    if (named && (frame.dot1q === undefined || isPriorityTagged(frame.dot1q))) return true;
+    this.undecoded.set(port, this.decodeDrops(port) + 1);
+    return false;
+  }
+
+  protected override holdsConnectedRoute(iface: string): boolean {
+    return this.routesInterface(iface) || bridgeGroupOfInterface(iface) !== undefined || this.failover().settings.reserves(iface);
+  }
+
+  protected override admitsArrival(port: string, frame: EthernetFrame): boolean {
+    if (!this.decodes(port, frame)) return false;
     if (!this.bridgesOn(port)) return true;
-    if (!this.carriesBridge(port) || !this.bridge.learns(port, frame.srcMAC)) return false;
+    if (!this.bridge.learns(port, frame.srcMAC)) return false;
     if ((crossesBridge(frame.dstMAC) || isBridgeProtocolFrame(frame.etherType)) && this.admitsFrame(port, 'in', frame.etherType)) return true;
     this.drops.add(ASA_L2_RULE);
     return false;
@@ -1376,7 +1406,12 @@ export class AsaFirewall extends Firewall {
     return this.accessRules.lists.admitsFrame(this.nameOf(port), direction, etherType);
   }
 
-  protected override bridgesForeignFrame(port: string): boolean { return this.bridgesOn(port); }
+  protected override bridgesForeignFrame(port: string, frame: EthernetFrame): boolean {
+    if (!this.bridgesOn(port)) return false;
+    if (frame.dstMAC.isGroup() || this.bridge.floodsForeignFrames || this.portHoldingMac(port, frame.dstMAC) !== undefined) return true;
+    this.drops.add(ASA_L2_LOOKUP_FAILED);
+    return false;
+  }
 
   protected override leaveBridge(egress: string, frame: EthernetFrame): void {
     if (this.admitsFrame(egress, 'out', frame.etherType)) super.leaveBridge(egress, frame);
@@ -1412,7 +1447,7 @@ export class AsaFirewall extends Firewall {
     const group = this.bridge.groups.groupOf(ingressPort);
     if (group === undefined) return this.transparent ? { kind: 'refused', reason: 'management-only-interface' } : { kind: 'routed' };
     if (target === undefined || packet.type !== 'ipv4') return { kind: 'routed' };
-    if (this.isBridgeMac(ingressPort, target)) return context.destinationTranslated === true ? { kind: 'routed' } : { kind: 'refused', reason: 'mac-unknown' };
+    if (this.isBridgeMac(ingressPort, target)) return context.destinationTranslated === true || this.gatewayOf(ingressPort) !== undefined ? { kind: 'routed' } : { kind: 'refused', reason: 'mac-unknown' };
     const egress = this.bridge.portOf(group, target);
     if (egress === ingressPort) return { kind: 'refused', reason: 'bridge-same-port' };
     if (egress === undefined) { this.discoverBehindBridge(ingressPort, target, packet.destinationIP.toString()); return { kind: 'refused', reason: 'mac-unknown' }; }
@@ -1431,8 +1466,42 @@ export class AsaFirewall extends Firewall {
     for (const peer of this.bridgePeersOf(ingress)) this.sendFrame(peer, { srcMAC: this.getPort(this.getInterfaceTable().addressHolderOf(ingress))!.getMAC(), dstMAC: target, etherType: ETHERTYPE_IPV4, payload: probe });
   }
 
+  private gatewayOf(port: string): PolicyEndpoint | undefined {
+    const iface = bridgeGroupOfInterface(port) === undefined ? this.getInterfaceTable().addressHolderOf(port) : port;
+    const zone = bridgeGroupOfInterface(iface) === undefined ? undefined : this.getZoneTable().zoneOf(iface);
+    return zone === undefined ? undefined : { iface, zone };
+  }
+
+  protected override gatewaysBetween(ingress: string, egress: string): PolicyGateways {
+    return this.bridge.groups.peersOf(ingress).includes(egress) ? {} : { ingressGateway: this.gatewayOf(ingress), egressGateway: this.gatewayOf(egress) };
+  }
+
+  protected override gatewaysOf(context: PacketContext): PolicyGateways {
+    return this.turnsBack(context) ? { ingressGateway: this.gatewayOf(context.ingressPort), egressGateway: this.gatewayOf(context.ingressPort) } : super.gatewaysOf(context);
+  }
+
+  protected override turnsBack(context: PacketContext): boolean {
+    return super.turnsBack(context) || (this.staysOnBridge(context) && this.gatewayOf(context.ingressPort) !== undefined && this.isBridgeMac(context.ingressPort, context.ingressFrameDestination));
+  }
+
+  protected override servicePortOf(ingress: string): string { return this.gatewayOf(ingress)?.iface ?? ingress; }
+
+  levelsAcross(ingress: string, egress: string): { readonly from: number; readonly to: number } {
+    const { ingressGateway, egressGateway } = this.gatewaysBetween(ingress, egress);
+    return { from: this.securityLevelOf(ingressGateway?.iface ?? ingress) ?? 0, to: this.securityLevelOf(egressGateway?.iface ?? egress) ?? 0 };
+  }
+
+  reachesThrough(address: string, nameif: string): boolean {
+    const egress = this.egressInterfaceOf(address);
+    return egress !== undefined && [egress, this.gatewayOf(egress)?.iface].includes(this.portNamed(nameif));
+  }
+
   protected override portBehind(iface: string, nextHop: string): string {
-    const group = this.transparent ? bridgeGroupOfInterface(iface) : undefined;
+    return this.transparent || this.getZoneTable().zoneOf(iface) !== undefined ? this.memberBehind(iface, nextHop) : iface;
+  }
+
+  private memberBehind(iface: string, nextHop: string): string {
+    const group = bridgeGroupOfInterface(iface);
     if (group === undefined) return iface;
     const mac = this.getArpService().resolved(nextHop, iface) ?? (this.probeAddressOnLink(iface, nextHop) ? this.getArpService().resolved(nextHop, iface) : undefined);
     return (mac === undefined ? undefined : this.bridge.portOf(group, mac)) ?? iface;
@@ -1441,7 +1510,7 @@ export class AsaFirewall extends Firewall {
   override egressInterfaceOf(address: string): string | undefined {
     const iface = super.egressInterfaceOf(address);
     if (iface === undefined || !isValidIPv4(address)) return iface;
-    return this.portBehind(iface, this.getVdom().routes.resolveNextHop(address)?.nextHop ?? address);
+    return this.memberBehind(iface, this.getVdom().routes.resolveNextHop(address)?.nextHop ?? address);
   }
 
   readonly localHosts = new AsaLocalHosts();

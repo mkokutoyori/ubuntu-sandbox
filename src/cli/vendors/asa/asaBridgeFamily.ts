@@ -11,6 +11,7 @@ export interface AsaBridgeHost {
   agingTime(minutes: string | undefined): string;
   staticMac(nameif: string, mac: string, present: boolean): string;
   learning(nameif: string, on: boolean): string;
+  flooding(on: boolean): string;
   arpInspection(nameif: string, unknown: string | undefined, present: boolean): string;
   showArpInspection(): string;
   showLearning(): string;
@@ -40,6 +41,7 @@ export function asaBridgeFamily(host: () => AsaBridgeHost): CommandSpec[] {
       ({ nameif, mac }) => host().staticMac(nameif ?? '', mac ?? '', true), ({ nameif, mac }) => host().staticMac(nameif ?? '', mac ?? '', false))),
     keepingArguments(asaSpec('mac-learn-disable', ['mac-learn', NAMEIF, 'disable'], 'Disable MAC address learning for an interface', ['config'],
       ({ nameif }) => host().learning(nameif ?? '', false), ({ nameif }) => host().learning(nameif ?? '', true))),
+    asaSpec('mac-learn-flood', ['mac-learn', 'flood'], 'Flood the non-IP packets to unknown MAC addresses', ['config'], () => host().flooding(true), () => host().flooding(false)),
     keepingArguments(asaSpec('arp-inspection', ['arp-inspection', NAMEIF, 'enable', UNKNOWN_ARP], 'Enable ARP inspection', ['config'],
       ({ nameif, unknown }) => host().arpInspection(nameif ?? '', unknown, true), ({ nameif, unknown }) => host().arpInspection(nameif ?? '', unknown, false))),
     asaSpec('show-arp-inspection', ['show', 'arp-inspection'], 'Display the ARP inspection setting of each interface', ASA_ENABLED_MODES, () => host().showArpInspection()),

@@ -55,7 +55,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
       if (this.fw.getInterfaceTable().get(name) === undefined) this.fw.configureInterface(name, { up: false });
       this.siteToSite.openTunnel(name);
     }
-    if (bridgeGroupOfInterface(name) !== undefined && !this.fw.openBridgeInterface(name)) return ASA_INVALID_INPUT;
+    if (bridgeGroupOfInterface(name) !== undefined) this.fw.openBridgeInterface(name);
     if (sub !== null && this.fw.getPort(name) === undefined) {
       if (Number(sub[2]) < 1 || Number(sub[2]) > MAX_SUBINTERFACE) return ASA_INVALID_INPUT;
       this.fw.declareVlanInterface(name, sub[1], null);
@@ -154,6 +154,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
     const mask = words.done() ? classfulMask(address) : words.require((word) => (isValidSubnetMask(word) ? word : undefined));
     const standby = words.accept('standby') ? words.require((word) => { const other = named(word); return other !== undefined && other !== address && inSameSubnet(other, address, mask) ? other : undefined; }) : undefined;
     words.finish();
+    if (mask === '255.255.255.255' && bridgeGroupOfInterface(iface) !== undefined) return ASA_INVALID_INPUT;
     if (networkAddress(address, mask) === address && mask !== '255.255.255.255' && mask !== '255.255.255.254') return ASA_INVALID_INPUT;
     this.fw.failover().setAddress(iface, { active: address, mask, standby });
     this.fw.runningState().addressMethods.set(iface, this.fw.isReplaying() ? 'CONFIG' : 'manual');
