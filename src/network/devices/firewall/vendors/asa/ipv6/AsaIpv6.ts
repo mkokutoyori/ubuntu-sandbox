@@ -112,6 +112,8 @@ export class AsaIpv6 {
     return this.interfaces.get(name)?.active() === true || (bridge !== undefined && this.speakerFor(name).addresses.length > 0) || (this.enabledEverywhere && !this.fw.isBridgeInterface(name));
   }
 
+  detectsDuplicates(): boolean { return this.fw.interfaceNames().some((name) => this.runsOn(name) && this.speakerFor(name).dadAttempts > 0); }
+
   holdsNetwork(name: string): boolean {
     const settings = this.interfaces.get(name);
     return settings !== undefined && (settings.addresses.length > 0 || settings.autoconfig !== undefined || this.fw.dhcp6Service().engaged(name));

@@ -45,6 +45,7 @@ export interface FirewallIpv6Deps {
   onEchoFailed?(payload: { fromIp: string; reason: string }): void;
   clientTunnel?(packet: IPv6Packet): Ipv6ClientTunnel | undefined;
   transitDecision(probe: PolicyProbe, packet: IPv6Packet): PolicyDecision;
+  forwardsTransit?(): boolean;
   routesInterface?(iface: string): boolean;
   egressBehind?(iface: string, packet: IPv6Packet): string;
   addressHolderOf?(iface: string): string;
@@ -200,7 +201,7 @@ export class FirewallIpv6 {
   private transitPermitted(
     egress: string, packet: IPv6Packet, ingress: string | undefined,
   ): boolean {
-    if (this.deps.routesInterface?.(egress) === false) return false;
+    if (this.deps.forwardsTransit?.() === false || this.deps.routesInterface?.(egress) === false) return false;
     return this.admitBridged(ingress, this.deps.egressBehind?.(egress, packet) ?? egress, packet);
   }
 

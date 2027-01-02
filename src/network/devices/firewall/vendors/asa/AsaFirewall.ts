@@ -24,7 +24,7 @@ import { AsaDebugTracer } from './debug/AsaDebugTracer';
 import { AsaStackCounters } from './utilities/AsaStackCounters';
 import { flowKeyFromPacket, reverseFlowKey } from '../../session/FlowKey';
 import type { FrameDirection } from '@/network/hardware/PortTap';
-import { type ARPPacket, ETHERTYPE_IPV4, IPAddress, IPv6Address, IP_PROTO_ICMP, IP_PROTO_UDP, MACAddress, type DeviceType, type EthernetFrame, type ICMPPacket, type ICMPv6Packet, type IPv4Packet, type IPv6Packet, type NDPRouterAdvertisement, type UDPPacket } from '../../../../core/types';
+import { type ARPPacket, ETHERTYPE_IPV4, ETHERTYPE_LOOPBACK, IPAddress, IPv6Address, IP_PROTO_ICMP, IP_PROTO_UDP, MACAddress, type DeviceType, type EthernetFrame, type ICMPPacket, type ICMPv6Packet, type IPv4Packet, type IPv6Packet, type NDPRouterAdvertisement, type UDPPacket } from '../../../../core/types';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { certificateMapPermits } from '@/network/devices/router/pki/CertificateMap';
 import type { SshHostKey, SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
@@ -134,6 +134,7 @@ const portsLeftUp = (lines: readonly string[]): readonly string[] => lines.flatM
 const asaVirtualSerial = (name: string): string => `9A${serialNumberOf(name).slice(-9)}`;
 
 const SSL_CLIENT_ROUTES = 'vpn-ssl';
+const RELEARNING_GROUP = new MACAddress('01:00:0c:cd:cd:cd');
 const PORT_UNREACHABLE = 3;
 const DEFAULT_MESSAGE_LEVEL = 6;
 const BY_ACCESS_RULES: ReadonlySet<string> = new Set(['policy-deny', 'implicit-deny', 'security-level']);
@@ -489,7 +490,9 @@ export class AsaFirewall extends Firewall {
 
   failover(): AsaFailover { return (this.failoverUnit ??= new AsaFailover(this)); }
 
-  override forwardsTransit(): boolean { return this.failover().isActive(); }
+  override forwardsTransit(): boolean { return this.failover().carriesTraffic(); }
+
+  waitsForMate(): boolean { return this.bridge.groups.inUse().length > 0 || this.ipv6Settings().detectsDuplicates(); }
 
   protected override runsRoutingDaemons(): boolean { return this.failover().isActive(); }
 
@@ -582,7 +585,7 @@ export class AsaFirewall extends Firewall {
   }
 
 
-  private after(milliseconds: number, run: () => void): () => void {
+  after(milliseconds: number, run: () => void): () => void {
     const scheduler = this.getScheduler();
     const timer = scheduler.setTimeout(run, milliseconds);
     return () => { scheduler.clear(timer); };
@@ -1373,6 +1376,15 @@ export class AsaFirewall extends Firewall {
     const learned = this.bridge.portOf(group, frame.dstMAC);
     const towards = learned !== undefined && members.includes(learned) ? [learned] : members;
     return towards.map((member) => this.sendFrame(member, { ...frame })).some(Boolean);
+  }
+
+  announceBridgedMacs(): void {
+    for (const { port, mac } of this.bridge.learned()) {
+      if (!this.carriesBridge(port)) continue;
+      for (const peer of this.bridge.groups.peersOf(port).filter((each) => this.carriesBridge(each))) {
+        this.sendFrame(peer, { srcMAC: new MACAddress(mac), dstMAC: RELEARNING_GROUP, etherType: ETHERTYPE_LOOPBACK, payload: { type: 'raw' } });
+      }
+    }
   }
 
   protected override bridgesOn(port: string): boolean { return this.bridge?.groups.groupOf(port) !== undefined; }

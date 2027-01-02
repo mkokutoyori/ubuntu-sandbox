@@ -1,4 +1,5 @@
 import type { AsaKeyPair } from '../pki/AsaPki';
+import type { LearnedMac } from '../bridge/AsaBridging';
 import type { WebSessionReplica } from '../webvpn/WebSessionReplica';
 import {
   createIPv4Packet, createIPv6Packet, ETHERTYPE_IPV4, ETHERTYPE_IPV6, IPAddress, IPv6Address, MACAddress, type EthernetFrame, type IPv4Packet, type IPv6Packet,
@@ -36,10 +37,11 @@ export interface StatefulCount { sent: number; received: number }
 export type StatefulObject =
   | 'sys cmd' | 'TCP conn' | 'UDP conn' | 'Xlate_Timeout' | 'Route Session' | 'ARP tbl' | 'IPv6 ND tbl' | 'VPN IKEv1 SA' | 'VPN IKEv1 P2' | 'VPN IKEv2 SA' | 'VPN IKEv2 P2';
 
-type StateBody = Extract<FailoverBody, { kind: 'connections' | 'translations' | 'routes' | 'neighbours' | 'tunnels' | 'web-sessions' }>;
+type StateBody = Extract<FailoverBody, { kind: 'connections' | 'translations' | 'routes' | 'neighbours' | 'tunnels' | 'web-sessions' | 'bridged-macs' }>;
 
-const STATE_KINDS: readonly FailoverBody['kind'][] = ['connections', 'translations', 'routes', 'neighbours', 'tunnels', 'web-sessions'];
+const STATE_KINDS: readonly FailoverBody['kind'][] = ['connections', 'translations', 'routes', 'neighbours', 'tunnels', 'web-sessions', 'bridged-macs'];
 const ACTIVITY_STEP_MS = 60_000;
+const MATE_WAIT_MS = 3000;
 
 const isState = (body: FailoverBody): body is StateBody => STATE_KINDS.includes(body.kind);
 
@@ -87,6 +89,9 @@ export class AsaFailover {
   private readonly neighbours = { 4: neighbourTable(), 6: neighbourTable() };
   private readonly keys = new ReplicatedTable<AsaKeyPair>(({ label, privateKey }) => `${privateKey.algorithm}|${label}`, ({ privateKey }) => privateKey.material);
   private readonly webSessions = new ReplicatedTable<WebSessionReplica>(({ cookie }) => cookie, ({ ageMs, idleMs }) => String(Math.floor((ageMs - idleMs) / ACTIVITY_STEP_MS)));
+  private readonly bridged = new ReplicatedTable<LearnedMac>(({ port, mac }) => `${port}|${mac}`, ({ seenAt }) => String(Math.floor(seenAt / ACTIVITY_STEP_MS)));
+  private passage?: () => void;
+  private mateSilent = false;
   private readonly tunnels = new ReplicatedTable<IpsecTunnelReplica>((replica) => `${tunnelFacts(replica).version}|${replica.peer}`, replicaSignature);
   private readonly pace = new ReplicationPace();
   private readonly bfd: FailoverBfd;
@@ -249,7 +254,20 @@ export class AsaFailover {
     this.current = to;
   }
 
+  carriesTraffic(): boolean { return this.carrying && this.passage === undefined; }
+
+  private openPassage(): void {
+    this.passage?.();
+    this.passage = undefined;
+  }
+
+  private awaitMate(): void {
+    if (this.settings.waitDisabled || !this.fw.waitsForMate() || (!this.mateSilent && this.peerReport?.active === false)) return;
+    this.passage = this.fw.after(MATE_WAIT_MS, () => { this.openPassage(); });
+  }
+
   private carry(on: boolean): void {
+    this.openPassage();
     if (on === this.carrying) return;
     if (on) this.carryingSince = this.fw.now();
     else this.carriedMs += this.fw.now() - this.carryingSince;
@@ -258,11 +276,13 @@ export class AsaFailover {
 
   private becomeActive(reason: string): void {
     const switched = !this.carrying;
+    const negotiating = this.current === 'Negotiation';
     if (this.current === 'Active') return;
     for (const state of TAKING_OVER) this.move(state, reason);
     this.lastSwitch = this.fw.now();
     this.carry(true);
     if (switched) this.routes.promoted();
+    if (switched && !negotiating) this.awaitMate();
     this.forgetAnnounced();
     this.identify();
     this.fw.logFailover('104001', `Switching to ACTIVE - ${reason}.`);
@@ -271,6 +291,7 @@ export class AsaFailover {
     if (!switched) return;
     this.fw.announceAddresses();
     this.fw.getIpv6().dataPlane().announceNeighborAddresses();
+    this.fw.announceBridgedMacs();
   }
 
   private becomeStandby(reason: string, ready: boolean): void {
@@ -354,6 +375,7 @@ export class AsaFailover {
 
   private mateIsSilent(): void {
     if (this.peerReport === undefined || (!this.carrying && this.mateResponds())) return;
+    this.mateSilent = true;
     this.peerReport = { ...this.peerReport, state: 'Failed', active: false };
     this.failureRecords.peer = this.failureRecords.peer.cause === 'Comm Failure' ? this.failureRecords.peer : { cause: 'Comm Failure', at: this.fw.now() };
     this.synchronised = false;
@@ -547,6 +569,8 @@ export class AsaFailover {
     const before = this.peerReport;
     this.peerReport = report;
     this.peerHeardAt = this.fw.now();
+    this.mateSilent = false;
+    if (!report.active) this.openPassage();
     const macs = new Map(report.macs.map(([port, mac]) => [port, new MACAddress(mac)]));
     const changed = [...macs].some(([port, mac]) => this.peerMacs.get(port)?.equals(mac) !== true);
     this.peerMacs = macs;
@@ -634,6 +658,7 @@ export class AsaFailover {
     this.neighbours[6].forget();
     this.tunnels.forget();
     this.webSessions.forget();
+    this.bridged.forget();
   }
 
   private replicateEverything(): void {
@@ -669,6 +694,16 @@ export class AsaFailover {
     if (link !== undefined && changed.length + gone.length > 0) this.sendOver(link.name, link.port, { kind: 'web-sessions', opened: changed, closed: gone });
   }
 
+  private replicateBridge(): void {
+    const { changed, gone } = this.bridged.changes(this.fw.bridging().learned());
+    const { link } = this.settings;
+    if (link === undefined || changed.length + gone.length === 0) return;
+    this.sendOver(link.name, link.port, {
+      kind: 'bridged-macs', learned: changed.map(({ port, mac, seenAt }) => ({ port, mac, ageMs: this.fw.now() - seenAt })),
+      gone: gone.map((key) => { const [port, mac] = key.split('|'); return { port, mac, ageMs: 0 }; }),
+    });
+  }
+
   private countState(object: StatefulObject, way: keyof StatefulCount, count: number): void { this.counts[object][way] += count; }
 
   private replicateState(): void {
@@ -676,6 +711,7 @@ export class AsaFailover {
     this.replicateNeighbours();
     this.replicateTunnels();
     this.replicateWebSessions();
+    this.replicateBridge();
     const slots = this.fw.translationSlots().filter(({ key }) => !this.announcedSlots.has(key));
     for (const { key } of slots) this.announcedSlots.add(key);
     this.sendState({ kind: 'translations', slots: slots.map((slot) => ({ ...slot, holders: 0 })) }, 'Xlate_Timeout', slots.length);
@@ -709,6 +745,8 @@ export class AsaFailover {
       this.fw.adoptNeighbours(body.family, body.learned, body.gone);
     } else if (body.kind === 'tunnels') {
       this.receiveTunnels(body.opened, body.closed);
+    } else if (body.kind === 'bridged-macs') {
+      this.fw.bridging().adopt(body.learned, body.gone);
     } else if (body.kind === 'web-sessions') {
       for (const cookie of body.closed) this.fw.sslSessions().withdraw(cookie);
       for (const replica of body.opened) { this.fw.vpnSessions().indexTaken(replica.index); this.fw.sslSessions().adopt(replica); }

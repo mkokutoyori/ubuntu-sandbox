@@ -458,6 +458,7 @@ export class Firewall extends Equipment {
     },
     clientTunnel: (packet) => this.clientTunnelTowards6(packet),
     transitDecision: (probe, packet) => this.transitDecision6(probe, packet),
+    forwardsTransit: () => this.forwardsTransit(),
     routesInterface: (iface) => this.routesInterface(iface),
     egressBehind: (iface, packet) => this.egressBehind6(iface, packet),
     addressHolderOf: (iface) => this.interfaces.addressHolderOf(iface),

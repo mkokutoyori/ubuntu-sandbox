@@ -3,6 +3,7 @@ import type { ZoneType } from '../../model/SecurityZone';
 import type { FirewallProfile } from '../../FirewallProfile';
 
 export const ASA_PIPELINE: readonly string[] = Object.freeze([
+  'ha-standby',
   'vdom-bind',
   'ingress-zone',
   'src-check',

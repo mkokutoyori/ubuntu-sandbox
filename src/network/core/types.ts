@@ -783,6 +783,7 @@ export function addressTextWithoutScope(address: IPAddress | IPv6Address): strin
 export const ETHERTYPE_ARP  = 0x0806;
 export const ETHERTYPE_IPV4 = 0x0800;
 export const ETHERTYPE_IPV6 = 0x86dd;
+export const ETHERTYPE_LOOPBACK = 0x9000;
 
 export interface Dot1QTag {
   tpid: number;

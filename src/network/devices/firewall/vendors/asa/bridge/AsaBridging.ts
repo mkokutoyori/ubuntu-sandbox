@@ -7,6 +7,8 @@ import { BridgeGroups, bridgeInterfaceName } from '../../../l2/BridgeGroups';
 export type AsaFirewallMode = 'routed' | 'transparent';
 export type UnknownArp = 'flood' | 'no-flood';
 
+export interface ReplicatedMac { readonly port: string; readonly mac: string; readonly ageMs: number }
+
 export interface StaticBinding {
   readonly port: string;
   readonly mac: MACAddress;
@@ -22,6 +24,8 @@ export interface MacTableRow {
   readonly kind: 'static' | 'dynamic';
   readonly secondsLeft?: number;
 }
+
+export interface LearnedMac extends MacTableRow { readonly seenAt: number }
 
 export interface BridgeAddress {
   readonly ip: string;
@@ -142,14 +146,30 @@ export class AsaBridging {
     return true;
   }
 
+  learned(): readonly LearnedMac[] {
+    return this.groups.inUse().flatMap((group) => this.tableOf(group).entries())
+      .map(({ port, mac, ttlSeconds, seenAt }) => ({ port, mac, kind: 'dynamic', secondsLeft: ttlSeconds, seenAt }));
+  }
+
+  adopt(learned: readonly ReplicatedMac[], gone: readonly ReplicatedMac[]): void {
+    for (const { port, mac } of gone) {
+      const group = this.groups.groupOf(port);
+      if (group !== undefined && this.tableOf(group).lookup(mac) === port) this.tableOf(group).forget(mac);
+    }
+    for (const { port, mac, ageMs } of learned) {
+      const group = this.groups.groupOf(port);
+      if (group !== undefined) this.tableOf(group).learn(mac, port, this.deps.now() - ageMs);
+    }
+  }
+
   rows(port?: string): readonly MacTableRow[] {
     const wanted = (held: string): boolean => this.groups.groupOf(held) !== undefined && (port === undefined || held === port);
     const fixed = this.bindings().filter((binding) => wanted(binding.port));
-    const learned = this.groups.inUse().flatMap((group) => this.tableOf(group).entries())
+    const learned = this.learned()
       .filter((entry) => wanted(entry.port) && !this.bindings().some(({ mac }) => mac.toString().toLowerCase() === entry.mac));
     return [
       ...fixed.map((binding): MacTableRow => ({ port: binding.port, mac: binding.mac.toString(), kind: 'static' })),
-      ...learned.map((entry): MacTableRow => ({ port: entry.port, mac: entry.mac, kind: 'dynamic', secondsLeft: entry.ttlSeconds })),
+      ...learned,
     ];
   }
 
