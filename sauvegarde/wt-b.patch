@@ -1587,6 +1587,234 @@ index 2dd1fe3ba..6c7cc584a 100644
 +    expect(await win.executeCommand('ipconfig /displaydns')).toContain('Could not display the DNS Resolver Cache.');
    }, LONG);
  });
+diff --git a/src/__tests__/unit/network-v2/probe-windows-chkdsk.test.ts b/src/__tests__/unit/network-v2/probe-windows-chkdsk.test.ts
+new file mode 100644
+index 000000000..06bda7fc0
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-windows-chkdsk.test.ts
+@@ -0,0 +1,72 @@
++/**
++ * `chkdsk` was not recognized on a Windows machine.
++ *
++ * Authority: Microsoft Learn windows-commands chkdsk (syntax, questions), Learn Q&A 3205116, 4098382 and 2194715 and the
++ * transcript of rara.jp/cloud9/page113 for the layout of the three stages.
++ */
++import { describe, it, expect, beforeEach } from 'vitest';
++import { WindowsPC } from '@/network/devices/WindowsPC';
++import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++
++let pc: WindowsPC;
++let run: (line: string) => Promise<string>;
++
++beforeEach(() => {
++  pc = new WindowsPC('windows-pc', 'PC1');
++  pc.setCurrentUser('Administrator');
++  const shell = PowerShellSubShell.create(pc).subShell;
++  run = async (line) => (await shell.processLine(line)).output.join('\n').trim();
++});
++
++async function cmd(line: string, answer = 'n'): Promise<string> {
++  return pc.executeCommand(`echo ${answer} | ${line}`);
++}
++
++describe('chkdsk', () => {
++  it('WITNESS: the volume is mounted', async () => {
++    expect(await run('Test-Path D:\\')).toBe('True');
++  });
++
++  it('reads the volume and gives the totals of the machine', async () => {
++    const out = await cmd('chkdsk D:');
++    expect(out).toContain('The type of the file system is NTFS.');
++    expect(out).toContain('WARNING!  /F parameter not specified.');
++    expect(out).toContain('Stage 3: Examining security descriptors ...');
++    expect(out).toContain(`${Math.floor(pc.getFileSystem().getDriveCapacity('D') / 1024)} KB total disk space.`);
++    expect(out).toContain(`${Math.floor(pc.getFileSystem().getFreeDiskSpace('D') / 1024)} KB available on disk.`);
++  });
++
++  it('is refused to a standard user', async () => {
++    pc.getUserManager().createUser('bob', 'Lab-2026');
++    pc.setCurrentUser('bob');
++    expect(await cmd('chkdsk D:')).toContain('Access Denied as you do not have sufficient privileges or');
++  });
++
++  it('cannot lock the system volume, writes the check in BootExecute and runs it at the next start', async () => {
++    const out = await cmd('chkdsk C: /f', 'y');
++    expect(out).toContain('Cannot lock current drive.');
++    expect(out).toContain('checked the next time the system restarts? (Y/N)');
++    expect(await cmd('reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager" /v BootExecute')).toContain('autocheck autochk /p \\??\\C:\\0autocheck autochk *');
++    pc.powerOff();
++    pc.powerOn();
++    pc.setCurrentUser('Administrator');
++    expect(await run('(Get-WinEvent -LogName Application | Where-Object Id -eq 1001 | Select-Object -First 1).Message')).toContain('A disk check has been scheduled.');
++    expect(await cmd('reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager" /v BootExecute')).not.toContain('/p');
++  });
++
++  it('leaves the next start alone when the answer is no', async () => {
++    await cmd('chkdsk C: /f', 'n');
++    expect(await cmd('reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager" /v BootExecute')).not.toContain('/p');
++  });
++
++  it('repairs a data volume at once', async () => {
++    const out = await cmd('chkdsk D: /f');
++    expect(out).toContain('Windows has scanned the file system and found no problems.');
++    expect(out).not.toContain('Cannot lock');
++  });
++
++  it('takes the answer from a pipe in PowerShell as in cmd', async () => {
++    await run("'y' | chkdsk C: /f");
++    expect(await cmd('reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager" /v BootExecute')).toContain('/p');
++  });
++});
+diff --git a/src/__tests__/unit/network-v2/probe-windows-fsutil-file-createnew.test.ts b/src/__tests__/unit/network-v2/probe-windows-fsutil-file-createnew.test.ts
+new file mode 100644
+index 000000000..fb928863b
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-windows-fsutil-file-createnew.test.ts
+@@ -0,0 +1,59 @@
++/**
++ * `fsutil file createnew` answered with the volume help and a Windows volume never filled up: any write succeeded whatever
++ * the free space.
++ *
++ * Authority: Microsoft Learn windows-commands, fsutil file and fsutil dirty; Learn system error codes 80 and 112.
++ */
++import { describe, it, expect, beforeEach } from 'vitest';
++import { WindowsPC } from '@/network/devices/WindowsPC';
++import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++
++let pc: WindowsPC;
++let run: (line: string) => Promise<string>;
++
++beforeEach(() => {
++  pc = new WindowsPC('windows-pc', 'PC1');
++  pc.setCurrentUser('Administrator');
++  const shell = PowerShellSubShell.create(pc).subShell;
++  run = async (line) => (await shell.processLine(line)).output.join('\n').trim();
++});
++
++describe('fsutil file createnew', () => {
++  it('WITNESS: diskfree answers', async () => {
++    expect(await run('fsutil volume diskfree D:')).toContain('Total # of free bytes');
++  });
++
++  it('makes a file of the size asked without writing its bytes', async () => {
++    const free = pc.getFileSystem().getFreeDiskSpace('D');
++    await run('fsutil file createnew D:\\big.bin 10737418240');
++    expect(await run('(Get-Item D:\\big.bin).Length')).toBe('10737418240');
++    expect(free - pc.getFileSystem().getFreeDiskSpace('D')).toBe(10_737_418_240);
++    await run('Remove-Item D:\\big.bin');
++    expect(pc.getFileSystem().getFreeDiskSpace('D')).toBe(free);
++  });
++
++  it('reads a hexadecimal length and refuses an existing file', async () => {
++    await run('fsutil file createnew D:\\a.bin 0x1000');
++    expect(await run('(Get-Item D:\\a.bin).Length')).toBe('4096');
++    expect(await run('fsutil file createnew D:\\a.bin 10')).toBe('Error:  The file exists.');
++  });
++
++  it('refuses a file larger than the room left', async () => {
++    expect(await run('fsutil file createnew D:\\huge.bin 99999999999')).toBe('Error:  There is not enough space on the disk.');
++    expect(await run('Test-Path D:\\huge.bin')).toBe('False');
++  });
++
++  it('a full volume refuses the next write of every shell, and takes it again once the file is gone', async () => {
++    const free = pc.getFileSystem().getFreeDiskSpace('D');
++    await run(`fsutil file createnew D:\\fill.bin ${free}`);
++    expect(await run("Set-Content D:\\note.txt 'hello'")).toContain('There is not enough space on the disk.');
++    expect(await pc.executeCommand('copy C:\\Windows\\win.ini D:\\win.ini')).toContain('There is not enough space on the disk.');
++    await run('Remove-Item D:\\fill.bin');
++    await run("Set-Content D:\\note.txt 'hello'");
++    expect(await run('Get-Content D:\\note.txt')).toBe('hello');
++  });
++
++  it('dirty query tells the state of the volume', async () => {
++    expect(await run('fsutil dirty query C:')).toBe('Volume C: is not dirty');
++  });
++});
+diff --git a/src/__tests__/unit/network-v2/probe-windows-resize-partition.test.ts b/src/__tests__/unit/network-v2/probe-windows-resize-partition.test.ts
+new file mode 100644
+index 000000000..802ae73f0
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-windows-resize-partition.test.ts
+@@ -0,0 +1,79 @@
++/**
++ * `Resize-Partition` and `Get-PartitionSupportedSize` did not exist, and the sizes of Get-Volume and Get-Partition were texts
++ * ("50.00 GB"), so a script could neither compare them nor hand them back to a cmdlet.
++ *
++ * Authority: Microsoft Learn, module Storage (Resize-Partition, Get-PartitionSupportedSize, Get-Partition) and the Resize
++ * method of MSFT_Partition (4097 "Size Not Supported", 40001 "Access denied").
++ */
++import { describe, it, expect, beforeEach } from 'vitest';
++import { WindowsPC } from '@/network/devices/WindowsPC';
++import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++import { exportTopology, importTopology } from '@/store/topologySerializer';
++
++let pc: WindowsPC;
++let run: (line: string) => Promise<string>;
++
++beforeEach(() => {
++  pc = new WindowsPC('windows-pc', 'PC1');
++  pc.setCurrentUser('Administrator');
++  const shell = PowerShellSubShell.create(pc).subShell;
++  run = async (line) => (await shell.processLine(line)).output.join('\n').trim();
++});
++
++const GB = 1_073_741_824;
++
++describe('the size of a Windows partition', () => {
++  it('WITNESS: the default view of the volumes shows readable sizes', async () => {
++    expect(await run('Get-Volume -DriveLetter D')).toMatch(/50\.00 GB\s+50\.00 GB$/);
++  });
++
++  it('is a number of bytes a script compares', async () => {
++    expect(await run('(Get-Partition -DriveLetter D).Size')).toBe(String(50 * GB));
++    expect(await run('(Get-Volume -DriveLetter D).SizeRemaining -gt 1GB')).toBe('True');
++    expect(await run('[math]::Round((Get-Volume -DriveLetter D).Size / 1GB, 1)')).toBe('50');
++  });
++
++  it('goes down to what the files take and up to the room behind it', async () => {
++    expect(await run('Resize-Partition -DriveLetter D -Size 2GB')).toBe('');
++    expect(pc.getFileSystem().getDriveCapacity('D')).toBe(2 * GB);
++    expect(await run('(Get-Volume -DriveLetter D).Size')).toBe(String(2 * GB));
++    await run('$max = (Get-PartitionSupportedSize -DriveLetter D).SizeMax');
++    expect(await run('Resize-Partition -DriveLetter D -Size $max')).toBe('');
++    expect(await run('(Get-Partition -DriveLetter D).Size -eq $max')).toBe('True');
++    expect(await run('(Get-Disk -Number 1).Size - $max')).toBe(String(1_048_576));
++  });
++
++  it('is refused outside these bounds and left as it was', async () => {
++    expect(await run('Resize-Partition -DriveLetter D -Size 80GB')).toContain('Size Not Supported');
++    expect(await run('Resize-Partition -DriveLetter D -Size 1')).toContain('Size Not Supported');
++    expect(await run('(Get-Partition -DriveLetter D).Size')).toBe(String(50 * GB));
++  });
++
++  it('takes the partition by number, from the pipeline, and returns it with -PassThru', async () => {
++    const { diskNumber, partitionNumber } = { diskNumber: 1, partitionNumber: 1 };
++    expect(await run(`(Resize-Partition ${diskNumber} ${partitionNumber} 3GB -PassThru).Size`)).toBe(String(3 * GB));
++    await run('Get-Partition -DriveLetter D | Resize-Partition -Size 4GB');
++    expect(await run('(Get-Partition -DriveLetter D).Size')).toBe(String(4 * GB));
++    expect(await run('Resize-Partition -DriveLetter D -Size 5GB -WhatIf')).toMatch(/^What if:/);
++    expect(await run('(Get-Partition -DriveLetter D).Size')).toBe(String(4 * GB));
++  });
++
++  it('says which partition it did not find', async () => {
++    expect(await run('Resize-Partition -DriveLetter Q -Size 2GB')).toContain("No MSFT_Partition objects found with property 'DriveLetter' equal to 'Q'");
++  });
++
++  it('is refused to a standard user', async () => {
++    pc.getUserManager().createUser('bob', 'Lab-2026');
++    pc.setCurrentUser('bob');
++    expect(await run('Resize-Partition -DriveLetter D -Size 2GB')).toContain('Access denied');
++    expect(pc.getFileSystem().getDriveCapacity('D')).toBe(50 * GB);
++  });
++
++  it('comes back with the saved topology', async () => {
++    await run('Resize-Partition -DriveLetter D -Size 2GB');
++    const saved = JSON.parse(JSON.stringify(exportTopology('lab', new Map([[pc.getId(), pc]]), [])));
++    const { deviceInstances } = await importTopology(saved);
++    const copy = [...deviceInstances.values()][0] as WindowsPC;
++    expect(copy.getFileSystem().getDriveCapacity('D')).toBe(2 * GB);
++  });
++});
 diff --git a/src/__tests__/unit/network-v2/probe-windows-server-ad-lab-gaps.test.ts b/src/__tests__/unit/network-v2/probe-windows-server-ad-lab-gaps.test.ts
 index ed7edeb88..268ddad8a 100644
 --- a/src/__tests__/unit/network-v2/probe-windows-server-ad-lab-gaps.test.ts
@@ -2009,7 +2237,7 @@ index 695112e54..e1f2c5b2a 100644
  ⚠️ **Piège** : se dire « mon compte n'existe pas sur l'autre site, c'est cassé ». Avant de conclure, compare le temps écoulé à la fréquence du lien de site.
  
 diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
-index 0e8d8beb0..54f0c6a69 100644
+index 0e8d8beb0..a40f1f815 100644
 --- a/src/network/devices/WindowsPC.ts
 +++ b/src/network/devices/WindowsPC.ts
 @@ -208,7 +208,7 @@ import type { NetbiosName } from '@/network/netbios/NetbiosNamePacket';
@@ -2059,17 +2287,36 @@ index 0e8d8beb0..54f0c6a69 100644
  import { cmdDnscmd } from './windows/WinDnscmd';
  import { cmdCertreq, type CertReqContext } from './windows/WinCertReq';
  import { formatDotNetDate } from '@/powershell/runtime/dotnetDateFormat';
-@@ -424,7 +427,9 @@ import { commandExitCode } from './windows/cmdExitCode';
+@@ -424,7 +427,10 @@ import { commandExitCode } from './windows/cmdExitCode';
  import { cmdComp } from './windows/WinComp';
  import { PATHPING_HELP, parseWinPathpingArgs, runPathping } from './windows/WinPathping';
  import { cmdFsutil } from './windows/Fsutil';
++import { SESSION_MANAGER_KEY, takeBootChecks, withBootCheck } from './windows/bootCheck';
 +import { bootCheckMessage, cmdChkdsk, surveyVolume, type ChkdskVolume } from './windows/Chkdsk';
  import type { WmiHost } from './windows/WmiClasses';
 +import { memoryStatusOf, type MemoryStatus } from './windows/MemoryStatus';
  import { scanWords } from '@/terminal/completion/words';
  import { CMD_COMPLETION_WORDS, completeWindowsPath, pathLooksLikeAPath } from './windows/PathCompletion';
  import { CrossVendorRemoteShell } from '@/shell/CrossVendorRemoteShell';
-@@ -940,6 +945,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -595,6 +601,17 @@ const UNATTENDED_LOGON_PROCESS: Readonly<Record<UnattendedLogon, string>> = {
+   batch: 'C:\\Windows\\System32\\svchost.exe', service: 'C:\\Windows\\System32\\services.exe',
+ };
+ 
++function firstLineOf(text: string): { readonly line: string; readonly rest: string } {
++  const newline = text.indexOf('\n');
++  return newline < 0 ? { line: text.replace(/\r$/, ''), rest: '' } : { line: text.slice(0, newline).replace(/\r$/, ''), rest: text.slice(newline + 1) };
++}
++
++export interface PartitionSize {
++  readonly disk: number;
++  readonly partition: number;
++  readonly sizeBytes: number;
++}
++
+ export class WindowsPC extends EndHost implements UserAccountHost {
+   protected override echoPayload(dataSize: number): readonly number[] {
+     return windowsEchoData(dataSize);
+@@ -940,6 +957,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      this.svcMgr.attachImageLocator({ locate: (commandLine) => launchedImage(commandLine, (path) => this.fs.isFile(path)) });
      this.procMgr = new WindowsProcessManager();
      this.procMgr.attachServiceManager(this.svcMgr, () => this.simulatedDate().getTime());
@@ -2077,7 +2324,7 @@ index 0e8d8beb0..54f0c6a69 100644
      if (!imageShipsOpenSshServer()) removeOpenSsh(this.openSshHost(), openSshCapabilityNamed(OPENSSH_SERVER_CAPABILITY)!);
      // Une seule horloge pour la machine : celle que `Get-Date` lit est
      // celle qui horodate le journal, sans quoi un filtre temporel écarte
-@@ -1121,7 +1127,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1121,7 +1139,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          resolvePath: (path) => fs.normalizePath(path, cwd),
          readFile: (path) => { const read = fs.readFile(path); return read.ok ? (read.content ?? '') : null; },
          writeFile: (path, content) => fs.createFile(path, content).ok,
@@ -2087,7 +2334,7 @@ index 0e8d8beb0..54f0c6a69 100644
      }, args);
    }
  
-@@ -1518,6 +1526,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1518,6 +1538,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        this.updateAgent.completeAtBoot();
        this.getRoleManager()?.completeAtBoot();
        this.bitLocker.completeAtBoot();
@@ -2095,7 +2342,7 @@ index 0e8d8beb0..54f0c6a69 100644
      }
      super.powerOn();
      this.prefixPolicies.boot();
-@@ -1819,8 +1828,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1819,8 +1840,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    private siteSubnets: string[] = [];
  
    private refreshSiteSubnets(): void {
@@ -2106,7 +2353,7 @@ index 0e8d8beb0..54f0c6a69 100644
      const conn = dialLdap(this.getTcpStack(), membership.dcAddress);
      if (!conn.ok || !conn.client) return;
      if (conn.client.bind(`${this.getHostname()}$`, membership.machineSecret).ok) {
-@@ -2042,15 +2051,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2042,15 +2063,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        () => this.getReplicationSignals().log.get(),
        () => this.ntdsOptions.has('DISABLE_OUTBOUND_REPL'),
        (sourceIp) => this.replicateFrom(sourceIp),
@@ -2125,7 +2372,7 @@ index 0e8d8beb0..54f0c6a69 100644
      ).register(socket);
    }
  
-@@ -2345,14 +2353,61 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2345,14 +2365,61 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      return result;
    }
  
@@ -2189,7 +2436,7 @@ index 0e8d8beb0..54f0c6a69 100644
      const address = this.addressOfController(store, holder);
      return address !== null && this.replicateFrom(address).ok;
    }
-@@ -2370,10 +2425,23 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2370,10 +2437,23 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        const mask = port.getSubnetMask();
        return own !== null && mask !== null && own.isInSameSubnet(address, mask);
      });
@@ -2215,7 +2462,7 @@ index 0e8d8beb0..54f0c6a69 100644
    }
  
    private locateDomainControllerBySite(): { hostname: string; address: string; site: string | null; clientSite: string | null } | null {
-@@ -2395,12 +2463,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2395,12 +2475,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          controllers: store.listDomainControllers().map((dc) => ({ hostname: dc.name, site: store.siteForDc(dc.name), pdc: dc.name.toLowerCase() === pdc.toLowerCase() })),
        };
      }
@@ -2233,7 +2480,7 @@ index 0e8d8beb0..54f0c6a69 100644
        controllers: listed.map((dc) => ({ ...dc, pdc: false })),
      };
    }
-@@ -2441,6 +2510,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2441,6 +2522,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      );
    }
  
@@ -2245,7 +2492,7 @@ index 0e8d8beb0..54f0c6a69 100644
    getNtdsOptions(): NtdsOption[] { return [...this.ntdsOptions]; }
  
    restoreNtdsOptions(options: readonly NtdsOption[]): void {
-@@ -2818,10 +2892,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2818,10 +2904,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    }
  
    private lookedUpDomainSession(sam: string): DomainSession | null {
@@ -2260,7 +2507,7 @@ index 0e8d8beb0..54f0c6a69 100644
      return this.authenticatedSession;
    }
  
-@@ -2996,7 +3071,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2996,7 +3083,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      if (cached !== undefined) return cached;
      const tgt = this.kerberosTicketCache.getTgt();
      if (!tgt || !this.domainMembership) return null;
@@ -2269,7 +2516,7 @@ index 0e8d8beb0..54f0c6a69 100644
      if (!conn.ok || !conn.client) return null;
      const tgs = conn.client.tgsExchange(tgt.ticket, tgt.sessionKey, cname, realm, serviceName, realm, KDC_OPT_FORWARDABLE | KDC_OPT_RENEWABLE);
      if (!tgs.ok || !tgs.ticket || !tgs.sessionKey || !tgs.encKdcRepPart) return null;
-@@ -3132,10 +3207,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3132,10 +3219,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     * matching real Windows' single boolean result.
     */
    testSecureChannel(): boolean {
@@ -2284,7 +2531,7 @@ index 0e8d8beb0..54f0c6a69 100644
      conn.client.unbind();
      return bind.ok;
    }
-@@ -3152,7 +3228,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3152,7 +3240,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      if (!this.domainMembership) return { ok: false, message: 'The computer is not joined to a domain.' };
      const newSecret = randomSecret();
      const result = resetComputerSecretOverWire(
@@ -2293,7 +2540,7 @@ index 0e8d8beb0..54f0c6a69 100644
        this.getHostname(), newSecret, credentialUser, credentialPassword,
      );
      if (!result.ok) return result;
-@@ -3170,7 +3246,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3170,7 +3258,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    removeFromDomain(credentialUser: string, credentialPassword: string): { ok: boolean; message: string } {
      if (!this.domainMembership) return { ok: false, message: 'The computer is not joined to a domain.' };
      const result = removeComputerAccountOverWire(
@@ -2302,7 +2549,7 @@ index 0e8d8beb0..54f0c6a69 100644
        this.getHostname(), credentialUser, credentialPassword,
      );
      if (!result.ok) return result;
-@@ -3202,7 +3278,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3202,7 +3290,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      }
      const oldName = this.getHostname();
      const result = renameComputerAccountOverWire(
@@ -2311,7 +2558,7 @@ index 0e8d8beb0..54f0c6a69 100644
        oldName, newName, credential.username, credential.password,
      );
      if (!result.ok) return result;
-@@ -3217,7 +3293,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3217,7 +3305,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      }
      const parsed = parseDomainQualifiedUser(rawUser, this.domainMembership);
      if (!parsed) return { ok: false, message: 'The user name or password is incorrect.' };
@@ -2320,7 +2567,7 @@ index 0e8d8beb0..54f0c6a69 100644
      if (!result.ok) return { ok: false, message: result.message };
      this.setCurrentUser(parsed.sam);
      this.domainSession = result.session ?? null;
-@@ -3241,7 +3317,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3241,7 +3329,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
  
    private requestKerberosTgt(cache: KerberosTicketCache, sam: string, password: string): void {
      if (!this.domainMembership) return;
@@ -2329,7 +2576,7 @@ index 0e8d8beb0..54f0c6a69 100644
      if (!conn.ok || !conn.client) return;
      const realm = this.domainMembership.dnsName.toUpperCase();
      const result = conn.client.asExchange(sam, password, realm);
-@@ -3282,7 +3358,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3282,7 +3370,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      if (!this.domainMembership) return null;
      const parsed = parseDomainQualifiedUser(rawUser, this.domainMembership);
      if (!parsed) return null;
@@ -2338,7 +2585,7 @@ index 0e8d8beb0..54f0c6a69 100644
      if (!result.ok) return { ok: false, sam: parsed.sam, groups: [], ...(result.cause ? { cause: result.cause } : {}) };
      this.authenticatedSession = result.session ?? null;
      return { ok: true, sam: parsed.sam, groups: result.session?.groups ?? [] };
-@@ -3842,7 +3918,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3842,7 +3930,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          filteredGpos: rsop.filteredGpos, filteredUserGpos: rsop.filteredUserGpos, computerIdentity,
        };
      } else {
@@ -2347,7 +2594,7 @@ index 0e8d8beb0..54f0c6a69 100644
          userSam, user: this.userPolicyAudience(), wmi: this.wmiHost(),
        });
        if (!result.ok) {
-@@ -3894,7 +3970,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3894,7 +3982,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      return processLapsPolicy({
        computerName: this.getHostname(),
        tcpStack: () => this.getTcpStack(),
@@ -2356,7 +2603,7 @@ index 0e8d8beb0..54f0c6a69 100644
        policyValues: () => this.registry.getItemPropertyValues(LAPS_POLICY_KEY),
        managedAccount: configured => this.userMgr.managedAdministrator(configured),
        storeManagedPassword: (account, password) => this.userMgr.setManagedPassword(account, password),
-@@ -4081,6 +4157,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -4081,6 +4169,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      const secret = this.userMgr.getSavedCredential(named)
        ?? this.userMgr.getSavedCredential(bare)
        ?? (this.activeDomainSession()?.sam.toLowerCase() === bare.toLowerCase() ? this.domainLogonSecret : null)
@@ -2364,7 +2611,61 @@ index 0e8d8beb0..54f0c6a69 100644
        ?? this.userMgr.getLogonSecret(bare)
        ?? '';
      return { account: named, secret };
-@@ -5984,7 +6061,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -5651,10 +5740,24 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+ 
+   private readonly askCommandInput: CommandInput = async (prompt, preceding, secret) => ({
+     answer: await this.readCommandInput(prompt, preceding, secret),
+-    flushed: this._activeShellSession?.inputReader != null,
++    flushed: !this.readsThePipe(secret) && this._activeShellSession?.inputReader != null,
+   });
+ 
++  private pipedInput: { left: string } | null = null;
++
++  private readsThePipe(secret: boolean | undefined): boolean {
++    return this.pipedInput !== null && secret !== true;
++  }
++
++  private takePipedLine({ left }: { left: string }): string | null {
++    if (left === '') return null;
++    const { line, rest } = firstLineOf(left);
++    this.pipedInput = { left: rest };
++    return line;
++  }
++
+   private async readCommandInput(prompt: string, preceding?: string, secret = false): Promise<string | null> {
++    if (this.pipedInput !== null && this.readsThePipe(secret)) return this.takePipedLine(this.pipedInput);
+     const reader = this._activeShellSession?.inputReader;
+     if (reader) return reader(prompt, preceding, secret);
+     return this.takeScenarioInputLine();
+@@ -5663,9 +5766,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+   private takeScenarioInputLine(): string | null {
+     const remaining = this._scenarioStdin;
+     if (remaining === undefined || remaining === '') return null;
+-    const newline = remaining.indexOf('\n');
+-    this._scenarioStdin = newline < 0 ? '' : remaining.slice(newline + 1);
+-    return (newline < 0 ? remaining : remaining.slice(0, newline)).replace(/\r$/, '');
++    const { line, rest } = firstLineOf(remaining);
++    this._scenarioStdin = rest;
++    return line;
+   }
+ 
+   /**
+@@ -5844,7 +5947,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+     const stem = this.programStemOf(parts[0]);
+     const cmd = stem ?? parts[0].toLowerCase();
+     if (stem === 'openconnect') return this.runOpenConnectProgram(parts.slice(1), stdin ?? this._scenarioStdin);
+-    return this.asObservedProgram(cmd, parts.slice(1), expanded, () => this.executeResolvedCommand(expanded, parts, stem, cmd, stdin));
++    const outer = this.pipedInput;
++    if (stdin !== undefined) this.pipedInput = { left: stdin };
++    try {
++      return await this.asObservedProgram(cmd, parts.slice(1), expanded, () => this.executeResolvedCommand(expanded, parts, stem, cmd, stdin));
++    } finally {
++      this.pipedInput = outer;
++    }
+   }
+ 
+   private async executeResolvedCommand(expanded: string, parts: string[], stem: string | null, cmd: string, stdin?: string): Promise<string> {
+@@ -5984,7 +6093,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        }
        case 'eventcreate': return this.runEventcreate(args);
        case 'wmic':    return this.cmdWmic(args);
@@ -2379,7 +2680,7 @@ index 0e8d8beb0..54f0c6a69 100644
        case 'reg':     return this.cmdReg(args);
        case 'assoc':
        case 'ftype': {
-@@ -5995,7 +6078,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -5995,7 +6110,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          return result.output;
        }
        case 'nltest':  return cmdNltest({
@@ -2388,7 +2689,7 @@ index 0e8d8beb0..54f0c6a69 100644
          probeDc: (address) => this.probeTcpReachable(address, 389),
          discoverDc: (address, dnsName) => discoverDc(this.getTcpStack(), address, dnsName),
          locateDc: () => this.locateDomainControllerBySite(),
-@@ -6019,66 +6102,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -6019,66 +6134,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        case 'repadmin': {
          const store = this.getDirectoryStore();
          if (!store) return "'repadmin' requires this computer to be a domain controller.";
@@ -2462,7 +2763,7 @@ index 0e8d8beb0..54f0c6a69 100644
          };
          return cmdRepadmin(ctx, args);
        }
-@@ -6941,6 +6976,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -6941,6 +7008,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        nowMs: () => this.simulatedDate().getTime(),
        timezone: this.identity.timezone,
        hardware: this.hardware,
@@ -2472,7 +2773,7 @@ index 0e8d8beb0..54f0c6a69 100644
        adapterIdentityOf: (portName: string) => this.adapterIdentityOf(portName),
        volumes: {
          letters: () => this.fs.listDrives(),
-@@ -7310,8 +7348,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -7310,8 +7380,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    private openDomainDirectory(): DomainDirectory | null {
      const store = this.getDirectoryStore();
      if (store !== null) return directoryOfController(store, this.getHostname());
@@ -2483,7 +2784,7 @@ index 0e8d8beb0..54f0c6a69 100644
    }
  
    announceGroupEnumeration(kind: 'user-groups' | 'group-members', target: string, processName: string): void {
-@@ -7826,6 +7864,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -7826,6 +7896,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     * contexte des commandes cmd, `Get-CimInstance` par le fournisseur
     * PowerShell : deux facades, une seule source.
     */
@@ -2494,7 +2795,7 @@ index 0e8d8beb0..54f0c6a69 100644
    wmiHost(): WmiHost {
      return this.buildSystemContext();
    }
-@@ -7836,6 +7878,64 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -7836,6 +7910,58 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     * pour `C:` pendant que l'inventaire materiel en annoncait d'autres —
     * deux ecritures du meme fait.
     */
@@ -2532,25 +2833,19 @@ index 0e8d8beb0..54f0c6a69 100644
 +    return run.output;
 +  }
 +
-+  private bootProgramLines(): string[] {
-+    const stored = this.registry.getItemPropertyValues(SESSION_MANAGER_KEY)?.BootExecute;
-+    return Array.isArray(stored) ? stored.map(String) : stored === undefined ? [] : String(stored).split('\n');
++  private bootPrograms(): string {
++    return String(this.registry.getItemPropertyValues(SESSION_MANAGER_KEY)?.BootExecute ?? '');
 +  }
 +
 +  private scheduleBootCheck(letter: string): void {
-+    const line = `${BOOT_CHECK_PREFIX}${letter}:`;
-+    const lines = this.bootProgramLines();
-+    if (lines.includes(line)) return;
-+    this.registry.setItemProperty(SESSION_MANAGER_KEY, 'BootExecute', [line, ...lines.length > 0 ? lines : [BOOT_CHECK_IF_DIRTY]].join('\n'), 'MultiString');
++    this.registry.setItemProperty(SESSION_MANAGER_KEY, 'BootExecute', withBootCheck(this.bootPrograms(), letter), 'MultiString');
 +  }
 +
 +  private runBootChecks(): void {
-+    const lines = this.bootProgramLines();
-+    const asked = lines.filter((line) => line.startsWith(BOOT_CHECK_PREFIX));
-+    if (asked.length === 0) return;
-+    this.registry.setItemProperty(SESSION_MANAGER_KEY, 'BootExecute', lines.filter((line) => !asked.includes(line)).join('\n'), 'MultiString');
-+    for (const line of asked) {
-+      const letter = line.slice(BOOT_CHECK_PREFIX.length, -1);
++    const { letters, left } = takeBootChecks(this.bootPrograms());
++    if (letters.length === 0) return;
++    this.registry.setItemProperty(SESSION_MANAGER_KEY, 'BootExecute', left, 'MultiString');
++    for (const letter of letters) {
 +      const volume = this.chkdskVolume(letter);
 +      if (volume !== null) this.eventLog.writeEventLog('Application', 'Microsoft-Windows-Wininit', 1001, 'Information', bootCheckMessage(letter, volume));
 +    }
@@ -2559,7 +2854,7 @@ index 0e8d8beb0..54f0c6a69 100644
    private seedVolumesFromHardware(): void {
      for (const disk of this.hardware.storage) {
        for (const part of disk.partitions) {
-@@ -8352,7 +8452,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -8352,7 +8478,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        subjectName: (name) => store.resolveIdentity(name.slice(name.lastIndexOf('\\') + 1)),
        constructedAttributes: (entry, wanted) => store.constructedAttributes(entry, wanted),
        deletion: store.deletion,
@@ -2568,7 +2863,7 @@ index 0e8d8beb0..54f0c6a69 100644
        functionalLevels: () => ({ domain: rankOfDomainMode(store.domainMode), forest: rankOfForestMode(store.forestMode()) }),
        readAccess: (subject, dn, attribute) => new LapsDirectory(store).accessResult(subject, dn, attribute, 'read'),
        writeAccess: new DirectoryWriteAccess({
-@@ -8780,7 +8880,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -8780,7 +8906,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      const ownNetbiosName = store?.netbiosName ?? this.domainMembership?.netbiosName;
      if (ownNetbiosName && domainPart.toUpperCase() === ownNetbiosName.toUpperCase()) {
        if (store === null && this.domainMembership) {
@@ -2577,7 +2872,7 @@ index 0e8d8beb0..54f0c6a69 100644
          return account ? { name: sam, enabled: account.enabled } : undefined;
        }
        const u = store?.getUser(sam);
-@@ -8805,7 +8905,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -8805,7 +8931,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     */
    private crossRealmRunasCheck(targetRealm: string, sam: string): RunasUserLookup | undefined {
      if (!this.domainMembership) return undefined;
@@ -2586,7 +2881,7 @@ index 0e8d8beb0..54f0c6a69 100644
      if (!kdcConn.ok || !kdcConn.client) return undefined;
      const ownSam = `${this.hostname}$`;
      const realm = this.domainMembership.dnsName.toUpperCase();
-@@ -9122,7 +9222,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -9122,7 +9248,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      if (!domain || !userD) {
        return 'NETDOM JOIN /Domain:<Domain> /UserD:<User> /PasswordD:<Password> [/Server:<DC>]';
      }
@@ -2595,7 +2890,7 @@ index 0e8d8beb0..54f0c6a69 100644
      if (!dcAddress) {
        return `The specified domain either does not exist or could not be contacted.\nThe command failed to complete successfully.`;
      }
-@@ -9161,7 +9261,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -9161,7 +9287,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      if (!machineName || !domain || !userD) {
        return 'NETDOM ADD <MachineName> /Domain:<Domain> /UserD:<User> /PasswordD:<Password> [/OU:<OUPath>] [/Server:<DC>]';
      }
@@ -2604,7 +2899,7 @@ index 0e8d8beb0..54f0c6a69 100644
      if (!dcAddress) {
        return `The specified domain either does not exist or could not be contacted.\nThe command failed to complete successfully.`;
      }
-@@ -9562,7 +9662,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -9562,7 +9688,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        const address = pdc && pdc !== this.getHostname() ? store.ipForDc(pdc) : null;
        return address ? { name: `${pdc}.${store.dnsName}`, address } : null;
      }
@@ -2613,7 +2908,7 @@ index 0e8d8beb0..54f0c6a69 100644
      if (!membership) return null;
      const address = this.resolveHostnameSync(membership.dcAddress)?.toString() ?? null;
      return address ? { name: membership.dcAddress, address } : null;
-@@ -9607,16 +9707,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -9607,16 +9733,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    private cmdNetdomQueryFsmo(): string {
      const store = this.getDirectoryStore();
      if (!store) return 'This computer is not a domain controller.\nThe command failed to complete successfully.';
@@ -3097,10 +3392,16 @@ index 000000000..38eed17aa
 +  return { output: output.join('\n'), exitCode: 0 };
 +}
 diff --git a/src/network/devices/windows/Fsutil.ts b/src/network/devices/windows/Fsutil.ts
-index 6ee861941..b3363540d 100644
+index 6ee861941..d057b5dba 100644
 --- a/src/network/devices/windows/Fsutil.ts
 +++ b/src/network/devices/windows/Fsutil.ts
-@@ -5,6 +5,7 @@ export interface FsutilHost {
+@@ -1,21 +1,20 @@
+ import { padToWidth } from '@/network/devices/shells/cli/TextTable';
++import { gigabytes } from './StorageSizes';
++
+ export interface FsutilHost {
+   readonly volumes: {
+     letters(): string[];
      capacityBytes(letter: string): number;
      freeBytes(letter: string): number;
    };
@@ -3108,7 +3409,19 @@ index 6ee861941..b3363540d 100644
  }
  
  const LABEL_WIDTH = 29;
-@@ -49,8 +50,34 @@ const USAGE = [
+ const NOT_FOUND = 'Error:  The system cannot find the path specified.';
+ 
+-function gigabytes(bytes: number): string {
+-  return `${(bytes / 1_073_741_824).toFixed(2)}GB`;
+-}
+-
+ function total(label: string, bytes: number): string {
+-  return `${padToWidth(label, LABEL_WIDTH)}: ${bytes} (${gigabytes(bytes)})`;
++  return `${padToWidth(label, LABEL_WIDTH)}: ${bytes} (${gigabytes(bytes, '')})`;
+ }
+ 
+ function letterOf(volumePath: string): string {
+@@ -49,8 +48,34 @@ const USAGE = [
    'list                    List all the mounted volumes',
  ].join('\n');
  
@@ -3186,6 +3499,110 @@ index 000000000..ff423618e
 +    committedKib: Math.round(resident + paged),
 +  };
 +}
+diff --git a/src/network/devices/windows/PSPipeline.ts b/src/network/devices/windows/PSPipeline.ts
+index 60fd0d3a0..e8cc6430f 100644
+--- a/src/network/devices/windows/PSPipeline.ts
++++ b/src/network/devices/windows/PSPipeline.ts
+@@ -35,8 +35,9 @@ import { isHashtable } from '@/powershell/runtime/PSHashtable';
+ import { JOB_TYPE } from '@/powershell/providers/JobTable';
+ import { psValueToString, registeredDisplay, toCultureString } from '@/powershell/runtime/PSExpansion';
+ import { eventDefaultView } from './eventlog/EventViews';
++import { readableSize } from './StorageSizes';
+ import { formatDouble } from '@/powershell/runtime/dotnetNumber';
+-import { PSChar, PSNumber } from '@/powershell/runtime/semantics/PSNumber';
++import { isPSNumber, PSChar, PSNumber } from '@/powershell/runtime/semantics/PSNumber';
+ import { formatTimeSpan, isTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
+ 
+ // ─── Core types ──────────────────────────────────────────────────
+@@ -896,7 +897,7 @@ function predefinedView(objects: PSObject[]): string | null {
+     if (certificates !== null) {
+       return certificates.map(group => `\n\n   PSParentPath: ${group.parent}\n${certificateTable(group.rows)}`).join('');
+     }
+-    return fileSystemChildrenView(objects) ?? formatTable(objects, columns, isNumberOfAView);
++    return fileSystemChildrenView(objects) ?? formatTable(defaultCols.includes('SizeRemaining') ? withReadableSizes(objects) : objects, columns, isNumberOfAView);
+   }
+   return null;
+ }
+@@ -938,6 +939,19 @@ function matchInfoView(objects: PSObject[]): string | null {
+  * `Disk Number: N` heading above each disk's table, because a partition
+  * number only means something next to the disk that carries it.
+  */
++const STORAGE_SIZE_PROPERTIES = ['Size', 'SizeRemaining'] as const;
++
++function withReadableSizes(rows: PSObject[]): PSObject[] {
++  return rows.map((row) => {
++    const shown: PSObject = { ...row };
++    for (const property of STORAGE_SIZE_PROPERTIES) {
++      const bytes: unknown = shown[property];
++      if (isPSNumber(bytes)) shown[property] = readableSize(bytes.toNumber());
++    }
++    return shown;
++  });
++}
++
+ function partitionDiskGroups(objects: PSObject[]): string | null {
+   const lower = new Set(Object.keys(objects[0]).map(k => k.toLowerCase()));
+   if (!lower.has('partitionnumber') || !lower.has('offset') || !lower.has('disknumber')) return null;
+@@ -949,7 +963,7 @@ function partitionDiskGroups(objects: PSObject[]): string | null {
+   }
+   const columns = 'PartitionNumber, DriveLetter, Offset, Size, Type';
+   return [...groups.entries()]
+-    .map(([disk, rows]) => `\nDisk Number: ${disk}\n${formatTable(rows, columns, isNumberOfAView)}`)
++    .map(([disk, rows]) => `\nDisk Number: ${disk}\n${formatTable(withReadableSizes(rows), columns, isNumberOfAView)}`)
+     .join('\n');
+ }
+ 
+diff --git a/src/network/devices/windows/PSRegistryProvider.ts b/src/network/devices/windows/PSRegistryProvider.ts
+index d0127dec6..8bfb2e9b2 100644
+--- a/src/network/devices/windows/PSRegistryProvider.ts
++++ b/src/network/devices/windows/PSRegistryProvider.ts
+@@ -7,6 +7,7 @@
+  *   - Test-Path, Get-PSDrive
+  */
+ 
++import { BOOT_CHECK_IF_DIRTY } from './bootCheck';
+ import { accountNameOf, type PrincipalKey } from './PrincipalName';
+ import { installedPackageValues, rollupPackageName } from './updates/InstalledUpdates';
+ import { cumulativeUpdate } from './updates/WindowsReleases';
+@@ -290,6 +291,9 @@ function buildHKLM(product: WindowsProductIdentity): RegistryKey {
+   currentControlSet.subkeys.set('services', services);
+   const control = makeKey('Control');
+   currentControlSet.subkeys.set('control', control);
++  const sessionManager = makeKey('Session Manager');
++  control.subkeys.set('session manager', sessionManager);
++  seedValue(sessionManager, 'BootExecute', BOOT_CHECK_IF_DIRTY, 'MultiString');
+   const terminalServer = makeKey('Terminal Server');
+   control.subkeys.set('terminal server', terminalServer);
+   seedValue(terminalServer, 'fDenyTSConnections', 1, 'DWord');
+diff --git a/src/network/devices/windows/StorageSizes.ts b/src/network/devices/windows/StorageSizes.ts
+new file mode 100644
+index 000000000..6c23d57e9
+--- /dev/null
++++ b/src/network/devices/windows/StorageSizes.ts
+@@ -0,0 +1,10 @@
++const GIBIBYTE = 1_073_741_824;
++const MEBIBYTE = 1_048_576;
++
++export function gigabytes(bytes: number, separator = ' '): string {
++  return `${(bytes / GIBIBYTE).toFixed(2)}${separator}GB`;
++}
++
++export function readableSize(bytes: number): string {
++  return bytes === 0 || bytes >= GIBIBYTE ? gigabytes(bytes) : `${(bytes / MEBIBYTE).toFixed(2)} MB`;
++}
+diff --git a/src/network/devices/windows/WinPrograms.ts b/src/network/devices/windows/WinPrograms.ts
+index 254cda8cd..25e394c89 100644
+--- a/src/network/devices/windows/WinPrograms.ts
++++ b/src/network/devices/windows/WinPrograms.ts
+@@ -13,7 +13,7 @@ function programsIn(directory: string, entries: readonly Entry[]): WinProgram[]
+ export const WINDOWS_PROGRAMS: readonly WinProgram[] = [
+   ...programsIn('C:\\Windows\\System32', [
+     ['arp.exe', 29696], ['attrib.exe', 15872], ['auditpol.exe', 143360], ['certreq.exe', 355328],
+-    ['certutil.exe', 1488896], ['chcp.com', 12800], ['cmd.exe', 289792], ['comp.exe', 21504],
++    ['certutil.exe', 1488896], ['chcp.com', 12800], ['chkdsk.exe', 24576], ['cmd.exe', 289792], ['comp.exe', 21504],
+     ['curl.exe', 555008], ['dism.exe', 280064], ['doskey.exe', 15360], ['dsregcmd.exe', 245760],
+     ['fc.exe', 30208], ['find.exe', 17920], ['findstr.exe', 32256], ['fsutil.exe', 124416],
+     ['getmac.exe', 43520], ['gpresult.exe', 80384], ['gpupdate.exe', 64000], ['hostname.exe', 11264],
 diff --git a/src/network/devices/windows/WinRepadmin.ts b/src/network/devices/windows/WinRepadmin.ts
 index e558790cf..1e6292769 100644
 --- a/src/network/devices/windows/WinRepadmin.ts
@@ -4436,6 +4853,32 @@ index 7f1ec579f..a65d93a16 100644
    declare('Win32_QuickFixEngineering', 'qfe', quickFixRows, [
      'Caption', 'CSName', 'Description', 'FixComments', 'HotFixID', 'InstallDate',
      'InstalledBy', 'InstalledOn', 'Name', 'ServicePackInEffect', 'Status'],
+diff --git a/src/network/devices/windows/bootCheck.ts b/src/network/devices/windows/bootCheck.ts
+new file mode 100644
+index 000000000..854113bb9
+--- /dev/null
++++ b/src/network/devices/windows/bootCheck.ts
+@@ -0,0 +1,20 @@
++import { joinMultiString, splitMultiString } from './registryMultiString';
++
++export const SESSION_MANAGER_KEY = 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager';
++export const BOOT_CHECK_IF_DIRTY = 'autocheck autochk *';
++const BOOT_CHECK_OF_VOLUME = 'autocheck autochk /p \\??\\';
++
++export function withBootCheck(stored: string, letter: string): string {
++  const lines = splitMultiString(stored);
++  const line = `${BOOT_CHECK_OF_VOLUME}${letter}:`;
++  return lines.includes(line) ? stored : joinMultiString([line, ...lines]);
++}
++
++export function takeBootChecks(stored: string): { readonly letters: string[]; readonly left: string } {
++  const lines = splitMultiString(stored);
++  const asked = lines.filter((line) => line.startsWith(BOOT_CHECK_OF_VOLUME));
++  return {
++    letters: asked.map((line) => line.slice(BOOT_CHECK_OF_VOLUME.length).charAt(0).toUpperCase()),
++    left: joinMultiString(lines.filter((line) => !asked.includes(line))),
++  };
++}
 diff --git a/src/network/devices/windows/dnsClientCache.ts b/src/network/devices/windows/dnsClientCache.ts
 index b9d99d06c..2a4028b38 100644
 --- a/src/network/devices/windows/dnsClientCache.ts
@@ -5379,18 +5822,163 @@ index a881c9a53..f920af7a3 100644
        }
      }
 diff --git a/src/powershell/cmdlets/core/SystemMgmtCmdlets.ts b/src/powershell/cmdlets/core/SystemMgmtCmdlets.ts
-index 104fdf58f..e9107c02a 100644
+index 104fdf58f..bc2ec12df 100644
 --- a/src/powershell/cmdlets/core/SystemMgmtCmdlets.ts
 +++ b/src/powershell/cmdlets/core/SystemMgmtCmdlets.ts
-@@ -21,6 +21,7 @@ import type {
-   IScheduledTaskProvider, IDiskProvider, ScheduledTaskInfo,
+@@ -18,9 +18,11 @@ import type { CmdletContext } from '../CmdletContext';
+ import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
+ import type { PSValue } from '@/powershell/runtime/PSEnvironment';
+ import type {
+-  IScheduledTaskProvider, IDiskProvider, ScheduledTaskInfo,
++  IScheduledTaskProvider, IDiskProvider, PartitionInfo, ScheduledTaskInfo,
  } from '@/powershell/providers/PSProviders';
++import { gigabytes } from '@/network/devices/windows/StorageSizes';
  import { LICENSE_STATUS_CODE } from '@/network/devices/windows/licensing/LicensingState';
 +import { boxInteger } from '@/powershell/runtime/semantics/PSNumber';
  import { psValueToString } from '@/powershell/runtime/PSExpansion';
  import { SubnetMask } from '@/network/core/types';
  import { commandNotFoundMessage } from '@/powershell/commandNotFound';
-@@ -727,8 +728,11 @@ export class GetCimInstanceCmdlet implements ICmdlet {
+@@ -503,6 +505,7 @@ export class GetDiskCmdlet implements ICmdlet {
+       SerialNumber:     d.serialNumber,
+       OperationalStatus: d.operationalStatus,
+       TotalSize:        gigabytes(d.size),
++      Size:             boxedBytes(d.size),
+       PartitionStyle:   d.partitionStyle,
+       IsBoot:           d.isBoot,
+       IsSystem:         d.isSystem,
+@@ -528,8 +531,8 @@ export class GetDiskCmdlet implements ICmdlet {
+   }
+ }
+ 
+-function gigabytes(bytes: number): string {
+-  return `${(bytes / 1_073_741_824).toFixed(2)} GB`;
++function boxedBytes(bytes: number): PSValue {
++  return boxInteger('uint64', BigInt(Math.floor(bytes))) as PSValue;
+ }
+ 
+ /**
+@@ -545,14 +548,7 @@ export class GetPartitionCmdlet implements ICmdlet {
+   readonly aliases = [] as const;
+ 
+   execute(ctx: CmdletContext): PSValue {
+-    const rows = requireDisks(ctx).listPartitions().map(p => ({
+-      DiskNumber:      p.diskNumber,
+-      PartitionNumber: p.partitionNumber,
+-      DriveLetter:     p.driveLetter,
+-      Offset:          p.offset,
+-      Size:            gigabytes(p.size),
+-      Type:            p.type,
+-    } as Record<string, PSValue>));
++    const rows = requireDisks(ctx).listPartitions().map(partitionRow);
+ 
+     const filters: Array<[string, string]> = [
+       ['DiskNumber', 'disknumber'], ['PartitionNumber', 'partitionnumber'],
+@@ -574,6 +570,93 @@ export class GetPartitionCmdlet implements ICmdlet {
+   }
+ }
+ 
++function partitionRow(p: PartitionInfo): Record<string, PSValue> {
++  return {
++    DiskNumber:      p.diskNumber,
++    PartitionNumber: p.partitionNumber,
++    DriveLetter:     p.driveLetter,
++    Offset:          p.offset,
++    Size:            boxedBytes(p.size),
++    Type:            p.type,
++  };
++}
++
++function askedValues(raw: PSValue | undefined): string[] | null {
++  return raw === undefined || raw === null ? null : (Array.isArray(raw) ? raw : [raw]).map(psValueToString);
++}
++
++function targetPartitions(ctx: CmdletContext, positional: readonly (PSValue | undefined)[]): PartitionInfo[] | null {
++  const all = requireDisks(ctx).listPartitions();
++  const piped = ctx.named['inputobject'] ?? ctx.pipeInput;
++  if (piped !== undefined && piped !== null && typeof piped === 'object') {
++    const rows = (Array.isArray(piped) ? piped : [piped]) as Record<string, PSValue>[];
++    return all.filter(p => rows.some(row => Number(row.DiskNumber) === p.diskNumber && Number(row.PartitionNumber) === p.partitionNumber));
++  }
++  const letters = askedValues(ctx.named['driveletter'])?.map(letter => letter.charAt(0).toUpperCase());
++  const disks = askedValues(ctx.named['disknumber'] ?? positional[0]);
++  const numbers = askedValues(ctx.named['partitionnumber'] ?? positional[1]);
++  const kept = all.filter(p => (letters === undefined || letters.includes(p.driveLetter))
++    && (disks === null || disks.includes(String(p.diskNumber))) && (numbers === null || numbers.includes(String(p.partitionNumber))));
++  if (kept.length > 0) return kept;
++  const [property, wanted] = letters !== undefined ? ['DriveLetter', letters[0]]
++    : numbers !== null ? ['PartitionNumber', numbers[0]] : ['DiskNumber', disks?.[0] ?? ''];
++  ctx.emitError(cimNotFoundByProperty('MSFT_Partition', property, wanted));
++  return null;
++}
++
++export class GetPartitionSupportedSizeCmdlet implements ICmdlet {
++  readonly name = 'get-partitionsupportedsize';
++  readonly displayName = 'Get-PartitionSupportedSize';
++  readonly parameters = ['DiskNumber', 'PartitionNumber', 'DriveLetter', 'InputObject'] as const;
++  readonly aliases = [] as const;
++
++  execute(ctx: CmdletContext): PSValue {
++    const disks = requireDisks(ctx);
++    return (targetPartitions(ctx, ctx.positional)?.map((partition) => {
++      const { min, max } = disks.supportedSize(partition);
++      return { SizeMin: boxedBytes(min), SizeMax: boxedBytes(max) };
++    }) ?? null) as PSValue;
++  }
++}
++
++const SIZE_NOT_SUPPORTED = 'Size Not Supported';
++const STORAGE_ACCESS_DENIED = 'Access denied';
++
++export class ResizePartitionCmdlet implements ICmdlet {
++  readonly name = 'resize-partition';
++  readonly displayName = 'Resize-Partition';
++  readonly parameters = ['Size', 'DiskNumber', 'PartitionNumber', 'DriveLetter', 'InputObject', 'PassThru'] as const;
++  readonly switchParameters = ['PassThru'] as const;
++  readonly supportsShouldProcess = true as const;
++  readonly aliases = [] as const;
++
++  execute(ctx: CmdletContext): PSValue {
++    const disks = requireDisks(ctx);
++    const byNumber = ctx.positional.length > 1;
++    const asked = ctx.named['size'] ?? ctx.positional[byNumber ? ctx.positional.length - 1 : 0];
++    if (asked === undefined || asked === null) return missingParameter(ctx, 'Resize-Partition', 'Size');
++    const size = Number(psValueToString(asked));
++    const targets = targetPartitions(ctx, byNumber ? ctx.positional : []);
++    if (targets === null) return null;
++    if (!disks.mayManageDisks()) return refusedResize(ctx, STORAGE_ACCESS_DENIED);
++    for (const partition of targets) {
++      const { min, max } = disks.supportedSize(partition);
++      if (!(size >= min && size <= max)) return refusedResize(ctx, SIZE_NOT_SUPPORTED);
++      if (ctx.shouldProcess(`MSFT_Partition (DiskNumber = ${partition.diskNumber}, PartitionNumber = ${partition.partitionNumber})`, 'Resize-Partition')) {
++        disks.resizePartition(partition, Math.floor(size));
++      }
++    }
++    if (ctx.named['passthru'] !== true) return null;
++    return disks.listPartitions()
++      .filter(p => targets.some(t => t.diskNumber === p.diskNumber && t.partitionNumber === p.partitionNumber)).map(partitionRow) as PSValue;
++  }
++}
++
++function refusedResize(ctx: CmdletContext, reason: string): null {
++  ctx.emitError(`Resize-Partition : ${reason}`);
++  return null;
++}
++
+ // ── Get-Volume ────────────────────────────────────────────────────────────
+ 
+ export class GetVolumeCmdlet implements ICmdlet {
+@@ -592,8 +675,8 @@ export class GetVolumeCmdlet implements ICmdlet {
+       DriveType:         v.driveType,
+       HealthStatus:      v.healthStatus,
+       OperationalStatus: v.operationalStatus,
+-      SizeRemaining:     gigabytes(v.sizeRemaining),
+-      Size:              gigabytes(v.size),
++      SizeRemaining:     boxedBytes(v.sizeRemaining),
++      Size:              boxedBytes(v.size),
+     } as Record<string, PSValue>));
+ 
+     const fileSystem = ctx.named['filesystem'] ?? ctx.named['filesystemtype'];
+@@ -727,8 +810,11 @@ export class GetCimInstanceCmdlet implements ICmdlet {
          Name:       p.name,
          ParentProcessId: p.ppid,
          SessionId:  p.sessionId,
@@ -5404,7 +5992,7 @@ index 104fdf58f..e9107c02a 100644
        } as Record<string, PSValue>)) as PSValue;
      }
      // Win32_Service → forward to the Service provider.
-@@ -854,7 +858,7 @@ export class GetCimInstanceCmdlet implements ICmdlet {
+@@ -854,7 +940,7 @@ export class GetCimInstanceCmdlet implements ICmdlet {
        // Standard PC » quand cette classe repondait « Microsoft
        // Corporation / Virtual Machine ». Seule l'appartenance au domaine
        // reste ici : elle n'est pas du materiel.
@@ -5413,7 +6001,7 @@ index 104fdf58f..e9107c02a 100644
        return {
          ...chassis,
          Name:                hostname,
-@@ -869,27 +873,7 @@ export class GetCimInstanceCmdlet implements ICmdlet {
+@@ -869,27 +955,7 @@ export class GetCimInstanceCmdlet implements ICmdlet {
      // Les classes adossees a l'inventaire materiel : une seule
      // declaration les porte, et `wmic` la lit aussi.
      const hardwareClass = ctx.providers.wmi?.instances(className);
@@ -5443,9 +6031,18 @@ index 104fdf58f..e9107c02a 100644
    }
  }
 diff --git a/src/powershell/cmdlets/core/index.ts b/src/powershell/cmdlets/core/index.ts
-index e642320d9..a1b1169a2 100644
+index e642320d9..6806ea882 100644
 --- a/src/powershell/cmdlets/core/index.ts
 +++ b/src/powershell/cmdlets/core/index.ts
+@@ -133,7 +133,7 @@ import {
+   GetScheduledTaskInfoCmdlet, StartScheduledTaskCmdlet, StopScheduledTaskCmdlet,
+   EnableScheduledTaskCmdlet, DisableScheduledTaskCmdlet, SetScheduledTaskCmdlet,
+   NewScheduledTaskActionCmdlet, NewScheduledTaskPrincipalCmdlet, GetDiskCmdlet, GetVolumeCmdlet,
+-  GetPartitionCmdlet,
++  GetPartitionCmdlet, GetPartitionSupportedSizeCmdlet, ResizePartitionCmdlet,
+   InitializeDiskCmdlet, FormatVolumeCmdlet,
+   GetCimInstanceCmdlet, GetCounterCmdlet,
+   GetComputerInfoCmdlet,
 @@ -168,7 +168,7 @@ import {
    NewADReplicationSubnetCmdlet, GetADReplicationSubnetCmdlet,
    NewADReplicationSiteLinkCmdlet, GetADReplicationSiteLinkCmdlet, SetADReplicationSiteLinkCmdlet,
@@ -5455,7 +6052,16 @@ index e642320d9..a1b1169a2 100644
    GetADDefaultDomainPasswordPolicyCmdlet, SetADDefaultDomainPasswordPolicyCmdlet,
    NewADFineGrainedPasswordPolicyCmdlet, AddADFineGrainedPasswordPolicySubjectCmdlet,
    GetADFineGrainedPasswordPolicyCmdlet, GetADFineGrainedPasswordPolicySubjectCmdlet,
-@@ -739,7 +739,6 @@ export function registerServerCmdlets(registry: CmdletRegistry): void {
+@@ -612,6 +612,8 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
+   registry.register(new FormatVolumeCmdlet());
+   registry.register(new GetVolumeCmdlet());
+   registry.register(new GetPartitionCmdlet());
++  registry.register(new GetPartitionSupportedSizeCmdlet());
++  registry.register(new ResizePartitionCmdlet());
+   registry.register(remotable('Get-CimInstance', new GetCimInstanceCmdlet()));
+   registry.register(remotable('Invoke-CimMethod', new InvokeCimMethodCmdlet()));
+   registry.register(new GetCounterCmdlet());
+@@ -739,7 +741,6 @@ export function registerServerCmdlets(registry: CmdletRegistry): void {
    registry.register(new InstallADDSForestCmdlet());
    registry.register(new InstallADDSDomainControllerCmdlet());
    registry.register(new GetADReplicationUpToDatenessVectorTableCmdlet());
@@ -5463,7 +6069,7 @@ index e642320d9..a1b1169a2 100644
    registry.register(new AddKdsRootKeyCmdlet());
    registry.register(new GetKdsRootKeyCmdlet());
    registry.register(new NewADDomainCmdlet());
-@@ -1049,6 +1048,8 @@ const DIRECTORY_CMDLETS: ReadonlyArray<new () => ICmdlet> = [
+@@ -1049,6 +1050,8 @@ const DIRECTORY_CMDLETS: ReadonlyArray<new () => ICmdlet> = [
    SetADReplicationSiteLinkCmdlet,
    MoveADDirectoryServerCmdlet,
    GetADReplicationConnectionCmdlet,
@@ -5507,7 +6113,7 @@ index 8433538f0..6c2bedb73 100644
        statements.push(this.parseStatement());
        if (this.pos === prevPos) break; // infinite-loop guard
 diff --git a/src/powershell/providers/PSProviders.ts b/src/powershell/providers/PSProviders.ts
-index f44b829cd..d066131eb 100644
+index f44b829cd..a8ef21c98 100644
 --- a/src/powershell/providers/PSProviders.ts
 +++ b/src/powershell/providers/PSProviders.ts
 @@ -12,6 +12,7 @@
@@ -5599,7 +6205,7 @@ index f44b829cd..d066131eb 100644
  }
  
  export interface AdForestInfo {
-@@ -2063,6 +2095,7 @@ export interface PartitionInfo {
+@@ -2063,12 +2095,16 @@ export interface PartitionInfo {
   */
  export interface IWmiProvider {
    instances(className: string): Array<Record<string, string>> | null;
@@ -5607,6 +6213,15 @@ index f44b829cd..d066131eb 100644
  }
  
  export interface IDiskProvider {
+   listDisks(): DiskInfo[];
+   listVolumes(): VolumeInfo[];
+   listPartitions(): PartitionInfo[];
++  supportedSize(partition: PartitionInfo): { readonly min: number; readonly max: number };
++  resizePartition(partition: PartitionInfo, sizeBytes: number): void;
++  mayManageDisks(): boolean;
+ }
+ 
+ export interface IVpnProvider {
 diff --git a/src/powershell/providers/WindowsLapsAdapter.ts b/src/powershell/providers/WindowsLapsAdapter.ts
 index 98167327b..b412ceefe 100644
 --- a/src/powershell/providers/WindowsLapsAdapter.ts
@@ -5621,7 +6236,7 @@ index 98167327b..b412ceefe 100644
      const session = this.pc.getDomainSession();
      const ticketGranting = credential ? undefined : this.pc.getKerberosTicketCache().getTgt() ?? undefined;
 diff --git a/src/powershell/providers/WindowsPSProviders.ts b/src/powershell/providers/WindowsPSProviders.ts
-index d62273c8b..81066fc43 100644
+index d62273c8b..eed2a4a24 100644
 --- a/src/powershell/providers/WindowsPSProviders.ts
 +++ b/src/powershell/providers/WindowsPSProviders.ts
 @@ -30,7 +30,7 @@ import { certificateThumbprint } from '@/network/pki/thumbprint';
@@ -5852,15 +6467,61 @@ index d62273c8b..81066fc43 100644
    };
  }
  
-@@ -3047,6 +3090,7 @@ class WindowsWmiAdapter implements IWmiProvider {
+@@ -3047,10 +3090,10 @@ class WindowsWmiAdapter implements IWmiProvider {
      const klass = findWmiClass(className);
      return klass ? klass.rows(this.pc.wmiHost()) : null;
    }
 +  integerTypes(className: string): CimIntegerTypes { return findWmiClass(className)?.integers ?? {}; }
  }
  
- /** Windows aligne sa premiere partition sur 1 Mio. */
-@@ -3148,9 +3192,7 @@ class WindowsComputerAdapter implements IComputerProvider {
+-/** Windows aligne sa premiere partition sur 1 Mio. */
+-const FIRST_PARTITION_OFFSET = 1_048_576;
++const NTFS_CLUSTER_BYTES = 4096;
+ 
+ /**
+  * Un disque PHYSIQUE n'est pas un volume. Cet adaptateur lisait la liste
+@@ -3087,22 +3130,37 @@ class WindowsDiskAdapter implements IDiskProvider {
+   listPartitions(): PartitionInfo[] {
+     const out: PartitionInfo[] = [];
+     this.disks().forEach((disk, diskNumber) => {
+-      let offset = FIRST_PARTITION_OFFSET;
++      const offsets = disk.partitionOffsets();
+       disk.partitions.forEach((part, index) => {
+         out.push({
+           diskNumber,
+           partitionNumber: index + 1,
+           driveLetter: part.mountPoint.charAt(0).toUpperCase(),
+-          offset,
++          offset: offsets[index],
+           size: part.sizeBytes,
+           type: 'IFS',
+         });
+-        offset += part.sizeBytes;
+       });
+     });
+     return out;
+   }
+ 
++  supportedSize({ diskNumber, partitionNumber, driveLetter }: PartitionInfo): { min: number; max: number } {
++    const used = driveLetter === '' ? 0 : this.pc.getFileSystem().getUsedSpace(driveLetter);
++    return {
++      min: Math.max(1, Math.ceil(used / NTFS_CLUSTER_BYTES)) * NTFS_CLUSTER_BYTES,
++      max: this.disks()[diskNumber].roomFor(partitionNumber - 1),
++    };
++  }
++
++  resizePartition({ diskNumber, partitionNumber }: PartitionInfo, sizeBytes: number): void {
++    this.pc.resizePartition(diskNumber, partitionNumber - 1, sizeBytes);
++  }
++
++  mayManageDisks(): boolean {
++    return this.pc.getUserManager().isCurrentUserAdmin();
++  }
++
+   listVolumes(): VolumeInfo[] {
+     const fs = this.pc.getFileSystem();
+     return fs.localDriveLetters().map(letter => {
+@@ -3148,9 +3206,7 @@ class WindowsComputerAdapter implements IComputerProvider {
    private device(): JoinableDevice { return this.pc as unknown as JoinableDevice; }
  
    join(domainName: string, credential: { username: string; password: string }, server?: string, opts?: { ouPath?: string; newName?: string }): AdOpResult {
@@ -5871,7 +6532,7 @@ index d62273c8b..81066fc43 100644
      if (!dcAddress) {
        return { ok: false, message: `Computer '${this.pc.getHostname()}' failed to join domain '${domainName}': The specified domain either does not exist or could not be contacted.` };
      }
-@@ -3166,7 +3208,7 @@ class WindowsComputerAdapter implements IComputerProvider {
+@@ -3166,7 +3222,7 @@ class WindowsComputerAdapter implements IComputerProvider {
    }
  
    discoverDomainController(): { hostName: string } | null {
@@ -5880,7 +6541,7 @@ index d62273c8b..81066fc43 100644
      if (!membership) return null;
      const hostname = discoverDc(this.pc.getTcpStack(), membership.dcAddress, membership.dnsName)?.hostname ?? null;
      return hostname ? { hostName: `${hostname}.${membership.dnsName}` } : null;
-@@ -3177,7 +3219,7 @@ class WindowsComputerAdapter implements IComputerProvider {
+@@ -3177,7 +3233,7 @@ class WindowsComputerAdapter implements IComputerProvider {
    }
  
    installServiceAccount(identity: string): AdOpResult {
