@@ -3216,7 +3216,7 @@ export abstract class EndHost extends Equipment {
   public sendIpv6FrameNdpAware(outPortName: string, ipPkt: IPv6Packet, nextHopIP: IPv6Address): void {
     const port = this.getPort(outPortName);
     if (!port) return;
-    const cached = this.neighbour6(outPortName, nextHopIP);
+    const cached = this.tunnelsWithoutNeighbours.has(outPortName) ? this.neighbour6(outPortName, nextHopIP) : this.neighborCache.markUsed(nextHopIP.toString());
     if (cached) {
       this.sendFrame(outPortName, {
         srcMAC: port.getMAC(), dstMAC: cached.mac,
@@ -3233,7 +3233,14 @@ export abstract class EndHost extends Equipment {
       (hop) => this.inFlightNdpSolicitations.delete(hop));
     if (this.inFlightNdpSolicitations.has(key)) return;
     this.inFlightNdpSolicitations.add(key);
+    this.solicitUntilAnswered(outPort, nextHopIP, 1);
+  }
+
+  private solicitUntilAnswered(outPort: string, nextHopIP: IPv6Address, attempt: number): void {
+    if (!this.inFlightNdpSolicitations.has(nextHopIP.toString())) return;
     this.sendNeighborSolicitation(outPort, nextHopIP);
+    if (attempt >= NDP_MAX_MULTICAST_SOLICIT || !this.inFlightNdpSolicitations.has(nextHopIP.toString())) return;
+    this.getScheduler().setTimeout(() => { this.solicitUntilAnswered(outPort, nextHopIP, attempt + 1); }, this.neighborParameters(outPort).retransTimerMs);
   }
 
   /** Send queued packets now that NDP has resolved the neighbour. */
@@ -6874,25 +6881,7 @@ export abstract class EndHost extends Equipment {
     if (!route) return;
     if (this.firewallFilter6(route.port.getName(), replyPkt, 'out') !== 'accept') return;
 
-    const send = (mac: MACAddress): void => {
-      this.sendFrame(route.port.getName(), {
-        srcMAC: route.port.getMAC(),
-        dstMAC: mac,
-        etherType: ETHERTYPE_IPV6,
-        payload: replyPkt,
-      });
-    };
-
-    const cached = this.tunnelsWithoutNeighbours.has(route.port.getName()) ? this.neighbour6(route.port.getName(), route.nextHopIP) : this.neighborCache.markUsed(route.nextHopIP.toString());
-    if (cached) {
-      send(cached.mac);
-    } else {
-      // No neighbor entry — resolve it instead of silently dropping the
-      // reply (RFC 4861 §7.2.2: queue the packet pending resolution).
-      this.resolveNDP(route.port.getName(), route.nextHopIP)
-        .then(send)
-        .catch(() => { /* resolution failed: drop, as a real stack would */ });
-    }
+    this.sendIpv6FrameNdpAware(route.port.getName(), replyPkt, route.nextHopIP);
   }
 
   private handleICMPv6EchoReply(ipv6: IPv6Packet, icmpv6: ICMPv6Packet): void {
