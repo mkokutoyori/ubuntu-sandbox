@@ -3,6 +3,7 @@ import type { DnsInspectionSettings } from '../../../inspection/DnsInspection';
 import type { PortRange } from '../../../model/ServiceObject';
 import { embryonicAndComplete, type FlowTreatment, type InspectionCounters, type TreatedFlow } from '../../../session/FlowTreatment';
 import type { StreamInspection } from '../../../session/StreamInspection';
+import type { DeadDetectionTally } from '../../../session/DeadConnectionDetection';
 import type { FirewallSession } from '../../../session/SessionTable';
 import { portRangesOf, renderPortMatch, type PortMatch } from '../acl/AsaService';
 import { asaClock } from '../AsaClock';
@@ -25,6 +26,7 @@ const DEFAULT_TRAFFIC_CLASS = 'inspection_default';
 const DEFAULT_POLICY = 'global_policy';
 export const DEFAULT_DNS_MAP = 'preset_dns_map';
 const EMBRYONIC_SECONDS = 30;
+const STATELESS_IDLE_SECONDS = 120;
 
 export type AsaClassMatch =
   | { readonly kind: 'any' }
@@ -59,6 +61,7 @@ export interface AsaClassActions {
   timeouts: AsaConnectionTimeouts;
   bypassesTcpState: boolean;
   decrementsTtl: boolean;
+  readonly deadConnections: DeadDetectionTally;
   readonly flowExports: Map<AsaFlowSelection, string[]>;
   readonly counters: Map<string, InspectionCounters>;
   readonly tallies: Map<string, InspectTally>;
@@ -79,7 +82,7 @@ export interface PolicyAttachment { readonly nameif?: string; readonly policy: s
 const UNTUNED_DNS: DnsInspectionSettings = Object.freeze({ guard: true, enforcesProtocol: true, rewritesNat: true });
 
 function newActions(): AsaClassActions {
-  return { inspections: [], counts: new Map(), timeouts: {}, bypassesTcpState: false, decrementsTtl: false, flowExports: new Map(), counters: new Map(), tallies: new Map(), police: new Map(), buckets: new Map() };
+  return { inspections: [], counts: new Map(), timeouts: {}, bypassesTcpState: false, decrementsTtl: false, deadConnections: { client: 0, server: 0, expired: 0 }, flowExports: new Map(), counters: new Map(), tallies: new Map(), police: new Map(), buckets: new Map() };
 }
 
 function limitsConnections(actions: AsaClassActions): boolean {
@@ -238,11 +241,13 @@ export class AsaServicePolicies {
       inspections: new Map(inspected.map((each) => [each.inspection.name, each.counters])),
       streams: inspected.flatMap((each) => this.streamOf(each)),
       dns: dns === undefined ? undefined : this.dnsMaps.get(dns.map ?? '')?.settings ?? UNTUNED_DNS,
-      idleSec: timeouts.idle === undefined ? this.timeouts.idle(this.idleTimerOf(flow.protocol)) : timeouts.idle || Number.POSITIVE_INFINITY,
+      idleSec: timeouts.idle === undefined ? (bypass ? STATELESS_IDLE_SECONDS : this.timeouts.idle(this.idleTimerOf(flow.protocol))) : timeouts.idle || Number.POSITIVE_INFINITY,
       handshakeSec: (timeouts.embryonic ?? EMBRYONIC_SECONDS) || Number.POSITIVE_INFINITY,
       halfClosedSec: timeouts.halfClosed === undefined ? this.timeouts.idle('half-closed') : timeouts.halfClosed || Number.POSITIVE_INFINITY,
       lingerSec: this.timeouts.get('icmp-error'),
       resetsIdle: timeouts.resets === true,
+      deadDetection: connection === undefined || timeouts.deadDetection === undefined ? undefined
+        : { intervalSec: timeouts.deadDetection.interval, retries: timeouts.deadDetection.retries, tally: connection.deadConnections },
       admits: this.policeOf(flow),
       ignoresTcpState: bypass,
       decrementsTtl: connection?.decrementsTtl === true,
@@ -394,6 +399,7 @@ export class AsaServicePolicies {
       for (const counters of actions.counters.values()) { counters.packets = 0; counters.drops = 0; counters.resetDrops = 0; }
       for (const tally of actions.tallies.values()) tally.clear();
       for (const bucket of actions.buckets.values()) bucket.resetCounters();
+      Object.assign(actions.deadConnections, { client: 0, server: 0, expired: 0 });
     }
   }
 
@@ -483,8 +489,13 @@ export class AsaServicePolicies {
       const { embryonic, complete } = embryonicAndComplete(sessions, actions);
       rows.push(`      Set connection policy: ${counts}`, `        current embryonic conns ${embryonic}, current conns ${complete}, drop ${actions.counters.get('connection')?.drops ?? 0}`);
     }
-    const timeouts = renderConnectionTimeouts(actions.timeouts);
-    if (timeouts !== '') rows.push(`      Set connection timeout policy: ${timeouts}`);
+    const { deadDetection, ...idle } = actions.timeouts;
+    const timeouts = renderConnectionTimeouts(idle);
+    if (timeouts !== '' || deadDetection !== undefined) rows.push(`      Set connection timeout policy: ${timeouts}`.trimEnd());
+    if (deadDetection !== undefined) {
+      const { client, server, expired } = actions.deadConnections;
+      rows.push(`        DCD: enabled, retry-interval ${asaClock(deadDetection.interval)}, max-retries ${deadDetection.retries}`, `        DCD: client-probe ${client}, server-probe ${server}, conn-expiration ${expired}`);
+    }
     if (actions.bypassesTcpState) rows.push('      Set connection advanced-options: tcp-state-bypass');
     return rows;
   }

@@ -27,6 +27,7 @@ export function exportSessions(tables: readonly VdomSessions[], pickup: SessionP
     policyId: session.policyId,
     ...(session.translation === undefined ? {} : { replyKey: keyText(session.s2c), translation: session.translation }),
     ...(session.streamShift === undefined ? {} : { numbering: session.streamShift.numbering() }),
+    ...(session.nextSequence === undefined ? {} : { nextSequence: session.nextSequence }),
   })));
 }
 
@@ -61,8 +62,9 @@ export function importSessions(
   return installed;
 }
 
-function adoptNumbering(session: FirewallSession, { numbering }: HaSyncedSession): void {
+function adoptNumbering(session: FirewallSession, { numbering, nextSequence }: HaSyncedSession): void {
   if (numbering !== undefined) session.streamShift = new StreamShift(numbering);
+  if (nextSequence !== undefined) session.nextSequence = { ...nextSequence };
 }
 
 export function withdrawSessions(tables: readonly VdomSessions[], keys: readonly string[]): void {

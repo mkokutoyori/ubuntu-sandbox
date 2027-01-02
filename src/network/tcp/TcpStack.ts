@@ -265,18 +265,27 @@ export function resetSegmentFor(
   return seg;
 }
 
-export function resetSegmentAt(
-  sourcePort: number, destinationPort: number, sequence: number, localIp: string, remoteIp: string,
+function emptySegmentAt(
+  fields: Pick<TcpSegment, 'sourcePort' | 'destinationPort' | 'sequence' | 'acknowledgement' | 'window'>, raised: 'ack' | 'rst', localIp: string, remoteIp: string,
 ): TcpSegment {
-  const flags = noFlags();
-  flags.rst = true;
   const seg: TcpSegment = {
-    type: 'tcp', sourcePort, destinationPort, sequence: sequence >>> 0, acknowledgement: 0,
-    dataOffset: 5, flags, window: 0, checksum: 0, urgentPointer: 0,
-    options: [], payload: undefined,
+    type: 'tcp', ...fields, sequence: fields.sequence >>> 0, acknowledgement: fields.acknowledgement >>> 0,
+    dataOffset: 5, flags: { ...noFlags(), [raised]: true }, checksum: 0, urgentPointer: 0, options: [], payload: undefined,
   };
   seg.checksum = computeTcpChecksum(seg, localIp, remoteIp);
   return seg;
+}
+
+export function resetSegmentAt(
+  sourcePort: number, destinationPort: number, sequence: number, localIp: string, remoteIp: string,
+): TcpSegment {
+  return emptySegmentAt({ sourcePort, destinationPort, sequence, acknowledgement: 0, window: 0 }, 'rst', localIp, remoteIp);
+}
+
+export function keepAliveSegmentAt(
+  sourcePort: number, destinationPort: number, nextSequence: number, acknowledgement: number, localIp: string, remoteIp: string,
+): TcpSegment {
+  return emptySegmentAt({ sourcePort, destinationPort, sequence: nextSequence - 1, acknowledgement, window: TCP_DEFAULT_WINDOW }, 'ack', localIp, remoteIp);
 }
 
 export function closingDataSegment(

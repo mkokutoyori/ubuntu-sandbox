@@ -6,7 +6,8 @@ import type { FirewallSession } from '../../session/SessionTable';
 import { AsaConnections, connectionSocket, type AsaConnectionEnd } from './connections/AsaConnections';
 import type { InspectedEnd, InspectedEnds } from './mpf/inspection/InspectorContext';
 import type { FlowDirection } from '../../session/TcpStateMachine';
-import type { TreatedFlow } from '../../session/FlowTreatment';
+import type { DeadDetection } from '../../session/DeadConnectionDetection';
+import { flowOfSession, type TreatedFlow } from '../../session/FlowTreatment';
 import type { IScheduler } from '@/events/Scheduler';
 import { logFactsOf } from '../../logging/logFacts';
 import type { PacketContext } from '../../pipeline/PacketContext';
@@ -324,6 +325,10 @@ export class AsaFirewall extends Firewall {
   }
 
   protected override clientPeerTowards(packet: IPv4Packet): string | undefined { return this.sslClientAt(packet.destinationIP.toString())?.client.peer; }
+
+  protected override deadDetectionOf(session: FirewallSession): DeadDetection | undefined {
+    return this.failover().isActive() ? (session.treatment ?? this.policies.treat(flowOfSession(session))).deadDetection : undefined;
+  }
 
   protected override admitsIcmpError(): boolean { return this.state.icmp.admitsError(); }
 

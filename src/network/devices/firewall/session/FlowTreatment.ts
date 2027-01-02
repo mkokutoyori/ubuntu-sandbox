@@ -3,6 +3,7 @@ import type { TcpSegment } from '../../../tcp/types';
 import { dnsMessageFault, dnsMessageId, type DnsInspectionSettings } from '../inspection/DnsInspection';
 import type { FirewallSession, SessionTable } from './SessionTable';
 import { InspectedStream, type SegmentRuling, type StreamInspection } from './StreamInspection';
+import type { DeadDetection } from './DeadConnectionDetection';
 import { acknowledgedBySender } from './FlowProgress';
 import type { FlowDirection } from './TcpStateMachine';
 
@@ -17,6 +18,11 @@ export interface TreatedFlow {
   readonly icmpType?: number;
   readonly icmpCode?: number;
   readonly tos: number;
+}
+
+export function flowOfSession({ c2s, ingressInterface, egressInterface }: FirewallSession): TreatedFlow {
+  const { protocol, sourceIP, destIP, sourcePort, destPort } = c2s;
+  return { ingressInterface, egressInterface, protocol, tos: 0, sourceIP, destIP, sourcePort, destPort };
 }
 
 export interface FlowCounters { packets: number; drops: number }
@@ -44,6 +50,7 @@ export interface FlowTreatment {
   readonly resetsIdle: boolean;
   readonly ignoresTcpState: boolean;
   readonly decrementsTtl: boolean;
+  readonly deadDetection?: DeadDetection;
   readonly initialSequence?: (packet: IPv4Packet, segment: TcpSegment) => number;
   readonly limits?: ConnectionLimits;
   readonly admits?: (direction: FlowDirection, bytes: number) => boolean;

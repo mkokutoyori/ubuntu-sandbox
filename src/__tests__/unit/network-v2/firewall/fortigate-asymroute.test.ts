@@ -1,4 +1,4 @@
-import { type TcpSegment } from '@/network/tcp/types';
+import { noFlags, type TcpSegment } from '@/network/tcp/types';
 /*
  * Probe — config system settings asymroute / asymroute-icmp: accepted, and
  * DECIDING what happens to a packet that matches no session.
@@ -72,12 +72,12 @@ async function buildLab(policy: boolean): Promise<Lab> {
 }
 
 function tcpSegment(flags: Partial<TcpSegment['flags']>): IPv4Packet {
-  const segment = {
+  const segment: TcpSegment = {
     type: 'tcp', sourcePort: 40000, destinationPort: 80,
-    sequenceNumber: 1000, acknowledgementNumber: 5000,
-    flags: { syn: false, ack: false, fin: false, rst: false, psh: false, urg: false, ...flags },
-    windowSize: 65535, checksum: 0, payload: null,
-  } as unknown as TcpSegment;
+    sequence: 1000, acknowledgement: 5000, dataOffset: 5,
+    flags: { ...noFlags(), ...flags },
+    window: 65535, checksum: 0, urgentPointer: 0, options: [], payload: undefined,
+  };
   return ipv4(IP_PROTO_TCP, segment, 40);
 }
 

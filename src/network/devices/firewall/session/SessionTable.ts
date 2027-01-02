@@ -85,6 +85,7 @@ export interface FirewallSession {
   pendingExchanges?: Set<number>;
   dnsAdvertised?: AdvertisedDnsLengths;
   streamShift?: StreamShift;
+  probesSent?: Record<FlowDirection, number>;
   inspectedStream?: InspectedStream;
 }
 
@@ -112,6 +113,7 @@ export interface SessionTableDeps {
   onCreated?: (session: FirewallSession) => void;
   onClosed?: (session: FirewallSession, reason: SessionCloseReason) => void;
   onTraffic?: (session: FirewallSession, direction: FlowDirection, bytes: number) => void;
+  outlivesIdle?: (session: FirewallSession) => boolean;
 }
 
 export interface SessionLookup {
@@ -261,6 +263,12 @@ export class SessionTable {
     this.armExpiry(session.expiresAt);
   }
 
+  postpone(session: FirewallSession, seconds: number): void {
+    const at = this.now() + seconds * 1000;
+    session.expiresAt = session.endsAt === undefined ? at : Math.min(at, session.endsAt);
+    this.armExpiry(session.expiresAt);
+  }
+
   trackSequence(session: FirewallSession, direction: FlowDirection, next: number): void {
     session.nextSequence = { ...session.nextSequence, [direction]: next >>> 0 };
   }
@@ -301,10 +309,11 @@ export class SessionTable {
     const deadline = this.now();
     let purged = 0;
     for (const session of [...this.sessions.values()]) {
-      if (session.expiresAt <= deadline) {
-        this.close(session, retirementReason(session, deadline));
-        purged++;
-      }
+      if (session.expiresAt > deadline || !this.sessions.has(session.id)) continue;
+      const reason = retirementReason(session, deadline);
+      if (reason === 'timeout' && this.deps.outlivesIdle?.(session) === true) continue;
+      this.close(session, reason);
+      purged++;
     }
     return purged;
   }

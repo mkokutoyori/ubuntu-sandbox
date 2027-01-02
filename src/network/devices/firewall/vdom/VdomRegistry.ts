@@ -126,6 +126,7 @@ export interface VdomRegistryDeps {
   readonly sameSecurityInterAllowed: () => boolean;
   readonly onSessionClosed: (
     vdom: string, session: FirewallSession, reason: SessionCloseReason) => void;
+  readonly outlivesIdle?: (sessions: SessionTable, session: FirewallSession) => boolean;
   readonly onSessionTraffic: (session: FirewallSession, direction: FlowDirection, bytes: number) => void;
   readonly onPolicyHit: (rule: SecurityRule) => void;
   readonly onSessionCountChanged?: (count: number, created: boolean) => void;
@@ -276,6 +277,7 @@ export class VdomRegistry {
       now: deps.now,
       scheduler: deps.scheduler,
       onTraffic: deps.onSessionTraffic,
+      outlivesIdle: (session) => deps.outlivesIdle?.(sessions, session) === true,
       onCreated: () => deps.onSessionCountChanged?.(sessions.count(), true),
       onClosed: (session, reason) => {
         expectedFlows.forgetChildrenOf(session.id);

@@ -93,7 +93,7 @@ import { LinkMonitorTable, type LinkMonitorStatus } from './health/LinkMonitor';
 import { linkMonitorLogDraft } from './health/LinkMonitorEvent';
 import { dialTcp, parseDialAddress } from '../../tcp/dial';
 import { isDialFailure, TCP_BASE_HEADER_BYTES, type TcpSegment } from '../../tcp/types';
-import { closingDataSegment, resetSegmentAt, resetSegmentFor, segmentPayloadSize } from '../../tcp/TcpStack';
+import { closingDataSegment, keepAliveSegmentAt, resetSegmentAt, resetSegmentFor, segmentPayloadSize } from '../../tcp/TcpStack';
 import { PortNumber } from '../../core/ports/PortNumber';
 import {
   RealServerPool, type LdbMethod, type RealServer,
@@ -222,6 +222,7 @@ import type { CaptivePortalRedirect } from './auth/CaptivePortalRedirect';
 import { SslDeepInspection } from './inspection/SslDeepInspection';
 import { getPacketDstPort } from '@/network/nat/rewrite';
 import { HandshakeProxy } from './inspection/HandshakeProxy';
+import { DeadConnectionDetection, type DeadDetection, type DeadDetectionEvent } from './session/DeadConnectionDetection';
 import type { FlowTreatmentReader } from './session/FlowTreatment';
 import { ClearHttpProxy } from './inspection/ClearHttpProxy';
 import { FACTORY_DEVICE_CERT } from './vpn/FactoryCertificates';
@@ -333,6 +334,7 @@ export interface TrafficLogger {
   onDosAnomaly?(finding: DosFinding, iface: string, traffic: DosTraffic): void;
   onLocalTraffic?(facts: LocalTrafficFacts): void;
   onInspected?(context: PacketContext, verdict: UtmVerdict): void;
+  onDeadDetection?(session: FirewallSession, event: DeadDetectionEvent): void;
 }
 
 const REPLACED_VERDICTS: ReadonlySet<UtmVerdict['kind']> = new Set([
@@ -787,8 +789,10 @@ export class Firewall extends Equipment {
       sameSecurityInterAllowed: () => this.sameSecurityInter,
       onSessionTraffic: (session, direction, bytes) => this.sessionCarried(session, direction, bytes),
       onPolicyHit: (rule) => this.policyMatched(rule),
+      outlivesIdle: (sessions, session) => this.deadConnections.outlivesIdle(sessions, session),
       onSessionClosed: (vdom, session, reason) => {
         this.streams.forget(session.c2s);
+        this.deadConnections.forget(session);
         const translatedLeg = session.crossFamily?.leg === 2;
         closeCrossFamily(this.getVdom(vdom).sessions, session);
         if (translatedLeg) return;
@@ -4631,6 +4635,7 @@ export class Firewall extends Equipment {
     if (this.carriesRoutedMulticast(packet)) { this.forwardMulticast(portName, packet); return; }
 
     if (this.discardsDuplicate(portName, packet)) return;
+    if (this.deadConnections.takesAnswer(vdom.sessions, packet)) return;
     if (this.deepInspection.owns(packet)) {
       this.proxiedSessions.account(packet);
       this.deepInspection.resume(portName, packet);
@@ -4779,11 +4784,34 @@ export class Firewall extends Equipment {
     if (rule?.timeoutSendRst === true || session.treatment?.resetsIdle === true) this.resetBothEnds(vdomName, session);
   }
 
+  private readonly deadConnections = new DeadConnectionDetection({
+    settingsOf: (session) => this.deadDetectionOf(session),
+    probe: (session, toward) => { this.probeEnd(session, toward); },
+    notify: (session, event) => { this.trafficLogger?.onDeadDetection?.(session, event); },
+  });
+
+  protected deadDetectionOf(session: FirewallSession): DeadDetection | undefined { return session.treatment?.deadDetection; }
+
+  private probeEnd(session: FirewallSession, toward: FlowDirection): void {
+    const { sourceIP, sourcePort, destIP, destPort } = toward === 'c2s' ? session.c2s : session.s2c;
+    const next = this.sequencesSeen(session)[toward === 'c2s' ? 's2c' : 'c2s'];
+    const acknowledged = session.nextSequence?.[toward];
+    if (acknowledged === undefined || next === undefined) return;
+    this.sendSegmentToward(this.vdoms.vdomOfInterface(session.ingressInterface), destIP, sourceIP,
+      keepAliveSegmentAt(destPort, sourcePort, next, acknowledged, destIP, sourceIP));
+  }
+
+  private sequencesSeen({ nextSequence, streamShift }: FirewallSession): { readonly c2s?: number; readonly s2c?: number } {
+    const seen = (direction: FlowDirection): number | undefined => {
+      const own = nextSequence?.[direction];
+      return own === undefined ? undefined : streamShift?.shifted(direction, own) ?? own;
+    };
+    return { c2s: seen('c2s'), s2c: seen('s2c') };
+  }
+
   private resetBothEnds(vdomName: string, session: FirewallSession): void {
     if (session.c2s.protocol !== IP_PROTO_TCP || session.nextSequence === undefined) return;
-    const { c2s, s2c } = session.nextSequence;
-    const towardServer = c2s === undefined ? undefined : session.streamShift?.shifted('c2s', c2s) ?? c2s;
-    const towardClient = s2c === undefined ? undefined : session.streamShift?.shifted('s2c', s2c) ?? s2c;
+    const { c2s: towardServer, s2c: towardClient } = this.sequencesSeen(session);
     if (towardServer !== undefined) {
       this.sendSessionReset(vdomName, session.s2c.destIP, session.s2c.destPort,
         session.s2c.sourceIP, session.s2c.sourcePort, towardServer);

@@ -1,6 +1,7 @@
 import type { PacketContext } from '../../../pipeline/PacketContext';
 import { IPAddress, type IPv4Packet, IP_PROTO_ICMP, IP_PROTO_ICMPV6, IP_PROTO_TCP, IP_PROTO_UDP } from '../../../../../core/types';
 import type { TranslationSlot } from '../../../nat/TranslationSlots';
+import type { DeadDetectionEvent } from '../../../session/DeadConnectionDetection';
 import type { FirewallSession, SessionCloseReason } from '../../../session/SessionTable';
 import type { TrafficLogger } from '../../../Firewall';
 import { asaClock } from '../AsaClock';
@@ -65,6 +66,16 @@ export class AsaTrafficLog implements TrafficLogger {
       `tcp flow from ${connectionSocket(connection.initiator)} to ${connectionSocket(connection.responder)} terminated by inspection engine, reason - ${reason === 'appliance-reset' ? 'inspector reset unconditionally' : 'inspector disconnected, dropped packet'}.`);
     this.fw.logNumbered(messages.torn,
       `Teardown ${xlateProtocolName(protocol)} connection ${session.id} for ${connectionSocket(outer)} to ${connectionSocket(inner)} duration ${asaClock(upMs / 1000)} bytes ${bytes}${why}`);
+  }
+
+  onDeadDetection(session: FirewallSession, event: DeadDetectionEvent): void {
+    const connection = this.connections.of(session);
+    const { initiator, responder, upMs, bytes } = connection;
+    const ends = `TCP connection ${session.id} from ${connectionSocket(initiator)} ${mapped(initiator)} to ${connectionSocket(responder)} ${mapped(responder)}`;
+    const volume = `duration ${asaClock(upMs / 1000)} data ${bytes}`;
+    if (event.kind === 'probed') this.fw.logNumbered('419004', `${ends} is probed by DCD`);
+    else if (event.kind === 'kept') this.fw.logNumbered('419005', `${ends} ${volume}, is kept open by DCD as valid connection`);
+    else this.fw.logNumbered('419006', `Teardown ${ends} ${volume}, DCD probe was not responded from ${event.silent === 'c2s' ? `client interface ${initiator.nameif}` : `server interface ${responder.nameif}`}`);
   }
 
   onDenied({ packet, ingressPort, egressPort, verdict }: PacketContext): void {
