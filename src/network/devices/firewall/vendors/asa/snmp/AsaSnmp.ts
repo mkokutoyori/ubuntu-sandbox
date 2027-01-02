@@ -4,9 +4,15 @@ import { PortNumber } from '../../../../../core/ports/PortNumber';
 import type { UsmSecurityLevel } from '../../../../../snmp/v3/SnmpV3Message';
 import type { UsmLocalizedKeys } from '../../../../../snmp/v3/UsmKeys';
 import { parseDialAddress, type DialAddress } from '../../../../../tcp/dial';
+import type { SnmpNotification } from '../../../../../snmp/SnmpNotification';
 import { SNMP_SYSINFO_DEFAULTS, type SnmpCommunitySettings, type SnmpManagerHost, type SnmpStations, type SnmpTrapChannel, type SnmpUserSettings } from '../../../mgmt/FirewallSnmp';
 import type { AsaFirewall } from '../AsaFirewall';
-import { AUTHENTICATION_FAILURE, COLD_START, ikeTunnelNotification, syslogNotification, type IkeTunnelFact } from './AsaSnmpObjects';
+import {
+  AUTHENTICATION_FAILURE, COLD_START, configurationManaged, failoverStateChanged, natPacketDiscarded, runningConfigurationChanged, syslogNotification, tooManySessions, WARM_START,
+  type FailoverRole, type TerminalKind,
+} from './AsaSnmpNotifications';
+import { AsaSnmpThresholds, THRESHOLD_TRAPS } from './AsaSnmpThresholds';
+import { AsaSnmpTunnels } from './AsaSnmpTunnels';
 import { AsaSnmpStations, type AsaSnmpEntry } from './AsaSnmpStations';
 
 const ENGINE_PREFIX = hexToBytes('80000009fe');
@@ -33,6 +39,7 @@ interface UserBinding {
 }
 
 const NO_STATION: SnmpStations = { destinations: [], covers: () => false };
+const NAT_REPORT_INTERVAL_MS = 5 * 60_000;
 const LEVELS: Readonly<Record<AsaSnmpGroup['level'], UsmSecurityLevel>> = { noauth: 'no-auth-no-priv', auth: 'auth-no-priv', priv: 'auth-priv' };
 
 export class AsaSnmp {
@@ -52,6 +59,26 @@ export class AsaSnmp {
   private applied: string[] = [];
   private appliedUsers: string[] = [];
   private messages = 0;
+  sessionThreshold?: number;
+  private sessionsExceeded = false;
+  private configurations = 0;
+  private natReportedAt?: number;
+  private role?: FailoverRole;
+  private serving = false;
+  private everServed = false;
+  private booting = false;
+  readonly thresholds = new AsaSnmpThresholds({
+    now: () => this.fw.now(), every: (milliseconds, run) => this.fw.every(milliseconds, run), cpuPercent: () => this.fw.getSystemLoad().cpuUsagePercent(), memory: () => this.fw.getSystemLoad().memory(),
+    links: () => this.fw.getPorts().filter((port) => this.fw.isPhysicalPort(port.getName()) && port.getIsUp()).flatMap((port) => {
+      const index = this.fw.getSnmp().getAgent().interfaceIndexOf(port.getName());
+      return index === null ? [] : [{ port: port.getName(), index, megabits: port.getNegotiatedSpeed(), carried: port.getCounters() }];
+    }),
+    raise: (trap, notification) => { this.announce(trap, notification); },
+  });
+  private readonly tunnels = new AsaSnmpTunnels({
+    now: () => this.fw.now(), localAddressToward: (peer) => this.fw.localAddressToward(peer) ?? '0.0.0.0', raise: (trap, notification) => { this.announce(trap, notification); },
+    selectorsOf: (peer, spiInbound) => JSON.stringify(this.fw.getIpsecEngine().ipsecSecurityAssociations(peer).find(({ sa }) => sa.spiIn === spiInbound)?.sa.trafficSelectors),
+  });
   private readonly pollers = new Map<string, { readonly nameif: string; readonly address: DialAddress }>();
 
   constructor(private readonly fw: AsaFirewall) {}
@@ -78,6 +105,10 @@ export class AsaSnmp {
       this.counted.unknownCommunity++;
       if (this.basicTraps.has('authentication')) this.send(AUTHENTICATION_FAILURE);
     });
+    bus.subscribe('ipsec.ike.sa-installed', (event) => { if (mine(event)) this.tunnels.exchangeInstalled(event.payload); });
+    bus.subscribe('ipsec.ike.sa-deleted', (event) => { if (mine(event)) this.tunnels.exchangeDeleted(event.payload.peerIp, event.payload.reason); });
+    bus.subscribe('ipsec.sa.installed', (event) => { if (mine(event)) this.tunnels.protectionInstalled(event.payload); });
+    bus.subscribe('ipsec.sa.deleted', (event) => { if (mine(event)) this.tunnels.protectionDeleted(event.payload.spiInbound); });
   }
 
   engineId(): Uint8Array {
@@ -122,18 +153,73 @@ export class AsaSnmp {
 
   private nameifOf(iface: string): string | undefined { return this.fw.getZoneTable().zoneOf(iface); }
 
-  private send(notification: Parameters<ReturnType<AsaFirewall['getSnmp']>['send']>[0]): void {
+  private send(notification: SnmpNotification): void {
     if (this.stations.all().some((entry) => entry.only !== 'poll')) this.fw.getSnmp().send(notification);
   }
 
-  started(): void { if (this.basicTraps.has('coldstart')) this.send(COLD_START); }
+  private announce(trap: string, notification: SnmpNotification): void { if (this.otherTraps.has(trap)) this.send(notification); }
+
+  boots(): void { this.booting = true; }
+
+  started(): void {
+    this.booting = false;
+    this.serving = this.isServing();
+    this.everServed = true;
+    this.watchThresholds();
+    if (this.basicTraps.has('coldstart')) this.send(COLD_START);
+  }
+
+  stopped(): void { this.thresholds.watch(false); }
+
+  forgetTunnels(): void { this.tunnels.forget(); }
+
+  private isServing(): boolean { return this.enabled && this.stations.all().length > 0; }
+
+  watchThresholds(): void { this.thresholds.watch(this.isServing() && THRESHOLD_TRAPS.some((trap) => this.otherTraps.has(trap))); }
+
+  private settle(): void {
+    if (this.booting) return;
+    this.watchThresholds();
+    const starts = this.isServing() && !this.serving;
+    this.serving = this.isServing();
+    if (!starts) return;
+    const again = this.everServed;
+    this.everServed = true;
+    if (this.basicTraps.has(again ? 'warmstart' : 'coldstart')) this.send(again ? WARM_START : COLD_START);
+  }
+
+  configurationLeft(terminal: TerminalKind, changedAtMs: number | undefined): void {
+    this.configurations++;
+    this.announce('config', configurationManaged(this.configurations));
+    if (changedAtMs !== undefined) this.announce('config', runningConfigurationChanged(this.configurations, Math.floor(changedAtMs / 10), terminal));
+  }
+
+  failoverChanged(role: FailoverRole): void {
+    if (role === this.role) return;
+    this.role = role;
+    this.announce('failover-state', failoverStateChanged(role));
+  }
+
+  translationExhausted(mappedPort: string | undefined): void {
+    const index = mappedPort === undefined ? null : this.fw.getSnmp().getAgent().interfaceIndexOf(mappedPort);
+    if (index === null || !this.otherTraps.has('nat packet-discard')) return;
+    if (this.natReportedAt !== undefined && this.fw.now() - this.natReportedAt < NAT_REPORT_INTERVAL_MS) return;
+    this.natReportedAt = this.fw.now();
+    this.announce('nat packet-discard', natPacketDiscarded(index));
+  }
+
+  sessionsChanged(): void {
+    const users = this.fw.remoteUsers();
+    const exceeded = this.sessionThreshold !== undefined && users.length > this.sessionThreshold;
+    const crossed = exceeded && !this.sessionsExceeded;
+    this.sessionsExceeded = exceeded;
+    if (crossed) this.announce('remote-access session-threshold-exceeded', tooManySessions(users.length, new Set(users).size, this.sessionThreshold!));
+  }
 
   messageLogged(level: number, id: string, text: string): void {
     if (!this.otherTraps.has('syslog')) return;
     this.send(syslogNotification({ index: ++this.messages, level, id, text, uptimeTicks: Math.floor(this.fw.getUptimeMs() / 10) }));
   }
-
-  tunnelChanged(fact: IkeTunnelFact): void { if (this.otherTraps.has(`ipsec ${fact.up ? 'start' : 'stop'}`)) this.send(ikeTunnelNotification(fact)); }
 
   apply(): void {
     const engine = this.fw.getSnmp();
@@ -152,6 +238,7 @@ export class AsaSnmp {
     for (const community of communities) engine.applyCommunity(community);
     for (const user of users) engine.applyUser(user);
     this.fw.refreshSnmpAccess(new Set(this.stations.all().map(({ nameif }) => nameif)));
+    this.settle();
   }
 
   private channel(enabled: boolean, port: number): SnmpTrapChannel {
@@ -211,6 +298,7 @@ export class AsaSnmp {
     this.users.clear();
     this.otherTraps.clear();
     for (const trap of SNMP_BASIC_TRAPS) this.basicTraps.add(trap);
+    this.thresholds.reset();
     this.apply();
   }
 }

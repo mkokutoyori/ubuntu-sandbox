@@ -162,6 +162,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...administration.late,
       ...this.aaa.accountingLines(),
       ...this.snmp.lines(),
+      ...this.snmp.sessionThresholdLines(),
       ...fw.guards().serviceLines(),
       ...fw.guards().sysoptLines(),
       ...vpn.sysoptLines(),
@@ -364,6 +365,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.siteToSite.clearAll();
     this.webvpn().clear();
     this.fw.servicePolicies().restoreDefaults();
+    this.snmp.sessionThreshold(undefined);
     for (const section of ['command-alias', 'quota', 'access-group', 'access-list', 'nat', 'route', 'snmp-server', 'object-group', 'object', 'time-range']) {
       if (NAMED_SECTIONS.includes(section)) this.access.clearConfiguration(section, undefined);
       else this.clearSection(section);

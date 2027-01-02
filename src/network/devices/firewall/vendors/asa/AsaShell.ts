@@ -43,6 +43,7 @@ import { AsaKeyChainCommands } from './commands/AsaKeyChainCommands';
 import { AsaRouteMapCommands } from './commands/AsaRouteMapCommands';
 import { AsaReachabilityCommands } from './commands/AsaReachabilityCommands';
 import { AsaSnmpCommands } from './commands/AsaSnmpCommands';
+import type { TerminalKind } from './snmp/AsaSnmpNotifications';
 import { AsaTimeCommands } from './commands/AsaTimeCommands';
 import { AsaLoggingCommands } from './commands/AsaLoggingCommands';
 import { AsaVpnCommands } from './commands/AsaVpnCommands';
@@ -176,6 +177,8 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   private readonly enteredBy = new Map<AsaMode, string>();
   private currentLine = '';
   private silent = false;
+  private terminal: TerminalKind = 'console';
+  private reconfiguredAtMs?: number;
 
   constructor(private readonly fw: AsaFirewall) {
     this.state = fw.runningState();
@@ -281,7 +284,10 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     this.session.enable();
   }
 
-  openAs(user: string): void { this.session.openAs(user); }
+  openAs(user: string): void {
+    this.terminal = 'virtual';
+    this.session.openAs(user);
+  }
 
   openAtConfiguration(): void {
     this.attended = false;
@@ -434,9 +440,13 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     this.currentLine = line;
     const user = this.session.username;
     this.configuresHere = !this.silent && this.mode.startsWith('config') && changes;
+    const configuring = this.mode.startsWith('config');
     const output = run();
     if (changes) this.settleNames();
-    if (!this.silent && !failover.isReceiving() && !this.fw.isReplaying() && !REFUSED.test(output)) this.recordCommand(user, line);
+    if (!this.silent && !failover.isReceiving() && !this.fw.isReplaying()) {
+      if (!REFUSED.test(output)) this.recordCommand(user, line);
+      if (configuring && !this.mode.startsWith('config')) this.leaveConfiguration();
+    }
     if (!configures || REFUSED.test(output)) return output;
     if (announces) failover.replicateCommand(context, line);
     else if (!failover.isActive() && !failover.isReceiving() && !this.fw.isReplaying() && !OWN_COMMAND.test(line)) return [ASA_STANDBY_WARNING, output].filter(Boolean).join('\n');
@@ -455,9 +465,17 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     if (head.kind === 'unique' && head.keyword === 'show') this.fw.logNumbered('111009', `User '${user}' executed cmd: ${shown}`);
     else {
       this.fw.logNumbered('111008', `User '${user}' executed the '${shown}' command.`);
-      if (this.configuresHere) this.fw.noteConfigured(user);
+      if (this.configuresHere) {
+        this.fw.noteConfigured(user);
+        this.reconfiguredAtMs = this.fw.getUptimeMs();
+      }
       if (this.attended) this.fw.administrators().commandTyped(user, shown, this.requirementOf(line, (form, command) => this.session.requiredLevel(form, command)));
     }
+  }
+
+  private leaveConfiguration(): void {
+    this.fw.snmpSettings().configurationLeft(this.terminal, this.reconfiguredAtMs);
+    this.reconfiguredAtMs = undefined;
   }
 
   private shownLine(line: string): string { return TYPED_SECRETS.reduce((text, secret) => text.replace(secret, '$1 *****'), line); }

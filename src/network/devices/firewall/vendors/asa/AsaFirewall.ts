@@ -120,7 +120,6 @@ const asaVirtualSerial = (name: string): string => `9A${serialNumberOf(name).sli
 
 const SSL_CLIENT_ROUTES = 'vpn-ssl';
 const PORT_UNREACHABLE = 3;
-const IKE_LIFETIME_SEC = 86400;
 const DEFAULT_MESSAGE_LEVEL = 6;
 const BY_ACCESS_RULES: ReadonlySet<string> = new Set(['policy-deny', 'implicit-deny', 'security-level']);
 const RESET_REASONS: ReadonlySet<string> = new Set([...BY_ACCESS_RULES, 'no-session-non-syn', 'tcp-state-violation']);
@@ -231,6 +230,7 @@ export class AsaFirewall extends Firewall {
     nextIndex: () => this.tunnelSessions.nextIndex(), networksOf: (list) => this.vpn.splitNetworks(list), ipv6NetworksOf: (list) => this.vpn.ipv6SplitNetworks(list),
     opened: (session) => {
       this.tunnelSessions.noteSsl(this.headend.sessions().length);
+      this.snmpServer.sessionsChanged();
       const who = this.sslSubject(session);
       this.logNumbered('113039', `${who} AnyConnect parent session started.`);
       this.logNumbered('716001', `${who} WebVPN session started.`);
@@ -249,6 +249,7 @@ export class AsaFirewall extends Firewall {
     }),
     browserOpened: (session) => {
       this.tunnelSessions.noteClientless(this.headend.clientless().length);
+      this.snmpServer.sessionsChanged();
       this.logNumbered('716001', `${this.sslSubject(session)} WebVPN session started.`);
       this.logNumbered('716038', `${this.sslSubject(session)} Authentication: successful, Session Type: WebVPN.`);
     },
@@ -264,6 +265,7 @@ export class AsaFirewall extends Firewall {
     datagramsRefused: (session) => { this.logNumbered('722043', `${this.sslSubject(session)} DTLS disabled: unable to negotiate cipher`); },
     disconnected: (session) => { this.logNumbered('722023', `${this.sslSubject(session)} TCP SVC connection terminated without compression`); },
     closed: (session, reason) => {
+      this.snmpServer.sessionsChanged();
       const { client, publicAddress, bytesSent, bytesReceived, startedMs } = session;
       this.logNumbered('716002', `${this.sslSubject(session)} WebVPN session terminated: ${reason}.`);
       this.logNumbered('113019', `Group = ${client.group}, Username = ${client.user}, IP = ${publicAddress}, Session disconnected. Session Type: SSL, Duration: ${sessionDuration(this.now() - startedMs)}, Bytes xmt: ${bytesSent}, Bytes rcv: ${bytesReceived}, Reason: ${reason}`);
@@ -362,17 +364,18 @@ export class AsaFirewall extends Firewall {
     this.getBus().subscribe('ipsec.ike.sa-installed', (event) => {
       if (!mine(event)) return;
       this.tunnelSessions.opened(event.payload.peerIp, event.payload.version);
-      this.reportTunnel(event.payload.peerIp, true);
+      this.snmpServer.sessionsChanged();
     });
     this.getBus().subscribe('ipsec.ike.sa-deleted', (event) => {
       if (!mine(event)) return;
-      this.reportTunnel(event.payload.peerIp, false);
       this.tunnelSessions.closed(event.payload.peerIp, event.payload.reason);
       if (event.payload.reason !== 'replaced') this.vpn.remoteAccess.release(event.payload.peerIp);
+      this.snmpServer.sessionsChanged();
     });
     this.getBus().subscribe('ipsec.sa.installed', (event) => {
       if (!mine(event)) return;
       this.tunnelSessions.protects(event.payload.peerIp);
+      this.snmpServer.sessionsChanged();
       this.vpn.followSecurityAssociations();
     });
     this.debugTracer.watch();
@@ -580,7 +583,7 @@ export class AsaFirewall extends Firewall {
       this.getIpsecEngine().standBy();
       this.headend.standBy();
       this.tunnelSessions.forget();
-      this.tunnelsReported.clear();
+      this.snmpServer.forgetTunnels();
     }
     this.vpn.followSecurityAssociations();
     this.dhcpConfiguration.apply();
@@ -664,6 +667,11 @@ export class AsaFirewall extends Firewall {
   siteToSite(): AsaVpn { return this.vpn; }
 
   vpnSessions(): AsaVpnSessions { return this.tunnelSessions; }
+
+  remoteUsers(): readonly string[] {
+    const overIpsec = this.tunnelSessions.all().flatMap(({ client }) => (client === undefined ? [] : [client.user]));
+    return [...overIpsec, ...[...this.headend.sessions(), ...this.headend.clientless()].map(({ client }) => client.user)];
+  }
 
   private resolvedPeer(name: string, retry: () => void): string | null {
     const address = this.state.names.get(name) ?? this.resolvedAddressOf(name);
@@ -773,6 +781,7 @@ export class AsaFirewall extends Firewall {
     const reason = this.drops.count(context);
     const spoofed = context.originalPacket;
     if (context.verdict?.reason === 'reverse-path-failed' && spoofed.type === 'ipv4') this.reversePathFailed(context.ingressPort, asaProtocolName(spoofed.protocol), spoofed.sourceIP.toString(), spoofed.destinationIP.toString());
+    if (context.verdict?.reason === 'nat-port-exhausted') this.snmpServer.translationExhausted(context.egressPort);
     this.threats().refused(context, reason?.code);
     if (reason !== undefined && frame !== undefined) this.packetCaptures.dropped(context.ingressPort, frame, reason);
   }
@@ -1126,11 +1135,13 @@ export class AsaFirewall extends Firewall {
     for (const name of this.interfaceNames()) this.setInterfaceUp(name, true);
     this.yieldDefaultPolicies(text);
     this.failover().hold();
+    this.snmpServer.boots();
     try {
       return await super.replayConfig(text);
     } finally {
       this.replayShell = undefined;
       this.failover().release();
+      this.snmpServer.started();
     }
   }
 
@@ -1161,6 +1172,7 @@ export class AsaFirewall extends Firewall {
     if (!booting) return;
     this.failover().hold();
     this.failover().settings.reset();
+    this.snmpServer.boots();
     this.restoreStartup();
     this.failover().release();
     this.snmpServer.started();
@@ -1168,6 +1180,7 @@ export class AsaFirewall extends Firewall {
 
   override powerOff(): void {
     this.stopPerformance?.();
+    this.snmpServer.stopped();
     this.measures = undefined;
     this.logins.clear();
     super.powerOff();
@@ -1308,17 +1321,6 @@ export class AsaFirewall extends Firewall {
     return true;
   }
 
-  private readonly tunnelsReported = new Map<string, { readonly index: number; readonly sinceMs: number }>();
-
-  private reportTunnel(remote: string, up: boolean): void {
-    const known = this.tunnelsReported.get(remote);
-    if (!up && known === undefined) return;
-    const session = known ?? { index: this.tunnelsReported.size + 1, sinceMs: this.now() };
-    if (up) this.tunnelsReported.set(remote, session);
-    else this.tunnelsReported.delete(remote);
-    this.snmpServer.tunnelChanged({ up, index: session.index, local: this.localAddressToward(remote) ?? '0.0.0.0', remote, seconds: up ? IKE_LIFETIME_SEC : Math.floor((this.now() - session.sinceMs) / 1000) });
-  }
-
   private readonly snmpServer = new AsaSnmp(this);
 
   snmpSettings(): AsaSnmp { return this.snmpServer; }
@@ -1327,7 +1329,7 @@ export class AsaFirewall extends Firewall {
     return asaSnmpIdentity({
       engineId: () => this.snmpServer.engineId(), cpuPercent: () => this.getSystemLoad().cpuUsagePercent(), memory: () => this.getSystemLoad().memory(),
       connections: () => ({ now: this.getSessionTable().view().all().length, most: this.getSessionTable().mostUsed }),
-      sendsLinkTrap: (up) => this.snmpServer.basicTraps.has(up ? 'linkup' : 'linkdown'),
+      sends: (trap) => this.snmpServer.basicTraps.has(trap) || this.snmpServer.otherTraps.has(trap),
     });
   }
 

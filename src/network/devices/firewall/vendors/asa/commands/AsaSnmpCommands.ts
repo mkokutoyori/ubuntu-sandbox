@@ -6,6 +6,7 @@ import { parseDialAddress } from '@/network/tcp/dial';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INVALID_INPUT } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';
+import { CPU_TRAP, DEFAULT_CPU_THRESHOLD, DEFAULT_INTERFACE_PERCENT } from '../snmp/AsaSnmpThresholds';
 import { DEFAULT_COMMUNITY, SNMP_BASIC_TRAPS, TRAP_PORT, type AsaSnmpUser } from '../snmp/AsaSnmp';
 import type { AsaSnmpEntry, AsaSnmpTerms, AsaSnmpVersion } from '../snmp/AsaSnmpStations';
 
@@ -15,6 +16,11 @@ const LONGEST_NAME = 32;
 const LONGEST_LIST_NAME = 33;
 const SHORTEST_USER_LIST = 2;
 const POLL_PORT = 161;
+const LEAST_CPU_PERCENT = 10;
+const MOST_CPU_PERCENT = 94;
+const MOST_CPU_MINUTES = 60;
+const LEAST_INTERFACE_PERCENT = 30;
+const MOST_INTERFACE_PERCENT = 99;
 const AUTHENTICATION: ReadonlyMap<string, UsmAuthProtocol> = new Map([['sha', 'sha1'], ['sha224', 'sha224'], ['sha256', 'sha256'], ['sha384', 'sha384']]);
 const PRIVACY: ReadonlyMap<string, UsmPrivProtocol> = new Map([['3des', '3des'], ['aes 128', 'aes128'], ['aes 192', 'aes192-cisco'], ['aes 256', 'aes256-cisco']]);
 const GROUPED_TRAPS: Readonly<Record<string, readonly string[]>> = Object.freeze({
@@ -25,7 +31,7 @@ const GROUPED_TRAPS: Readonly<Record<string, readonly string[]>> = Object.freeze
   ],
 });
 const PLAIN_TRAPS = ['syslog', 'config', 'connection-limit-reached', 'link-threshold', 'memory-threshold', 'cluster-state', 'failover-state', 'peer-flap'];
-const CPU_TRAP = 'cpu threshold rising';
+const percentage = (least: number, most: number) => (word: string): number | undefined => (/^\d{1,2}%?$/.test(word) && parseInt(word, 10) >= least && parseInt(word, 10) <= most ? parseInt(word, 10) : undefined);
 
 const community = (word: string): string | undefined => (word.length <= LONGEST_COMMUNITY ? word : undefined);
 const portTyped = (word: string): number | undefined => (/^\d{1,5}$/.test(word) && Number(word) >= 1 && Number(word) <= 65535 ? Number(word) : undefined);
@@ -207,6 +213,35 @@ export class AsaSnmpCommands implements AsaSnmpHostCommands {
       else words.refuse();
     }
     words.finish();
+    this.snmp.watchThresholds();
+    return '';
+  }
+
+  cpuThreshold(text: string | undefined, present: boolean): string {
+    const words = WordCursor.of(text);
+    if (!present && words.done()) { this.snmp.thresholds.cpu = DEFAULT_CPU_THRESHOLD; return ''; }
+    const percent = words.require(percentage(LEAST_CPU_PERCENT, MOST_CPU_PERCENT));
+    const minutes = words.require((word) => (/^\d{1,2}$/.test(word) && Number(word) >= 1 && Number(word) <= MOST_CPU_MINUTES ? Number(word) : undefined));
+    words.finish();
+    const { cpu } = this.snmp.thresholds;
+    if (!present && (cpu.percent !== percent || cpu.minutes !== minutes)) return ASA_INVALID_INPUT;
+    this.snmp.thresholds.cpu = present ? { percent, minutes } : DEFAULT_CPU_THRESHOLD;
+    return '';
+  }
+
+  interfaceThreshold(text: string | undefined, present: boolean): string {
+    const words = WordCursor.of(text);
+    if (!present && words.done()) { this.snmp.thresholds.interfacePercent = DEFAULT_INTERFACE_PERCENT; return ''; }
+    const percent = words.require(percentage(LEAST_INTERFACE_PERCENT, MOST_INTERFACE_PERCENT));
+    words.finish();
+    if (!present && this.snmp.thresholds.interfacePercent !== percent) return ASA_INVALID_INPUT;
+    this.snmp.thresholds.interfacePercent = present ? percent : DEFAULT_INTERFACE_PERCENT;
+    return '';
+  }
+
+  sessionThreshold(sessions: string | undefined): string {
+    this.snmp.sessionThreshold = sessions === undefined ? undefined : Number(sessions);
+    this.snmp.sessionsChanged();
     return '';
   }
 
@@ -250,7 +285,20 @@ export class AsaSnmpCommands implements AsaSnmpHostCommands {
       ...(muted.length > 0 ? [`no snmp-server enable traps snmp ${muted.join(' ')}`] : []),
       ...PLAIN_TRAPS.filter((name) => snmp.otherTraps.has(name)).map((name) => `snmp-server enable traps ${name}`),
       ...grouped.map((words) => `snmp-server enable traps ${words}`), ...(snmp.otherTraps.has(CPU_TRAP) ? [`snmp-server enable traps ${CPU_TRAP}`] : []),
-      ...(snmp.listenPort === POLL_PORT ? [] : [`snmp-server listen-port ${snmp.listenPort}`]),
+      ...(snmp.listenPort === POLL_PORT ? [] : [`snmp-server listen-port ${snmp.listenPort}`]), ...this.thresholdLines(),
+    ];
+  }
+
+  sessionThresholdLines(): string[] {
+    const { sessionThreshold } = this.snmp;
+    return sessionThreshold === undefined ? [] : [`remote-access threshold session-threshold-exceeded ${sessionThreshold}`];
+  }
+
+  private thresholdLines(): string[] {
+    const { cpu, interfacePercent } = this.snmp.thresholds;
+    return [
+      ...(cpu.percent === DEFAULT_CPU_THRESHOLD.percent && cpu.minutes === DEFAULT_CPU_THRESHOLD.minutes ? [] : [`snmp cpu threshold rising ${cpu.percent} ${cpu.minutes}`]),
+      ...(interfacePercent === DEFAULT_INTERFACE_PERCENT ? [] : [`snmp interface threshold ${interfacePercent}`]),
     ];
   }
 

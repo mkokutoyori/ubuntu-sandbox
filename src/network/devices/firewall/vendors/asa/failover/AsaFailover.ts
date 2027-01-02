@@ -266,6 +266,7 @@ export class AsaFailover {
     this.forgetAnnounced();
     this.identify();
     this.fw.logFailover('104001', `Switching to ACTIVE - ${reason}.`);
+    this.fw.snmpSettings().failoverChanged('active');
     this.greet();
     if (!switched) return;
     this.fw.announceAddresses();
@@ -282,6 +283,7 @@ export class AsaFailover {
     else this.move('Cold Standby', reason);
     this.identify();
     if (wasCarrying) this.fw.logFailover('104002', `Switching to STANDBY - ${reason}.`);
+    this.fw.snmpSettings().failoverChanged('standby');
     if (!ready) this.synchronise();
     this.greet();
   }
@@ -297,6 +299,7 @@ export class AsaFailover {
     this.carry(false);
     this.move('Failed', reason);
     this.fw.logFailover('104003', 'Switching to FAILED.');
+    this.fw.snmpSettings().failoverChanged('unknown');
     if (wasCarrying) {
       this.lastSwitch = this.fw.now();
       this.routes.demoted();
