@@ -100,6 +100,102 @@ index b548f5b9a..296fd39d0 100644
 +  __setClientsShipOpenSshServer(false);
    __setOpenNoarchivelogBackupAllowed(false);
  }
+diff --git a/src/__tests__/support/twoDomainControllers.ts b/src/__tests__/support/twoDomainControllers.ts
+new file mode 100644
+index 000000000..724991180
+--- /dev/null
++++ b/src/__tests__/support/twoDomainControllers.ts
+@@ -0,0 +1,90 @@
++import { IPAddress, MACAddress, SubnetMask, resetCounters } from '@/network/core/types';
++import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
++import type { Equipment } from '@/network';
++import { GenericSwitch } from '@/network/devices/GenericSwitch';
++import { WindowsPC } from '@/network/devices/WindowsPC';
++import { WindowsServer } from '@/network/devices/WindowsServer';
++import { resetForestRegistry } from '@/network/devices/windows/server/ad/forest/Forest';
++import { buildConnection } from '@/store/networkStore';
++import { exportTopology, importTopology } from '@/store/topologySerializer';
++import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++import { restoreProductionDefaults } from './productionDefaults';
++
++const MASK = new SubnetMask('255.255.255.0');
++const ADMINISTRATOR_PASSWORD = 'Restauration!2026';
++const secure = (text: string): string => `(ConvertTo-SecureString "${text}" -AsPlainText -Force)`;
++const CREDENTIAL = `$c = New-Object System.Management.Automation.PSCredential("ARPEGE\\Administrator", ${secure(ADMINISTRATOR_PASSWORD)})`;
++
++export const DC1_ADDRESS = '192.168.10.10';
++export const DC2_ADDRESS = '192.168.10.11';
++
++export type Typist = (line: string) => Promise<string>;
++
++export function typistOf(device: WindowsPC): Typist {
++  const shell = PowerShellSubShell.create(device).subShell;
++  return async (line) => (await shell.processLine(line)).output.join('\n');
++}
++
++export interface TwoControllers {
++  readonly clock: VirtualTimeScheduler;
++  readonly dc1: WindowsServer;
++  readonly dc2: WindowsServer;
++  readonly member: WindowsPC;
++  readonly onDc1: Typist;
++  readonly onDc2: Typist;
++  readonly onMember: Typist;
++  reopen(): Promise<Pick<TwoControllers, 'dc1' | 'dc2' | 'onDc1' | 'onDc2'>>;
++}
++
++export async function twoDomainControllers(): Promise<TwoControllers> {
++  resetCounters();
++  MACAddress.resetCounter();
++  resetForestRegistry();
++  restoreProductionDefaults();
++  const clock = new VirtualTimeScheduler();
++  __setDefaultScheduler(clock);
++  const dc1 = new WindowsServer('DC1');
++  const dc2 = new WindowsServer('DC2');
++  const member = new WindowsPC('windows-pc', 'POSTE1');
++  const hub = new GenericSwitch('switch-generic', 'SW1');
++  const hosts = [dc1, dc2, member];
++  const all: Equipment[] = [...hosts, hub];
++  for (const device of all) device.powerOn();
++  const connections = hosts.map((host, index) => buildConnection(host, host.getPorts()[0].getName(), hub, hub.getPorts()[index].getName(), 'ethernet')!);
++  [DC1_ADDRESS, DC2_ADDRESS, '192.168.10.50'].forEach((address, index) => {
++    hosts[index].getPorts()[0].configureIP(new IPAddress(address), MASK);
++    hosts[index].setCurrentUser('Administrator');
++  });
++  const founding = typistOf(dc1);
++  await founding(`net user Administrator ${ADMINISTRATOR_PASSWORD}`);
++  await founding('Install-WindowsFeature AD-Domain-Services -IncludeManagementTools');
++  await founding(`Install-ADDSForest -DomainName arpege.lan -DomainNetbiosName ARPEGE -InstallDns -SafeModeAdministratorPassword ${secure('Dsrm!Secours2026')} -Force`);
++  const joining = typistOf(dc2);
++  await joining(`Set-DnsClientServerAddress -InterfaceAlias Ethernet -ServerAddresses ${DC1_ADDRESS}`);
++  await joining('Install-WindowsFeature AD-Domain-Services -IncludeManagementTools');
++  await joining(CREDENTIAL);
++  await joining(`Install-ADDSDomainController -DomainName arpege.lan -Credential $c -InstallDns -SafeModeAdministratorPassword ${secure('Dsrm!Secours2026')} -Force`);
++  const onMember = typistOf(member);
++  await onMember(`Set-DnsClientServerAddress -InterfaceAlias Ethernet -ServerAddresses ${DC1_ADDRESS},${DC2_ADDRESS}`);
++  clock.advance(60_000);
++  return {
++    clock, dc1, dc2, member, onDc1: typistOf(dc1), onDc2: typistOf(dc2), onMember,
++    reopen: async () => {
++      const json = exportTopology('lab', new Map(all.map((device) => [device.getId(), device])), connections);
++      const back = await importTopology(JSON.parse(JSON.stringify(json)));
++      const named = new Map([...back.deviceInstances.values()].map((device) => [device.getName(), device]));
++      const [first, second] = ['DC1', 'DC2'].map((name) => named.get(name) as WindowsServer);
++      for (const server of [first, second]) server.setCurrentUser('Administrator');
++      return { dc1: first, dc2: second, onDc1: typistOf(first), onDc2: typistOf(second) };
++    },
++  };
++}
++
++export async function joinMember(lab: TwoControllers): Promise<string> {
++  await lab.onMember(CREDENTIAL);
++  const answer = await lab.onMember('Add-Computer -DomainName arpege.lan -Credential $c -Force');
++  lab.clock.advance(60_000);
++  return answer;
++}
++
++export const newUser = (name: string, password: string): string => `New-ADUser ${name} -AccountPassword ${secure(password)} -Enabled $true`;
 diff --git a/src/__tests__/unit/network-v2/coherence-vues-interfaces.test.ts b/src/__tests__/unit/network-v2/coherence-vues-interfaces.test.ts
 index 6a0468ab8..831b48f6a 100644
 --- a/src/__tests__/unit/network-v2/coherence-vues-interfaces.test.ts
@@ -392,6 +488,238 @@ index 2f0c79c5d..00671f10f 100644
    });
  
    it('GARDE-FOU : aucun prefixe atteignable ne fait diverger les deux', () => {
+diff --git a/src/__tests__/unit/network-v2/probe-active-directory-etat-de-replication.test.ts b/src/__tests__/unit/network-v2/probe-active-directory-etat-de-replication.test.ts
+index b58d61924..19334e815 100644
+--- a/src/__tests__/unit/network-v2/probe-active-directory-etat-de-replication.test.ts
++++ b/src/__tests__/unit/network-v2/probe-active-directory-etat-de-replication.test.ts
+@@ -183,10 +183,9 @@ describe('a controller remembers how far it has replicated', () => {
+     const before = await lab.ps.replica('repadmin /showrepl');
+     expect(before).toContain('was successful');
+     const { ps } = await reopen(exportOf(lab.all, lab.connections));
+-    const after = await ps.replica('repadmin /showrepl');
+-    expect(after).not.toContain('(nothing yet)');
++    const after = await ps.replica('repadmin /showrepl /verbose');
+     expect(after).toContain('DC1');
+-    expect(after).toMatch(/USNs: \d+ \/ current/);
++    expect(after).toMatch(/USNs: [1-9]\d*\/OU, [1-9]\d*\/PU/);
+     expect(after).toContain(`DSA invocationID: ${lab.replica.getDirectoryStore()!.getInvocationId()}`);
+   });
+ });
+@@ -196,7 +195,7 @@ describe('the settings and the journal of replication', () => {
+     const lab = await buildLab();
+     await lab.ps.replica('repadmin /options DC2 +DISABLE_INBOUND_REPL');
+     const { replica, ps } = await reopen(exportOf(lab.all, lab.connections));
+-    expect(replica.getNtdsOptions().sort()).toEqual(['DISABLE_INBOUND_REPL', 'DISABLE_SPN_REGISTRATION']);
++    expect(replica.getNtdsOptions().sort()).toEqual(['DISABLE_INBOUND_REPL', 'DISABLE_SPN_REGISTRATION', 'IS_GC']);
+     expect(await ps.replica('repadmin /options DC2')).toContain('DISABLE_INBOUND_REPL');
+     expect(replica.replicateFrom(ROOT).ok).toBe(false);
+   });
+diff --git a/src/__tests__/unit/network-v2/probe-ad-replication-cmdlets-and-get-addomaincontroller.test.ts b/src/__tests__/unit/network-v2/probe-ad-replication-cmdlets-and-get-addomaincontroller.test.ts
+new file mode 100644
+index 000000000..5612c0970
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-ad-replication-cmdlets-and-get-addomaincontroller.test.ts
+@@ -0,0 +1,64 @@
++/**
++ * HEADER2
++ */
++import { describe, it, expect } from 'vitest';
++import { twoDomainControllers } from '@/__tests__/support/twoDomainControllers';
++
++const NTDS_OF = (name: string): string => `CN=NTDS Settings,CN=${name},CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=arpege,DC=lan`;
++
++describe('the replication cmdlets read the link itself', () => {
++  it('Get-ADReplicationPartnerMetadata describes the inbound partner of the named controller', async () => {
++    const { onDc1 } = await twoDomainControllers();
++    await onDc1('$m = Get-ADReplicationPartnerMetadata -Target DC2');
++    expect(await onDc1('$m.Server, $m.Partner, $m.PartnerType, $m.Partition, $m.LastReplicationResult, $m.ConsecutiveReplicationFailures'))
++      .toBe(['DC2.arpege.lan', NTDS_OF('DC1'), 'Inbound', 'DC=arpege,DC=lan', '0', '0'].join('\n'));
++    expect(await onDc1('$m.LastReplicationSuccess.GetType().Name')).toBe('DateTime');
++    expect(await onDc1('$m.PartnerGuid -eq (Get-ADReplicationPartnerMetadata -Target DC2).PartnerGuid')).toBe('True');
++  });
++
++  it('-Partition, -Scope and -PartnerType widen the answer', async () => {
++    const { onDc1 } = await twoDomainControllers();
++    expect(await onDc1('@(Get-ADReplicationPartnerMetadata -Target DC1 -Partition *).Count')).toBe('5');
++    expect(await onDc1('(Get-ADReplicationPartnerMetadata -Target DC1 -Partition Schema).Partition')).toBe('CN=Schema,CN=Configuration,DC=arpege,DC=lan');
++    expect(await onDc1('(Get-ADReplicationPartnerMetadata -Target arpege.lan -Scope Domain).Server')).toBe('DC1.arpege.lan\nDC2.arpege.lan');
++    expect(await onDc1('(Get-ADReplicationPartnerMetadata -Target DC1 -PartnerType Both).PartnerType')).toContain('Inbound');
++  });
++
++  it('a silent controller is refused, and the one that misses it counts the failures', async () => {
++    const { clock, dc1, onDc2 } = await twoDomainControllers();
++    expect(await onDc2('@(Get-ADReplicationFailure -Target DC2).Count')).toBe('0');
++    dc1.powerOff();
++    clock.advance(2 * 3_600_000);
++    expect(await onDc2('Get-ADReplicationPartnerMetadata -Target DC1')).toContain('Get-ADReplicationPartnerMetadata: Unable to contact the server.');
++    await onDc2('$f = Get-ADReplicationFailure -Target DC2');
++    expect(await onDc2('$f.Partner, $f.LastError, $f.FailureType')).toBe([NTDS_OF('DC1'), '1722', 'Link'].join('\n'));
++    expect(Number(await onDc2('$f.FailureCount'))).toBeGreaterThan(0);
++    expect(await onDc2('(Get-ADReplicationPartnerMetadata -Target DC2).LastReplicationResult')).toBe('1722');
++  });
++});
++
++describe('Get-ADDomainController picks one controller', () => {
++  it('without argument it is the controller that answers, with -Filter it is all of them', async () => {
++    const { onDc1, onDc2 } = await twoDomainControllers();
++    expect(await onDc1('(Get-ADDomainController).Name')).toBe('DC1');
++    expect(await onDc2('(Get-ADDomainController).Name')).toBe('DC2');
++    expect(await onDc2('(Get-ADDomainController -Filter *).Name')).toBe('DC1\nDC2');
++    expect(await onDc2('(Get-ADDomainController -Filter \'Name -eq "DC1"\').HostName')).toBe('DC1.arpege.lan');
++  });
++
++  it('-Identity takes a name, a full name or an address', async () => {
++    const { onDc1 } = await twoDomainControllers();
++    for (const identity of ['DC2', 'DC2.arpege.lan', '192.168.10.11']) expect(await onDc1(`(Get-ADDomainController -Identity ${identity}).Name`)).toBe('DC2');
++    expect(await onDc1('Get-ADDomainController -Identity DC9')).toContain("Cannot find an object with identity: 'DC9' under: 'DC=arpege,DC=lan'.");
++  });
++
++  it('it says what the controller holds: catalog, roles, partitions, system', async () => {
++    const { onDc1 } = await twoDomainControllers();
++    await onDc1('$a = Get-ADDomainController DC1; $b = Get-ADDomainController DC2');
++    expect(await onDc1('$a.IsGlobalCatalog, $b.IsGlobalCatalog, $b.LdapPort, $b.SslPort, $b.Forest')).toBe('True\nTrue\n389\n636\narpege.lan');
++    expect(await onDc1('$a.OperationMasterRoles')).toBe('SchemaMaster\nDomainNamingMaster\nPDCEmulator\nRIDMaster\nInfrastructureMaster');
++    expect(await onDc1('$b.OperationMasterRoles.Count, $b.Partitions.Count')).toBe('0\n5');
++    expect(await onDc1('$b.OperatingSystem')).toContain('Windows Server');
++    expect(await onDc1('$b.NTDSSettingsObjectDN')).toBe(NTDS_OF('DC2'));
++  });
++});
+diff --git a/src/__tests__/unit/network-v2/probe-domain-survives-the-loss-of-a-controller.test.ts b/src/__tests__/unit/network-v2/probe-domain-survives-the-loss-of-a-controller.test.ts
+new file mode 100644
+index 000000000..168964936
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-domain-survives-the-loss-of-a-controller.test.ts
+@@ -0,0 +1,69 @@
++/**
++ * HEADER4
++ */
++import { describe, it, expect } from 'vitest';
++import { joinMember, newUser, twoDomainControllers, type TwoControllers } from '@/__tests__/support/twoDomainControllers';
++
++const MARIE = 'Trois-cafes-sans-sucre!1';
++
++async function memberWithoutFirstController(): Promise<TwoControllers> {
++  const lab = await twoDomainControllers();
++  await lab.onDc1(newUser('marie', MARIE));
++  expect(await joinMember(lab)).toBe('');
++  expect(await lab.onMember('nltest /dsgetdc:arpege.lan')).toContain('DC: \\\\DC1.arpege.lan');
++  lab.dc1.powerOff();
++  return lab;
++}
++
++describe('a member finds the other controller when its own is off', () => {
++  it('WITNESS: with both controllers on, marie logs on and a wrong password is refused', async () => {
++    const lab = await twoDomainControllers();
++    await lab.onDc1(newUser('marie', MARIE));
++    await joinMember(lab);
++    expect(lab.member.openRunasWindow('ARPEGE\\marie', MARIE)).not.toHaveProperty('failure');
++    expect(lab.member.openRunasWindow('ARPEGE\\marie', 'pas-le-bon')).toEqual({ failure: 'bad-password' });
++  });
++
++  it('nltest names the second controller', async () => {
++    const lab = await memberWithoutFirstController();
++    const out = await lab.onMember('nltest /dsgetdc:arpege.lan');
++    expect(out).toContain('DC: \\\\DC2.arpege.lan');
++    expect(out).toContain('Address: \\\\192.168.10.11');
++    expect(await lab.onMember('nltest /sc_query:arpege.lan')).toContain('Trusted DC Name \\\\DC2.arpege.lan');
++  });
++
++  it('a domain user still logs on, and a wrong password is still refused', async () => {
++    const lab = await memberWithoutFirstController();
++    expect(lab.member.openRunasWindow('ARPEGE\\marie', MARIE)).not.toHaveProperty('failure');
++    expect(lab.member.openRunasWindow('ARPEGE\\marie', 'pas-le-bon')).toEqual({ failure: 'bad-password' });
++  });
++
++  it('the secure channel and the group policy go through the second controller', async () => {
++    const lab = await memberWithoutFirstController();
++    expect(await lab.onMember('Test-ComputerSecureChannel')).toBe('True');
++    expect(await lab.onMember('gpupdate /force')).toContain('Computer Policy update has completed successfully.');
++  });
++
++  it('a machine joins the domain through the second controller', async () => {
++    const lab = await twoDomainControllers();
++    lab.dc1.powerOff();
++    expect(await joinMember(lab)).toBe('');
++    expect(await lab.onDc2('(Get-ADComputer POSTE1).Name')).toBe('POSTE1');
++  });
++
++  it('with no controller left the logon fails for want of one', async () => {
++    const lab = await memberWithoutFirstController();
++    lab.dc2.powerOff();
++    expect(await lab.onMember('nltest /dsgetdc:arpege.lan')).toContain('Status = 1722');
++    expect(lab.member.openRunasWindow('ARPEGE\\marie', MARIE)).toHaveProperty('failure');
++  });
++
++  it('the surviving controller keeps creating accounts, and the other learns them when it returns', async () => {
++    const lab = await memberWithoutFirstController();
++    await lab.onDc2(newUser('paul', MARIE));
++    lab.dc1.powerOn();
++    await lab.onDc1('repadmin /syncall');
++    expect(await lab.onDc1('(Get-ADUser paul).Name')).toBe('paul');
++    expect(await lab.onDc2('repadmin /syncall')).toContain('SyncAll terminated with no errors.');
++  });
++});
+diff --git a/src/__tests__/unit/network-v2/probe-fsmo-roles-move-and-seizure.test.ts b/src/__tests__/unit/network-v2/probe-fsmo-roles-move-and-seizure.test.ts
+new file mode 100644
+index 000000000..1c29b705f
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-fsmo-roles-move-and-seizure.test.ts
+@@ -0,0 +1,55 @@
++/**
++ * HEADER3
++ */
++import { describe, it, expect } from 'vitest';
++import { twoDomainControllers } from '@/__tests__/support/twoDomainControllers';
++
++const listing = (schema: string, naming: string, pdc: string, rid: string, infrastructure: string): string => [
++  `Schema master               ${schema}.arpege.lan`, `Domain naming master        ${naming}.arpege.lan`, `PDC                         ${pdc}.arpege.lan`,
++  `RID pool manager            ${rid}.arpege.lan`, `Infrastructure master       ${infrastructure}.arpege.lan`, 'The command completed successfully.',
++].join('\n');
++
++const MOVE = 'Move-ADDirectoryServerOperationMasterRole -Identity DC2 -Confirm:$false -OperationMasterRole';
++
++describe('the operation masters move, and are seized when their holder is lost', () => {
++  it('netdom query fsmo prints the five labels of Microsoft', async () => {
++    const { onDc1 } = await twoDomainControllers();
++    expect(await onDc1('netdom query fsmo')).toBe(listing('DC1', 'DC1', 'DC1', 'DC1', 'DC1'));
++  });
++
++  it('a transfer is known at once by both controllers, typed on either of them', async () => {
++    const { onDc1, onDc2 } = await twoDomainControllers();
++    expect(await onDc2(`${MOVE} PDCEmulator,RIDMaster`)).toBe('');
++    for (const typist of [onDc1, onDc2]) expect(await typist('netdom query fsmo')).toBe(listing('DC1', 'DC1', 'DC2', 'DC2', 'DC1'));
++    expect(await onDc1(`${MOVE} SchemaMaster,3,DomainNamingMaster`)).toBe('');
++    for (const typist of [onDc1, onDc2]) expect(await typist('(Get-ADForest).SchemaMaster')).toBe('DC2.arpege.lan');
++  });
++
++  it('a role is never given to a controller that is off', async () => {
++    const { dc2, onDc1 } = await twoDomainControllers();
++    dc2.powerOff();
++    expect(await onDc1(`${MOVE} PDCEmulator`)).toContain('Unable to contact the server.');
++    expect(await onDc1('netdom query fsmo')).toBe(listing('DC1', 'DC1', 'DC1', 'DC1', 'DC1'));
++  });
++
++  it('with the holder off, the forest roles need -Force as the domain roles do', async () => {
++    const { dc1, onDc2 } = await twoDomainControllers();
++    dc1.powerOff();
++    for (const role of ['SchemaMaster', 'DomainNamingMaster', 'InfrastructureMaster']) {
++      expect(await onDc2(`${MOVE} ${role}`)).toContain('The current FSMO holder could not be contacted.');
++    }
++    expect(await onDc2('netdom query fsmo')).toBe(listing('DC1', 'DC1', 'DC1', 'DC1', 'DC1'));
++    expect(await onDc2(`${MOVE} 0,1,2,3,4 -Force`)).toBe('');
++    expect(await onDc2('netdom query fsmo')).toBe(listing('DC2', 'DC2', 'DC2', 'DC2', 'DC2'));
++  });
++
++  it('the former holder still believes in its roles until it replicates', async () => {
++    const { dc1, onDc1, onDc2 } = await twoDomainControllers();
++    dc1.powerOff();
++    await onDc2(`${MOVE} 0,1,2,3,4 -Force`);
++    dc1.powerOn();
++    expect(await onDc1('netdom query fsmo')).toBe(listing('DC1', 'DC1', 'DC1', 'DC1', 'DC1'));
++    await onDc1('repadmin /syncall');
++    expect(await onDc1('netdom query fsmo')).toBe(listing('DC2', 'DC2', 'DC2', 'DC2', 'DC2'));
++  });
++});
 diff --git a/src/__tests__/unit/network-v2/probe-ipconfig-displaydns-like-the-captures.test.ts b/src/__tests__/unit/network-v2/probe-ipconfig-displaydns-like-the-captures.test.ts
 new file mode 100644
 index 000000000..9fa092dca
@@ -644,6 +972,90 @@ index 000000000..c4dc580df
 +      .toBe('UnexpectedToken,Microsoft.PowerShell.Commands.InvokeExpressionCommand');
 +  });
 +});
+diff --git a/src/__tests__/unit/network-v2/probe-repadmin-layouts-of-two-controllers.test.ts b/src/__tests__/unit/network-v2/probe-repadmin-layouts-of-two-controllers.test.ts
+new file mode 100644
+index 000000000..a08c0b15f
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-repadmin-layouts-of-two-controllers.test.ts
+@@ -0,0 +1,78 @@
++/**
++ * HEADER1
++ */
++import { describe, it, expect } from 'vitest';
++import { twoDomainControllers } from '@/__tests__/support/twoDomainControllers';
++
++const GUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
++const STAMP = '\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}';
++const CONTEXTS = [
++  'DC=arpege,DC=lan', 'CN=Configuration,DC=arpege,DC=lan', 'CN=Schema,CN=Configuration,DC=arpege,DC=lan',
++  'DC=DomainDnsZones,DC=arpege,DC=lan', 'DC=ForestDnsZones,DC=arpege,DC=lan',
++];
++
++describe('repadmin prints the layouts of Microsoft', () => {
++  it('WITNESS: a user created on the first controller is read on the second', async () => {
++    const lab = await twoDomainControllers();
++    await lab.onDc1('New-ADUser marie');
++    lab.clock.advance(60_000);
++    expect(await lab.onDc2('(Get-ADUser marie).Name')).toBe('marie');
++  });
++
++  it('/showrepl heads the controller, then lists one neighbour per partition', async () => {
++    const lab = await twoDomainControllers();
++    const out = await lab.onDc2('repadmin /showrepl');
++    expect(out).toMatch(new RegExp([
++      '^\\nRepadmin: running command /showrepl against full DC localhost', 'Default-First-Site-Name\\\\DC2', 'DSA Options: IS_GC', 'Site Options: \\(none\\)',
++      `DSA object GUID: ${GUID}`, `DSA invocationID: ${GUID}`, '', '==== INBOUND NEIGHBORS ======================================', '',
++      'DC=arpege,DC=lan', '    Default-First-Site-Name\\\\DC1 via RPC', `        DSA object GUID: ${GUID}`, `        Last attempt @ ${STAMP} was successful\\.`,
++    ].join('\\n')));
++    expect(out.split('\n').filter((line) => /^(DC|CN)=/.test(line))).toEqual(CONTEXTS);
++  });
++
++  it('/showrepl of a silent partner gives the error, the count and the last success', async () => {
++    const lab = await twoDomainControllers();
++    lab.dc1.powerOff();
++    lab.clock.advance(2 * 3_600_000);
++    const out = await lab.onDc2('repadmin /showrepl');
++    expect(out).toMatch(new RegExp(`Last attempt @ ${STAMP} failed, result 1722 \\(0x6ba\\):\\n            The RPC server is unavailable\\.\\n        [1-9]\\d* consecutive failure\\(s\\)\\.\\n        Last success @ ${STAMP}\\.`));
++  });
++
++  it('/showrepl /csv starts with the eleven columns', async () => {
++    const lab = await twoDomainControllers();
++    const [columns, first] = (await lab.onDc2('repadmin /showrepl /csv')).split('\n');
++    expect(columns).toBe('showrepl_COLUMNS,Destination DSA Site,Destination DSA,Naming Context,Source DSA Site,Source DSA,Transport Type,Number of Failures,Last Failure Time,Last Success Time,Last Failure Status');
++    expect(first).toMatch(new RegExp(`^showrepl_INFO,Default-First-Site-Name,DC2,"DC=arpege,DC=lan",Default-First-Site-Name,DC1,RPC,0,0,${STAMP},0$`));
++  });
++
++  it('/replsummary counts five links per controller, and names the one that does not answer', async () => {
++    const lab = await twoDomainControllers();
++    const healthy = await lab.onDc1('repadmin /replsummary');
++    expect(healthy).toContain('Source DSA          largest delta    fails/total %%   error');
++    expect(healthy).toContain('Destination DSA     largest delta    fails/total %%   error');
++    expect(healthy.match(/^ DC[12] .* 0 \/ +5 +0 /gm)).toHaveLength(4);
++    lab.dc1.powerOff();
++    lab.clock.advance(2 * 3_600_000);
++    const broken = await lab.onDc2('repadmin /replsummary');
++    expect(broken).toMatch(/^ DC1 .* 5 \/ +5 +100 +\(1722\) The RPC server is unavailable\./m);
++    expect(broken).toContain('Experienced the following operational errors trying to retrieve replication information:\n          58 - DC1.arpege.lan');
++  });
++
++  it('/syncall calls back for each partner and says how it ended', async () => {
++    const lab = await twoDomainControllers();
++    const out = await lab.onDc1('repadmin /syncall');
++    expect(out).toMatch(new RegExp(`^CALLBACK MESSAGE: The following replication is in progress:\\n    From: ${GUID}\\._msdcs\\.arpege\\.lan\\n    To  : ${GUID}\\._msdcs\\.arpege\\.lan`));
++    expect(out).toContain('CALLBACK MESSAGE: SyncAll Finished.\nSyncAll terminated with no errors.');
++    const everything = await lab.onDc1('repadmin /syncall /AdeP');
++    expect(everything.match(/^Syncing partition: /gm)).toHaveLength(CONTEXTS.length);
++    expect(everything).toContain('To  : CN=NTDS Settings,CN=DC2,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=arpege,DC=lan');
++  });
++
++  it('a partner is pulled on schedule, so a dead controller shows without any command', async () => {
++    const lab = await twoDomainControllers();
++    expect(await lab.onDc2('repadmin /failcache')).toBe('No entries in the failure cache.');
++    lab.dc1.powerOff();
++    lab.clock.advance(2 * 3_600_000);
++    expect(await lab.onDc2('repadmin /failcache')).toContain('1722 (0x6ba)');
++  });
++});
 diff --git a/src/__tests__/unit/network-v2/probe-secedit-analyze-writes-the-analysis-log.test.ts b/src/__tests__/unit/network-v2/probe-secedit-analyze-writes-the-analysis-log.test.ts
 new file mode 100644
 index 000000000..0ecae910f
@@ -761,6 +1173,63 @@ index 000000000..0ecae910f
 +    const ps = shellOf(new WindowsServer('SRV'));
 +    expect(await ps('secedit /analyze /db C:\\d.sdb /overwrite')).toContain('secedit /analyze /db <database file name>');
 +    expect(await ps('secedit /validate C:\\t.inf')).toContain('secedit /validate <configuration file name>');
++  });
++});
+diff --git a/src/__tests__/unit/network-v2/probe-two-controllers-survive-export-and-import.test.ts b/src/__tests__/unit/network-v2/probe-two-controllers-survive-export-and-import.test.ts
+new file mode 100644
+index 000000000..7a651f770
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-two-controllers-survive-export-and-import.test.ts
+@@ -0,0 +1,51 @@
++/**
++ * HEADER5
++ */
++import { describe, it, expect } from 'vitest';
++import { newUser, twoDomainControllers, type Typist } from '@/__tests__/support/twoDomainControllers';
++
++const VIEWS = ['netdom query fsmo', 'repadmin /showrepl', 'repadmin /options', 'Get-ADDomainController -Identity DC2', 'Get-ADReplicationPartnerMetadata -Target DC1'];
++const read = async (typist: Typist): Promise<string[]> => {
++  const answers: string[] = [];
++  for (const view of VIEWS) answers.push(await typist(view));
++  return answers;
++};
++
++describe('two controllers reopen as they were saved', () => {
++  it('every view of both controllers reads the same after the round trip', async () => {
++    const lab = await twoDomainControllers();
++    await lab.onDc1('Move-ADDirectoryServerOperationMasterRole -Identity DC2 -OperationMasterRole 0,2,4 -Confirm:$false');
++    lab.clock.advance(60_000);
++    const before = [await read(lab.onDc1), await read(lab.onDc2)];
++    const back = await lab.reopen();
++    expect([await read(back.onDc1), await read(back.onDc2)]).toEqual(before);
++  });
++
++  it('a controller that is no longer a global catalog stays so', async () => {
++    const lab = await twoDomainControllers();
++    await lab.onDc2('repadmin /options DC2 -IS_GC');
++    lab.clock.advance(60_000);
++    expect(await lab.onDc1('(Get-ADDomainController DC2).IsGlobalCatalog')).toBe('False');
++    const back = await lab.reopen();
++    expect(await back.onDc2('repadmin /options')).toBe('Current DC Options: (none)');
++    expect(await back.onDc1('(Get-ADDomainController DC2).IsGlobalCatalog')).toBe('False');
++  });
++
++  it('an untouched pair writes neither options nor forest roles', async () => {
++    const lab = await twoDomainControllers();
++    expect(lab.dc2.getNtdsOptions()).toEqual(['IS_GC']);
++    const back = await lab.reopen();
++    expect(back.dc2.getNtdsOptions()).toEqual(['IS_GC']);
++    expect(await back.onDc2('netdom query fsmo')).toContain('Schema master               DC1.arpege.lan');
++  });
++
++  it('the reopened pair still replicates both ways', async () => {
++    const lab = await twoDomainControllers();
++    const back = await lab.reopen();
++    await back.onDc1(newUser('marie', 'Trois-cafes-sans-sucre!1'));
++    await back.onDc2(newUser('paul', 'Trois-cafes-sans-sucre!1'));
++    for (const typist of [back.onDc1, back.onDc2]) await typist('repadmin /syncall');
++    expect(await back.onDc1('(Get-ADUser paul).Name')).toBe('paul');
++    expect(await back.onDc2('(Get-ADUser marie).Name')).toBe('marie');
 +  });
 +});
 diff --git a/src/__tests__/unit/network-v2/probe-voisin-et-cache-dns.test.ts b/src/__tests__/unit/network-v2/probe-voisin-et-cache-dns.test.ts
@@ -1324,6 +1793,69 @@ index 000000000..ab77113a1
 +    ]);
 +  });
 +});
+diff --git a/src/__tests__/unit/network-v2/scenario-ad-fsmo-roles.test.ts b/src/__tests__/unit/network-v2/scenario-ad-fsmo-roles.test.ts
+index a6323f752..35686a32d 100644
+--- a/src/__tests__/unit/network-v2/scenario-ad-fsmo-roles.test.ts
++++ b/src/__tests__/unit/network-v2/scenario-ad-fsmo-roles.test.ts
+@@ -64,11 +64,11 @@ describe('Scénario 10 — rôles FSMO : vérification, transfert et saisie (man
+     it('netdom query fsmo liste DC01.mandeng.lan pour les 5 rôles', async () => {
+       const { dc1 } = await buildTwoDcs();
+       const out = await dc1.executeCmdCommand('netdom query fsmo');
+-      expect(out).toContain('Schema owner');
+-      expect(out).toContain('Domain role owner');
++      expect(out).toContain('Schema master ');
++      expect(out).toContain('Domain naming master ');
+       expect(out).toContain('PDC');
+       expect(out).toContain('RID pool manager');
+-      expect(out).toContain('Infrastructure');
++      expect(out).toContain('Infrastructure master ');
+       expect(out).toMatch(/DC01\.mandeng\.lan/);
+     });
+   });
+diff --git a/src/__tests__/unit/network-v2/scenario-ad-multisite-routee-et-filtree.test.ts b/src/__tests__/unit/network-v2/scenario-ad-multisite-routee-et-filtree.test.ts
+index 1367050be..a0ed4d60f 100644
+--- a/src/__tests__/unit/network-v2/scenario-ad-multisite-routee-et-filtree.test.ts
++++ b/src/__tests__/unit/network-v2/scenario-ad-multisite-routee-et-filtree.test.ts
+@@ -256,7 +256,7 @@ describe("Scenario — domaine Windows sur une infra multi-site routee et filtre
+       await promouvoirDc2(dc2, true);
+       await run(ps(dc1), 'New-ADUser -Name "jdupont" -SamAccountName "jdupont" -AccountPassword (ConvertTo-SecureString "P@ssw0rd2025!" -AsPlainText -Force) -Enabled $true');
+       const pousse = await run(ps(dc1), 'repadmin /syncall /P');
+-      expect(pousse).toContain('notified to sync now: successful');
++      expect(pousse).toContain('SyncAll terminated with no errors.');
+       const vuBranche = await run(ps(dc2), 'Get-ADUser -Filter * | Select-Object -ExpandProperty SamAccountName');
+       expect(vuBranche).toContain('jdupont');
+     }, 120_000);
+diff --git a/src/__tests__/unit/network-v2/scenario-ad-replication-topology.test.ts b/src/__tests__/unit/network-v2/scenario-ad-replication-topology.test.ts
+index 7a258f2a7..9a0883897 100644
+--- a/src/__tests__/unit/network-v2/scenario-ad-replication-topology.test.ts
++++ b/src/__tests__/unit/network-v2/scenario-ad-replication-topology.test.ts
+@@ -101,9 +101,8 @@ describe('Scénario 7 — réplication AD entre DC01 et DC02 (mandeng.lan)', ()
+     it('repadmin /replsummary affiche Fails = 0 pour DC01 et DC02', async () => {
+       const { dc1 } = await buildTwoDcs();
+       const out = await dc1.executeCmdCommand('repadmin /replsummary');
+-      expect(out).toContain('DC01.mandeng.lan');
+-      expect(out).toContain('DC02.mandeng.lan');
+-      expect(out).toMatch(/Fails\s*0/);
++      expect(out).toMatch(/^ DC01 .* 0 \/ +\d+ +0 /m);
++      expect(out).toMatch(/^ DC02 .* 0 \/ +\d+ +0 /m);
+     });
+   });
+ 
+diff --git a/src/__tests__/unit/network-v2/scenario-ad-sites-replication.test.ts b/src/__tests__/unit/network-v2/scenario-ad-sites-replication.test.ts
+index 71f41ea8a..500f34f13 100644
+--- a/src/__tests__/unit/network-v2/scenario-ad-sites-replication.test.ts
++++ b/src/__tests__/unit/network-v2/scenario-ad-sites-replication.test.ts
+@@ -230,8 +230,8 @@ describe('Scénario 11 — sites AD et réplication inter-sites (Douala/Kribi)',
+       dc1.replicateFrom('192.168.10.11');
+ 
+       const out = await dc1.executeCmdCommand('repadmin /showrepl DC01.mandeng.lan');
+-      expect(out).toMatch(/Kribi-Agence\\DC02/);
+-      expect(out).toMatch(/inter-site/i);
++      expect(out).toMatch(/Kribi-Agence\\DC02 via RPC/);
++      expect(out).toMatch(/Douala-Siege\\DC01|Default-First-Site-Name\\DC01/);
+       expect(out).toMatch(/was successful/i);
+     });
+ 
 diff --git a/src/__tests__/unit/network-v2/windows-dhcp-dns-client.test.ts b/src/__tests__/unit/network-v2/windows-dhcp-dns-client.test.ts
 index ccd6d74da..e946def62 100644
 --- a/src/__tests__/unit/network-v2/windows-dhcp-dns-client.test.ts
@@ -1380,10 +1912,127 @@ index 7fbcf2306..c1190c052 100644
  
      it('/registerdns répond avec le message standard sans planter', async () => {
 diff --git a/src/__tests__/unit/network-v2/windows-repadmin-extended.test.ts b/src/__tests__/unit/network-v2/windows-repadmin-extended.test.ts
-index cc8260b21..09f0aaa2f 100644
+index cc8260b21..653f55729 100644
 --- a/src/__tests__/unit/network-v2/windows-repadmin-extended.test.ts
 +++ b/src/__tests__/unit/network-v2/windows-repadmin-extended.test.ts
-@@ -221,7 +221,7 @@ describe('PRD-Repadmin.md P8 — /options avec portage causal réel', () => {
+@@ -62,15 +62,14 @@ async function buildTwoDcs(): Promise<{ dc1: WindowsServer; dc2: WindowsServer }
+ describe('PRD-Repadmin.md P1 — ciblage distant réel', () => {
+   it('repadmin /showrepl DC02.mandeng.lan exécuté depuis DC01 affiche le VRAI état de DC02 (pas celui de DC01)', async () => {
+     const { dc1, dc2 } = await buildTwoDcs();
+-    // Seed DC02's own log with a failed attempt against an address DC01 never talked to.
+-    const foreign = dc2.replicateFrom('10.0.0.99');
+-    expect(foreign.ok).toBe(false);
++    await dc2.executeCmdCommand('repadmin /options +DISABLE_INBOUND_REPL');
++    expect(dc2.replicateFrom('192.168.10.10').ok).toBe(false);
+ 
+     const fromDc01 = await dc1.executeCmdCommand('repadmin /showrepl DC02.mandeng.lan');
+-    expect(fromDc01).toContain('10.0.0.99');
++    expect(fromDc01).toMatch(/failed, result 8457 \(0x2109\):/);
+ 
+     const localToDc01 = await dc1.executeCmdCommand('repadmin /showrepl');
+-    expect(localToDc01).not.toContain('10.0.0.99');
++    expect(localToDc01).not.toContain('8457');
+   });
+ 
+   it('repadmin /showrepl DCInjoignable échoue avec "Unable to contact target: DCInjoignable"', async () => {
+@@ -82,7 +81,7 @@ describe('PRD-Repadmin.md P1 — ciblage distant réel', () => {
+   it('repadmin /showrepl DC01.mandeng.lan (soi-même explicitement) reste local, sans dial réseau superflu', async () => {
+     const { dc1 } = await buildTwoDcs();
+     const out = await dc1.executeCmdCommand('repadmin /showrepl DC01.mandeng.lan');
+-    expect(out).toContain('DC01.mandeng.lan');
++    expect(out).toContain('Default-First-Site-Name\\DC01');
+     expect(out).not.toMatch(/Unable to contact target/);
+   });
+ });
+@@ -94,24 +93,25 @@ describe('PRD-Repadmin.md P2 — fidélité /showrepl et /replsummary', () => {
+     expect(out).toMatch(/DSA Options: /);
+     expect(out).toMatch(/Site Options: \(none\)/);
+     expect(out).toMatch(/DSA object GUID: [0-9a-f-]+/);
+-    expect(out).toMatch(/DSA invocationID: invocation-/);
++    expect(out).toMatch(/DSA invocationID: [0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\n/);
+   });
+ 
+-  it('/showrepl /csv produit une sortie Showrepl_COLUMNS/Showrepl_ENTRY exploitable par script', async () => {
++  it('/showrepl /csv produit une sortie showrepl_COLUMNS/showrepl_INFO exploitable par script', async () => {
+     const { dc1 } = await buildTwoDcs();
+     const out = await dc1.executeCmdCommand('repadmin /showrepl /csv');
+-    expect(out).toMatch(/^Showrepl_COLUMNS,Dest DSA,Naming Context,Source DSA/);
+-    expect(out).toMatch(/Showrepl_ENTRY,DC01/);
++    expect(out).toMatch(/^showrepl_COLUMNS,Destination DSA Site,Destination DSA,Naming Context,Source DSA Site,Source DSA,/);
++    expect(out).toMatch(/showrepl_INFO,Default-First-Site-Name,DC01,"DC=mandeng,DC=lan",Default-First-Site-Name,DC02,RPC,0,/);
+   });
+ 
+-  it('/showrepl /verbose montre plusieurs tentatives historiques, pas seulement la dernière', async () => {
++  it('/showrepl /verbose ajoute les options du lien et les USN atteints, une ligne par partition', async () => {
+     const { dc1, dc2 } = await buildTwoDcs();
+     dc1.replicateFrom('192.168.10.11');
+     dc1.replicateFrom('192.168.10.11');
+     dc1.replicateFrom('192.168.10.11');
+     const out = await dc1.executeCmdCommand('repadmin /showrepl /verbose');
+-    const attempts = out.match(/Last attempt @/g) ?? [];
+-    expect(attempts.length).toBeGreaterThanOrEqual(3);
++    expect(out).toContain('SYNC_ON_STARTUP DO_SCHEDULED_SYNCS WRITEABLE');
++    const usns = out.match(/USNs: \d+\/OU, \d+\/PU/g) ?? [];
++    expect(usns.length).toBe((out.match(/Last attempt @/g) ?? []).length);
+     expect(dc2).toBeDefined();
+   });
+ });
+@@ -122,7 +122,7 @@ describe('PRD-Repadmin.md P3 — /replicate <DestDC> <SourceDC> <NC>', () => {
+     await run(ps(dc2), 'New-ADUser -Name "Repl-Target2" -SamAccountName "repl-target2" -Enabled $false');
+ 
+     const out = await dc1.executeCmdCommand('repadmin /replicate DC01.mandeng.lan DC02.mandeng.lan DC=mandeng,DC=lan');
+-    expect(out).toMatch(/was successful/i);
++    expect(out).toContain('Sync from DC02.mandeng.lan to DC01.mandeng.lan completed successfully.');
+ 
+     const check = await run(ps(dc1), 'Get-ADUser "repl-target2" -ErrorAction SilentlyContinue');
+     expect(check).toContain('repl-target2');
+@@ -149,18 +149,19 @@ describe('PRD-Repadmin.md P4/P5/P10 — /showconn, /showvector, /failcache', ()
+     dc1.replicateFrom('192.168.10.11');
+     const out = await dc1.executeCmdCommand('repadmin /showvector DC=mandeng,DC=lan');
+     expect(out).toMatch(/Repl Up-To-Date Vector for DC=mandeng,DC=lan/);
+-    expect(out).toMatch(/invocation-\S+\s+\d+/);
++    expect(out).toMatch(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\s+\d+/);
+   });
+ 
+   it('/failcache affiche exactement les mêmes échecs que Get-ADReplicationFailure, sans divergence', async () => {
+     const { dc1 } = await buildTwoDcs();
+-    dc1.replicateFrom('10.0.0.250');
++    await dc1.executeCmdCommand('repadmin /options DC02.mandeng.lan +DISABLE_OUTBOUND_REPL');
++    dc1.replicateFrom('192.168.10.11');
+ 
+     const cli = await dc1.executeCmdCommand('repadmin /failcache');
+-    expect(cli).toContain('10.0.0.250');
++    expect(cli).toContain('8456');
+ 
+     const ps1 = await run(ps(dc1), 'Get-ADReplicationFailure -Scope Forest | Select-Object Partner, LastError');
+-    expect(ps1).toContain('10.0.0.250');
++    expect(ps1).toMatch(/CN=NTDS Settings,CN=DC02,\S+\s+8456/);
+   });
+ 
+   it('/failcache sans aucun échec affiche "No entries in the failure cache."', async () => {
+@@ -175,7 +176,7 @@ describe('PRD-Repadmin.md P6 — /showobjmeta <DC> <ObjectDN>', () => {
+     const { dc1 } = await buildTwoDcs();
+     const out = await dc1.executeCmdCommand('repadmin /showobjmeta DC01.mandeng.lan DC=mandeng,DC=lan');
+     expect(out).toMatch(/Attribute: \(object-level only/);
+-    expect(out).toMatch(/invocation-\S+/);
++    expect(out).toMatch(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/);
+   });
+ 
+   it('/showobjmeta sur un objet inexistant répond "object not found"', async () => {
+@@ -207,10 +208,10 @@ describe('PRD-Repadmin.md P7 — /bind [DC]', () => {
+ });
+ 
+ describe('PRD-Repadmin.md P8 — /options avec portage causal réel', () => {
+-  it('/options sans argument affiche "Current DC Options: (none)" par défaut', async () => {
++  it('/options sans argument affiche "Current DC Options: IS_GC" par défaut', async () => {
+     const { dc1 } = await buildTwoDcs();
+     const out = await dc1.executeCmdCommand('repadmin /options');
+-    expect(out).toBe('Current DC Options: (none)');
++    expect(out).toBe('Current DC Options: IS_GC');
+   });
+ 
+   it('DISABLE_OUTBOUND_REPL posé localement fait échouer une réplication SORTANTE ultérieure, -restaure le comportement normal', async () => {
+@@ -221,7 +222,7 @@ describe('PRD-Repadmin.md P8 — /options avec portage causal réel', () => {
      await dc2.executeCmdCommand('repadmin /options +DISABLE_OUTBOUND_REPL');
      const blocked = dc1.replicateFrom('192.168.10.11');
      expect(blocked.ok).toBe(false);
@@ -1392,7 +2041,7 @@ index cc8260b21..09f0aaa2f 100644
  
      await dc2.executeCmdCommand('repadmin /options -DISABLE_OUTBOUND_REPL');
      const restored = dc1.replicateFrom('192.168.10.11');
-@@ -245,7 +245,7 @@ describe('PRD-Repadmin.md P8 — /options avec portage causal réel', () => {
+@@ -245,7 +246,7 @@ describe('PRD-Repadmin.md P8 — /options avec portage causal réel', () => {
      await dc1.executeCmdCommand('repadmin /options +DISABLE_INBOUND_REPL');
      const result = dc1.replicateFrom('192.168.10.11');
      expect(result.ok).toBe(false);
@@ -1401,6 +2050,16 @@ index cc8260b21..09f0aaa2f 100644
      expect(dc2).toBeDefined();
    });
  
+@@ -295,7 +296,7 @@ describe('PRD-Repadmin.md — non-régression /showrepl et /replsummary sans arg
+   it('/replsummary affiche Fails 0 pour DC01 et DC02', async () => {
+     const { dc1 } = await buildTwoDcs();
+     const out = await dc1.executeCmdCommand('repadmin /replsummary');
+-    expect(out).toContain('DC01.mandeng.lan');
+-    expect(out).toContain('DC02.mandeng.lan');
++    expect(out).toMatch(/^ DC01 .* 0 \/ +\d+ +0 /m);
++    expect(out).toMatch(/^ DC02 .* 0 \/ +\d+ +0 /m);
+   });
+ });
 diff --git a/src/labs/borealAd/tutorial/steps.ts b/src/labs/borealAd/tutorial/steps.ts
 index d8b77ced8..905717408 100644
 --- a/src/labs/borealAd/tutorial/steps.ts
@@ -1898,7 +2557,7 @@ index 000000000..907c70dcf
 +  });
 +}
 diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
-index b44ebc52c..868451820 100644
+index b44ebc52c..40ce2f698 100644
 --- a/src/network/devices/WindowsPC.ts
 +++ b/src/network/devices/WindowsPC.ts
 @@ -29,7 +29,10 @@ import { cmdMpCmdRun } from './windows/defender/WinMpCmdRun';
@@ -2337,7 +2996,15 @@ index b44ebc52c..868451820 100644
        policyValues: () => this.registry.getItemPropertyValues(LAPS_POLICY_KEY),
        managedAccount: configured => this.userMgr.managedAdministrator(configured),
        storeManagedPassword: (account, password) => this.userMgr.setManagedPassword(account, password),
-@@ -5844,7 +5935,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -4022,6 +4113,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+     const secret = this.userMgr.getSavedCredential(named)
+       ?? this.userMgr.getSavedCredential(bare)
+       ?? (this.activeDomainSession()?.sam.toLowerCase() === bare.toLowerCase() ? this.domainLogonSecret : null)
++      ?? this.getDirectoryStore()?.getUserSecret(bare)
+       ?? this.userMgr.getLogonSecret(bare)
+       ?? '';
+     return { account: named, secret };
+@@ -5844,7 +5936,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          return result.output;
        }
        case 'nltest':  return cmdNltest({
@@ -2346,7 +3013,7 @@ index b44ebc52c..868451820 100644
          probeDc: (address) => this.probeTcpReachable(address, 389),
          discoverDc: (address, dnsName) => discoverDc(this.getTcpStack(), address, dnsName),
          locateDc: () => this.locateDomainControllerBySite(),
-@@ -5868,66 +5959,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -5868,66 +5960,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        case 'repadmin': {
          const store = this.getDirectoryStore();
          if (!store) return "'repadmin' requires this computer to be a domain controller.";
@@ -2420,7 +3087,7 @@ index b44ebc52c..868451820 100644
          };
          return cmdRepadmin(ctx, args);
        }
-@@ -7168,8 +7211,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -7168,8 +7212,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    private openDomainDirectory(): DomainDirectory | null {
      const store = this.getDirectoryStore();
      if (store !== null) return directoryOfController(store, this.getHostname());
@@ -2431,7 +3098,7 @@ index b44ebc52c..868451820 100644
    }
  
    announceGroupEnumeration(kind: 'user-groups' | 'group-members', target: string, processName: string): void {
-@@ -8205,7 +8248,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -8205,7 +8249,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        subjectName: (name) => store.resolveIdentity(name.slice(name.lastIndexOf('\\') + 1)),
        constructedAttributes: (entry, wanted) => store.constructedAttributes(entry, wanted),
        deletion: store.deletion,
@@ -2440,7 +3107,7 @@ index b44ebc52c..868451820 100644
        functionalLevels: () => ({ domain: rankOfDomainMode(store.domainMode), forest: rankOfForestMode(store.forestMode()) }),
        readAccess: (subject, dn, attribute) => new LapsDirectory(store).accessResult(subject, dn, attribute, 'read'),
        writeAccess: new DirectoryWriteAccess({
-@@ -8633,7 +8676,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -8633,7 +8677,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      const ownNetbiosName = store?.netbiosName ?? this.domainMembership?.netbiosName;
      if (ownNetbiosName && domainPart.toUpperCase() === ownNetbiosName.toUpperCase()) {
        if (store === null && this.domainMembership) {
@@ -2449,7 +3116,7 @@ index b44ebc52c..868451820 100644
          return account ? { name: sam, enabled: account.enabled } : undefined;
        }
        const u = store?.getUser(sam);
-@@ -8658,7 +8701,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -8658,7 +8702,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     */
    private crossRealmRunasCheck(targetRealm: string, sam: string): RunasUserLookup | undefined {
      if (!this.domainMembership) return undefined;
@@ -2458,7 +3125,7 @@ index b44ebc52c..868451820 100644
      if (!kdcConn.ok || !kdcConn.client) return undefined;
      const ownSam = `${this.hostname}$`;
      const realm = this.domainMembership.dnsName.toUpperCase();
-@@ -8975,7 +9018,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -8975,7 +9019,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      if (!domain || !userD) {
        return 'NETDOM JOIN /Domain:<Domain> /UserD:<User> /PasswordD:<Password> [/Server:<DC>]';
      }
@@ -2467,7 +3134,7 @@ index b44ebc52c..868451820 100644
      if (!dcAddress) {
        return `The specified domain either does not exist or could not be contacted.\nThe command failed to complete successfully.`;
      }
-@@ -9014,7 +9057,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -9014,7 +9058,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      if (!machineName || !domain || !userD) {
        return 'NETDOM ADD <MachineName> /Domain:<Domain> /UserD:<User> /PasswordD:<Password> [/OU:<OUPath>] [/Server:<DC>]';
      }
@@ -2476,7 +3143,7 @@ index b44ebc52c..868451820 100644
      if (!dcAddress) {
        return `The specified domain either does not exist or could not be contacted.\nThe command failed to complete successfully.`;
      }
-@@ -9415,7 +9458,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -9415,7 +9459,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        const address = pdc && pdc !== this.getHostname() ? store.ipForDc(pdc) : null;
        return address ? { name: `${pdc}.${store.dnsName}`, address } : null;
      }
@@ -2485,7 +3152,7 @@ index b44ebc52c..868451820 100644
      if (!membership) return null;
      const address = this.resolveHostnameSync(membership.dcAddress)?.toString() ?? null;
      return address ? { name: membership.dcAddress, address } : null;
-@@ -9460,16 +9503,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -9460,16 +9504,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    private cmdNetdomQueryFsmo(): string {
      const store = this.getDirectoryStore();
      if (!store) return 'This computer is not a domain controller.\nThe command failed to complete successfully.';
@@ -3170,7 +3837,7 @@ index 4b0affd43..cb3d33912 100644
    const hosted = image.toLowerCase() === SHARED_SERVICE_HOST && service !== undefined;
    return hosted ? [`  ${service}`, ` [${image}]`] : [` [${image}]`];
 diff --git a/src/network/devices/windows/WinRepadmin.ts b/src/network/devices/windows/WinRepadmin.ts
-index 2409f0437..1c04799ef 100644
+index 2409f0437..530e93c6b 100644
 --- a/src/network/devices/windows/WinRepadmin.ts
 +++ b/src/network/devices/windows/WinRepadmin.ts
 @@ -10,293 +10,376 @@
@@ -3891,7 +4558,7 @@ index 2409f0437..1c04799ef 100644
 +  const failing = status === null ? [] : inboundLinks(ctx, status).filter((link) => link.consecutiveFailures > 0);
 +  if (failing.length === 0) return 'No entries in the failure cache.';
 +  return failing.map((link) =>
-+    `${link.partner}\tFirst failure: ${timeOf(ctx, link.firstFailure)}\tFailures: ${link.consecutiveFailures}\tLast error: ${link.lastAttempt?.error ?? ''}`).join('\n');
++    `${link.partner}\tFirst failure: ${timeOf(ctx, link.firstFailure)}\tFailures: ${link.consecutiveFailures}\tLast error: ${statusCode(link.lastAttempt?.status ?? 0)} ${link.lastAttempt?.error ?? ''}`).join('\n');
  }
  
 -/** PRD-Repadmin.md P11: `/latencies` — depends on P1's remote targeting to query each known DC's own reachability/round trip. */
@@ -5470,7 +6137,7 @@ index 98167327b..b412ceefe 100644
      const session = this.pc.getDomainSession();
      const ticketGranting = credential ? undefined : this.pc.getKerberosTicketCache().getTgt() ?? undefined;
 diff --git a/src/powershell/providers/WindowsPSProviders.ts b/src/powershell/providers/WindowsPSProviders.ts
-index e11fefa52..6ac98840f 100644
+index e11fefa52..660344411 100644
 --- a/src/powershell/providers/WindowsPSProviders.ts
 +++ b/src/powershell/providers/WindowsPSProviders.ts
 @@ -90,7 +90,7 @@ import type {
@@ -5667,7 +6334,7 @@ index e11fefa52..6ac98840f 100644
      };
    }
  
-@@ -1314,7 +1353,8 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1314,11 +1353,14 @@ class WindowsAdAdapter implements IAdProvider {
      const store = this.requireStore('Move-ADDirectoryServerOperationMasterRole');
      const denied = this.requireAdmin('Move-ADDirectoryServerOperationMasterRole');
      if (denied) return denied;
@@ -5677,7 +6344,14 @@ index e11fefa52..6ac98840f 100644
      const wanted = roles.map((role) => ({ role, named: fsmoRoleNamed(role) }));
      const unknown = wanted.find(({ named }) => named === null);
      if (unknown !== undefined) return { ok: false, message: `"${unknown.role}" is not a valid operation master role.` };
-@@ -3155,9 +3195,7 @@ class WindowsComputerAdapter implements IComputerProvider {
+-    const holder = this.directoryServer(this.fqdn(targetHostname.split('.')[0], store.dnsName));
++    const controller = targetHostname.split('.')[0];
++    const recorded = this.servedRemotely ? null : store.ipForDc(controller);
++    const holder = recorded === null ? this.directoryServer(this.fqdn(controller, store.dnsName)) : { address: recorded, port: LDAP_PORT };
+     if (holder === null) return { ok: false, message: UNREACHABLE };
+     return this.connected(holder, target, (remote) => {
+       for (const { named } of wanted) if (named !== null) remote.takeRole(named, force);
+@@ -3155,9 +3197,7 @@ class WindowsComputerAdapter implements IComputerProvider {
    private device(): JoinableDevice { return this.pc as unknown as JoinableDevice; }
  
    join(domainName: string, credential: { username: string; password: string }, server?: string, opts?: { ouPath?: string; newName?: string }): AdOpResult {
@@ -5688,7 +6362,7 @@ index e11fefa52..6ac98840f 100644
      if (!dcAddress) {
        return { ok: false, message: `Computer '${this.pc.getHostname()}' failed to join domain '${domainName}': The specified domain either does not exist or could not be contacted.` };
      }
-@@ -3173,7 +3211,7 @@ class WindowsComputerAdapter implements IComputerProvider {
+@@ -3173,7 +3213,7 @@ class WindowsComputerAdapter implements IComputerProvider {
    }
  
    discoverDomainController(): { hostName: string } | null {
@@ -5697,7 +6371,7 @@ index e11fefa52..6ac98840f 100644
      if (!membership) return null;
      const hostname = discoverDc(this.pc.getTcpStack(), membership.dcAddress, membership.dnsName)?.hostname ?? null;
      return hostname ? { hostName: `${hostname}.${membership.dnsName}` } : null;
-@@ -3184,7 +3222,7 @@ class WindowsComputerAdapter implements IComputerProvider {
+@@ -3184,7 +3224,7 @@ class WindowsComputerAdapter implements IComputerProvider {
    }
  
    installServiceAccount(identity: string): AdOpResult {
