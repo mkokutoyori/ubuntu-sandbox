@@ -396,6 +396,10 @@ export class VrrpAgent extends FhrpAgentBase<VrrpGroupRuntime> {
     return g.state === 'master' ? vrrpVirtualMac(g.vrid) : null;
   }
 
+  protected override announcingVirtualMac(g: VrrpGroupRuntime): string {
+    return vrrpVirtualMac(g.vrid);
+  }
+
   protected ownedVirtualMacs(g: VrrpGroupRuntime): string[] {
     return g.state === 'master' ? [vrrpVirtualMac(g.vrid)] : [];
   }

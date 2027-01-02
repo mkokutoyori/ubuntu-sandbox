@@ -2,7 +2,7 @@
 
 Au premier chapitre, un garçon de treize ans branchait un câble sous une vitrine et regardait votre caisse. Vous vous êtes assis à sa place, et vous l'avez vue aussi.
 
-Regardez le chemin parcouru. Vous savez ce qui se passe dans un commutateur entre deux clignotements. Vous avez bâti des pièces, percé des portes, relié un second bâtiment, et fait mourir un routeur sans que Nour lève la tête. Vous savez qui a changé quoi, et à quelle heure. Vous avez attaqué votre propre réseau, prise par prise, puis refermé derrière vous. Et quand quelqu'un dit « ça ne marche pas », vous ne tapez plus au hasard : vous suivez le paquet.
+Regardez le chemin parcouru. Vous savez ce qui se passe dans un commutateur entre deux clignotements. Vous avez bâti des pièces, percé des portes, relié un second bâtiment, et fait mourir un routeur, puis un opérateur, sans que Nour lève la tête. Vous savez qui a changé quoi, et à quelle heure. Vous avez attaqué votre propre réseau, prise par prise, puis refermé derrière vous. Et quand quelqu'un dit « ça ne marche pas », vous ne tapez plus au hasard : vous suivez le paquet.
 
 Beaucoup de réseaux tiennent debout parce que personne n'ose y toucher. Le vôtre tient debout parce que vous savez pourquoi.
 
@@ -43,7 +43,7 @@ Il reste de grands territoires que nous n'avons pas traversés. En voici la cart
 |---|---|---|
 | **IPv6** | des adresses pour tout le monde, et plus besoin de NAT | tout de suite : vos postes le parlent déjà entre eux |
 | **802.1X** | la prise demande qui vous êtes avant de s'ouvrir | quand on ne peut pas surveiller toutes les prises |
-| **BGP** | le protocole de routage d'Internet | deux opérateurs, ou vos propres adresses publiques |
+| **MPLS** | un réseau d'opérateur loué pour relier ses propres sites | quand les sites se comptent par dizaines |
 | **La qualité de service** | faire passer la voix avant les sauvegardes | dès qu'il y a des téléphones sur le réseau |
 | **Le Wi-Fi d'entreprise** | des bornes pilotées ensemble, un réseau par usage | le jour où Adèle demandera « et sans fil ? » |
 | **L'automatisation** | des programmes qui configurent cent équipements à l'identique | dès que vous faites la même chose trois fois |
@@ -55,7 +55,7 @@ Dans la même collection, le livre sur **IPsec** prend la suite du chapitre 35, 
 
 Ce que l'on ne pratique pas s'efface. Trois habitudes suffisent :
 
-- **cassez**. Reprenez `04-fin-partie-4.json`, demandez à un collègue de modifier une ligne, une seule, n'importe où. Chronomètre en main. Puis échangez les rôles ;
+- **cassez**. Reprenez `06-fin-partie-5.json`, demandez à un collègue de modifier une ligne, une seule, n'importe où. Chronomètre en main. Puis échangez les rôles ;
 - **lisez les journaux d'un réseau qui va bien**, une fois par semaine. Le jour de la panne, vous reconnaîtrez ce qui n'y était pas ;
 - **tenez votre plan à jour.** Un plan faux est pire que pas de plan du tout. `show cdp neighbors` est là pour vous rappeler à l'ordre.
 

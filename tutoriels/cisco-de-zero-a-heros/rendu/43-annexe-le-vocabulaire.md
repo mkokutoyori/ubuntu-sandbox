@@ -7,6 +7,8 @@ Chaque mot, en une phrase, avec le chapitre où nous l'avons rencontré. Les exp
 | **AAA** | qui êtes-vous, qu'avez-vous le droit de faire, qu'avez-vous fait : trois questions posées à un serveur central | 20 |
 | **ACL** (liste d'accès) | une liste de règles lues de haut en bas ; la première qui correspond décide, et tout ce qui n'est pas permis est refusé | 31 |
 | **ARP** | la question criée dans la pièce : « qui a cette adresse IP ? » | 5 |
+| **AS** (système autonome) | un réseau indépendant, maître chez lui, qui porte un numéro unique sur Internet | 38 |
+| **BGP** | le protocole par lequel les AS se disent ce qu'ils savent joindre, et par qui l'on passe | 38 |
 | **BPDU** | le message par lequel les commutateurs élisent une racine et repèrent les boucles | 10 |
 | **CDP** | la manie qu'ont les équipements Cisco de crier leur nom à leurs voisins | 2 |
 | **Console** | la porte physique d'un équipement, celle qui marche quand plus rien ne marche | 2 |
@@ -17,6 +19,7 @@ Chaque mot, en une phrase, avec le chapitre où nous l'avons rencontré. Les exp
 | **Distance administrative** | la confiance accordée à la source d'une route ; la plus petite gagne | 14 |
 | **EtherChannel** | plusieurs câbles qui n'en font qu'un | 11 |
 | **HSRP** | un routeur imaginaire, joué à tour de rôle par deux vrais | 16 |
+| **Fuite de routes** (*route leak*) | annoncer par mégarde des réseaux qui ne sont pas les siens, et devenir un lieu de passage | 39 |
 | **Masque** | l'endroit où l'on coupe une adresse entre la rue et le numéro | 1 |
 | **Masque générique** (*wildcard*) | le masque à l'envers : `0` doit correspondre, `255` peu importe | 14 |
 | **NAT / PAT** | remplacer l'adresse privée par la publique, et garder un ticket de vestiaire | 15 |
@@ -24,6 +27,8 @@ Chaque mot, en une phrase, avec le chapitre où nous l'avons rencontré. Les exp
 | **OSPF** | des routeurs qui se racontent leurs liaisons et en déduisent la même carte | 14 |
 | **Passerelle** | la machine à qui l'on confie ce qui sort de la rue | 1 |
 | **Portfast** | « ici, il n'y a qu'un poste : n'attends pas » | 10 |
+| **Préférence locale** (*local preference*) | la note, partagée par nos routeurs, qui décide par où l'on sort ; la plus haute gagne | 39 |
+| **Prochain saut** (*next hop*) | le routeur à qui confier le paquet ensuite | 38 |
 | **Port-security** | combien de visages, et lesquels, ont le droit de se présenter à cette prise | 28 |
 | **RADIUS** | le registre central des comptes, consulté par tous les équipements | 20 |
 | **Racine** (*root bridge*) | le commutateur à partir duquel on dessine l'arbre sans boucle | 10 |
@@ -60,6 +65,7 @@ Chaque mot, en une phrase, avec le chapitre où nous l'avons rencontré. Les exp
 | 80, 443 | TCP | le web, en clair et chiffré | 1 |
 | 123 | UDP | NTP, l'heure | 21 |
 | 161, 162 | UDP | SNMP, les questions et les alertes | 23 |
+| 179 | TCP | BGP, la conversation entre opérateurs | 38 |
 | 514 | UDP | syslog, le journal | 22 |
 | 1812, 1813 | UDP | RADIUS, l'identité et la comptabilité | 20 |
 | 500, 4500 | UDP | IKE, la négociation d'un VPN | 35 |

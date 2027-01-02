@@ -138,6 +138,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...fw.guards().fragmentLines(),
       ...(state.icmp.rules.length === 0 && state.icmp.unreachable === DEFAULT_UNREACHABLE_RATE ? [] : state.icmp.lines()),
       ...this.utilities().lines().network,
+      ...fw.arpGuard.lines(),
       ...[...state.staticArps].map(([where, mac]) => `arp ${where} ${mac}`),
       ...this.translations.configurationLines(ASA_NAT_SECTIONS.manual),
       '!',
@@ -163,6 +164,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...this.aaa.accountingLines(),
       ...this.snmp.lines(),
       ...this.snmp.sessionThresholdLines(),
+      ...fw.established.lines(),
       ...fw.guards().serviceLines(),
       ...fw.guards().sysoptLines(),
       ...vpn.sysoptLines(),
@@ -362,6 +364,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.routeMaps().clearPrefixLists('ipv6', undefined);
     for (const section of GUARD_SECTIONS) this.fw.guards().clear(section);
     this.fw.holdClosedConnections(false);
+    this.fw.arpGuard.clear();
+    this.fw.established.clear();
     this.siteToSite.clearAll();
     this.webvpn().clear();
     this.fw.servicePolicies().restoreDefaults();
@@ -389,6 +393,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
       return;
     }
     if (section === 'webvpn') { this.webvpn().closeGlobal(); return; }
+    if (section === 'established') { this.fw.established.clear(); return; }
+    if (section === 'arp') this.fw.arpGuard.clear();
     if (section === 'fragment' || section === 'service') { this.fw.guards().clear(section); return; }
     if (section === 'password-policy') { state.passwordPolicy.clear(); return; }
     if (section === 'ddns') { this.fw.dynamicDns().clearMethods(); return; }

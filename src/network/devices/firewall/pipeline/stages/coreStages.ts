@@ -114,6 +114,7 @@ export interface FirewallServices {
   hasEgressPolicy?: (iface: string) => boolean;
   isManagementOnly?(iface: string): boolean;
   refusesHairpin?(iface: string): boolean;
+  admitsReturn?(context: PacketContext, packet: IPv4Packet): boolean;
   bypassesInterfaceRules?(arrival: TunnelArrival): boolean;
   tunnelFilterRefuses?(context: PacketContext, flow: TreatedFlow): boolean;
   bridgedWith?: (ingress: string, egress: string) => boolean;
@@ -1362,6 +1363,7 @@ function policyLookupStage(services: FirewallServices): PipelineStage {
       if (decision.service) matchedServices.set(context, decision.service);
 
       if (isDenyAction(decision.action)) {
+        if (decision.implicit && services.admitsReturn?.(context, packet) === true) return proceed(context, 'policy-lookup', 'established');
         if (decision.implicit && decision.sawIdentityGate) {
           return deny(context, 'policy-lookup', 'auth-required');
         }

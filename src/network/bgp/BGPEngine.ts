@@ -320,7 +320,7 @@ function pathIdentity(entry: BgpRibEntry): string {
 function pathRow(entry: BgpRibEntry, best: boolean, standing: { readonly valid: boolean; readonly suppressed: boolean; readonly fromClient: boolean }): BgpPathRow {
   return Object.freeze({
     network: entry.network.toString(), prefixLength: entry.mask.toCIDR(), nextHop: entry.nextHop?.toString() ?? '0.0.0.0',
-    med: entry.source === 'originated' && entry.medIsSet !== true ? undefined : entry.med, localPref: entry.localPref, localPrefSet: entry.localPrefSet === true, weight: entry.weight, asPath: [...entry.asPath],
+    med: entry.medIsSet !== true ? undefined : entry.med, localPref: entry.localPref, localPrefSet: entry.localPrefSet === true, weight: entry.weight, asPath: [...entry.asPath],
     origin: entry.origin, communities: [...entry.communities], source: entry.source, peerIp: entry.peerIp, peerRouterId: entry.peerRouterId, best,
     ...standing, asSet: entry.asSet ?? [], atomicAggregate: entry.atomicAggregate === true, aggregator: entry.aggregator, originatorId: entry.originatorId, clusterList: entry.clusterList, confederationPath: entry.confederationPath, relation: entry.relation,
   });
@@ -1109,6 +1109,13 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     return { established, dropped, ...(resetAt === undefined ? {} : { sinceResetMs: this.getScheduler().now() - resetAt }) };
   }
 
+  secondsInState(ip: string): number | null {
+    const peer = this.neighbors.view().find(({ id }) => id === ip);
+    if (peer?.isUp === true) return peer.uptimeSec;
+    const since = this.connectionHistory(ip).sinceResetMs;
+    return since === undefined ? null : Math.floor(since / 1000);
+  }
+
   sessionSilences(ip: string): { readonly readMs: number; readonly writeMs: number } | null { return this.peers.get(ip)?.session.silences() ?? null; }
 
   private onPeerClosed(ip: string): void {
@@ -1306,7 +1313,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     const reaches = this.reachability();
     if (!this.isEnabled() || reaches === undefined) return;
     const hops = new Set([...this.peers.values()].flatMap(({ adjRibIn }) => [...adjRibIn.values()].map(({ nextHop }) => String(nextHop))));
-    const standing = [...hops].sort().map((hop) => `${hop}=${reaches(hop)}`).join(' ');
+    const standing = [...[...hops].sort().map((hop) => `${hop}=${reaches(hop)}`), ...this.originatedPrefixes().map(({ network, mask }) => `${network}/${mask}`)].join(' ');
     if (standing === this.heldReachability) return;
     this.heldReachability = standing;
     this.propagate();
@@ -1519,13 +1526,19 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       origin: decision.origin ?? path.origin,
       asPath: exterior ? [...this.ownAsPath(ip), ...withAsPath(this.withoutPrivateAs(path.asPath, cfg), decision)] : withAsPath(path.asPath, decision),
       ...this.confederationPathTo(relation, path.confederationPath),
-      nextHop: decidedNextHop(decision, localIp) ?? (exterior || cfg?.nextHopSelf === true || path.nextHop === null ? localIp : path.nextHop),
-      med: decision.med ?? path.med,
+      nextHop: decidedNextHop(decision, localIp) ?? (path.nextHop === null || cfg?.nextHopSelf === true || (exterior && !this.isThirdPartyFor(ip, localIp, path.nextHop)) ? localIp : path.nextHop),
+      med: decision.med ?? (exterior && path.asPath.length > 0 ? undefined : path.med),
       ...(communities.length > 0 && cfg?.sendsCommunities !== false ? { communities } : {}),
       ...(path.asSet !== undefined && path.asSet.length > 0 ? { asSet: path.asSet } : {}), ...(path.atomicAggregate === true ? { atomicAggregate: true } : {}),
       ...(path.aggregator === undefined ? {} : { aggregator: path.aggregator }),
       ...(exterior ? {} : { localPref: decision.localPref ?? path.localPref }),
     };
+  }
+
+  private isThirdPartyFor(peer: string, localIp: string, nextHop: string): boolean {
+    if (nextHop === peer || tryIpToUint32(localIp) === null) return false;
+    const shared = this.deviceCtx.connectedNetworks().find(({ network, mask }) => network.isInSameSubnet(new IPAddress(localIp), mask));
+    return shared !== undefined && [peer, nextHop].every((address) => shared.network.isInSameSubnet(new IPAddress(address), shared.mask));
   }
 
   private confederationPathTo(relation: BgpPeerRelation, held: readonly number[] = []): Pick<BgpPathAttributes, 'confederationPath'> {

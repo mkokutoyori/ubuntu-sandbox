@@ -46,6 +46,7 @@ export interface DynamicRoutingCtx {
   getRoutingTable(): RouteEntry[];
   setRoutingTable(t: RouteEntry[]): void;
   getMonotonicClockMs(): number;
+  holdsRoute?(route: RouteEntry): boolean;
   bgpPreference?(source: 'ebgp' | 'ibgp'): number;
   /** Egress for protocol frames (Port → Cable → peer handleFrame). */
   sendFrame(iface: string, frame: EthernetFrame): void;
@@ -88,7 +89,7 @@ export class RouterDynamicRouting {
     const deviceContext = {
       connectedNetworks: () => this.connected(),
       nextHopReachable: (nextHop: string) => this.ctx.bgpNextHop === undefined || this.ctx.bgpNextHop(new IPAddress(nextHop)) !== null,
-      ribRoutes: () => this.ctx.getRoutingTable().map((r) => ({
+      ribRoutes: () => this.ctx.getRoutingTable().filter((r) => this.ctx.holdsRoute?.(r) !== false).map((r) => ({
         network: r.network, mask: r.mask, type: r.type,
       })),
     };

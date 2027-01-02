@@ -228,6 +228,15 @@ export class AsaAccessCommands implements AsaAccessHost {
     return [...(name === undefined ? header : []), ...(body === '' ? [] : [body])].join('\n');
   }
 
+  showObjectGroups(kind: AsaGroupFamily | undefined, name: string | undefined): string {
+    const { catalog, lists, compiler } = this.policy;
+    if (name !== undefined && !catalog.groups.has(name)) return asaGroupMissing(name);
+    return [...catalog.groups.values()].filter((group) => (kind === undefined || group.kind === kind) && (name === undefined || group.name === name)).flatMap((group) => {
+      const counted = lists.groupHits(group.name, (key) => compiler.liveHits(key));
+      return catalog.linesOf(group, (addresses) => ` (hitcnt=${[...catalog.storedAs(addresses)].reduce((sum, each) => sum + (counted.get(each) ?? 0), 0)})`);
+    }).join('\n');
+  }
+
   private elementCount(): string {
     return `Total number of access-list elements: ${this.policy.lists.elementCount()}`;
   }

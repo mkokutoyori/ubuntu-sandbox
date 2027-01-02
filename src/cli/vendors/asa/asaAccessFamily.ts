@@ -18,6 +18,7 @@ export interface AsaAccessHost {
   describeObject(text: string | undefined): string;
   showAccessList(name: string | undefined, brief: boolean): string;
   clearAccessListCounters(name: string): string;
+  showObjectGroups(kind: AsaGroupFamily | undefined, name: string | undefined): string;
 }
 
 const place = (name: string, description: string, alternatives: readonly EnumValue[], extra: Partial<ArgumentSpec> = {}): ArgumentSpec => ({
@@ -153,6 +154,10 @@ export function asaAccessFamily(host: () => AsaAccessHost): CommandSpec[] {
       name: 'brief', type: 'ENUM', optional: true, description: 'Display access list identifiers and hit counts', values: [{ keyword: 'brief', description: 'Display access list identifiers, hit count and time stamp of the last rule hit' }],
     }], 'Display access lists and their hit counts', ASA_ENABLED_MODES,
     (args) => host().showAccessList(args.name, args.brief !== undefined)),
+    spec('show-object-group', ['show', 'object-group'], 'Display the object groups and their hit counts', ASA_ENABLED_MODES, () => host().showObjectGroups(undefined, undefined)),
+    spec('show-object-group-id', ['show', 'object-group', 'id', NAME('Name of the object group')], 'Display one object group', ASA_ENABLED_MODES, (args) => host().showObjectGroups(undefined, args.name)),
+    ...(['network', 'service', 'protocol', 'icmp-type'] as const).map((kind) => spec(`show-object-group-${kind}`, ['show', 'object-group', kind], `Display the ${kind} object groups`, ASA_ENABLED_MODES,
+      () => host().showObjectGroups(kind, undefined))),
     spec('clear-access-list-counters', ['clear', 'access-list', NAME('Name of the access list'), 'counters'],
       'Clear access list counters', ASA_ENABLED_MODES, (args) => host().clearAccessListCounters(args.name)),
 

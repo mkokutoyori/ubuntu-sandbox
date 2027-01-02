@@ -1,5 +1,6 @@
 import type { RoutingConfigRepository } from '../../inspection/config/RoutingConfigRepository';
 import { renderRedistribute } from '../../inspection/config/RoutingConfigRepository';
+import { renderPasswordField } from './ciscoPasswordRender';
 import type { PolicyRepository } from '../../inspection/config/PolicyRepository';
 
 const BLOCK_ORDER: ReadonlyArray<{ rank: number; test: RegExp }> = [
@@ -193,8 +194,16 @@ export function policyConfigLines(policy: PolicyRepository): string[] {
   return lines;
 }
 
+const PROCESS_WIDE_BGP = /^(?:no )?(?:bgp|timers bgp)\b/;
+const PLAIN_NEIGHBOR_PASSWORD = /^(neighbor (\S+) password )(?:0 )?(?!7 )(.+)$/;
+
+function storedNeighborPassword(attr: string, serviceEncryption: boolean): string {
+  const typed = PLAIN_NEIGHBOR_PASSWORD.exec(attr);
+  return typed === null ? attr : `${typed[1]}${renderPasswordField(typed[3], 'plain', serviceEncryption, false, `bgp:${typed[2]}`)}`;
+}
+
 export function routingProcessConfigLines(
-  repo: RoutingConfigRepository, ospf?: OspfConfigView | null,
+  repo: RoutingConfigRepository, ospf?: OspfConfigView | null, serviceEncryption = false,
 ): string[] {
   const lines: string[] = [];
 
@@ -233,14 +242,19 @@ export function routingProcessConfigLines(
 
   const bgp = repo.getBgp();
   if (bgp) {
+    const asStored = (attr: string) => storedNeighborPassword(attr, serviceEncryption);
     lines.push(`router bgp ${bgp.asn}`);
     if (bgp.routerId) lines.push(` bgp router-id ${bgp.routerId}`);
     if (!bgp.defaultIpv4Unicast) lines.push(' no bgp default ipv4-unicast');
+    const [processWide, trailing] = [bgp.extras.filter((extra) => PROCESS_WIDE_BGP.test(extra)), bgp.extras.filter((extra) => !PROCESS_WIDE_BGP.test(extra))];
+    for (const extra of processWide) lines.push(` ${extra}`);
+    for (const network of bgp.networks) lines.push(` network ${network}`);
+    for (const source of bgp.redistribute) lines.push(` redistribute ${renderRedistribute(source)}`);
     for (const [name, group] of [...bgp.peerGroups.entries()].sort()) {
       lines.push(` neighbor ${name} peer-group`);
       if (group.remoteAs !== undefined) lines.push(` neighbor ${name} remote-as ${group.remoteAs}`);
       if (group.description) lines.push(` neighbor ${name} description ${group.description}`);
-      for (const attr of group.attrs) lines.push(` ${attr}`);
+      for (const attr of group.attrs) lines.push(` ${asStored(attr)}`);
     }
     for (const [ip, neighbor] of [...bgp.neighbors.entries()].sort()) {
       if (neighbor.remoteAs !== undefined) {
@@ -255,13 +269,11 @@ export function routingProcessConfigLines(
       // These were collected into `attrs` and then rendered by nobody, so
       // next-hop-self, password, prefix-list, soft-reconfiguration and the
       // rest vanished from the configuration that had just accepted them.
-      for (const attr of neighbor.attrs) lines.push(` ${attr}`);
+      for (const attr of neighbor.attrs) lines.push(` ${asStored(attr)}`);
     }
-    for (const network of bgp.networks) lines.push(` network ${network}`);
-    for (const source of bgp.redistribute) lines.push(` redistribute ${renderRedistribute(source)}`);
     if (bgp.defaultMetric !== undefined) lines.push(` default-metric ${bgp.defaultMetric}`);
     if (bgp.originatesDefault) lines.push(' default-information originate');
-    for (const extra of bgp.extras) lines.push(` ${extra}`);
+    for (const extra of trailing) lines.push(` ${extra}`);
     if (bgp.vpnv4Neighbors.size > 0 || bgp.sendCommunityExtended.size > 0) {
       lines.push(' address-family vpnv4');
       for (const ip of [...bgp.vpnv4Neighbors].sort()) lines.push(`  neighbor ${ip} activate`);

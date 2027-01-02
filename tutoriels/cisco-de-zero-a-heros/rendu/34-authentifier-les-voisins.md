@@ -28,7 +28,7 @@ Nous n'avons encore configuré qu'un seul côté. Attendons quarante-cinq second
 ```ios
 R-ORVALLE#show ip ospf neighbor
 Neighbor ID     Pri   State           Dead Time   Address         Interface
-2.2.2.2           1   FULL/BDR        00:00:38    10.1.100.3      GigabitEthernet0/1
+2.2.2.2           1   FULL/BDR        00:00:39    10.1.100.3      GigabitEthernet0/1
 ```
 
 `3.3.3.3` a disparu. `R-RESERVES` dit bonjour comme avant, mais sans empreinte, et `R-ORVALLE` ne l'écoute plus. C'est exactement ce qui arriverait au faux voisin. Un vrai voisin sans papiers est traité comme un faux : c'est le but.
@@ -50,8 +50,8 @@ R-RESERVES(config-if)#end
 ```ios
 R-ORVALLE#show ip ospf neighbor
 Neighbor ID     Pri   State           Dead Time   Address         Interface
-2.2.2.2           1   FULL/BDR        00:00:38    10.1.100.3      GigabitEthernet0/1
-3.3.3.3           1   FULL/DR         00:00:38    10.0.0.2        GigabitEthernet0/2
+2.2.2.2           1   FULL/BDR        00:00:39    10.1.100.3      GigabitEthernet0/1
+3.3.3.3           1   FULL/DR         00:00:39    10.0.0.2        GigabitEthernet0/2
 ```
 
 `FULL`, à nouveau.
@@ -100,7 +100,7 @@ GigabitEthernet0/1 - Group 1
   Hello time 3 sec, hold time 10 sec
   Preemption enabled
   Active router is local
-  Standby router is 10.1.100.3, priority 100 (expires in 8.850 sec)
+  Standby router is 10.1.100.3, priority 100 (expires in 9.100 sec)
   Priority 110 (configured 110)
 [... 2 lignes omises ...]
 ```

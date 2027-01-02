@@ -5,6 +5,7 @@ import { communityShown } from '../routing/AsaBgpLists';
 import { BGP_TABLE_LEGEND, bgpPathColumns, bgpPathTail } from '../../../../shells/cli/bgpPathColumns';
 import { bgpEntryLines } from '../../../../shells/cli/bgpPathDetail';
 import { padToWidth } from '../../../../shells/cli/TextTable';
+import { BGP_SUMMARY_HEADING, bgpSummaryHead, bgpSummaryRow } from '../../../../shells/cli/bgpSummaryRows';
 import { formatIosElapsed } from '../../../../shells/cisco/iosElapsed';
 import type { AsaFirewall } from '../AsaFirewall';
 import { advertisementIntervalOf, type AsaBgpProcess } from '../routing/AsaBgpState';
@@ -73,7 +74,7 @@ export class AsaBgpViews {
         const above = paths[at - 1];
         const repeated = above?.network === path.network && above.prefixLength === path.prefixLength;
         const cells = {
-          ...path, internal: path.source === 'ibgp', med: path.source === 'originated' ? path.med ?? 0 : path.med, localPref: path.source === 'ibgp' ? path.localPref : undefined,
+          ...path, internal: path.source === 'ibgp', med: path.source === 'originated' ? path.med ?? 0 : path.med, localPref: path.source === 'ibgp' || path.localPrefSet ? path.localPref : undefined,
         };
         return `${bgpPathColumns(repeated ? '' : prefixText(path), cells)} ${bgpPathTail(cells)}`;
       }),
@@ -166,17 +167,15 @@ export class AsaBgpViews {
       [0, '0 BGP filter-list cache entries', 0],
     ];
     return [
-      `BGP router identifier ${bgp.routerId()}, local AS number ${process.asn}`,
-      `BGP table version is ${family.version}, main routing table version ${family.version}`,
+      ...bgpSummaryHead(bgp.routerId(), process.asn, family.version),
       ...entries.map(([count, label, bytes]) => `${label} using ${count * bytes} bytes of memory`),
       `BGP using ${entries.reduce((total, [count, , bytes]) => total + count * bytes, 0)} total bytes of memory`,
       `BGP activity ${activity.prefixesAdded}/${activity.prefixesRemoved} prefixes, ${activity.pathsAdded}/${activity.pathsRemoved} paths, scan interval 60 secs`,
       '',
-      'Neighbor        V           AS MsgRcvd MsgSent   TblVer  InQ OutQ Up/Down  State/PfxRcd',
+      BGP_SUMMARY_HEADING,
       ...facts.neighbours.filter((peer) => family.owns(peer.address)).map((peer) => {
         const state = this.isShutDown(process, peer.address) ? 'Idle (Admin)' : bgp.getEngine()?.isOverPrefixLimit(peer.address) === true ? 'Idle (PfxCt)' : peer.isUp ? String(peer.prefixesReceived) : peer.state;
-        return `${peer.address.length < 16 ? padToWidth(peer.address, 16) : `${peer.address}\n${' '.repeat(16)}`}4${padToWidth(String(peer.remoteAs), 13, 'right')} ${padToWidth(String(peer.messages.received), 7)} ${padToWidth(String(peer.messages.sent), 7)}`
-          + `${padToWidth(String(peer.tableVersionSent), 9, 'right')}${padToWidth('0', 5, 'right')}${padToWidth('0', 5, 'right')} ${peer.isUp ? formatIosElapsed(peer.uptimeSec * 1000) : 'never'}  ${padToWidth(state, 8)}`;
+        return bgpSummaryRow({ ...peer, stateForSec: bgp.getEngine()?.secondsInState(peer.address) ?? null, state });
       }),
     ].join('\n');
   }

@@ -127,7 +127,7 @@ describe('what enters the BGP table', () => {
     await change(left, 'router bgp 65001', 'no redistribute static route-map ONLY30', 'default-metric 44', 'default-information originate');
     expect(await learnt(right)).toEqual(['0.0.0.0', '172.30.0.0', '172.31.0.0']);
     expect(await pathOf(right, '172.31.0.0')).toMatch(/ 44 +0 65001 \?$/);
-    expect(await play(left, 'show running-config')).toMatch(/\n redistribute static\n default-metric 44\n default-information originate\n/);
+    expect(await play(left, 'show running-config')).toMatch(/\n redistribute static\n neighbor [^]*\n default-metric 44\n default-information originate\n/);
     await change(left, 'router bgp 65001', 'no redistribute static');
     expect(await learnt(right)).toEqual([]);
   });

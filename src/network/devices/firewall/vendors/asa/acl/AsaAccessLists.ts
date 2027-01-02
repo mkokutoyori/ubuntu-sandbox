@@ -242,6 +242,24 @@ export class AsaAccessLists {
     return list !== undefined;
   }
 
+  groupHits(group: string, liveHits: (key: string) => number): ReadonlyMap<string, number> {
+    const counted = new Map<string, number>();
+    for (const list of this.lists.values()) {
+      for (const stored of list.entries) {
+        const { entry } = stored;
+        if (entry.kind !== 'extended') continue;
+        const sides = (['source', 'destination'] as const).filter((side) => { const written = entry[side]; return written.kind === 'object-group' && this.catalog.includes(written.name, group); });
+        if (sides.length === 0) continue;
+        for (const element of this.elementsOf(entry)) {
+          const key = this.hitKey(stored, element);
+          const hits = (list.retainedHits.get(key) ?? 0) + liveHits(key);
+          for (const side of sides) counted.set(element[side].storeName, (counted.get(element[side].storeName) ?? 0) + hits);
+        }
+      }
+    }
+    return counted;
+  }
+
   private showOne(list: AsaAccessList, liveHits: (key: string) => number, resolved: (fqdn: string) => readonly string[]): string {
     const body: string[] = [];
     list.entries.forEach((stored, index) => {

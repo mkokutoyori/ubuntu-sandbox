@@ -21,7 +21,7 @@ import { AsaDebugTracer } from './debug/AsaDebugTracer';
 import { AsaStackCounters } from './utilities/AsaStackCounters';
 import { flowKeyFromPacket, reverseFlowKey } from '../../session/FlowKey';
 import type { FrameDirection } from '@/network/hardware/PortTap';
-import { IPAddress, IPv6Address, IP_PROTO_ICMP, IP_PROTO_UDP, MACAddress, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet, type IPv6Packet, type NDPRouterAdvertisement, type UDPPacket } from '../../../../core/types';
+import { type ARPPacket, IPAddress, IPv6Address, IP_PROTO_ICMP, IP_PROTO_UDP, MACAddress, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet, type IPv6Packet, type NDPRouterAdvertisement, type UDPPacket } from '../../../../core/types';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { certificateMapPermits } from '@/network/devices/router/pki/CertificateMap';
 import type { SshHostKey, SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
@@ -95,6 +95,8 @@ import { AsaSnmp } from './snmp/AsaSnmp';
 import { asaSnmpIdentity } from './snmp/AsaSnmpObjects';
 import { AsaBfd } from './bfd/AsaBfd';
 import { AsaLocalHosts } from './connections/AsaLocalHosts';
+import { AsaEstablished } from './connections/AsaEstablished';
+import { AsaArpGuard } from './arp/AsaArpGuard';
 import { AsaTrafficWindow } from './connections/AsaTrafficWindow';
 import type { TimerHandle } from '@/events/Scheduler';
 import { asaProtocolName } from './acl/AsaLiterals';
@@ -1197,6 +1199,7 @@ export class AsaFirewall extends Firewall {
     this.cancelReload();
     this.headend.forget();
     this.localHosts.clear();
+    this.arpGuard.clearStatistics();
     this.stackCounters.clear();
     this.trafficSince.clear();
     this.failover().powerLost();
@@ -1258,6 +1261,19 @@ export class AsaFirewall extends Firewall {
   }
 
   readonly localHosts = new AsaLocalHosts();
+  readonly arpGuard = new AsaArpGuard();
+  readonly established = new AsaEstablished();
+
+  protected override refusesArp(iface: string, packet: ARPPacket): boolean { return this.arpGuard?.refuses(packet, this.getInterfaceTable().get(iface), this.now()) === true; }
+
+  protected override neighbourAwaited(resolved: boolean): void { this.arpGuard.awaited(resolved); }
+
+  protected override addressContested(iface: string): void { this.arpGuard.collided(iface, this.now(), () => { this.announceAddress(iface); }); }
+
+  protected override admitsReturn({ ingressPort, egressPort }: PacketContext, packet: IPv4Packet): boolean {
+    return !this.established.isEmpty && egressPort !== undefined && this.established.admits(packet, this.nameOf(ingressPort), this.nameOf(egressPort), new AsaConnections(this).through());
+  }
+
   readonly trafficSince = new AsaTrafficWindow();
   private plannedReload?: { readonly timer: TimerHandle; readonly at: number };
 
