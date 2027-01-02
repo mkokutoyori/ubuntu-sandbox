@@ -102,10 +102,10 @@ index b548f5b9a..296fd39d0 100644
  }
 diff --git a/src/__tests__/support/twoDomainControllers.ts b/src/__tests__/support/twoDomainControllers.ts
 new file mode 100644
-index 000000000..724991180
+index 000000000..a4bf4cee4
 --- /dev/null
 +++ b/src/__tests__/support/twoDomainControllers.ts
-@@ -0,0 +1,90 @@
+@@ -0,0 +1,100 @@
 +import { IPAddress, MACAddress, SubnetMask, resetCounters } from '@/network/core/types';
 +import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
 +import type { Equipment } from '@/network';
@@ -188,9 +188,19 @@ index 000000000..724991180
 +  };
 +}
 +
++async function whileTimePasses<T>(clock: VirtualTimeScheduler, work: Promise<T>): Promise<T> {
++  let isSettled = false;
++  void work.finally(() => { isSettled = true; });
++  while (!isSettled) {
++    await new Promise((resolve) => setImmediate(resolve));
++    if (!isSettled) clock.advance(1_000);
++  }
++  return work;
++}
++
 +export async function joinMember(lab: TwoControllers): Promise<string> {
 +  await lab.onMember(CREDENTIAL);
-+  const answer = await lab.onMember('Add-Computer -DomainName arpege.lan -Credential $c -Force');
++  const answer = await whileTimePasses(lab.clock, lab.onMember('Add-Computer -DomainName arpege.lan -Credential $c -Force'));
 +  lab.clock.advance(60_000);
 +  return answer;
 +}
@@ -516,12 +526,20 @@ index b58d61924..19334e815 100644
    });
 diff --git a/src/__tests__/unit/network-v2/probe-ad-replication-cmdlets-and-get-addomaincontroller.test.ts b/src/__tests__/unit/network-v2/probe-ad-replication-cmdlets-and-get-addomaincontroller.test.ts
 new file mode 100644
-index 000000000..5612c0970
+index 000000000..5a51eae52
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-ad-replication-cmdlets-and-get-addomaincontroller.test.ts
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,72 @@
 +/**
-+ * HEADER2
++ * `Get-ADReplicationPartnerMetadata` did not exist, `Get-ADReplicationFailure` invented its own columns, and
++ * `Get-ADDomainController` answered every controller whatever -Identity or -Filter said, with no catalog, role, partition
++ * or system. The three now read the links and the agent record the controllers publish, over the wire.
++ *
++ * Properties: Microsoft Learn get-adreplicationpartnermetadata, get-adreplicationfailure, get-addomaincontroller, and
++ * the captures of woshub.com and evotec.xyz.
++ *
++ * Discriminated against 0b6a0a271: 6 cases of 6 fall; the silent controller case carries its own witness (0 failures
++ * while the partner is on).
 + */
 +import { describe, it, expect } from 'vitest';
 +import { twoDomainControllers } from '@/__tests__/support/twoDomainControllers';
@@ -586,12 +604,17 @@ index 000000000..5612c0970
 +});
 diff --git a/src/__tests__/unit/network-v2/probe-domain-survives-the-loss-of-a-controller.test.ts b/src/__tests__/unit/network-v2/probe-domain-survives-the-loss-of-a-controller.test.ts
 new file mode 100644
-index 000000000..168964936
+index 000000000..99c3509d9
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-domain-survives-the-loss-of-a-controller.test.ts
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,74 @@
 +/**
-+ * HEADER4
++ * A member kept the address of the controller it had joined through: with that one off, `nltest /dsgetdc` answered 1722, a
++ * logon was refused as a bad password and `gpupdate` failed, although a second controller was serving the domain.
++ *
++ * Discriminated against 0b6a0a271: 4 cases of 7 fall. Pass either way: the WITNESS (both controllers on), "no controller
++ * left" (non-regression of the refusal) and "the surviving controller keeps creating accounts" (non-regression: the
++ * directory itself already survived).
 + */
 +import { describe, it, expect } from 'vitest';
 +import { joinMember, newUser, twoDomainControllers, type TwoControllers } from '@/__tests__/support/twoDomainControllers';
@@ -661,12 +684,19 @@ index 000000000..168964936
 +});
 diff --git a/src/__tests__/unit/network-v2/probe-fsmo-roles-move-and-seizure.test.ts b/src/__tests__/unit/network-v2/probe-fsmo-roles-move-and-seizure.test.ts
 new file mode 100644
-index 000000000..1c29b705f
+index 000000000..673964103
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-fsmo-roles-move-and-seizure.test.ts
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,62 @@
 +/**
-+ * HEADER3
++ * The two forest roles lived in an object shared by all controllers: a seizure on DC2 was seen by DC1 without any frame,
++ * and they moved without -Force while their holder was off. A role could be given to a controller that was off, the former
++ * holder did not learn of a transfer, and `netdom query fsmo` printed labels Windows does not have.
++ *
++ * Labels: capture of serverfault ("netdom query fsmo"). Rules: Microsoft Learn
++ * move-addirectoryserveroperationmasterrole (-Force attempts a transfer first, then seizes).
++ *
++ * Discriminated against 0b6a0a271: 5 cases of 5 fall.
 + */
 +import { describe, it, expect } from 'vitest';
 +import { twoDomainControllers } from '@/__tests__/support/twoDomainControllers';
@@ -974,12 +1004,19 @@ index 000000000..c4dc580df
 +});
 diff --git a/src/__tests__/unit/network-v2/probe-repadmin-layouts-of-two-controllers.test.ts b/src/__tests__/unit/network-v2/probe-repadmin-layouts-of-two-controllers.test.ts
 new file mode 100644
-index 000000000..a08c0b15f
+index 000000000..eeb2fe1c0
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-repadmin-layouts-of-two-controllers.test.ts
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,85 @@
 +/**
-+ * HEADER1
++ * `repadmin` printed a layout of its own: /showrepl had no `==== INBOUND NEIGHBORS` banner per partition nor GUIDs, its
++ * /csv had invented columns, /replsummary and /syncall were two lines each, and a partner that stopped answering never
++ * showed until somebody typed a command, because no scheduled pull existed.
++ *
++ * Layouts: Microsoft Learn cc773062 (showrepl, syncall callbacks, replicate), cc742066, cc835086, the 1722 error page,
++ * techcommunity 1876015 and serverfault captures 977988, 852938, 818195, 676522 (replsummary, csv columns).
++ *
++ * Discriminated against 0b6a0a271: 6 cases of 7 fall. Passes either way: the WITNESS (the lab replicates).
 + */
 +import { describe, it, expect } from 'vitest';
 +import { twoDomainControllers } from '@/__tests__/support/twoDomainControllers';
@@ -1177,12 +1214,16 @@ index 000000000..0ecae910f
 +});
 diff --git a/src/__tests__/unit/network-v2/probe-two-controllers-survive-export-and-import.test.ts b/src/__tests__/unit/network-v2/probe-two-controllers-survive-export-and-import.test.ts
 new file mode 100644
-index 000000000..7a651f770
+index 000000000..d20cf1d4e
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-two-controllers-survive-export-and-import.test.ts
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,55 @@
 +/**
-+ * HEADER5
++ * Two controllers saved and reopened through the serializer keep their roles, replication log, options and identifiers.
++ *
++ * Discriminated against 0b6a0a271: 2 cases of 4 fall (the global catalog option did not exist, and only added options were
++ * written, so a cleared one came back). Pass either way: the equality of the views (non-regression: both sides of the old
++ * layouts were equal too) and the replication of the reopened pair (witness of the lab).
 + */
 +import { describe, it, expect } from 'vitest';
 +import { newUser, twoDomainControllers, type Typist } from '@/__tests__/support/twoDomainControllers';
