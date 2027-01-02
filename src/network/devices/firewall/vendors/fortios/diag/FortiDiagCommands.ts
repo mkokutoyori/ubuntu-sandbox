@@ -789,6 +789,7 @@ function diagnoseSession(rest: readonly string[], deps: FortiDiagDeps): string {
     family,
     nextHop6: (destination) => nextHopIpv6(deps, destination),
     interfaceIp6: (iface) => deps.fw.getPort(iface)?.getGlobalIPv6()?.toString() ?? null,
+    helperFor: (protocol, port) => deps.fw.getSessionHelpers().helperFor(protocol, port),
   });
 }
 

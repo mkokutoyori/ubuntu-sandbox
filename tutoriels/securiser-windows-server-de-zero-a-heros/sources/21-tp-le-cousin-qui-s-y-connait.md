@@ -98,7 +98,7 @@ Vous avez mis cinq jours à découvrir les dégâts, et seulement parce que vous
 
 {{step:ch21-controle}}
 
-Ce qui se trouve entre `@'` et `'@` est un texte sur plusieurs lignes, que `Set-Content` écrit dans un fichier. Chaque ligne du script affiche une étiquette et une réponse, et chaque réponse est une commande que vous connaissez déjà. `$( )` glisse le résultat d'une commande au milieu d'une phrase.
+Ce qui se trouve entre `@'` et `'@` est un texte sur plusieurs lignes, que `Set-Content` écrit dans un fichier. Chaque ligne du script affiche une étiquette et une réponse, et chaque réponse est une commande que vous connaissez déjà. `$( )` glisse le résultat d'une commande au milieu d'une phrase. Pour les ports, il appelle notre `ports.ps1` du chapitre 16 : si Windows redistribue ses postes RPC au prochain redémarrage, la ligne restera vide, et c'est ce que nous voulons.
 
 Lisez le résultat comme un tableau de bord : en haut, trois valeurs à surveiller ; en bas, quatre lignes qui doivent rester **vides**. Il ne reste plus qu'à le faire travailler tous les matins, comme nous l'avons fait pour les signatures au chapitre 19 :
 

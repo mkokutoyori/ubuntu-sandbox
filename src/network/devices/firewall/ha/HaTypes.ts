@@ -1,6 +1,7 @@
 import type { FirewallRoute } from '../l3/RouteTable';
 import type { IPv6RouteEntry } from '../../router/IPv6DataPlane';
-import type { SessionTable, SessionTranslation } from '../session/SessionTable';
+import type { StreamNumbering } from '../../../nat/StreamShift';
+import type { FirewallSession, SessionTable, SessionTranslation } from '../session/SessionTable';
 
 export type HaMode = 'standalone' | 'a-a' | 'a-p';
 
@@ -116,6 +117,8 @@ export interface HaSyncedSession {
   readonly policyId?: string;
   readonly replyKey?: string;
   readonly translation?: SessionTranslation;
+  readonly numbering?: StreamNumbering;
+  readonly nextSequence?: FirewallSession['nextSequence'];
 }
 
 export interface VdomSessions {

@@ -1,7 +1,10 @@
+import { IPv6Address } from '@/network/core/types';
+import { webtypeMatches } from './AsaWebtypeEntry';
 import { isTimeRangeActive, timeRangeBodyLines, type TimeRange } from '../../../../router/security/timeRange';
 import type { ObjectStore } from '../../../model/ObjectStore';
 import type { ScheduleStore } from '../../../model/ScheduleObject';
-import type { AsaAddress } from './AsaAddress';
+import { ipToUint32 } from '@/network/core/ip';
+import { addressBounds, type AsaAddress } from './AsaAddress';
 import { renderEntry, type AsaAclEntry, type AsaExtendedEntry } from './AsaAccessEntry';
 import type { SecurityRule } from '../../../model/SecurityRule';
 import type { TreatedFlow } from '../../../session/FlowTreatment';
@@ -13,11 +16,21 @@ export interface AccessPolicyDeps extends PolicyCompilerTarget {
   objects(): ObjectStore;
   schedules(): ScheduleStore;
   interfaceAddress(nameif: string): string | undefined;
+  localNow(): number;
   firstMatch(rules: readonly SecurityRule[], flow: TreatedFlow): SecurityRule | undefined;
 }
 
 const ANY_PROTOCOL = 0;
 const UNNAMED_SOURCE = '0.0.0.0';
+const UNNAMED_IPV6_SOURCE = '::';
+
+function holdsAddress(wanted: AsaAddress, address: string): boolean {
+  if (wanted.kind === 'any') return true;
+  if (!address.includes(':')) { const [first, last] = addressBounds(wanted); return ipToUint32(address) >= first && ipToUint32(address) <= last; }
+  const held = new IPv6Address(address);
+  if (wanted.kind === 'prefix') return held.isInSameSubnet(new IPv6Address(wanted.prefix), wanted.length);
+  return wanted.kind === 'any6' || (wanted.kind === 'host' && wanted.address.includes(':') && held.equals(new IPv6Address(wanted.address)));
+}
 
 export class AsaAccessPolicy {
   readonly catalog: AsaObjectCatalog;
@@ -43,8 +56,33 @@ export class AsaAccessPolicy {
 
   admitsAddress(name: string, address: string): boolean {
     return this.lists.get(name) !== undefined && this.classifies(name, {
-      ingressInterface: '', egressInterface: '', protocol: ANY_PROTOCOL, tos: 0, sourcePort: 0, destPort: 0, sourceIP: UNNAMED_SOURCE, destIP: address,
+      ingressInterface: '', egressInterface: '', protocol: ANY_PROTOCOL, tos: 0, sourcePort: 0, destPort: 0, sourceIP: address.includes(':') ? UNNAMED_IPV6_SOURCE : UNNAMED_SOURCE, destIP: address,
     }, true);
+  }
+
+  admitsWeb(name: string, url: string, address: string | null, port: number): boolean {
+    const list = this.lists.get(name);
+    for (const { entry, id } of list?.entries ?? []) {
+      if (entry.kind !== 'webtype' || entry.inactive || (entry.timeRange !== undefined && !this.withinHours(entry.timeRange, this.deps.localNow()))) continue;
+      if (!webtypeMatches(entry, { url, port }, (wanted) => address !== null && holdsAddress(wanted, address))) continue;
+      list!.retainedHits.set(String(id), (list!.retainedHits.get(String(id)) ?? 0) + 1);
+      return entry.action === 'permit';
+    }
+    return false;
+  }
+
+  admitsWholeRange(name: string, network: string, maskBits: number): boolean {
+    const first = ipToUint32(network);
+    let undecided: (readonly [number, number])[] = [[first, first + 2 ** (32 - maskBits) - 1]];
+    for (const { entry } of this.lists.get(name)?.entries ?? []) {
+      if (entry.kind !== 'standard') continue;
+      const [low, high] = addressBounds(entry.destination);
+      const touched = undecided.filter(([from, to]) => from <= high && to >= low);
+      if (touched.length > 0 && entry.action === 'deny') return false;
+      undecided = undecided.flatMap((span): (readonly [number, number])[] => (touched.includes(span) ? [[span[0], low - 1] as const, [high + 1, span[1]] as const].filter(([from, to]) => from <= to) : [span]));
+      if (undecided.length === 0) return true;
+    }
+    return false;
   }
 
   admitsRoute(name: string, address: string, mask: string): boolean {
@@ -92,6 +130,11 @@ export class AsaAccessPolicy {
 
   getTimeRange(name: string): TimeRange | undefined { return this.timeRanges.get(name); }
 
+  withinHours(name: string, localMs: number): boolean {
+    const range = this.timeRanges.get(name);
+    return range !== undefined && isTimeRangeActive(range, new Date(localMs));
+  }
+
   listTimeRanges(): TimeRange[] { return [...this.timeRanges.values()]; }
 
   removeTimeRange(name: string): boolean {
@@ -109,7 +152,7 @@ function addressName(address: AsaAddress): readonly string[] {
 }
 
 export function entryNames(entry: AsaAclEntry): readonly string[] {
-  if (entry.kind === 'remark') return [];
+  if (entry.kind === 'remark' || entry.kind === 'webtype') return [];
   if (entry.kind === 'standard') return addressName(entry.destination);
   const ports = [entry.sourcePort, entry.destinationPort]
     .flatMap((port) => (port !== undefined && 'group' in port ? [port.group] : []));

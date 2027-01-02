@@ -1,5 +1,5 @@
 import type { AddressObject } from '../../../model/AddressObject';
-import type { ServiceEntry, ServiceObject } from '../../../model/ServiceObject';
+import type { PortRange, ServiceEntry, ServiceObject } from '../../../model/ServiceObject';
 import type { FortiConfigTree } from '../runtime/FortiConfigTree';
 import { FIREWALL_ADDRESS, FIREWALL_ADDRESS6, FIREWALL_SERVICE_CUSTOM } from './firewallObjects';
 import { PREDEFINED_ADDRESSES, PREDEFINED_SERVICES } from './predefined';
@@ -27,17 +27,22 @@ import type { FortiObject } from '../runtime/FortiObject';
 import { DEFAULT_SEARCH_ENGINES } from '../../../inspection/SearchEngines';
 import { FORTIOS_DEFAULT_SESSION_HELPERS } from '../sessionHelpers';
 
+function rangeText(range: PortRange): string {
+  return range.from === range.to ? `${range.from}` : `${range.from}-${range.to}`;
+}
+
 function portRanges(entries: readonly ServiceEntry[], protocol: string): string[] {
   return entries
     .filter(entry => entry.protocol === protocol)
-    .flatMap(entry => entry.destinationPorts ?? [])
-    .map(range => (range.from === range.to ? `${range.from}` : `${range.from}-${range.to}`));
+    .flatMap(entry => (entry.destinationPorts ?? []).flatMap(destination =>
+      (entry.sourcePorts ?? [undefined]).map(source => (source === undefined
+        ? rangeText(destination) : `${rangeText(destination)}:${rangeText(source)}`))));
 }
 
 function serviceSettings(service: ServiceObject): Array<[string, string[]]> {
-  const icmp = service.entries.find(entry => entry.protocol === 'icmp');
+  const icmp = service.entries.find(entry => entry.protocol === 'icmp' || entry.protocol === 'icmp6');
   if (icmp) {
-    const settings: Array<[string, string[]]> = [['protocol', ['ICMP']]];
+    const settings: Array<[string, string[]]> = [['protocol', [icmp.protocol.toUpperCase()]]];
     if (icmp.icmpType !== undefined) settings.push(['icmptype', [String(icmp.icmpType)]]);
     if (icmp.icmpCode !== undefined) settings.push(['icmpcode', [String(icmp.icmpCode)]]);
     return settings;

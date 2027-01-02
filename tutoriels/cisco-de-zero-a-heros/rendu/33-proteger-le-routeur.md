@@ -82,7 +82,7 @@ C'est à cela que sert `quiet-mode access-class` : pendant le silence, la liste 
 ```console
 root@pc-reseau:~# ssh 10.1.100.2 show clock
 (adminreseau@10.1.100.2) Password:
-*10:05:56.437 CET Mon Jan 4 2027
+*10:05:51.021 CET Mon Jan 4 2027
 ```
 
 ### D'où viens-tu vraiment ?
@@ -169,13 +169,13 @@ Le nécessaire passe, l'excès est jeté. Et quand le calme revient, vous pouvez
 ```console
 root@pc-reseau:~# ping -c 3 10.1.100.2
 PING 10.1.100.2 (10.1.100.2) 56(84) bytes of data.
-64 bytes from 10.1.100.2: icmp_seq=1 ttl=254 time=0.043 ms
-64 bytes from 10.1.100.2: icmp_seq=2 ttl=254 time=0.043 ms
-64 bytes from 10.1.100.2: icmp_seq=3 ttl=254 time=0.043 ms
+64 bytes from 10.1.100.2: icmp_seq=1 ttl=254 time=0.038 ms
+64 bytes from 10.1.100.2: icmp_seq=2 ttl=254 time=0.038 ms
+64 bytes from 10.1.100.2: icmp_seq=3 ttl=254 time=0.038 ms
 
 --- 10.1.100.2 ping statistics ---
 3 packets transmitted, 3 received, 0% packet loss, time 2000ms
-rtt min/avg/max/mdev = 0.043/0.043/0.043/0.000 ms
+rtt min/avg/max/mdev = 0.038/0.038/0.038/0.000 ms
 ```
 
 ::: warning

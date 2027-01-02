@@ -7,7 +7,6 @@ export interface AsaConfigurationHost {
   writeMemory(): string;
   writeErase(): string;
   mergeStartup(): string;
-  reload(): string;
   clearConfigure(section: readonly string[]): string;
 }
 
@@ -18,10 +17,13 @@ export const ASA_CONFIGURATION_SECTIONS: readonly EnumValue[] = Object.freeze([
   { keyword: 'aaa-server', description: 'Show AAA server configuration' },
   { keyword: 'access-group', description: 'Show access group information' },
   { keyword: 'access-list', description: 'Show access control elements' },
+  { keyword: 'all', description: 'Show the configuration with its default values' },
   { keyword: 'arp', description: 'Show static ARP entries' },
   { keyword: 'banner', description: 'Show login/session banners' },
   { keyword: 'clock', description: 'Show time zone and summer time configuration' },
+  { keyword: 'command-alias', description: 'Show command aliases' },
   { keyword: 'crypto', description: 'Show IPsec and IKE configuration' },
+  { keyword: 'ddns', description: 'Show dynamic DNS update methods' },
   { keyword: 'dhcpd', description: 'Show DHCP server configuration' },
   { keyword: 'dhcprelay', description: 'Show DHCP relay configuration' },
   { keyword: 'dns', description: 'Show DNS configuration' },
@@ -31,8 +33,14 @@ export const ASA_CONFIGURATION_SECTIONS: readonly EnumValue[] = Object.freeze([
   { keyword: 'group-policy', description: 'Show group policy configuration' },
   { keyword: 'hostname', description: 'Show system hostname' },
   { keyword: 'ipv6', description: 'Show IPv6 configuration' },
+  { keyword: 'fragment', description: 'Show IP fragment configuration' },
+  { keyword: 'ip', description: 'Show unicast RPF configuration' },
+  { keyword: 'service', description: 'Show service configuration' },
   { keyword: 'interface', description: 'Show interface configuration' },
+  { keyword: 'ftp', description: 'Show FTP client configuration' },
   { keyword: 'logging', description: 'Show logging configuration' },
+  { keyword: 'smtp-server', description: 'Show SMTP server configuration' },
+  { keyword: 'tftp-server', description: 'Show TFTP server configuration' },
   { keyword: 'monitor-interface', description: 'Show monitored interface configuration' },
   { keyword: 'mtu', description: 'Show MTU configuration' },
   { keyword: 'name', description: 'Show name to IP address mappings' },
@@ -40,9 +48,12 @@ export const ASA_CONFIGURATION_SECTIONS: readonly EnumValue[] = Object.freeze([
   { keyword: 'ntp', description: 'Show NTP configuration' },
   { keyword: 'object', description: 'Show objects' },
   { keyword: 'object-group', description: 'Show object groups' },
+  { keyword: 'password-policy', description: 'Show password policy' },
   { keyword: 'privilege', description: 'Show command privilege levels' },
   { keyword: 'prompt', description: 'Show session prompt configuration' },
   { keyword: 'prefix-list', description: 'Show prefix list configuration' },
+  { keyword: 'quota', description: 'Show the management session quota' },
+  { keyword: 'regex', description: 'Show regular expressions' },
   { keyword: 'route-map', description: 'Show route-map configuration' },
   { keyword: 'route', description: 'Show static routes' },
   { keyword: 'router', description: 'Show router configuration' },
@@ -64,6 +75,7 @@ export const ASA_CONFIGURATION_SECTIONS: readonly EnumValue[] = Object.freeze([
   { keyword: 'track', description: 'Show tracking configuration' },
   { keyword: 'tunnel-group', description: 'Show tunnel group configuration' },
   { keyword: 'username', description: 'Show user information' },
+  { keyword: 'webvpn', description: 'Show webvpn configuration' },
 ]);
 
 const CLEARABLE: readonly EnumValue[] = Object.freeze([
@@ -79,7 +91,9 @@ const CLEARABLE: readonly EnumValue[] = Object.freeze([
   { keyword: 'track', description: 'Clear tracking configuration' },
   { keyword: 'snmp-server', description: 'Clear SNMP configuration' },
   { keyword: 'ntp', description: 'Clear NTP configuration' },
+  { keyword: 'command-alias', description: 'Clear command aliases' },
   { keyword: 'crypto', description: 'Clear IPsec and IKE configuration' },
+  { keyword: 'ddns', description: 'Clear dynamic DNS update methods' },
   { keyword: 'dhcpd', description: 'Clear DHCP server configuration' },
   { keyword: 'dhcprelay', description: 'Clear DHCP relay configuration' },
   { keyword: 'dns', description: 'Clear DNS configuration' },
@@ -88,19 +102,28 @@ const CLEARABLE: readonly EnumValue[] = Object.freeze([
   { keyword: 'flow-export', description: 'Clear NetFlow export configuration' },
   { keyword: 'group-policy', description: 'Clear group policy configuration' },
   { keyword: 'ipv6', description: 'Clear IPv6 configuration' },
+  { keyword: 'fragment', description: 'Clear IP fragment configuration' },
+  { keyword: 'ip', description: 'Clear unicast RPF configuration' },
+  { keyword: 'service', description: 'Clear service configuration' },
   { keyword: 'interface', description: 'Clear interface configuration' },
+  { keyword: 'ftp', description: 'Clear FTP client configuration' },
   { keyword: 'logging', description: 'Clear logging configuration' },
+  { keyword: 'smtp-server', description: 'Clear SMTP server configuration' },
+  { keyword: 'tftp-server', description: 'Clear TFTP server configuration' },
   { keyword: 'monitor-interface', description: 'Clear monitored interface configuration' },
   { keyword: 'mtu', description: 'Clear MTU configuration' },
   { keyword: 'name', description: 'Clear name to IP address mappings' },
   { keyword: 'nat', description: 'Clear NAT configuration' },
   { keyword: 'object', description: 'Clear objects' },
   { keyword: 'object-group', description: 'Clear object groups' },
+  { keyword: 'password-policy', description: 'Clear password policy' },
   { keyword: 'privilege', description: 'Clear command privilege levels' },
   { keyword: 'prompt', description: 'Clear session prompt configuration' },
   { keyword: 'prefix-list', description: 'Clear prefix list configuration' },
+  { keyword: 'quota', description: 'Clear the management session quota' },
   { keyword: 'route-map', description: 'Clear route-map configuration' },
   { keyword: 'route', description: 'Clear static routes' },
+  { keyword: 'regex', description: 'Clear regular expressions' },
   { keyword: 'router', description: 'Clear router configuration' },
   { keyword: 'same-security-traffic', description: 'Clear same-security-traffic configuration' },
   { keyword: 'ssh', description: 'Clear ssh configuration' },
@@ -117,6 +140,7 @@ const CLEARABLE: readonly EnumValue[] = Object.freeze([
   { keyword: 'timeout', description: 'Reset the idle timeouts to their defaults' },
   { keyword: 'tunnel-group', description: 'Clear tunnel group configuration' },
   { keyword: 'username', description: 'Clear user information' },
+  { keyword: 'webvpn', description: 'Clear webvpn configuration' },
 ]);
 
 export function asaConfigurationFamily(host: () => AsaConfigurationHost): CommandSpec[] {
@@ -145,10 +169,6 @@ export function asaConfigurationFamily(host: () => AsaConfigurationHost): Comman
     {
       id: 'write-erase', path: ['write', 'erase'], description: 'Clear flash memory configuration',
       modes: ASA_ENABLED_MODES, minPrivilege: 15, run: () => host().writeErase(),
-    },
-    {
-      id: 'reload', path: ['reload'], description: 'Halt and reload system',
-      modes: ASA_ENABLED_MODES, minPrivilege: 15, run: () => host().reload(),
     },
     {
       id: 'clear-configure', path: ['clear', 'configure', { name: 'section', type: 'REST', description: 'Configuration to clear', alternatives: CLEARABLE, formsAreExhaustive: true, leadingOnly: true }],

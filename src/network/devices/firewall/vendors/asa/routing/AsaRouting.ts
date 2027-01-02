@@ -1,12 +1,15 @@
 import { inSameSubnet } from '@/network/core/ip';
+import { SubnetMask } from '@/network/core/types';
 import type { AsaFirewall } from '../AsaFirewall';
 import { areaKey, ospfConfigurationOf, ospfInterfaceLines, ospfRouterLines, type AsaNamedPort, type AsaOspfProcess } from './AsaOspfState';
-import { BGP_DEFAULTS, EIGRP_DEFAULTS, RIP_DEFAULTS } from '../../../routing/DynamicRoutingTypes';
+import { BGP_DEFAULTS, EIGRP_DEFAULTS, RIP_DEFAULTS, type NamedRouteFilter } from '../../../routing/DynamicRoutingTypes';
 import { eigrpConfigurationOf, eigrpInterfaceLines, eigrpRouterLines, MICROSECONDS_PER_DELAY_UNIT } from './AsaEigrpState';
 import { ripConfigurationOf, ripInterfaceLines, ripRouterLines } from './AsaRipState';
-import { bgpConfigurationOf, bgpRouterLines } from './AsaBgpState';
+import { bgpAccessLists, bgpConfigurationOf, bgpRouterLines } from './AsaBgpState';
 import type { AsaRunningRouters } from './redistributedSource';
 import { ospf6ConfigurationOf, type AsaOspf6Interface, type AsaOspf6Process } from './AsaOspf6State';
+import { AsaBgpLists } from './AsaBgpLists';
+import { AsaKeyChains } from './AsaKeyChains';
 import { AsaRouteMaps } from './AsaRouteMaps';
 import { AsaRoutingState } from './AsaRoutingState';
 
@@ -17,23 +20,59 @@ export class AsaRouting {
   readonly state = new AsaRoutingState();
 
   readonly prefixDescriptions = new Map<string, string>();
-  ospf6?: AsaOspf6Process;
+  readonly ospf6 = new Map<number, AsaOspf6Process>();
   readonly bfdTimers = new Map<string, { readonly txMs: number; readonly rxMs: number; readonly multiplier: number }>();
   readonly ospf6Interfaces = new Map<string, AsaOspf6Interface>();
-  private appliedOspf6 = '';
+  private readonly appliedOspf6 = new Map<number, string>();
+  private compiledFilters = '';
   readonly routeMaps: AsaRouteMaps;
+  readonly keyChains: AsaKeyChains;
+  readonly bgpLists: AsaBgpLists;
 
   constructor(private readonly fw: AsaFirewall) {
+    this.bgpLists = new AsaBgpLists(() => fw.getRouting());
+    this.keyChains = new AsaKeyChains({ localMs: () => fw.localNow(), utcMs: () => fw.deviceClock().utcMs(fw.localNow()) });
     this.routeMaps = new AsaRouteMaps({
       addressPasses: (acl, address, mask) => fw.accessPolicy().admitsRoute(acl, address, mask),
+      ipv6AddressPasses: (acl, address) => fw.accessPolicy().admitsAddress(acl, address),
       prefixLists: () => fw.getRouting().getPrefixLists(), nameOf: (port) => fw.getZoneTable().zoneOf(port),
+      asPathPasses: (list, asPath) => fw.getRouting().getAsPathLists().get(list)?.evaluate(asPath) === 'permit',
+      communitiesPass: (list, communities, exact) => fw.getRouting().getCommunityLists().get(list)?.evaluate(communities, exact) === 'permit',
     });
   }
 
   policiesChanged(): void {
     this.fw.accessPolicy().refresh();
     this.routeMaps.install(this.fw.getRouting().getRoutePolicies());
+    this.fw.getRouting().refreshOspfPolicies();
     this.refresh();
+  }
+
+  accessListsUsed(): readonly string[] { return [...this.routeMaps.accessListsUsed(), ...this.filteringLists()]; }
+
+  private filteringLists(): readonly string[] {
+    const { bgp, eigrp, rip } = this.state;
+    return [
+      ...(bgp === undefined ? [] : bgpAccessLists(bgp)), ...(eigrp?.distributions ?? []).map(({ acl }) => acl),
+      ...(eigrp?.defaultLists.values() ?? []), ...(rip?.distributions ?? []).map(({ acl }) => acl),
+    ];
+  }
+
+  private compileFilters(): void {
+    const wanted = this.filteringLists().join(' ');
+    if (wanted === this.compiledFilters) return;
+    this.compiledFilters = wanted;
+    this.fw.accessPolicy().refresh();
+  }
+
+  routeFilter(name: string): NamedRouteFilter {
+    const policy = this.fw.accessPolicy();
+    return { name, permits: (network, mask) => policy.lists.get(name) === undefined || policy.admitsRoute(name, network, mask) };
+  }
+
+  prefixFilter(name: string): NamedRouteFilter {
+    const listed = () => this.fw.getRouting().getPrefixLists().get(name);
+    return { name: `prefix ${name}`, permits: (network, mask) => listed() === undefined || listed()!.evaluate(network, new SubnetMask(mask).toCIDR()) === 'permit' };
   }
 
   ports(): readonly AsaNamedPort[] {
@@ -44,8 +83,11 @@ export class AsaRouting {
   }
 
   applyOspf(process: AsaOspfProcess): string {
-    const ports = this.ports().map((named) => ({ ...named, area: this.areaOf(process, named.port) }));
-    return this.fw.getRouting().applyOspf(ospfConfigurationOf(process, ports, this.state.ospfInterfaces, this.running()), process.pid) ?? '';
+    const ports = this.ports().map((named) => {
+      const { ip, mask, mtu } = this.fw.getInterfaceTable().get(named.port) ?? {};
+      return { ...named, area: this.areaOf(process, named.port), ip, mask, mtu };
+    });
+    return this.fw.getRouting().applyOspf(ospfConfigurationOf(process, ports, this.state.ospfInterfaces, this.running(), this.keyChains), process.pid) ?? '';
   }
 
   private areaOf(process: AsaOspfProcess, port: string): string | undefined {
@@ -61,30 +103,37 @@ export class AsaRouting {
 
   applyEigrp(): void {
     const process = this.state.eigrp;
-    this.fw.getRouting().applyEigrp(process === undefined ? EIGRP_DEFAULTS : eigrpConfigurationOf(process, this.ports(), this.state.eigrpInterfaces, this.running()));
+    this.compileFilters();
+    this.fw.getRouting().applyEigrp(process === undefined ? EIGRP_DEFAULTS : eigrpConfigurationOf(process, this.ports(), this.state.eigrpInterfaces, this.running(), (acl) => this.routeFilter(acl)));
   }
 
   applyOspf6(): void {
     const ports = this.ports().map((named) => ({ ...named, mtu: this.fw.getPort(named.port)?.getIPv6MTU() ?? 1500 }));
-    const wanted = this.ospf6 === undefined ? undefined : ospf6ConfigurationOf(this.ospf6, this.ospf6Interfaces, ports);
-    const text = JSON.stringify(wanted ?? null);
-    if (text === this.appliedOspf6) return;
-    this.appliedOspf6 = text;
-    const service = this.fw.getRouting().getOspf6();
-    if (wanted === undefined) service.stop();
-    else this.fw.getRouting().applyOspf6(wanted);
+    for (const pid of [...this.appliedOspf6.keys()].filter((held) => !this.ospf6.has(held))) {
+      this.appliedOspf6.delete(pid);
+      this.fw.getRouting().removeOspf6(pid);
+    }
+    for (const [pid, process] of this.ospf6) {
+      const wanted = ospf6ConfigurationOf(process, this.ospf6Interfaces, ports);
+      const text = JSON.stringify(wanted);
+      if (text === this.appliedOspf6.get(pid)) continue;
+      this.appliedOspf6.set(pid, text);
+      this.fw.getRouting().applyOspf6(wanted, pid);
+    }
   }
 
   applyRip(): void {
     const process = this.state.rip;
+    this.compileFilters();
     this.fw.getRouting().applyRip(process === undefined ? RIP_DEFAULTS
-      : ripConfigurationOf(process, this.ports(), this.state.ripInterfaces, this.running()));
+      : ripConfigurationOf(process, this.ports(), this.state.ripInterfaces, this.running(), (acl) => this.routeFilter(acl)));
   }
 
   applyBgp(): void {
     const process = this.state.bgp;
-    const configuration = process === undefined ? BGP_DEFAULTS : bgpConfigurationOf(process, this.running());
-    const watched = (ip: string): boolean => this.bfdTimers.has(this.fw.egressInterfaceOf(ip) ?? '');
+    this.compileFilters();
+    const configuration = process === undefined ? BGP_DEFAULTS : bgpConfigurationOf(process, this.running(), { byAccessList: (acl) => this.routeFilter(acl), byPrefixList: (list) => this.prefixFilter(list) });
+    const watched = (ip: string): boolean => this.bfdTimers.has(this.fw.bfdSettings().portToward(ip) ?? '');
     this.fw.applyBgpWithBfd({ ...configuration, neighbours: configuration.neighbours.map((peer) => ({ ...peer, bfd: peer.bfd === true && watched(peer.ip) })) });
     if (this.bfdTimers.size === 0) return;
     const wanted = this.fw.getRouting().getBgp().bfdNeighbours();
@@ -105,7 +154,7 @@ export class AsaRouting {
 
   refresh(): void {
     for (const process of this.state.ospf.values()) this.applyOspf(process);
-    if (this.ospf6 !== undefined) this.applyOspf6();
+    this.applyOspf6();
     if (this.state.eigrp !== undefined) this.applyEigrp();
     if (this.state.rip !== undefined) this.applyRip();
     if (this.state.bgp !== undefined) this.applyBgp();

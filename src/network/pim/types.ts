@@ -1,4 +1,6 @@
+import type { IPv4Packet } from '@/network/core/types';
 import type { NetworkPdu } from '@/network/core/NetworkPdu';
+import type { ForwardingCounters } from './ForwardingCounters';
 import { ipToUint32, prefixLengthToMaskUint32 } from '../core/ip';
 export const IP_PROTO_PIM = 103;
 export const PIM_ALL_ROUTERS = '224.0.0.13';
@@ -6,8 +8,11 @@ export const PIM_ALL_ROUTERS_MAC = '01:00:5e:00:00:0d';
 
 export type PimMessageType =
   | 'hello'
+  | 'register'
+  | 'register-stop'
   | 'join-prune'
   | 'bootstrap'
+  | 'assert'
   | 'candidate-rp-advertisement';
 
 export type PimMode = 'sparse' | 'dense' | 'sparse-dense';
@@ -21,6 +26,7 @@ export interface PimJoinPruneGroup {
   groupAddress: string;
   joinedSources: string[];
   prunedSources: string[];
+  prunedOnSharedTree?: string[];
   joinStarG: boolean;
   pruneStarG: boolean;
   rpAddress?: string;
@@ -32,6 +38,26 @@ export interface PimJoinPruneBody {
   groups: PimJoinPruneGroup[];
 }
 
+export interface PimRegisterBody {
+  readonly isNull: boolean;
+  readonly source: string;
+  readonly group: string;
+  readonly packet?: IPv4Packet;
+  readonly wholeChecksum?: boolean;
+}
+
+export const ANY_SOURCE = '0.0.0.0';
+export const ASSERT_INFINITE_PREFERENCE = 0x7fffffff;
+export const ASSERT_INFINITE_METRIC = 0xffffffff;
+
+export interface PimAssertBody {
+  readonly group: string;
+  readonly source: string;
+  readonly onSharedTree: boolean;
+  readonly preference: number;
+  readonly metric: number;
+}
+
 export interface PimPacket extends NetworkPdu {
   type: 'pim';
   version: 2;
@@ -41,11 +67,14 @@ export interface PimPacket extends NetworkPdu {
   options: PimHelloOption[];
   senderIp: string;
   joinPrune?: PimJoinPruneBody;
+  register?: PimRegisterBody;
+  registerStop?: { readonly group: string; readonly source: string };
+  assert?: PimAssertBody;
   bootstrap?: PimBootstrapBody;
   candidateRp?: PimCandidateRpBody;
 }
 
-export type PimMroutEntryType = 'star-g';
+export type PimMroutEntryType = 'star-g' | 's-g';
 
 export interface PimMroutEntry {
   groupAddress: string;
@@ -55,6 +84,18 @@ export interface PimMroutEntry {
   upstreamNeighborIp: string | null;
   rpAddress: string | null;
   outgoingInterfaces: Set<string>;
+  members: Set<string>;
+  downstream: Map<string, number>;
+  prunedSources: Map<string, Map<string, number>>;
+  lastDataMs: number;
+  readonly traffic: ForwardingCounters;
+  readonly outgoingSinceMs: Map<string, number>;
+  onSourceTree: boolean;
+  joined: boolean;
+  switched?: boolean;
+  registering?: boolean;
+  registerSuppressedUntilMs?: number;
+  probed?: boolean;
   joinExpiryMs: number;
   uptimeMs: number;
   lastJoinSentMs: number;
@@ -69,6 +110,8 @@ export interface PimRpEntry {
   groupRangeAddress: string;
   groupRangeMaskBits: number;
   isStatic: boolean;
+  isAutoRp?: boolean;
+  overridesLearned?: boolean;
   admitsGroup?: (group: string) => boolean;
   /** Candidate-RP priority — lower wins (RFC 5059 §3.2). BSR entries only. */
   priority?: number;
@@ -150,6 +193,7 @@ export interface PimConfig {
   rps: PimRpEntry[];
   /** RPs learned from a Bootstrap message; never mixed with `rps`. */
   learnedRps: PimRpEntry[];
+  autoRps: readonly PimRpEntry[];
   mroutes: Map<string, PimMroutEntry>;
   joinPruneIntervalSec: number;
   sptThreshold: 'infinity' | number | null;
@@ -183,6 +227,7 @@ export function createDefaultPimConfig(): PimConfig {
     neighbors: new Map(),
     rps: [],
     learnedRps: [],
+    autoRps: [],
     mroutes: new Map(),
     joinPruneIntervalSec: 60,
     sptThreshold: null,

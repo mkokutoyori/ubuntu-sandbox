@@ -1,5 +1,5 @@
 import { IPv6Address } from '../core/types';
-import { DHCPv6Packet } from './DHCPv6Packet';
+import { DHCPv6Packet, DHCPV6_SERVICE_CODES, type Dhcpv6ServiceKey } from './DHCPv6Packet';
 import type { DHCPv6IANA, DHCPv6IAPD } from './DHCPv6Packet';
 import type { DHCPv6MessageType } from './types';
 
@@ -13,6 +13,8 @@ const CODE = {
   AUTH: 11, UNICAST: 12, STATUS_CODE: 13, RAPID_COMMIT: 14, INTERFACE_ID: 18, RECONF_MSG: 19, RECONF_ACCEPT: 20,
   DNS_SERVERS: 23, DOMAIN_LIST: 24, IA_PD: 25, IA_PREFIX: 26, INFORMATION_REFRESH_TIME: 32,
 } as const;
+
+const SERVICES = Object.entries(DHCPV6_SERVICE_CODES) as ReadonlyArray<readonly [Dhcpv6ServiceKey, number]>;
 
 const RECONFIGURE_TYPES = { RENEW: 5, REBIND: 6, 'INFORMATION-REQUEST': 11 } as const;
 
@@ -151,6 +153,10 @@ export function encodeDhcpv6(message: DHCPv6Packet): Uint8Array {
     writer.option(CODE.DNS_SERVERS, sub(body => { for (const server of message.dnsServers) body.address(server); }));
   }
   if (message.domainList.length > 0) writer.option(CODE.DOMAIN_LIST, domainBytes(message.domainList));
+  for (const [key, code] of SERVICES) {
+    const values = message.services[key] ?? [];
+    if (values.length > 0) writer.option(code, key.endsWith('domain-name') ? domainBytes(values) : sub(body => { for (const value of values) body.address(value); }));
+  }
   if (message.informationRefreshTime !== null) {
     writer.option(CODE.INFORMATION_REFRESH_TIME, sub(body => body.u32(message.informationRefreshTime!)));
   }
@@ -299,7 +305,14 @@ export function decodeDhcpv6(data: Uint8Array): DHCPv6Packet {
       case CODE.DNS_SERVERS: while (body.remaining >= 16) message.dnsServers.push(body.address()); break;
       case CODE.DOMAIN_LIST: message.domainList = decodeDomains(option.body); break;
       case CODE.INFORMATION_REFRESH_TIME: message.informationRefreshTime = body.u32(); break;
-      default: break;
+      default: {
+        const service = SERVICES.find(([, code]) => code === option.code)?.[0];
+        if (service === undefined) break;
+        const values: string[] = service.endsWith('domain-name') ? decodeDomains(option.body) : [];
+        while (!service.endsWith('domain-name') && body.remaining >= 16) values.push(body.address());
+        message.services = { ...message.services, [service]: values };
+        break;
+      }
     }
   }
   return message;

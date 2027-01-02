@@ -147,13 +147,14 @@ export interface DhcpRelayForwardedPayload extends DhcpDeviceRef {
 
 export interface DhcpRelayReplyForwardedPayload extends DhcpDeviceRef {
   iface: string;
+  messageType: import('./types').DHCPMessageType | undefined;
   clientMac: string;
   assignedIp: string;
 }
 
 export interface DhcpRelayDroppedPayload extends DhcpDeviceRef {
   iface: string;
-  reason: 'hops-exceeded';
+  reason: 'hops-exceeded' | 'untrusted-relay-information';
   hops: number;
   clientMac: string;
 }

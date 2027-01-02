@@ -63,6 +63,12 @@ export class AsaPolicyCompiler {
     return stored?.entry.kind === 'extended' ? stored.entry : undefined;
   }
 
+  lineOf(ruleId: string): string | undefined {
+    const held = this.compiled.get(ruleId);
+    if (held === undefined) return undefined;
+    return `${held.list.name}/${held.list.entries.findIndex(({ entry }) => entry === held.entry) + 1}`;
+  }
+
   origin(ruleId: string): { readonly entry: AsaExtendedEntry; readonly binding: AccessBinding } | undefined { return this.compiled.get(ruleId); }
 
   rulesFor(entries: readonly AsaExtendedEntry[]): readonly SecurityRule[] {
@@ -77,7 +83,7 @@ export class AsaPolicyCompiler {
   private detachedRules(list: AsaAccessList, addressesOnly: boolean): readonly SecurityRule[] {
     const store = new PolicyStore();
     for (const stored of list.entries) {
-      if (stored.entry.kind === 'remark' || (stored.entry.kind === 'extended' && stored.entry.inactive)) continue;
+      if (stored.entry.kind === 'remark' || stored.entry.kind === 'webtype' || (stored.entry.kind === 'extended' && stored.entry.inactive)) continue;
       const entry = stored.entry.kind === 'standard' ? asExtended(stored.entry) : stored.entry;
       this.installEntry(list, stored, entry, { acl: list.name, direction: 'in', perUserOverride: false }, undefined, store, 0, { addressesOnly });
     }

@@ -1,3 +1,4 @@
+import { udpPeerText } from '../Endpoint';
 import type { SnmpExchange } from '../SnmpManager';
 import type { SnmpPacket, SnmpValue } from '../types';
 import { oidStartsWith } from '../types';
@@ -106,8 +107,7 @@ export async function runSnmpstatus(host: NetSnmpHost, argv: readonly string[]):
       asked = asked.filter((_oid, index) => index !== packet.errorIndex - 1);
     }
     let exitCode = 0;
-    const local = host.localAddress();
-    const address = `UDP: [${connection.server}]:${connection.port.value}->[${local === null ? '0.0.0.0' : local}]:${connection.session.localPort}`;
+    const address = udpPeerText(connection.server, connection.port.value, host.localAddress(), connection.session.localPort);
     stdout.push(`[${address}]=>[${description ?? '(null)'}] Up: ${uptimeString(uptime, options.output.quickPrint)}`);
 
     let query = [IF_OPER_STATUS, IF_IN_UCAST_PKTS, IF_IN_NUCAST_PKTS, IF_OUT_UCAST_PKTS, IF_OUT_NUCAST_PKTS];

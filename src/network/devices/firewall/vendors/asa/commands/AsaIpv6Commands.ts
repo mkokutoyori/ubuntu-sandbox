@@ -7,7 +7,7 @@ import { showIpv6Traffic } from '@/network/devices/shells/cisco/CiscoShowCommand
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';
-import { IPV6_ND_DEFAULTS, type AsaIcmp6Rule, type AsaIpv6Interface, type AsaIpv6Route } from '../ipv6/AsaIpv6';
+import { IPV6_ND_DEFAULTS, sameNetwork6, type AsaIcmp6Rule, type AsaIpv6Address, type AsaIpv6Interface, type AsaIpv6Route } from '../ipv6/AsaIpv6';
 
 const LARGEST = 4294967295;
 const HOST_LENGTH = 128;
@@ -22,7 +22,7 @@ const OSPF_CODES: Readonly<Record<string, string>> = {
   'intra-area': 'O', 'inter-area': 'OI', 'external-type1': 'OE1', 'external-type2': 'OE2', 'nssa-external-type1': 'ON1', 'nssa-external-type2': 'ON2',
 };
 const LEGEND = [
-  'Codes: C - Connected, L - Local, S - Static', '       O - OSPF intra, OI - OSPF inter, OE1 - OSPF ext 1, OE2 - OSPF ext 2', '       ON1 - OSPF NSSA ext 1, ON2 - OSPF NSSA ext 2',
+  'Codes: C - Connected, L - Local, S - Static, B - BGP', '       O - OSPF intra, OI - OSPF inter, OE1 - OSPF ext 1, OE2 - OSPF ext 2', '       ON1 - OSPF NSSA ext 1, ON2 - OSPF NSSA ext 2',
 ];
 const NEIGHBOR_STATES: Readonly<Record<string, string>> = { incomplete: 'INCMP', reachable: 'REACH', stale: 'STALE', delay: 'DELAY', probe: 'PROBE' };
 
@@ -34,6 +34,8 @@ const prefixTyped = (word: string): { readonly prefix: string; readonly length: 
 const addressTyped = (word: string): string | undefined => (isValidIPv6(word) ? word.toLowerCase() : undefined);
 const bare = (address: IPv6Address): string => address.withScopeId(null).toString();
 const networkOf = (prefix: string, length: number): string => bare(new IPv6Address(prefix).getNetworkPrefix(length));
+
+const standbyWords = (standby: string | undefined): string => (standby === undefined ? '' : ` standby ${standby}`);
 
 interface RouteRow { readonly code: string; readonly prefix: string; readonly length: number; readonly distance: number; readonly metric: number; readonly paths: string[] }
 
@@ -54,38 +56,89 @@ export class AsaIpv6Commands implements AsaIpv6Host {
   enable(on: boolean): string { return this.change((settings) => { settings.enabled = on; }); }
 
   address(text: string | undefined, present: boolean): string {
-    if (text === undefined) return present ? ASA_INCOMPLETE : this.change((settings) => { settings.addresses.length = 0; settings.linkLocal = undefined; });
+    if (text === undefined) return present ? ASA_INCOMPLETE : this.change((settings) => {
+      settings.addresses.length = 0;
+      settings.linkLocal = undefined;
+      settings.linkLocalStandby = undefined;
+      settings.autoconfig = undefined;
+      settings.learned.clear();
+      this.fw.dhcp6Service().stopClient(this.selectedPort());
+    });
     const words = WordCursor.of(text);
+    if (words.accept('autoconfig')) return this.autoconfig(words, present);
     const typed = words.take();
+    if (typed === 'dhcp') return this.addressFromServer(words, present);
     const prefix = prefixTyped(typed);
+    if (prefix === undefined && addressTyped(typed) === undefined) return this.addressFromDelegation(typed, words, present);
     if (prefix === undefined) {
       const local = addressTyped(typed);
       words.expect('link-local');
+      const standby = words.accept('standby') ? words.require((word) => (isValidIPv6(word) && new IPv6Address(word).isLinkLocal() && word.toLowerCase() !== local ? word.toLowerCase() : undefined)) : undefined;
       words.finish();
       if (local === undefined || !new IPv6Address(local).isLinkLocal()) return ASA_INVALID_INPUT;
       return this.change((settings) => {
         if (!present && settings.linkLocal !== local) return false;
         settings.linkLocal = present ? local : undefined;
+        settings.linkLocalStandby = present ? standby : undefined;
         return undefined;
       });
     }
     const eui64 = words.accept('eui-64');
+    const standby = !eui64 && words.accept('standby')
+      ? words.require((word) => (isValidIPv6(word) && word.toLowerCase() !== prefix.prefix && sameNetwork6(word, prefix.prefix, prefix.length) ? word.toLowerCase() : undefined)) : undefined;
     words.finish();
-    const wanted = { address: prefix.prefix, length: prefix.length, eui64 };
+    const wanted = { address: prefix.prefix, length: prefix.length, eui64, standby };
     const port = this.selectedPort();
-    const target = this.ipv6.addressOn(port, wanted);
+    const target = this.ipv6.addressOn(port, wanted)!;
     if (present && (target.isMulticast() || target.isLinkLocal() || this.takenBy(target, port) !== undefined)) return ASA_INVALID_INPUT;
+    return this.hold(wanted, present);
+  }
+
+  private hold(wanted: AsaIpv6Address, present: boolean): string {
     return this.change(({ addresses }) => {
-      const at = addresses.findIndex((held) => held.address === wanted.address && held.length === wanted.length && held.eui64 === eui64);
+      const at = addresses.findIndex((held) => held.address === wanted.address && held.length === wanted.length && held.eui64 === wanted.eui64 && held.prefixName === wanted.prefixName);
       if (!present && at < 0) return false;
       if (!present) addresses.splice(at, 1);
-      else if (at < 0) addresses.push(wanted);
+      else addresses.splice(at < 0 ? addresses.length : at, 1, wanted);
       return undefined;
     });
   }
 
+  private addressFromServer(words: WordCursor, present: boolean): string {
+    const setroute = words.accept('setroute');
+    const form = setroute ? 'dhcp setroute default' as const : words.peek() === 'default' ? 'dhcp default' as const : 'dhcp' as const;
+    if (form !== 'dhcp') words.expect('default');
+    words.finish();
+    const port = this.selectedPort();
+    const service = this.fw.dhcp6Service();
+    if (!present && !service.clients.has(port)) return ASA_INVALID_INPUT;
+    if (present) service.startClient(port, form);
+    else service.stopClient(port);
+    return this.change(() => undefined);
+  }
+
+  private addressFromDelegation(prefixName: string, words: WordCursor, present: boolean): string {
+    const { prefix, length } = words.require(prefixTyped);
+    words.finish();
+    return this.hold({ address: prefix, length, eui64: false, prefixName }, present);
+  }
+
+  private autoconfig(words: WordCursor, present: boolean): string {
+    const port = this.selectedPort();
+    if (!present) {
+      words.rest();
+      if (this.ipv6.on(port).autoconfig === undefined) return ASA_INVALID_INPUT;
+      this.ipv6.setAutoconfig(port, undefined);
+      return '';
+    }
+    const trusts = words.accept('default') ? (words.expect('trust'), words.require((word) => (word === 'dhcp' || word === 'ignore' ? word : undefined))) : undefined;
+    words.finish();
+    this.ipv6.setAutoconfig(port, trusts === undefined ? 'addresses' : `default trust ${trusts}`);
+    return '';
+  }
+
   private takenBy(address: IPv6Address, except: string): string | undefined {
-    return [...this.ipv6.interfaces].find(([port, { addresses }]) => port !== except && addresses.some((held) => this.ipv6.addressOn(port, held).equals(address)))?.[0];
+    return [...this.ipv6.interfaces].find(([port, { addresses }]) => port !== except && addresses.some((held) => this.ipv6.addressOn(port, held)?.equals(address) === true))?.[0];
   }
 
   ndFlag(which: 'suppress-ra' | 'managed-config-flag' | 'other-config-flag', on: boolean): string {
@@ -178,10 +231,13 @@ export class AsaIpv6Commands implements AsaIpv6Host {
   interfaceLines(port: string): string[] {
     const settings = this.ipv6.interfaces.get(port);
     if (settings === undefined) return [];
+    const client = this.fw.dhcp6Service().clients.get(port);
     const numbers: ReadonlyArray<readonly [AsaNdNumber, 'dadAttempts' | 'nsIntervalMs' | 'reachableMs' | 'raLifetimeSec']> = [['dad attempts', 'dadAttempts'], ['ns-interval', 'nsIntervalMs'], ['reachable-time', 'reachableMs'], ['ra-lifetime', 'raLifetimeSec']];
     return [
-      ...(settings.linkLocal === undefined ? [] : [` ipv6 address ${settings.linkLocal} link-local`]),
-      ...settings.addresses.map(({ address, length, eui64 }) => ` ipv6 address ${address}/${length}${eui64 ? ' eui-64' : ''}`),
+      ...(settings.linkLocal === undefined ? [] : [` ipv6 address ${settings.linkLocal} link-local${standbyWords(settings.linkLocalStandby)}`]),
+      ...(settings.autoconfig === undefined ? [] : [` ipv6 address autoconfig${settings.autoconfig === 'addresses' ? '' : ` ${settings.autoconfig}`}`]),
+      ...settings.addresses.map(({ address, length, eui64, standby, prefixName }) => ` ipv6 address ${prefixName === undefined ? '' : `${prefixName} `}${address}/${length}${eui64 ? ' eui-64' : standbyWords(standby)}`),
+      ...(client === undefined ? [] : [` ipv6 address ${client}`]),
       ...(settings.enabled ? [' ipv6 enable'] : []),
       ...numbers.flatMap(([words, field]) => (settings[field] === IPV6_ND_DEFAULTS[field] ? [] : [` ipv6 nd ${words} ${settings[field]}`])),
       ...(settings.raIntervalMs === IPV6_ND_DEFAULTS.raIntervalMs ? [] : [` ipv6 nd ra-interval ${settings.raIntervalInMs ? `msec ${settings.raIntervalMs}` : settings.raIntervalMs / 1000}`]),
@@ -246,7 +302,7 @@ export class AsaIpv6Commands implements AsaIpv6Host {
 
   showRoutes(text: string | undefined): string {
     const kind = text?.trim();
-    const wanted: Readonly<Record<string, readonly string[]>> = { connected: ['C'], local: ['L'], static: ['S'], ospf: Object.values(OSPF_CODES) };
+    const wanted: Readonly<Record<string, readonly string[]>> = { connected: ['C'], local: ['L'], static: ['S'], ospf: Object.values(OSPF_CODES), bgp: ['B'] };
     if (kind !== undefined && wanted[kind] === undefined) return ASA_INVALID_INPUT;
     const all = this.routeRows();
     const rows = kind === undefined ? all : all.filter(({ code }) => wanted[kind].includes(code));
@@ -267,10 +323,10 @@ export class AsaIpv6Commands implements AsaIpv6Host {
     const active = this.fw.interfaceNames().filter((port) => this.fw.getPort(port)?.isIPv6Enabled() === true && this.fw.interfaceForwards(port) && this.fw.getZoneTable().zoneOf(port) !== undefined);
     for (const port of active) add('L', 'fe80::', 10, 0, 0, `::, ${this.nameOf(port)}`);
     for (const port of active) for (const { address, origin } of this.fw.getPort(port)!.getIPv6Addresses()) if (origin !== 'link-local') add('L', bare(address), HOST_LENGTH, 0, 0, `::, ${this.nameOf(port)}`);
-    const best = this.fw.getIpv6().dataPlane().getRoutingTable().filter(({ iface }) => active.includes(iface));
+    const best = this.fw.getIpv6().dataPlane().getRoutingTable().filter(({ iface, type }) => type === 'vpn' || active.includes(iface));
     const beaten = (route: IPv6RouteEntry): boolean => best.some((other) => other !== route && other.prefixLength === route.prefixLength && other.prefix.equals(route.prefix) && other.ad < route.ad);
     for (const route of best.filter((each) => !beaten(each))) {
-      const code = route.type === 'connected' ? 'C' : route.type === 'ospf' ? OSPF_CODES[String(route.routeType)] ?? 'O' : 'S';
+      const code = route.type === 'connected' ? 'C' : route.type === 'ospf' ? OSPF_CODES[String(route.routeType)] ?? 'O' : route.type === 'bgp' ? 'B' : route.type === 'vpn' ? 'V' : 'S';
       add(code, bare(route.prefix), route.prefixLength, route.ad, route.metric, `${route.nextHop === null ? '::' : bare(route.nextHop)}, ${this.nameOf(route.iface)}`);
     }
     for (const port of active) add('L', 'ff00::', 8, 0, 0, `::, ${this.nameOf(port)}`);

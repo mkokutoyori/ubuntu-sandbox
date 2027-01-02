@@ -156,7 +156,8 @@ export interface LinuxCommandContext {
 
   readonly sshDaemon?: SshDaemonPort;
 
-  readonly createPppInterface: (wanted: string | null) => import('../openfortivpn/PppdProcess').PppInterface;
+  readonly createPppInterface: (wanted: string | null) => import('@/network/sslvpn/VpnInterface').PppInterface;
+  readonly createTunInterface: (wanted: string | null) => import('@/network/sslvpn/VpnInterface').TunInterface;
 
   readonly whenKilled?: (listener: (signal: Signal) => void) => () => void;
 

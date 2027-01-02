@@ -31,7 +31,7 @@ import {
   DHCPClientState, DHCPClientIfaceState, DHCPClientLease,
   DHCPOfferResult, DHCPAckResult, DHCPRequestWithNakResult,
   ackOf, createDefaultClientState,
-  type DhcpClientPersonality,
+  type DhcpClientFqdn, type DhcpClientPersonality,
 } from './types';
 import type { IProtocolEngine } from '../core/interfaces';
 import { type IEventBus } from '@/events/EventBus';
@@ -212,10 +212,20 @@ export class DHCPClient implements IProtocolEngine {
     sendsFqdn: true, optionOrder: [], discoverIntervalsSeconds: ISC_DISCOVER_INTERVALS_SECONDS,
   };
 
+  private fqdnPolicy?: (iface: string) => DhcpClientFqdn | undefined;
+
   setPersonality(personality: DhcpClientPersonality): void { this.personality = personality; }
 
-  private clientIdentity(): {
-    broadcast: boolean; hostName?: string; clientFqdn?: { flags: number; name: string };
+  setFqdnPolicy(policy: (iface: string) => DhcpClientFqdn | undefined): void { this.fqdnPolicy = policy; }
+
+  private clientFqdnFor(iface: string, name: string): DhcpClientFqdn | undefined {
+    if (this.fqdnPolicy !== undefined) return this.fqdnPolicy(iface);
+    if (!this.personality.sendsFqdn) return undefined;
+    return { flags: this.forwardRegistrationPolicy?.() ?? false ? 0x00 : 0x01, name };
+  }
+
+  private clientIdentity(iface: string): {
+    broadcast: boolean; hostName?: string; clientFqdn?: DhcpClientFqdn;
     parameterRequestList: readonly number[]; optionOrder: readonly number[];
     alwaysSendClientIdentifier: boolean;
   } {
@@ -224,10 +234,10 @@ export class DHCPClient implements IProtocolEngine {
     const alwaysSendClientIdentifier = this.personality.alwaysSendsClientIdentifier;
     const name = (this.hostnameProvider?.() ?? this.hostname).trim();
     if (!name) return { broadcast, parameterRequestList, optionOrder, alwaysSendClientIdentifier };
-    const serverDoesForward = !(this.forwardRegistrationPolicy?.() ?? false);
+    const clientFqdn = this.clientFqdnFor(iface, name);
     return {
       broadcast, hostName: name, parameterRequestList, optionOrder, alwaysSendClientIdentifier,
-      ...(this.personality.sendsFqdn ? { clientFqdn: { flags: serverDoesForward ? 0x01 : 0x00, name } } : {}),
+      ...(clientFqdn === undefined ? {} : { clientFqdn }),
     };
   }
 
@@ -565,7 +575,7 @@ export class DHCPClient implements IProtocolEngine {
           clientIdentifier,
           secs,
           vendorClass: this.vendorClass ?? undefined,
-          ...this.clientIdentity(),
+          ...this.clientIdentity(iface),
         });
         if (!result) continue;
         if (result.xid !== state.xid) {
@@ -639,7 +649,7 @@ export class DHCPClient implements IProtocolEngine {
       serverIdentifier: offer.serverIdentifier,
       clientIdentifier,
       vendorClass: this.vendorClass ?? undefined,
-      ...this.clientIdentity(),
+      ...this.clientIdentity(iface),
     });
     const ackResult = ackOf(replyResult);
 
@@ -694,7 +704,7 @@ export class DHCPClient implements IProtocolEngine {
         declinedIP: ackResult.binding.ipAddress,
         serverIdentifier: offer.serverIdentifier,
         clientIdentifier,
-        ...this.clientIdentity(),
+        ...this.clientIdentity(iface),
       });
       this.emitStateChange(iface, 'REQUESTING', 'INIT', 'DECLINE');
       state.state = 'INIT';
@@ -871,7 +881,7 @@ export class DHCPClient implements IProtocolEngine {
         // NO serverIdentifier (RFC 2131 §3.2)
         clientIdentifier,                     // Option 61
         vendorClass: this.vendorClass ?? undefined,
-        ...this.clientIdentity(),
+        ...this.clientIdentity(iface),
       });
       if (result?.xid !== state.xid) continue;
       if (result.type === 'NAK') {
@@ -909,7 +919,7 @@ export class DHCPClient implements IProtocolEngine {
         declinedIP: ackResult.binding.ipAddress,
         serverIdentifier: ackResult.serverIdentifier,
         clientIdentifier,
-        ...this.clientIdentity(),
+        ...this.clientIdentity(iface),
       });
       state.state = 'INIT';
       state.lastKnownLease = null;
@@ -992,7 +1002,7 @@ export class DHCPClient implements IProtocolEngine {
           serverIdentifier: lease.serverIdentifier,
           unicastTo: { ip: lease.serverIdentifier, mac: lease.serverMac },
           clientIdentifier,
-          ...this.clientIdentity(),
+          ...this.clientIdentity(iface),
         });
         break; // Only release to the server that gave us the lease
       }
@@ -1179,7 +1189,7 @@ export class DHCPClient implements IProtocolEngine {
         unicastTo: { ip: lease.serverIdentifier, mac: lease.serverMac },
         clientIdentifier,
         vendorClass: this.vendorClass ?? undefined,
-        ...this.clientIdentity(),
+        ...this.clientIdentity(iface),
       });
       if (result?.xid !== state.xid) continue;
       if (result.type === 'NAK') {
@@ -1247,7 +1257,7 @@ export class DHCPClient implements IProtocolEngine {
         currentAddress: lease.ipAddress,
         clientIdentifier,
         vendorClass: this.vendorClass ?? undefined,
-        ...this.clientIdentity(),
+        ...this.clientIdentity(iface),
       });
       if (result?.xid !== state.xid) continue;
       if (result.type === 'NAK') {

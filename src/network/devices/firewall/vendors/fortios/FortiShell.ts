@@ -381,7 +381,7 @@ export class FortiShell {
       runInScope: (scope, command) => this.runInScope(scope, command),
       globalScope: () => this.globalScope,
       authorize: (spec, intent) => this.authorizeSpec(spec, intent),
-      principal: () => this.adminName ?? '',
+      principal: () => `${this.scriptProfile ?? ''}/${this.adminName ?? ''}/${this.fw.getAccessMatrix().revision}/${this.assignedVdoms() !== null}`,
       vdomNames: () => this.assignedVdoms() ?? this.fw.vdomNames(),
       mayLeaveVdom: () => this.assignedVdoms() === null,
       eraseableDisks: () => {

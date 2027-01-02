@@ -7,6 +7,8 @@ export interface FailoverLink { readonly name: string; readonly port: string }
 
 export interface FailoverAddress { readonly active: string; readonly mask: string; readonly standby?: string }
 
+export interface FailoverLinkAddress { readonly active: string; readonly standby: string; readonly configured: string }
+
 export interface PollTimers { readonly pollMs: number; readonly holdMs: number }
 
 export interface InterfacePolicy { readonly count: number; readonly percent: boolean }
@@ -16,6 +18,7 @@ export interface VirtualMacs { readonly active: MACAddress; readonly standby: MA
 export const DEFAULT_UNIT_TIMERS: PollTimers = Object.freeze({ pollMs: 1000, holdMs: 15000 });
 export const DEFAULT_INTERFACE_TIMERS: PollTimers = Object.freeze({ pollMs: 5000, holdMs: 25000 });
 export const DEFAULT_LINK_STATE_MS = 500;
+export const REPLICATION_RATES: readonly [number, number] = Object.freeze([8341, 50000] as [number, number]);
 const DEFAULT_INTERFACE_POLICY: InterfacePolicy = Object.freeze({ count: 1, percent: false });
 
 const inSeconds = (milliseconds: number): string => (milliseconds < 1000 ? `msec ${milliseconds}` : String(milliseconds / 1000));
@@ -25,12 +28,15 @@ export class AsaFailoverSettings {
   unit: FailoverUnit = 'secondary';
   lan?: FailoverLink;
   link?: FailoverLink;
-  readonly linkAddresses = new Map<string, FailoverAddress>();
+  readonly linkAddresses = new Map<string, FailoverLinkAddress>();
   unitTimers = DEFAULT_UNIT_TIMERS;
   interfaceTimers = DEFAULT_INTERFACE_TIMERS;
   linkStateMs = DEFAULT_LINK_STATE_MS;
   interfacePolicy = DEFAULT_INTERFACE_POLICY;
   replicatesHttp = false;
+  replicationRate = REPLICATION_RATES[1];
+  standbyLocked = false;
+  healthTemplate?: string;
   key?: string;
   ipsecKey?: string;
   reconnectSeconds = 0;
@@ -41,7 +47,7 @@ export class AsaFailoverSettings {
   reset(): void {
     Object.assign(this, {
       enabled: false, unit: 'secondary', lan: undefined, link: undefined, unitTimers: DEFAULT_UNIT_TIMERS, interfaceTimers: DEFAULT_INTERFACE_TIMERS,
-      linkStateMs: DEFAULT_LINK_STATE_MS, interfacePolicy: DEFAULT_INTERFACE_POLICY, replicatesHttp: false, key: undefined, ipsecKey: undefined,
+      linkStateMs: DEFAULT_LINK_STATE_MS, interfacePolicy: DEFAULT_INTERFACE_POLICY, replicatesHttp: false, replicationRate: REPLICATION_RATES[1], standbyLocked: false, healthTemplate: undefined, key: undefined, ipsecKey: undefined,
       reconnectSeconds: 0, waitDisabled: false,
     });
     this.linkAddresses.clear();
@@ -70,14 +76,17 @@ export class AsaFailoverSettings {
       ...(interfaceTimers === DEFAULT_INTERFACE_TIMERS ? [] : [`failover polltime interface ${timers(interfaceTimers)}`]),
       ...(this.linkStateMs === DEFAULT_LINK_STATE_MS ? [] : [`failover polltime link-state msec ${this.linkStateMs}`]),
       ...(interfacePolicy === DEFAULT_INTERFACE_POLICY ? [] : [`failover interface-policy ${interfacePolicy.count}${interfacePolicy.percent ? '%' : ''}`]),
+      ...(this.healthTemplate === undefined ? [] : [`failover health-check bfd ${this.healthTemplate}`]),
       ...(this.key === undefined ? [] : [`failover key ${this.key}`]),
       ...(this.replicatesHttp ? ['failover replication http'] : []),
+      ...(this.replicationRate === REPLICATION_RATES[1] ? [] : [`failover replication rate ${this.replicationRate}`]),
       ...[...this.virtualMacs].map(([port, macs]) => `failover mac address ${port} ${macs.active.toCiscoString()} ${macs.standby.toCiscoString()}`),
       ...(this.link === undefined ? [] : [`failover link ${this.link.name} ${this.link.port}`]),
-      ...[...this.linkAddresses].map(([name, { active, mask, standby }]) => `failover interface ip ${name} ${active} ${mask} standby ${standby}`),
+      ...[...this.linkAddresses].map(([name, { configured, standby }]) => `failover interface ip ${name} ${configured} standby ${standby}`),
       ...(this.ipsecKey === undefined ? [] : [`failover ipsec pre-shared-key ${this.ipsecKey}`]),
       ...(this.reconnectSeconds === 0 ? [] : [`failover timeout ${this.reconnectSeconds < 0 ? '-1' : asaClock(this.reconnectSeconds)}`]),
       ...(this.waitDisabled ? ['failover wait-disable'] : []),
+      ...(this.standbyLocked ? ['failover standby config-lock'] : []),
     ];
   }
 

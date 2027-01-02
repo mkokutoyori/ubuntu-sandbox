@@ -26,7 +26,7 @@ const ONE_BIG_ROOM: readonly TutorialStep[] = [
   linux('ch01-portes', 'PC-VISITEUR', `nmap -F ${flat.server}`, [/^22\/tcp +open +ssh/m, /^80\/tcp +open +http/m]),
   powershell('ch01-billetterie', 'PC-BILLETTERIE', `ping -n 2 ${flat.visitor}`, [REPLIES(2)]),
   linux('ch01-dehors', 'PC-RESEAU', `ping -c 2 ${operator.web}`, [ALL_LOST]),
-  linux('ch01-ex-direction', 'PC-VISITEUR', `nmap -F ${flat.direction}`, [/^Nmap scan report for/m]),
+  linux('ch01-ex-direction', 'PC-VISITEUR', `nmap -F ${flat.direction}`, [/^Nmap scan report for/m, /^135\/tcp +open/m, /^139\/tcp +open/m, /^445\/tcp +open/m], { forbids: [/^22\/tcp/m] }),
 ];
 
 const LABORATORY: readonly TutorialStep[] = [

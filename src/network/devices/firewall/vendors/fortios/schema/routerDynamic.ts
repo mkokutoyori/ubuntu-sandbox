@@ -1,3 +1,4 @@
+import type { BgpConfederation } from '@/network/bgp/BGPEngine';
 import {
   address, addressMask, choice, count, enable, reference, text, word,
   type FortiAttributeSpec, type FortiObjectView, type FortiRejection, type FortiTableSpec,
@@ -678,6 +679,9 @@ const BGP_NEIGHBOR: FortiTableSpec = {
     enable('shutdown', 'Enable/disable shutdown this neighbor.'),
     enable('bfd', 'Enable/disable BFD for this neighbor.'),
     { ...text('description', 'Description.'), quoted: true },
+    enable('next-hop-self', 'Enable/disable IPv4 next-hop calculation for this neighbor.'),
+    enable('next-hop-self-rr', 'Enable/disable setting nexthop\'s address to interface\'s IPv4 address for route-reflector routes.'),
+    enable('route-reflector-client', 'Enable/disable IPv4 AS route reflector client.'),
     enable('soft-reconfiguration', 'Enable/disable allow IPv4 inbound soft reconfiguration.'),
     { ...count('keep-alive-timer', 'Keep alive timer interval (sec).', 0, 65535, 0), defaultValue: [] },
     { ...count('holdtime-timer', 'Interval (sec) before peer considered dead.', 3, 65535, 0), defaultValue: [] },
@@ -781,6 +785,11 @@ const BGP_NETWORK: FortiTableSpec = {
   ],
 };
 
+function confederationOf(object: FortiObjectView): BgpConfederation | undefined {
+  const identifier = Number(object.effective('confederation-identifier')[0] ?? '0');
+  return identifier === 0 ? undefined : { identifier, members: object.effective('confederation-peers').map(Number) };
+}
+
 function neighbourTimer(neighbour: FortiObjectView, name: string, router: FortiObjectView, inherited = name): number {
   return Number(neighbour.effective(name)[0] ?? router.effective(inherited)[0]);
 }
@@ -806,6 +815,10 @@ export const ROUTER_BGP: FortiTableSpec = {
     enable('network-import-check', 'Enable/disable ensure BGP network route exists in IGP.', true),
     count('keepalive-timer', 'Frequency to send keep alive requests.', 0, 65535, 60),
     { ...count('holdtime-timer', 'Number of seconds to mark peer as dead.', 0, 65535, 180), rejects: rejections.outsideHoldtime },
+    enable('client-to-client-reflection', 'Enable/disable client-to-client route reflection.', true),
+    { ...address('cluster-id', 'Route reflector cluster ID.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('cluster-id') },
+    { ...count('confederation-identifier', 'Confederation identifier.', 0, AS_NUMBER_MAX, 0), rejects: invalidAsNumber },
+    { ...word('confederation-peers', 'Confederation peers.'), quoted: true, multiValue: true, defaultValue: [], rejects: invalidAsNumber },
     enable('dampening', 'Enable/disable route-flap dampening.'),
     count('dampening-max-suppress-time', 'Maximum minutes a route can be suppressed.', 1, 255, 60),
     count('dampening-reachability-half-life', 'Reachability half-life time for penalty (min).', 1, 45, 15),
@@ -845,6 +858,9 @@ export const ROUTER_BGP: FortiTableSpec = {
       enabled: asn > 0,
       asn,
       logsNeighborChanges: object.effective('log-neighbour-changes')[0] !== 'disable',
+      confederation: confederationOf(object),
+      isolatesClients: object.effective('client-to-client-reflection')[0] === 'disable',
+      clusterId: object.effective('cluster-id')[0] === '0.0.0.0' ? undefined : object.effective('cluster-id')[0],
       fastExternalFailover: object.effective('fast-external-failover')[0] !== 'disable',
       routerId: object.effective('router-id')[0] ?? '0.0.0.0',
       defaultLocalPreference: Number.parseInt(object.effective('default-local-preference')[0] ?? '100', 10),
@@ -871,6 +887,9 @@ export const ROUTER_BGP: FortiTableSpec = {
         shutdown: entry.effective('shutdown')[0] === 'enable',
         bfd: entry.effective('bfd')[0] === 'enable',
         description: entry.effective('description')[0] || undefined,
+        nextHopSelf: entry.effective('next-hop-self')[0] === 'enable',
+        reflectsNextHopSelf: entry.effective('next-hop-self-rr')[0] === 'enable',
+        reflectorClient: entry.effective('route-reflector-client')[0] === 'enable',
         softReconfiguration: entry.effective('soft-reconfiguration')[0] === 'enable',
         holdTimeSec: neighbourTimer(entry, 'holdtime-timer', object),
         keepaliveSec: neighbourTimer(entry, 'keep-alive-timer', object, 'keepalive-timer'),

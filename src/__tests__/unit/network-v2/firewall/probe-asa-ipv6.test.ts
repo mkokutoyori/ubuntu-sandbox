@@ -126,7 +126,7 @@ describe('the views and the configuration', () => {
     await reaches(inner, '2001:db8:1::1');
     await type(fw, 'ping 2001:db8:1::10');
     const routes = await type(fw, 'show ipv6 route');
-    expect(routes).toMatch(/^IPv6 Routing Table - \d+ entries\nCodes: C - Connected, L - Local, S - Static\n/);
+    expect(routes).toMatch(/^IPv6 Routing Table - \d+ entries\nCodes: C - Connected, L - Local, S - Static, B - BGP\n/);
     expect(routes).toMatch(/\nL {3}2001:db8:1::1\/128 \[0\/0\]\n {5}via ::, inside\n/);
     expect(routes).toMatch(/\nC {3}2001:db8:1::\/64 \[0\/0\]\n {5}via ::, inside\n/);
     const neighbours = await type(fw, 'show ipv6 neighbor');

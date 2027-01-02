@@ -1,5 +1,6 @@
 import { simulationNowMs } from '@/network/core/SystemClock';
 
+import { isValidIPv6 } from '@/network/core/ip';
 import type { IEventBus } from '@/events/EventBus';
 import { getDefaultScheduler, type IScheduler, type TimerHandle } from '@/events/Scheduler';
 import { DuplicateEventFilter } from '@/events/DuplicateEventFilter';
@@ -11,12 +12,20 @@ import {
   SYSLOG_SEVERITY, SYSLOG_FACILITY, syslogTagOf, formatBsdSyslog,
 } from './types';
 import {
-  IPAddress,
+  IPAddress, IPv6Address,
   type EthernetFrame, type IPv4Packet,
 } from '../core/types';
 import {
   buildUdpOverIpv4, type UdpSendRequest,
 } from '../layers/transport/UdpEgress';
+
+export interface SyslogStream { send(data: unknown): void; close(): void; readonly state: string }
+
+export interface SyslogStreamOptions {
+  readonly secure?: boolean;
+  readonly onOpen?: () => void;
+  readonly onClose?: () => void;
+}
 
 export interface SyslogHost {
   readonly id: string;
@@ -30,6 +39,8 @@ export interface SyslogHost {
   sendIpv4FrameArpAware?(outPortName: string, ipPkt: IPv4Packet, nextHopIP: IPAddress): void;
   /** Transport-layer egress (BRD-Modele-TCP-IP.md phase 5) — the agent hands over a datagram and knows nothing of MAC, TTL or checksum. */
   sendUdpDatagram?(request: UdpSendRequest): boolean;
+  syslogSourceToward?(server: string): IPAddress | undefined;
+  sendUdpDatagram6?(destination: IPv6Address, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes?: number): boolean;
   /** `logging server-arp` : resoudre le collecteur des sa configuration. */
   sendArpRequestFor?(ifaceName: string, targetIP: IPAddress): boolean;
   /**
@@ -37,9 +48,7 @@ export interface SyslogHost {
    * fois et gardee. Absente, le transport TCP ne peut pas etre honore et
    * l'agent le dit plutot que de retomber en UDP en silence.
    */
-  openTcpStream?(ip: string, port: number, opts: {
-    onOpen?: () => void; onClose?: () => void;
-  }): { send(data: unknown): void; close(): void; readonly state: string } | null;
+  openTcpStream?(ip: string, port: number, opts: SyslogStreamOptions): SyslogStream | null;
 }
 
 /**
@@ -55,7 +64,7 @@ export interface IosRemoteFormat {
 
 /** Une connexion TCP vers un collecteur, et ce qui attend qu'elle s'ouvre. */
 interface TcpLien {
-  socket: { send(data: unknown): void; close(): void; readonly state: string } | null;
+  socket: SyslogStream | null;
   attente: string[];
   ouverture: boolean;
   /**
@@ -125,6 +134,7 @@ export class SyslogAgent {
     if (!this.host.sendArpRequestFor) return 0;
     let envoyees = 0;
     for (const s of this.config.servers.values()) {
+      if (isValidIPv6(s.ip)) continue;
       const egress = this.resolveEgress(s.ip);
       if (!egress) continue;
       if (this.host.sendArpRequestFor(egress.name, new IPAddress(s.ip))) envoyees++;
@@ -141,7 +151,7 @@ export class SyslogAgent {
 
   addServer(ip: string, opts: {
     facility?: SyslogFacilityName; severityThreshold?: SyslogSeverityName;
-    port?: number; transport?: 'udp' | 'tcp'; delimiter?: boolean;
+    port?: number; transport?: 'udp' | 'tcp'; delimiter?: boolean; secure?: boolean;
   } = {}): void {
     if (this.config.servers.has(ip)) {
       const s = this.config.servers.get(ip)!;
@@ -153,6 +163,10 @@ export class SyslogAgent {
       // reessaie : le lien en panne repart de zero.
       const lien = this.liens.get(ip);
       if (lien?.enPanne) this.liens.delete(ip);
+      if (opts.secure !== undefined && opts.secure !== s.secure) {
+        this.fermerLien(ip);
+        s.secure = opts.secure;
+      }
       if (opts.transport !== undefined && opts.transport !== s.transport) {
         // Changer de transport ferme la connexion en cours : elle allait
         // vers l'autre protocole, et la garder ouverte enverrait les
@@ -164,7 +178,7 @@ export class SyslogAgent {
     }
     const s = defaultServer(ip, opts.facility ?? this.config.defaultFacility,
                                 opts.severityThreshold ?? this.config.defaultSeverityThreshold,
-                                opts.port, opts.transport, opts.delimiter);
+                                opts.port, opts.transport, opts.delimiter, opts.secure);
     this.config.servers.set(ip, s);
     this.getBus().publish({
       topic: 'syslog.server.changed',
@@ -303,13 +317,6 @@ export class SyslogAgent {
 
   private deliverInterne(s: SyslogServer, severity: SyslogSeverityName, tag: string, message: string, verbatim?: string): void {
     if (s.transport === 'tcp') { this.deliverTcp(s, severity, tag, message, verbatim); return; }
-    const egress = this.resolveEgress(s.ip);
-    if (egress && (!egress.port.getIsUp() || !egress.port.isConnected())) {
-      this.dropped(s.ip, 'link-down'); return;
-    }
-    const srcIp = egress ? this.sourceIpFor(egress.port) : this.configuredSourceIp();
-    if (!egress && !this.host.sendUdpDatagram) { this.dropped(s.ip, 'no-route'); return; }
-    if (egress && !srcIp) { this.dropped(s.ip, 'no-source-ip'); return; }
     const facilityNum = SYSLOG_FACILITY[s.facility];
     const severityNum = SYSLOG_SEVERITY[severity];
     const payload: SyslogPacket = {
@@ -320,12 +327,26 @@ export class SyslogAgent {
       timestamp: bsdTimestamp(this.horloge().localMs),
       ...(verbatim !== undefined ? { verbatim } : {}),
     };
+    const payloadBytes = formatBsdSyslog(payload).length;
+    const sourcePort = 49152 + ((s.count + 1) & 0x3fff);
+    if (isValidIPv6(s.ip)) {
+      if (this.host.sendUdpDatagram6?.(new IPv6Address(s.ip), s.port, sourcePort, payload, payloadBytes) === true) this.compter(s, severity, tag, message);
+      else this.dropped(s.ip, 'no-route');
+      return;
+    }
+    const egress = this.resolveEgress(s.ip);
+    if (egress && (!egress.port.getIsUp() || !egress.port.isConnected())) {
+      this.dropped(s.ip, 'link-down'); return;
+    }
+    const srcIp = this.host.syslogSourceToward?.(s.ip) ?? (egress ? this.sourceIpFor(egress.port) : this.configuredSourceIp());
+    if (!egress && !this.host.sendUdpDatagram) { this.dropped(s.ip, 'no-route'); return; }
+    if (egress && !srcIp) { this.dropped(s.ip, 'no-source-ip'); return; }
     const request: UdpSendRequest = {
       destination: new IPAddress(s.ip),
       destinationPort: s.port,
-      sourcePort: 49152 + ((s.count + 1) & 0x3fff),
+      sourcePort,
       payload,
-      payloadBytes: formatBsdSyslog(payload).length,
+      payloadBytes,
       ...(srcIp ? { source: srcIp } : {}),
     };
     if (this.host.sendUdpDatagram) {
@@ -417,6 +438,7 @@ export class SyslogAgent {
     if (!this.host.openTcpStream || lien.ouverture) return;
     lien.ouverture = true;
     const socket = this.host.openTcpStream(s.ip, s.port, {
+      secure: s.secure,
       onOpen: () => {
         const l = this.liens.get(s.ip);
         if (!l?.socket) return;

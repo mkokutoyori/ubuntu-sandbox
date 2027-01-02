@@ -120,7 +120,7 @@ Vous avez vu ce que le visiteur découvre du serveur. Découvrez ce qu'il peut a
 
 {{step:ch01-ex-direction}}
 
-Quatre portes. `445` et `139` sont le partage de fichiers de Windows, `135` son standard téléphonique interne, et `22` une administration à distance. Aucune n'est une faute en soi : c'est ce que montre un Windows ordinaire à ses voisins. La faute, c'est que le visiteur de la galerie soit l'un de ces voisins.
+Trois portes. `445` et `139` sont le partage de fichiers de Windows, et `135` son standard téléphonique interne. Aucune n'est une faute en soi : c'est ce que montre un Windows ordinaire à ses voisins. La faute, c'est que le visiteur de la galerie soit l'un de ces voisins.
 :::
 
 ### En résumé

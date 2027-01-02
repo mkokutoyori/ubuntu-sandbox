@@ -6,6 +6,7 @@ import { renderOspfDatabase, type OspfDatabaseHeadings, type OspfDatabaseSection
 import {
   ospfIfStateAbbr, ospfNeighborLine, ospfNeighborRole, ospfNeighborStateColumn, ospfNeighborStateLabel,
 } from '../../../../shells/cisco/ciscoOspfNeighborColumns';
+import { ospfHelloText, ospfSummaryLines, ospfTrafficLines } from '../../../../shells/cisco/ciscoOspfText';
 import { padToWidth } from '../../../../shells/cli/TextTable';
 import type { AsaFirewall } from '../AsaFirewall';
 import type { AsaOspfProcess } from '../routing/AsaOspfState';
@@ -31,6 +32,7 @@ interface Running {
 }
 
 const hexColumn = (value: number): string => `0x${(value >>> 0).toString(16).toUpperCase().padStart(6, ' ')}`;
+const hexDigits = (value: number): string => (value >>> 0).toString(16).toUpperCase().padStart(8, '0');
 const dottedNumber = (value: number): string => [24, 16, 8, 0].map((shift) => (value >>> shift) & 255).join('.');
 
 export class AsaOspfViews {
@@ -55,8 +57,8 @@ export class AsaOspfViews {
         ` Routing Process "ospf ${process.pid}" with ID ${engine.getRouterId()} and Domain ID ${dottedNumber(process.pid)}`,
         ' Supports only single TOS(TOS0) routes',
         ' Supports opaque LSA',
-        ` SPF schedule delay ${process.spf.delaySec} secs, Hold time between two SPFs ${process.spf.holdSec} secs`,
-        ' Minimum LSA interval 5 secs. Minimum LSA arrival 1 secs',
+        ` SPF schedule delay ${engine.getThrottleSPFConfig().initial / 1000} secs, Hold time between two SPFs ${engine.getThrottleSPFConfig().hold / 1000} secs`,
+        ` Minimum LSA interval ${engine.getLsaPacing().throttle.hold / 1000} secs. Minimum LSA arrival ${engine.getLsaPacing().arrivalMs / 1000} secs`,
         ` Number of external LSA ${externals.length}. Checksum Sum ${hexColumn(externals.reduce((sum, lsa) => sum + lsa.checksum, 0))}`,
         ` Number of opaque AS LSA 0. Checksum Sum ${hexColumn(0)}`,
         ` Number of DCbitless external and opaque AS LSA ${externals.filter((lsa) => (lsa.options & DEMAND_CIRCUIT) === 0).length}`,
@@ -110,7 +112,7 @@ export class AsaOspfViews {
         `  Process ID ${process.pid}, Router ID ${engine.getRouterId()}, Network Type ${iface.networkType.toUpperCase()}, Cost: ${iface.cost}`,
         `  Transmit Delay is ${iface.transmitDelay} sec, State ${ospfInterfaceState(iface)}, Priority ${iface.priority}`,
         ...this.electionLines(engine, iface),
-        `  Timer intervals configured, Hello ${iface.helloInterval}, Dead ${iface.deadInterval}, Wait ${iface.deadInterval}, Retransmit ${iface.retransmitInterval}`,
+        `  Timer intervals configured, Hello ${ospfHelloText(iface, engine.helloPeriodMs(iface))}, Dead ${iface.deadInterval}, Wait ${iface.deadInterval}, Retransmit ${iface.retransmitInterval}`,
         ...(iface.passive || iface.state === 'Down' ? [] : [`    Hello due in ${asaElapsed(engine.helloDueInMs(iface))}`]),
         '  Index 1/1, flood queue length 0',
         '  Next 0x00000000(0)/0x00000000(0)',
@@ -145,6 +147,50 @@ export class AsaOspfViews {
 
   database(pid: number | undefined, area: string | undefined, section: string | undefined, words: readonly string[]): string {
     return this.running(pid).map(({ engine }) => renderOspfDatabase(engine, (section as OspfDatabaseSection | undefined) ?? null, words, HEADINGS, area)).join('\n');
+  }
+
+  virtualLinks(): string {
+    return this.running(undefined).flatMap(({ engine }) => [...engine.getVirtualLinks().values()].map((link) => {
+      const { iface } = link;
+      const neighbor = iface.neighbors.get(link.peerRouterId);
+      const path = engine.virtualLinkEgress(link.peerRouterId);
+      return [
+        `Virtual Link to router ${link.peerRouterId} is ${neighbor?.state === 'Full' ? 'up' : 'down'}`,
+        `Transit area ${link.transitAreaId}${path === null ? '' : `, via interface ${this.nameOf(path)}`}, Cost of using ${iface.cost}`,
+        `Transmit Delay is ${iface.transmitDelay} sec, State ${path === null ? 'DOWN' : ospfInterfaceState(iface)}`,
+        `Timer intervals configured, Hello ${iface.helloInterval}, Dead ${iface.deadInterval}, Wait ${iface.deadInterval}, Retransmit ${iface.retransmitInterval}`,
+        ...(path === null ? [] : [`Hello due in ${asaElapsed(engine.helloDueInMs(iface))}`]),
+        ...(neighbor === undefined ? [] : [`Adjacency State ${ospfNeighborStateLabel(neighbor.state)}`]),
+      ].join('\n');
+    })).join('\n');
+  }
+
+  summaryAddresses(pid: number | undefined): string {
+    return this.running(pid).map(({ process }) => [
+      `OSPF Process ${process.pid}, Summary-address`,
+      ...ospfSummaryLines(this.fw.getRouting().ospfProcess(process.pid).externalSummaries()),
+    ].join('\n')).join('\n');
+  }
+
+  traffic(pid: number | undefined): string {
+    return this.running(pid).map(({ process, engine }) => [`OSPF statistics (Process ID ${process.pid}):`, ...ospfTrafficLines(engine.getPacketStats())].join('\n')).join('\n');
+  }
+
+  pending(routerId: string, port: string, kind: 'request' | 'retransmission'): string {
+    return this.running(undefined).flatMap(({ process, engine }) => {
+      const neighbor = engine.getInterface(port)?.neighbors.get(routerId);
+      if (neighbor === undefined) return [];
+      const resent = engine.lsuRetransmissionOf(neighbor);
+      const lsas = kind === 'request' ? neighbor.lsRequestList : resent.queue;
+      return [[
+        `          OSPF Router with ID (${engine.getRouterId()}) (Process ID ${process.pid})`, '',
+        `  Neighbor ${routerId}, interface ${this.nameOf(port)} address ${neighbor.ipAddress}`,
+        ...(kind === 'request' ? [] : [`  Link state retransmission due in ${resent.dueInMs ?? 0} msec, Queue length ${resent.queue.length}`]),
+        '  Type   LS ID          ADV RTR        Seq NO       Age   Checksum',
+        ...lsas.map((lsa) => `  ${padToWidth(String(lsa.lsType).padStart(4), 7)}${padToWidth(lsa.linkStateId, 15)}${padToWidth(lsa.advertisingRouter, 15)}`
+          + `${padToWidth(`0x${hexDigits(lsa.lsSequenceNumber)}`, 13)}${padToWidth(String(lsa.lsAge), 6)}0x${lsa.checksum.toString(16).toUpperCase()}`),
+      ].join('\n')];
+    }).join('\n');
   }
 
   borderRouters(): string {

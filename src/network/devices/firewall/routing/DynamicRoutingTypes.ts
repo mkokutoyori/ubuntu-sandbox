@@ -1,6 +1,12 @@
 import type { RIPVersions } from '../../../rip/RIPEngine';
 import type { RedistributedSource } from './redistribution';
-import { EIGRP_EXTERNAL_AD, EIGRP_INTERNAL_AD, type EigrpDefaultRouteExchange, type EigrpSeedMetric } from '../../../eigrp/EIGRPEngine';
+import type { BgpConfederation, BgpPrefixLimit } from '../../../bgp/BGPEngine';
+import type { BgpBestPathPolicy } from '../../../bgp/bestPath';
+import type { BgpConnectionMode, BgpLocalAs } from '../../../bgp/neighborOptions';
+import type { ExternalSummary } from '../../../ospf/ExternalSummary';
+import type { OspfKeyRing } from '../../../ospf/types';
+import type { OspfPacing, OspfThrottle } from '../../../ospf/LsaPacing';
+import { EIGRP_EXTERNAL_AD, EIGRP_INTERNAL_AD, type EigrpDefaultRouteExchange, type EigrpSeedMetric, type EigrpStubConfig, type EigrpSummary } from '../../../eigrp/EIGRPEngine';
 
 export interface RoutedPrefix {
   readonly prefix: string;
@@ -51,6 +57,8 @@ export interface RipConfiguration {
   readonly redistribute: readonly RipRedistribution[];
   readonly autoSummary?: boolean;
   readonly addsHopOnReceipt?: boolean;
+  readonly defaultRouteMap?: string;
+  readonly distributions?: readonly RouteDistribution[];
 }
 
 export interface RipRedistribution extends RedistributedSource {
@@ -72,6 +80,14 @@ export interface EigrpInterfaceSettings {
   readonly holdSec?: number;
   readonly splitHorizon: boolean;
   readonly authentication?: { readonly key?: { readonly id: number; readonly key: string } };
+  readonly summaries?: readonly EigrpSummary[];
+}
+
+export interface RouteDistribution {
+  readonly direction: 'in' | 'out';
+  readonly iface?: string;
+  readonly source?: string;
+  readonly filter: NamedRouteFilter;
 }
 
 export interface EigrpConfiguration {
@@ -86,6 +102,9 @@ export interface EigrpConfiguration {
   readonly defaultMetric?: EigrpSeedMetric;
   readonly redistribute: readonly EigrpRedistribution[];
   readonly interfaces: readonly EigrpInterfaceSettings[];
+  readonly stub?: EigrpStubConfig;
+  readonly staticNeighbors?: readonly { readonly address: string; readonly iface: string }[];
+  readonly distributions?: readonly RouteDistribution[];
 }
 
 export interface OspfInterfaceSettings {
@@ -103,12 +122,36 @@ export interface OspfInterfaceSettings {
   readonly authenticationKey?: string;
   readonly retransmitIntervalSec?: number;
   readonly transmitDelaySec?: number;
+  readonly mtu?: number;
+  readonly mtuIgnore?: boolean;
+  readonly helloMultiplier?: number;
+  readonly withholdsLsas?: boolean;
+  readonly keyRing?: OspfKeyRing;
+  readonly staticNeighbors?: readonly string[];
+}
+
+export interface OspfVirtualLinkSettings {
+  readonly peer: string;
+  readonly helloIntervalSec?: number;
+  readonly deadIntervalSec?: number;
+  readonly retransmitIntervalSec?: number;
+  readonly transmitDelaySec?: number;
+  readonly authentication: string;
+  readonly authenticationKey?: string;
+  readonly md5Keys: OspfInterfaceSettings['md5Keys'];
+  readonly keyRing?: OspfKeyRing;
 }
 
 export interface OspfArea {
   readonly id: string;
   readonly type: string;
   readonly defaultCost?: number;
+  readonly nssa?: {
+    readonly noSummary: boolean; readonly redistributes: boolean; readonly originatesDefault?: { readonly metric?: number; readonly metricType?: 1 | 2 };
+  };
+  readonly ranges?: readonly (RoutedPrefix & { readonly advertise: boolean })[];
+  readonly virtualLinks?: readonly OspfVirtualLinkSettings[];
+  readonly prefixFilters?: { readonly in?: string; readonly out?: string };
 }
 
 export interface OspfRedistribution {
@@ -134,12 +177,14 @@ export interface OspfConfiguration {
   readonly passiveInterfaces: readonly string[];
   readonly defaultInformation: 'enable' | 'always' | 'disable';
   readonly defaultMetric: number;
-  readonly defaultRoute?: { readonly metric: number; readonly metricType: 1 | 2 };
+  readonly defaultRoute?: { readonly metric: number; readonly metricType: 1 | 2; readonly routeMap?: string };
+  readonly summaries?: readonly ExternalSummary[];
   readonly redistribute: readonly OspfRedistribution[];
   readonly distance?: { readonly intraArea?: number; readonly interArea?: number; readonly external?: number };
   readonly routerIdWaitsForRestart?: boolean;
   readonly electsAmongNetworks?: boolean;
   readonly spfThrottle?: { readonly delaySec: number; readonly holdSec: number };
+  readonly pacing?: OspfProcessPacing;
   readonly distributeListIn?: string;
   readonly restart?: OspfRestartSettings;
 }
@@ -171,12 +216,14 @@ export interface Ospf6InterfaceSettings extends Ospf6Timers {
   readonly mtuIgnore: boolean;
   readonly bfd: 'global' | 'enable' | 'disable';
   readonly protection?: Ospf6Protection;
+  readonly withholdsLsas?: boolean;
   readonly neighbors: readonly {
     readonly address: string; readonly pollIntervalSec: number; readonly cost: number; readonly priority: number;
   }[];
 }
 
 export interface Ospf6VirtualLink extends Ospf6Timers {
+  readonly securityHops?: number;
   readonly name: string;
   readonly peer: string;
   readonly protection?: Ospf6Protection;
@@ -198,7 +245,17 @@ export interface Ospf6Area {
   readonly virtualLinks: readonly Ospf6VirtualLink[];
 }
 
+export type Ospf6Redistribution = OspfConfiguration['redistribute'][number] & { readonly includesConnected?: boolean };
+
+export interface OspfProcessPacing extends OspfPacing {
+  readonly arrivalMs?: number;
+  readonly lsaThrottle?: OspfThrottle;
+  readonly spfThrottle?: OspfThrottle;
+}
+
 export interface Ospf6Configuration {
+  readonly pacing?: OspfProcessPacing;
+  readonly distance?: OspfConfiguration['distance'];
   readonly routerId: string;
   readonly abrType: string;
   readonly referenceBandwidthMbit: number;
@@ -213,7 +270,7 @@ export interface Ospf6Configuration {
     readonly mode: 'enable' | 'always' | 'disable'; readonly metric: number; readonly metricType: 1 | 2; readonly routeMap?: string;
   };
   readonly defaultMetric: number;
-  readonly redistribute: OspfConfiguration['redistribute'];
+  readonly redistribute: readonly Ospf6Redistribution[];
   readonly restart?: OspfRestartSettings;
   readonly summaries: readonly (Ospf6Prefix & { readonly advertise: boolean; readonly tag: number })[];
 }
@@ -302,7 +359,25 @@ export interface Ospf6RouteFacts {
   readonly hops: readonly { readonly nextHop: string; readonly iface: string }[];
 }
 
+export interface NamedRouteFilter {
+  readonly name: string;
+  readonly permits: (network: string, mask: string) => boolean;
+}
+
+export interface BgpAggregationSettings {
+  readonly asSet: boolean;
+  readonly summaryOnly: boolean;
+  readonly suppressMap?: string;
+  readonly advertiseMap?: string;
+  readonly attributeMap?: string;
+}
+
+export interface BgpAggregation extends RoutedPrefix, BgpAggregationSettings {}
+
+export interface BgpIpv6Aggregation extends Ospf6Prefix, BgpAggregationSettings {}
+
 export interface BgpNeighbour {
+  readonly ipv6?: boolean;
   readonly ip: string;
   readonly remoteAs: number;
   readonly weight?: number;
@@ -314,10 +389,31 @@ export interface BgpNeighbour {
   readonly softReconfiguration?: boolean;
   readonly prefixListIn?: string;
   readonly prefixListOut?: string;
+  readonly reflectorClient?: boolean;
   readonly routeMapIn?: string;
   readonly routeMapOut?: string;
   readonly activated?: boolean;
   readonly minHoldTimeSec?: number;
+  readonly password?: string;
+  readonly nextHopSelf?: boolean;
+  readonly reflectsNextHopSelf?: boolean;
+  readonly connectedOnly?: boolean;
+  readonly hopLimit?: number;
+  readonly distributeIn?: NamedRouteFilter;
+  readonly distributeOut?: NamedRouteFilter;
+  readonly asPathListIn?: string;
+  readonly asPathListOut?: string;
+  readonly prefixLimit?: BgpPrefixLimit;
+  readonly originatesDefault?: { readonly routeMap?: string };
+  readonly sendsCommunities?: boolean;
+  readonly hidesPrivateAs?: 'removed' | 'replaced';
+  readonly conditional?: { readonly advertiseMap: string; readonly watchedMap: string; readonly whenMissing: boolean; readonly everyPath: boolean };
+  readonly advertisementIntervalSec?: number;
+  readonly localAs?: BgpLocalAs;
+  readonly securityHops?: number;
+  readonly connectionMode?: BgpConnectionMode;
+  readonly discoversPathMtu?: boolean;
+  readonly gracefulRestart?: boolean;
 }
 
 export interface AsPathListPatch {
@@ -355,7 +451,14 @@ export interface BgpNetwork extends DynamicNetwork {
   readonly importCheck: boolean;
 }
 
+export interface BgpIpv6Family {
+  readonly networks: readonly (Ospf6Prefix & { readonly routeMap?: string })[];
+  readonly redistribute: readonly { readonly source: string; readonly processId?: number; readonly match?: readonly string[]; readonly metric?: number; readonly routeMap?: string }[];
+  readonly aggregates?: readonly BgpIpv6Aggregation[];
+}
+
 export interface BgpConfiguration {
+  readonly ipv6?: BgpIpv6Family;
   readonly dampening?: {
     readonly suppressLimit: number;
     readonly reuseLimit: number;
@@ -371,13 +474,23 @@ export interface BgpConfiguration {
   readonly routerId: string;
   readonly neighbours: readonly BgpNeighbour[];
   readonly fastExternalFailover: boolean;
-  readonly networks: readonly (RoutedPrefix & Partial<Pick<BgpNetwork, 'importCheck'>>)[];
+  readonly clusterId?: string;
+  readonly isolatesClients?: boolean;
+  readonly networks: readonly (RoutedPrefix & Partial<Pick<BgpNetwork, 'importCheck'>> & { readonly routeMap?: string })[];
+  readonly aggregates?: readonly BgpAggregation[];
+  readonly bestPath?: BgpBestPathPolicy;
+  readonly enforcesFirstAs?: boolean;
+  readonly longestAsPath?: number;
+  readonly confederation?: BgpConfederation;
+  readonly distributeIn?: NamedRouteFilter;
+  readonly distributeOut?: NamedRouteFilter;
   readonly redistribute: readonly BgpSourceRedistribution[];
   readonly originatesDefault?: boolean;
   readonly distance?: { readonly external: number; readonly internal: number };
 }
 
 export interface BgpSourceRedistribution extends RedistributedSource {
+  readonly distributeOut?: NamedRouteFilter;
   readonly metric?: number;
 }
 

@@ -4983,7 +4983,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     if (target === undefined) throw new CliIncomplete();
     const lower = target.toLowerCase();
     const engine = (this.d() as unknown as {
-      getBGPEngine?: () => { asn: number; resetPeers(m: (ip: string, c: { remoteAs?: number }) => boolean): readonly string[] } | null;
+      getBGPEngine?: () => import('@/network/bgp/BGPEngine').BGPEngine | null;
     }).getBGPEngine?.();
     let matches: (ip: string, cfg: { remoteAs?: number }) => boolean;
     if (target === '*') matches = () => true;
@@ -4997,7 +4997,13 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     const allowed = soft ? ['soft', 'in', 'out', 'prefix-filter'] : [];
     const badAt = suffix.findIndex((word) => !allowed.includes(word.toLowerCase()));
     if (badAt >= 0) throw new CliInvalidInput({ token: suffix[badAt] });
-    if (soft || !engine) return '';
+    if (!engine) return '';
+    if (soft) {
+      const directions = suffix.map((word) => word.toLowerCase());
+      if (!directions.includes('out')) engine.requestRefresh(matches);
+      if (!directions.includes('in')) engine.resendRoutes(matches);
+      return '';
+    }
     return engine.resetPeers(matches).length === 0 && target !== '*' ? '% No matching BGP neighbor' : '';
   }
 

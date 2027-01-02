@@ -42,6 +42,7 @@ const ENTRY_FORMS: readonly EnumValue[] = [
   { keyword: 'deny', description: 'Specify packets to reject' },
   { keyword: 'remark', description: 'Specify a comment (remark) for the access-list' },
   { keyword: 'rename', description: 'Rename an existing access-list' },
+  { keyword: 'webtype', description: 'Use this to configure WebVPN related policy' },
   { keyword: 'standard', description: 'Use this to configure policy having destination host or destination network only' },
 ];
 

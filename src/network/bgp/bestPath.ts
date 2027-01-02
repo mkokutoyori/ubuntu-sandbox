@@ -10,12 +10,14 @@
  *   6. Lowest MED — only between paths from the same neighbouring AS
  *   7. eBGP over iBGP
  *   8. (IGP metric to next hop — not modelled, skipped)
- *   9. Lowest peer router-id
- *  10. Lowest peer IP address
+ *   9. Lowest peer router-id, or ORIGINATOR_ID when the path carries one (RFC 4456 §9)
+ *  10. Shortest CLUSTER_LIST (RFC 4456 §9)
+ *  11. Lowest peer IP address
  *
  * SRP: pure comparison logic only — no engine/topology knowledge.
  */
 import type { RibRoute } from '../routing/types';
+import { compareIpv6Text } from '../core/Ipv6Arithmetic';
 import { BGP_ORIGINS, type BgpOrigin } from './attributes';
 
 export type { BgpOrigin };
@@ -42,7 +44,22 @@ export interface BgpPathCandidate {
   readonly isEbgp: boolean;
   readonly peerRouterId: string;
   readonly peerIp: string;
+  readonly medIsSet?: boolean;
+  readonly receivedRank?: number;
+  readonly originatorId?: string;
+  readonly clusterList?: readonly string[];
 }
+
+export type BgpRankedPath = Omit<BgpPathCandidate, 'route'>;
+
+export interface BgpBestPathPolicy {
+  readonly alwaysCompareMed?: boolean;
+  readonly missingMedIsWorst?: boolean;
+  readonly prefersOldestExternal?: boolean;
+  readonly deterministicMed?: boolean;
+}
+
+const WORST_MED = 4294967294;
 
 function compareIpStrings(a: string, b: string): number {
   const ao = a.split('.').map(Number);
@@ -59,7 +76,7 @@ function compareIpStrings(a: string, b: string): number {
  * neighbouring AS (first AS of the path), per §9.1.2.2 c).
  */
 export function compareBgpPaths(
-  a: BgpPathCandidate, b: BgpPathCandidate,
+  a: BgpRankedPath, b: BgpRankedPath, policy: BgpBestPathPolicy = {},
 ): number {
   if (a.weight !== b.weight) return b.weight - a.weight;
   if (a.localPref !== b.localPref) return b.localPref - a.localPref;
@@ -74,11 +91,15 @@ export function compareBgpPaths(
   }
   const sameNeighbouringAs = a.asPath[0] !== undefined
     && a.asPath[0] === b.asPath[0];
-  if (sameNeighbouringAs && a.med !== b.med) return a.med - b.med;
+  const medOf = (path: BgpRankedPath): number => (policy.missingMedIsWorst === true && path.medIsSet === false ? WORST_MED : path.med);
+  if ((sameNeighbouringAs || policy.alwaysCompareMed === true) && medOf(a) !== medOf(b)) return medOf(a) - medOf(b);
   if (a.isEbgp !== b.isEbgp) return a.isEbgp ? -1 : 1;
-  const byRouterId = compareIpStrings(a.peerRouterId, b.peerRouterId);
+  if (policy.prefersOldestExternal === true && a.isEbgp && a.receivedRank !== b.receivedRank) return (a.receivedRank ?? 0) - (b.receivedRank ?? 0);
+  const byRouterId = compareIpStrings(a.originatorId ?? a.peerRouterId, b.originatorId ?? b.peerRouterId);
   if (byRouterId !== 0) return byRouterId;
-  return compareIpStrings(a.peerIp, b.peerIp);
+  const byReflections = (a.clusterList?.length ?? 0) - (b.clusterList?.length ?? 0);
+  if (byReflections !== 0) return byReflections;
+  return a.peerIp.includes(':') && b.peerIp.includes(':') ? compareIpv6Text(a.peerIp, b.peerIp) : compareIpStrings(a.peerIp, b.peerIp);
 }
 
 /** The single best path among candidates (null for an empty set). */

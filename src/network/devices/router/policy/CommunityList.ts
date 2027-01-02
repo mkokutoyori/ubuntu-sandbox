@@ -1,4 +1,17 @@
+import { isBgpWellKnownCommunity } from '@/network/bgp/attributes';
 import type { PrefixAction } from './IpPrefixList';
+
+const NO_COMMUNITY = 'none';
+const LARGEST_COMMUNITY = 4294967200;
+const HALF = 65536;
+
+export function communityTyped(word: string): string | undefined {
+  if (isBgpWellKnownCommunity(word)) return word.toLowerCase() === NO_COMMUNITY ? undefined : word.toLowerCase();
+  const pair = /^(\d{1,5}):(\d{1,5})$/.exec(word);
+  if (pair !== null) return Number(pair[1]) < HALF && Number(pair[2]) < HALF ? `${Number(pair[1])}:${Number(pair[2])}` : undefined;
+  const value = /^\d{1,10}$/.test(word) ? Number(word) : NaN;
+  return value >= 1 && value <= LARGEST_COMMUNITY ? `${Math.floor(value / HALF)}:${value % HALF}` : undefined;
+}
 
 export interface CommunityRule {
   readonly id: number;
@@ -25,12 +38,12 @@ export class CommunityList {
     this.rules = [...rules].sort((a, b) => a.id - b.id);
   }
 
-  evaluate(communities: readonly string[]): PrefixAction | null {
+  evaluate(communities: readonly string[], exact = false): PrefixAction | null {
     const held = new Set(communities.map(value => value.toLowerCase()));
     const text = communities.join(' ');
     for (const rule of this.rules) {
       const matched = rule.kind === 'standard'
-        ? rule.communities.length > 0 && rule.communities.every(value => held.has(value.toLowerCase()))
+        ? rule.communities.length > 0 && (!exact || held.size === rule.communities.length) && rule.communities.every(value => held.has(value.toLowerCase()))
         : regexpOf(rule.regexp)?.test(text) === true;
       if (matched) return rule.action;
     }

@@ -1,8 +1,9 @@
+import type { HttpMessage } from '@/network/http/semantics/types';
 import type { VdomRoutes } from '../ha/HaRouteSync';
 import type { IPv6DataPlane } from '../../router/IPv6DataPlane';
 import type { EthernetFrame, IPv4Packet } from '../../../core/types';
 import type { SystemClock } from '../../../core/SystemClock';
-import type { SshKeyAlgorithm } from '../../../protocols/ssh/SshHostKey';
+import type { SshHostKey, SshKeyAlgorithm } from '../../../protocols/ssh/SshHostKey';
 import type { SshAlgorithmPreferences } from '../../../protocols/ssh/transport/SshTransport';
 import type { UdpSendRequest } from '../../../layers/transport/UdpEgress';
 import type { IEventBus } from '../../../../events/EventBus';
@@ -73,6 +74,7 @@ export interface ManagementHost {
   sshAlgorithms(): SshAlgorithmPreferences;
   sshPasswordAllowed(): boolean;
   sshHostKeyAlgorithm(): SshKeyAlgorithm;
+  sshHostKeys(): readonly SshHostKey[];
   createManagementCli(user: string, origin: string): ManagementCli | null;
   authenticateAdmin(user: string, password: string, source: string): boolean;
   adminReaches(user: string, localAddress: string): boolean;
@@ -94,6 +96,7 @@ export interface ManagementHost {
   adminHttpApp(): AdminHttpApp | null;
   resolveName(name: string): string | null;
   routingVrfs?(): readonly number[];
+  capturedAnswer?(client: { ip: string; port: number }, request: HttpMessage): Promise<HttpMessage> | null;
 }
 
 export interface ManagementServices {
@@ -185,7 +188,7 @@ export function buildManagementServices(host: ManagementHost): ManagementService
     serverCertificate: () => host.adminServerCertificate(),
     app: () => host.adminHttpApp(),
     capturePort: () => (captivePortal.isArmed() ? CAPTURED_HTTP_PORT : null),
-    capturedResponse: (client) => captivePortal.responseFor(client),
+    capturedResponse: (client, request) => host.capturedAnswer?.(client, request) ?? captivePortal.responseFor(client),
     servedAnywhere: (service) => host.managementServedAnywhere(service),
   });
 
@@ -217,6 +220,7 @@ export function buildManagementServices(host: ManagementHost): ManagementService
     sshAlgorithms: () => host.sshAlgorithms(),
     sshPasswordAllowed: () => host.sshPasswordAllowed(),
     sshHostKeyAlgorithm: () => host.sshHostKeyAlgorithm(),
+    sshHostKeys: () => host.sshHostKeys(),
     runningConfig: () => host.runningConfig(),
     onLogin: (session) => { host.onManagementLogin(session); },
     onLogout: (user) => { host.onAdminLogout(user); },

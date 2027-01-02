@@ -161,6 +161,7 @@ import { SackReporter, SACK_MAX_BLOCKS, SACK_MAX_BLOCKS_WITH_TIMESTAMPS } from '
 import { SackScoreboard } from './SackScoreboard';
 import type { TcpDropReason, TcpRetransmitReason } from './events';
 import { AckThrottle } from './AckThrottle';
+import { TcpMd5Keys, md5Refusal, signTcpSegment } from './TcpMd5Signature';
 import { IsnGenerator } from './IsnGenerator';
 import {
   DEFAULT_ETHERNET_MTU, LOOPBACK_MTU, defaultSendMss, mssForMtu,
@@ -264,18 +265,27 @@ export function resetSegmentFor(
   return seg;
 }
 
-export function resetSegmentAt(
-  sourcePort: number, destinationPort: number, sequence: number, localIp: string, remoteIp: string,
+function emptySegmentAt(
+  fields: Pick<TcpSegment, 'sourcePort' | 'destinationPort' | 'sequence' | 'acknowledgement' | 'window'>, raised: 'ack' | 'rst', localIp: string, remoteIp: string,
 ): TcpSegment {
-  const flags = noFlags();
-  flags.rst = true;
   const seg: TcpSegment = {
-    type: 'tcp', sourcePort, destinationPort, sequence: sequence >>> 0, acknowledgement: 0,
-    dataOffset: 5, flags, window: 0, checksum: 0, urgentPointer: 0,
-    options: [], payload: undefined,
+    type: 'tcp', ...fields, sequence: fields.sequence >>> 0, acknowledgement: fields.acknowledgement >>> 0,
+    dataOffset: 5, flags: { ...noFlags(), [raised]: true }, checksum: 0, urgentPointer: 0, options: [], payload: undefined,
   };
   seg.checksum = computeTcpChecksum(seg, localIp, remoteIp);
   return seg;
+}
+
+export function resetSegmentAt(
+  sourcePort: number, destinationPort: number, sequence: number, localIp: string, remoteIp: string,
+): TcpSegment {
+  return emptySegmentAt({ sourcePort, destinationPort, sequence, acknowledgement: 0, window: 0 }, 'rst', localIp, remoteIp);
+}
+
+export function keepAliveSegmentAt(
+  sourcePort: number, destinationPort: number, nextSequence: number, acknowledgement: number, localIp: string, remoteIp: string,
+): TcpSegment {
+  return emptySegmentAt({ sourcePort, destinationPort, sequence: nextSequence - 1, acknowledgement, window: TCP_DEFAULT_WINDOW }, 'ack', localIp, remoteIp);
 }
 
 export function closingDataSegment(
@@ -440,9 +450,12 @@ export interface TcpConnectOptions {
   ttl?: TimeToLive | HopLimit;
   diffServ?: DiffServField;
   ttlFloor?: TtlFloor;
+  discoversPathMtu?: boolean;
   allowHalfOpen?: boolean;
   iface?: string;
 }
+
+export type TcpPeerShape = Required<Pick<TcpConnectOptions, 'ttlFloor' | 'discoversPathMtu'>> & Pick<TcpConnectOptions, 'ttl'>;
 
 export interface TcpBindOptions {
   /**
@@ -482,6 +495,7 @@ export class TcpSocket {
   ttl: TimeToLive | HopLimit | null = null;
   diffServ: DiffServField = DiffServField.DEFAULT;
   ttlFloor: TtlFloor = TtlFloor.NONE;
+  discoversPathMtu = true;
   boundIface?: string;
   readonly ecn = new TcpEcn();
   allowHalfOpen = false;
@@ -1395,6 +1409,13 @@ export class TcpStack {
     return null;
   }
 
+  localPortTaken(port: PortNumber, remoteIp: string, remotePort: number): boolean { return this.bindConflicts(port, remoteIp, remotePort, false); }
+
+  through(iface: string): TcpStack {
+    const connect: TcpStack['connect'] = (address, port, opts) => this.connect(address, port, { ...opts, iface });
+    return new Proxy<TcpStack>(this, { get: (stack, key, bound) => (key === 'connect' ? connect : Reflect.get(stack, key, bound)) });
+  }
+
   connect(rawRemoteIp: string, remotePort: number, opts: TcpConnectOptions = {}): TcpSocket | null {
     if (!this.enabled) return null;
     const wantedIp = canonicalIpText(rawRemoteIp);
@@ -1421,6 +1442,7 @@ export class TcpStack {
     socket.ttl = opts.ttl ?? null;
     socket.diffServ = opts.diffServ ?? DiffServField.DEFAULT;
     socket.ttlFloor = opts.ttlFloor ?? TtlFloor.NONE;
+    socket.discoversPathMtu = opts.discoversPathMtu !== false;
     socket.allowHalfOpen = opts.allowHalfOpen ?? false;
     socket.boundIface = opts.iface;
     socket.passive = false;
@@ -1872,6 +1894,18 @@ export class TcpStack {
     return null;
   }
 
+  private readonly md5Keys = new TcpMd5Keys();
+
+  private readonly peerShapes = new Map<string, TcpPeerShape>();
+
+  setPeerShape(remoteIp: string, localPort: number, shape: TcpPeerShape | undefined): void {
+    const key = `${remoteIp}|${localPort}`;
+    if (shape === undefined) this.peerShapes.delete(key);
+    else this.peerShapes.set(key, shape);
+  }
+
+  setMd5Secret(peer: string, port: number, secret: string | undefined): void { this.md5Keys.set(peer, port, secret); }
+
   private handleSegment(
     senderIp: string, dstIp: string, seg: TcpSegment, arrival: SegmentArrival,
   ): boolean {
@@ -1883,6 +1917,12 @@ export class TcpStack {
     if (!verifyTcpChecksum(seg, senderIp, dstIp)) {
       this.host.mib?.inError(true, family);
       this.dropped(senderIp, seg.sourcePort, 'bad-checksum');
+      return true;
+    }
+
+    const refusal = md5Refusal(seg, senderIp, dstIp, this.md5Keys.secretFor(senderIp, seg.sourcePort, seg.destinationPort));
+    if (refusal !== null) {
+      this.dropped(senderIp, seg.sourcePort, refusal);
       return true;
     }
 
@@ -1916,7 +1956,9 @@ export class TcpStack {
         this.dropped(senderIp, seg.sourcePort, 'no-listener');
         return true;
       }
-      if (!listener.ttlFloor.admits(receivedTtl)) {
+      const shape = this.peerShapes.get(`${senderIp}|${seg.destinationPort}`);
+      const ttlFloor = shape?.ttlFloor ?? listener.ttlFloor;
+      if (!ttlFloor.admits(receivedTtl)) {
         this.dropped(senderIp, seg.sourcePort, 'ttl-below-floor');
         return true;
       }
@@ -1925,9 +1967,10 @@ export class TcpStack {
       socket.viaIpv6 = listener.dualStack === true && socket.family === 'ipv4';
       socket.pendingListener = listener;
       socket.windowSize = listener.receiveWindow;
-      socket.ttl = listener.ttl;
+      socket.ttl = shape?.ttl ?? listener.ttl;
+      socket.discoversPathMtu = shape?.discoversPathMtu !== false;
       socket.diffServ = listener.diffServ;
-      socket.ttlFloor = listener.ttlFloor;
+      socket.ttlFloor = ttlFloor;
       socket.allowHalfOpen = listener.allowHalfOpen;
       const announcedMss = Math.min(
         mssForMtu(socket.family, this.pathMtuTo(senderIp, this.resolveEgress(senderIp, undefined, dstIp))), listener.maxSegmentSize);
@@ -3298,6 +3341,8 @@ export class TcpStack {
       socket.sackTrigger = null;
       if (blocks.length > 0) options.push({ kind: 'sack', blocks });
     }
+    const secret = this.md5Keys.secretFor(socket.remoteIp, socket.remotePort, socket.localPort);
+    if (secret !== undefined) options.push({ kind: 'md5-signature', digest: '' });
     const stillUrgent = socket.sndUp !== null && seqLt(sequence, socket.sndUp);
     const urgent = stillUrgent ? (socket.sndUp! - sequence) >>> 0 : 0;
     if (stillUrgent) flags.urg = true;
@@ -3312,9 +3357,10 @@ export class TcpStack {
       urgentPointer: urgent, options, payload,
     };
     const source = sourceAddressOf(socket, egress.srcIp);
+    if (secret !== undefined) signTcpSegment(seg, source, socket.remoteIp, secret);
     seg.checksum = computeTcpChecksum(seg, source, socket.remoteIp);
     this.shipSegment(egress, source, socket.remoteIp, seg, {
-      ttl: socket.ttl?.value, tos: socket.diffServ.withEcn(marking.codepoint).value,
+      ttl: socket.ttl?.value, tos: socket.diffServ.withEcn(marking.codepoint).value, ...(socket.discoversPathMtu ? {} : { dontFragment: false }),
     }, emission === 'retransmission');
     return sentTsVal;
   }
@@ -3761,18 +3807,21 @@ export class TcpStack {
     void this.startedAtMs;
   }
 
+  private nextHopThrough(iface: string, targetIp: string, localIp?: string): string {
+    const routed = this.host.resolveRoute?.(targetIp, localIp);
+    return routed?.iface === iface ? routed.nextHopIp : targetIp;
+  }
+
   private resolveEgress(
     targetIp: string, iface?: string, localIp?: string,
   ): { name: string; port?: import('../hardware/Port').Port; srcIp: string; nextHopIp: string } | null {
     if (iface !== undefined) {
       const forced = this.host.getPort(iface);
       const src = forced?.getIPAddress();
+      const virtual = forced === undefined ? this.host.virtualInterface?.(iface) : undefined;
+      if (virtual?.up === true) return { name: iface, srcIp: virtual.ip, nextHopIp: this.nextHopThrough(iface, targetIp, localIp) };
       if (!forced || !src) return null;
-      const routed = this.host.resolveRoute?.(targetIp, localIp);
-      return {
-        name: forced.getName(), port: forced, srcIp: src.toString(),
-        nextHopIp: routed?.iface === iface ? routed.nextHopIp : targetIp,
-      };
+      return { name: forced.getName(), port: forced, srcIp: src.toString(), nextHopIp: this.nextHopThrough(iface, targetIp, localIp) };
     }
     if (ipFamilyOf(targetIp) === 'ipv6') return this.resolveEgress6(targetIp);
     // Ce qui arrive ici est censé être une adresse : la résolution de nom

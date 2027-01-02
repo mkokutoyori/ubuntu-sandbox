@@ -183,6 +183,7 @@ export function ospfv3Process({ engine, redistributed: sources }: Ospfv3Viewed, 
   const count = (types: readonly string[]) => areas.filter((area) => types.includes(area.type)).length;
   const { external, areas: databases } = engine.getLSDB();
   const throttle = engine.getThrottleSPFConfig();
+  const pacing = engine.getLsaPacing();
   const border = engine.isABR();
   const boundary = engine.isASBR();
   const lines = [` Routing Process "ospfv3 ${processId ?? engine.getProcessId()}" with ID ${engine.getRouterId()}`];
@@ -195,8 +196,8 @@ export function ospfv3Process({ engine, redistributed: sources }: Ospfv3Viewed, 
     ` Initial SPF schedule delay ${throttle.initial} msecs`,
     ` Minimum hold time between two consecutive SPFs ${throttle.hold} msecs`,
     ` Maximum wait time between two consecutive SPFs ${throttle.max} msecs`,
-    ' Minimum LSA interval 5 secs',
-    ' Minimum LSA arrival 1000 msecs',
+    ` Minimum LSA interval ${pacing.throttle.hold / 1000} secs`,
+    ` Minimum LSA arrival ${pacing.arrivalMs} msecs`,
     ` Number of external LSA ${external.size}. Checksum Sum ${checksumSum(external.values() as Iterable<LSA>)}`,
     ` Number of areas in this router is ${areas.length}. ${count(['normal'])} normal ${count(['stub', 'totally-stubby'])} stub ${count(['nssa'])} nssa`,
   );

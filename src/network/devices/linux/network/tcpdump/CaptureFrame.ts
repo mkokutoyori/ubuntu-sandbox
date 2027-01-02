@@ -79,12 +79,12 @@ import { ipv4ToBytes } from '@/network/core/WireBytes';
 import { pimPayloadBytes } from '@/network/pim/PimWire';
 import type { PimPacket } from '@/network/pim/types';
 import { hsrpIsEncodable, hsrpPayloadBytes } from '@/network/hsrp/HsrpWire';
-import { bfdControlBytes } from '@/network/bfd/BfdWire';
+import { bfdControlBytes, bfdEchoBytes } from '@/network/bfd/BfdWire';
 import { encodeSnmpDatagram, isSnmpDatagram } from '@/network/snmp/SnmpDatagram';
 import { formatBsdSyslog, type SyslogPacket } from '@/network/syslog/types';
 import { DHCPv6Packet } from '@/network/dhcpv6/DHCPv6Packet';
 import { encodeDhcpv6 } from '@/network/dhcpv6/Dhcpv6Codec';
-import type { BfdPacket } from '@/network/bfd/types';
+import type { BfdEchoPacket, BfdPacket } from '@/network/bfd/types';
 import type { HsrpPacket } from '@/network/hsrp/types';
 import { igmpPayloadBytes } from '@/network/igmp/IgmpWire';
 import type { IgmpPacket } from '@/network/igmp/types';
@@ -378,6 +378,7 @@ function appPayloadBytes(payload: unknown): number[] | undefined {
   if ((payload as { type?: string } | null)?.type === 'rip') return ripWireBytes(payload as RIPPacket);
   if ((payload as { type?: string } | null)?.type === 'hsrp' && hsrpIsEncodable(payload as HsrpPacket)) return hsrpPayloadBytes(payload as HsrpPacket);
   if ((payload as { type?: string } | null)?.type === 'bfd') return bfdControlBytes(payload as BfdPacket);
+  if ((payload as { type?: string } | null)?.type === 'bfd-echo') return bfdEchoBytes(payload as BfdEchoPacket);
   if (isSnmpDatagram(payload)) return Array.from(encodeSnmpDatagram(payload));
   if ((payload as { type?: string } | null)?.type === 'syslog') return payloadBytes(formatBsdSyslog(payload as SyslogPacket));
   if ((payload as { type?: string } | null)?.type === 'radius') return Array.from(encodeRadiusPacket(payload as RadiusPacket));
@@ -485,7 +486,7 @@ function synthL4Bytes(pkt: IPv4Packet): number[] {
   if (payload?.type === 'eigrp') return eigrpPacketBytes(pkt.payload as EigrpPacket);
   if (payload?.type === 'vrrp') return vrrpPayloadBytes(pkt.payload as VrrpPacket);
   if (payload?.type === 'igmp') return igmpPayloadBytes(pkt.payload as IgmpPacket);
-  if (payload?.type === 'pim') return pimPayloadBytes(pkt.payload as PimPacket);
+  if (payload?.type === 'pim') return pimPayloadBytes(pkt.payload as PimPacket, synthIpv4Bytes);
   return [];
 }
 
@@ -514,7 +515,7 @@ function ipv4FragmentBody(pkt: IPv4Packet, headerBytes: number): number[] {
   return fragmentSlice(key, pkt.fragmentOffset * 8, length);
 }
 
-function synthIpv4Bytes(pkt: IPv4Packet): number[] {
+export function synthIpv4Bytes(pkt: IPv4Packet): number[] {
   const optionBytes = encodeIPv4Options(pkt.options);
   const versionIhl = (4 << 4) | (pkt.ihl ?? 5);
   const total = pkt.totalLength ?? 20;

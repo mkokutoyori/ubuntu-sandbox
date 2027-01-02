@@ -4,6 +4,7 @@ import type { FlowTreatment } from './FlowTreatment';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { StreamShift } from '../../../nat/StreamShift';
+import type { InspectedStream } from './StreamInspection';
 import { FlowProgress } from './FlowProgress';
 import { flowKeyToString, reverseFlowKey, type FlowKey } from './FlowKey';
 import type { FlowDirection, ObservedTcpState, TcpStateMachine } from './TcpStateMachine';
@@ -15,7 +16,7 @@ import { TimerSet } from '@/events/TimerSet';
 export type SessionState = 'init' | 'opening' | 'active' | 'closing' | 'closed' | 'discard';
 
 export type SessionCloseReason =
-  | 'tcp-fin' | 'tcp-rst' | 'timeout' | 'clear' | 'parent-closed' | 'policy-change' | 'schedule-end' | 'answered';
+  | 'tcp-fin' | 'tcp-rst' | 'timeout' | 'clear' | 'parent-closed' | 'policy-change' | 'schedule-end' | 'answered' | 'appliance-reset';
 
 export interface SessionCounters {
   packetsC2S: number;
@@ -84,6 +85,8 @@ export interface FirewallSession {
   pendingExchanges?: Set<number>;
   dnsAdvertised?: AdvertisedDnsLengths;
   streamShift?: StreamShift;
+  probesSent?: Record<FlowDirection, number>;
+  inspectedStream?: InspectedStream;
 }
 
 export interface SessionInstallOptions {
@@ -109,6 +112,8 @@ export interface SessionTableDeps {
   limits?: SessionTableLimits;
   onCreated?: (session: FirewallSession) => void;
   onClosed?: (session: FirewallSession, reason: SessionCloseReason) => void;
+  onTraffic?: (session: FirewallSession, direction: FlowDirection, bytes: number) => void;
+  outlivesIdle?: (session: FirewallSession) => boolean;
 }
 
 export interface SessionLookup {
@@ -242,6 +247,7 @@ export class SessionTable {
       session.counters.packetsS2C++;
       session.counters.bytesS2C += bytes;
     }
+    this.deps.onTraffic?.(session, direction, bytes);
     this.refresh(session);
   }
 
@@ -254,6 +260,12 @@ export class SessionTable {
   setTimeout(session: FirewallSession, timeoutSec: number): void {
     session.timeoutSec = timeoutSec;
     session.expiresAt = this.deadlineOf(session, timeoutSec);
+    this.armExpiry(session.expiresAt);
+  }
+
+  postpone(session: FirewallSession, seconds: number): void {
+    const at = this.now() + seconds * 1000;
+    session.expiresAt = session.endsAt === undefined ? at : Math.min(at, session.endsAt);
     this.armExpiry(session.expiresAt);
   }
 
@@ -297,10 +309,11 @@ export class SessionTable {
     const deadline = this.now();
     let purged = 0;
     for (const session of [...this.sessions.values()]) {
-      if (session.expiresAt <= deadline) {
-        this.close(session, retirementReason(session, deadline));
-        purged++;
-      }
+      if (session.expiresAt > deadline || !this.sessions.has(session.id)) continue;
+      const reason = retirementReason(session, deadline);
+      if (reason === 'timeout' && this.deps.outlivesIdle?.(session) === true) continue;
+      this.close(session, reason);
+      purged++;
     }
     return purged;
   }

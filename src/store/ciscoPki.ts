@@ -2,9 +2,9 @@ import { belongsTo } from '@/network/devices/deviceFamilies';
 import type { CiscoRouter } from '@/network/devices/CiscoRouter';
 import type { Router } from '@/network/devices/Router';
 import type { Switch } from '@/network/devices/Switch';
-import type { CryptoEcKey } from '@/network/devices/router/pki/EcKeyPairs';
+import type { CryptoEcKey, CryptoEdKey } from '@/network/devices/router/pki/EcKeyPairs';
 import { installTrustpointIdentities } from '@/network/devices/router/pki/TrustpointIdentity';
-import type { CryptoRsaKey, PkiTrustpoint, RsaKeyUsage } from '@/network/devices/router/security/CiscoSecurityConfig';
+import type { CryptoRsaKey, PkiTrustpoint, PkiTrustpool, RsaKeyUsage } from '@/network/devices/router/security/CiscoSecurityConfig';
 import { getSecurityConfig } from '@/network/devices/shells/cisco/CiscoSecurityCommands';
 import { certToPem, crlToPem, pemToCert, pemToCrl, pemToPrivateKey, privateKeyToPem } from '@/network/pki/pem';
 import { reserveCertificateSerial } from '@/network/pki/serialReservation';
@@ -21,12 +21,16 @@ interface SavedTrustpoint {
 
 type SavedEcKey = Omit<CryptoEcKey, 'privateKey'> & { privateKey: string };
 
+type SavedEdKey = Omit<CryptoEdKey, 'privateKey'> & { privateKey: string };
+
 type SavedRsaKey = Omit<CryptoRsaKey, 'usage'> & { readonly usage?: RsaKeyUsage; readonly general?: boolean };
 
 export interface CiscoPkiState {
   rsaKeys?: SavedRsaKey[];
   ecKeys?: SavedEcKey[];
+  edKeys?: SavedEdKey[];
   trustpoints?: SavedTrustpoint[];
+  trustpool?: string[];
   masterKey?: string;
 }
 
@@ -52,15 +56,26 @@ export interface PkiHolder {
   readonly pkiTrustpoints: ReadonlyMap<string, PkiTrustpoint>;
   cryptoKeys: CryptoRsaKey[];
   ecKeys: CryptoEcKey[];
+  edKeys?: CryptoEdKey[];
   ensurePkiTrustpoint(name: string): PkiTrustpoint;
+  readonly trustpool?: PkiTrustpool;
 }
+
+const savedKey = <Key extends CryptoEdKey>(key: Key): Omit<Key, 'privateKey'> & { privateKey: string } => ({ ...key, privateKey: privateKeyToPem(key.privateKey) });
+
+const restoredKeys = <Key extends SavedEdKey>(saved: readonly Key[] | undefined) => (saved ?? []).flatMap((key) => {
+  const privateKey = pemToPrivateKey(key.privateKey);
+  return privateKey ? [{ ...key, privateKey }] : [];
+});
 
 export function pkiStateOf(security: PkiHolder): CiscoPkiState {
   const trustpoints = [...security.pkiTrustpoints.values()].filter((trustpoint) => trustpoint.caCert ?? trustpoint.localCert).map(savedTrustpoint);
   return {
     ...(security.cryptoKeys.length > 0 ? { rsaKeys: security.cryptoKeys.map((key) => ({ ...key })) } : {}),
-    ...(security.ecKeys.length > 0 ? { ecKeys: security.ecKeys.map((key) => ({ ...key, privateKey: privateKeyToPem(key.privateKey) })) } : {}),
+    ...(security.ecKeys.length > 0 ? { ecKeys: security.ecKeys.map(savedKey) } : {}),
+    ...(security.edKeys !== undefined && security.edKeys.length > 0 ? { edKeys: security.edKeys.map(savedKey) } : {}),
     ...(trustpoints.length > 0 ? { trustpoints } : {}),
+    ...(security.trustpool !== undefined && security.trustpool.certificates.length > 0 ? { trustpool: security.trustpool.certificates.map(certToPem) } : {}),
   };
 }
 
@@ -72,10 +87,8 @@ export function restoreCiscoKeyPairs(device: Router | Switch, saved: CiscoPkiSta
 }
 
 export function restoreKeyPairs(security: PkiHolder, saved: CiscoPkiState): void {
-  security.ecKeys = (saved.ecKeys ?? []).flatMap((key) => {
-    const privateKey = pemToPrivateKey(key.privateKey);
-    return privateKey ? [{ ...key, privateKey }] : [];
-  });
+  security.ecKeys = restoredKeys(saved.ecKeys);
+  if (saved.edKeys !== undefined) security.edKeys = restoredKeys(saved.edKeys);
   if (!saved.rsaKeys) return;
   security.cryptoKeys = saved.rsaKeys.map(({ general, ...key }) => ({ ...key, usage: key.usage ?? (general === false ? 'signature' : 'general') }));
 }
@@ -86,6 +99,7 @@ export function restoreCiscoTrustpoints(device: Router | Switch, saved: CiscoPki
 }
 
 export function restoreTrustpoints(security: PkiHolder, saved: CiscoPkiState): void {
+  if (security.trustpool !== undefined && saved.trustpool !== undefined) security.trustpool.certificates = saved.trustpool.flatMap((pem) => pemToCert(pem) ?? []);
   for (const entry of saved.trustpoints ?? []) {
     const trustpoint = security.ensurePkiTrustpoint(entry.name);
     trustpoint.caCert = (entry.authority && pemToCert(entry.authority)) || undefined;

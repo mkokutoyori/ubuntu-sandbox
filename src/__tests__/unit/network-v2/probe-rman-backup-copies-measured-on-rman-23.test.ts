@@ -27,7 +27,7 @@ beforeEach(async () => {
 });
 
 const rman = (...lines: string[]): string => lab.rman(lab.prod, ['CONNECT TARGET /;', ...lines].join('\n'));
-const shapeLine = (line: string): string => line.replace(/\/\S+/g, '<path>').replace(/\d+/g, 'N').replace(/\s+/g, ' ').trim();
+const shapeLine = (line: string): string => line.replace(/\/\S+/g, '<path>').replace(/\b\d{2}-[A-Z]{3}-\d{2}\b/g, 'DATE').replace(/\d+/g, 'N').replace(/\s+/g, ' ').trim();
 const shape = (text: string): string[] => text.split('\n').map(shapeLine);
 const listing = (text: string): string[] => shape(text.slice(text.indexOf('List of Backup Sets') - 1));
 

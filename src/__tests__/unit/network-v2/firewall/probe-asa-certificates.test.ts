@@ -6,64 +6,17 @@
  * On the previous sources every case falls but the witness (the pre-shared key tunnel of the same lab).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CiscoRouter } from '@/network/devices/CiscoRouter';
-import { GenericSwitch } from '@/network/devices/GenericSwitch';
 import type { AsaFirewall } from '@/network/devices/firewall/vendors/asa/AsaFirewall';
 import { AsaShell } from '@/network/devices/firewall/vendors/asa/AsaShell';
 import type { Equipment } from '@/network/equipment/Equipment';
-import { Cable } from '@/network/hardware/Cable';
-import type { CommandInteractionPlan } from '@/shell/interaction/CommandInteraction';
+import { answered } from '../../../support/interactionPlan';
 import { exportTopology, importTopology } from '@/store/topologySerializer';
-import { asaSite, IKEV1, IKEV2, LEFT, reaches, resetLab, RIGHT, type AsaSite } from '../../../support/asaTunnelLab';
+import { IKEV1, reaches, resetLab } from '../../../support/asaTunnelLab';
+import { certificateLab as lab, enrolled, OUTSIDE, TRUSTPOINT, type, withCertificates } from '../../../support/asaCertificateLab';
 
 beforeEach(resetLab);
 
-const OUTSIDE = 'GigabitEthernet0/1';
 const REFUSED = /ERROR: %/;
-
-async function type(device: { executeCommand(line: string): Promise<string> }, ...lines: string[]): Promise<string> {
-  let last = '';
-  for (const line of lines) last = await device.executeCommand(line);
-  return last;
-}
-
-async function lab() {
-  const [left, right] = [await asaSite('ASA1', LEFT), await asaSite('ASA2', RIGHT)];
-  const ca = new CiscoRouter('CA');
-  const middle = new GenericSwitch('switch-generic', 'SW', 8).getPorts();
-  [left.fw.getPort(OUTSIDE)!, right.fw.getPort(OUTSIDE)!, ca.getPort('GigabitEthernet0/0')!].forEach((port, at) => new Cable(`m${at}`).connect(port, middle[at]));
-  await type(ca, 'enable', 'configure terminal', 'interface GigabitEthernet0/0', 'ip address 203.0.113.100 255.255.255.0', 'no shutdown', 'exit', 'ip http server', 'crypto pki server CS', 'issuer-name CN=LAB-ROOT', 'grant auto', 'no shutdown', 'end');
-  return { left, right, ca };
-}
-
-const TRUSTPOINT = (name: string): string[] => ['enable', 'configure terminal', `crypto key generate rsa label ${name}-key modulus 2048 noconfirm`, 'crypto ca trustpoint LAB', 'enrollment url http://203.0.113.100', `subject-name CN=${name}`, `keypair ${name}-key`, 'exit'];
-
-async function enrolled(site: AsaSite, name: string): Promise<string> {
-  return type(site.fw, ...TRUSTPOINT(name), 'crypto ca authenticate LAB nointeractive', 'crypto ca enroll LAB noconfirm');
-}
-
-const withCertificates = (version: 1 | 2, peer: string): string[] => (version === 1 ? IKEV1 : IKEV2)(peer).flatMap((line) => {
-  if (line === 'authentication pre-share') return ['authentication rsa-sig'];
-  if (line.startsWith('ikev1 pre-shared-key')) return ['ikev1 trust-point LAB'];
-  if (line.startsWith('ikev2 local')) return ['ikev2 local-authentication certificate LAB'];
-  if (line.startsWith('ikev2 remote')) return ['ikev2 remote-authentication certificate'];
-  return [line];
-});
-
-async function answered(plan: CommandInteractionPlan | null, ...answers: string[]): Promise<string[]> {
-  const said: string[] = [];
-  const values = new Map<string, string>();
-  const steps = plan!.steps;
-  for (let at = 0; at < steps.length; at++) {
-    const step = steps[at];
-    if (step.kind === 'output') said.push(...step.lines);
-    else if (step.kind === 'text') { said.push(step.prompt); values.set(step.storeAs, answers.shift()!); }
-    else if (step.kind === 'collect') { values.set(step.storeAs, answers.shift()!); }
-    else if (step.kind === 'run') await step.run({ values, output: (text: string) => { said.push(text); } } as never);
-    else if (step.kind === 'branch') { const to = step.to(values); if (to !== null) at = steps.findIndex((each) => each.kind === 'label' && each.name === to); }
-  }
-  return said;
-}
 
 describe('trustpoints of the ASA', () => {
   it('enrolls with a certificate server over the wire', async () => {

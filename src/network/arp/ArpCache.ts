@@ -35,11 +35,6 @@ export class ArpCache extends Map<string, ARPEntry> {
     this.set(ip, { mac, iface, timestamp: this.policy.now(), type: 'static' });
   }
 
-  forgetDynamic(ip: string): void {
-    const entry = super.get(ip);
-    if (entry && entry.type !== 'static') this.delete(ip);
-  }
-
   clearDynamic(): void {
     for (const [ip, entry] of this) {
       if (entry.type !== 'static') this.delete(ip);

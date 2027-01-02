@@ -113,8 +113,8 @@ From 203.0.113.1 icmp_seq=2 Destination Net Unreachable
 root@pc-reseau:~# traceroute -n -m 4 10.2.0.10
 traceroute to 10.2.0.10 (10.2.0.10), 4 hops max, 60 byte packets
  1  10.1.99.1  0.028 ms  0.028 ms  0.028 ms
- 2  10.1.100.2  0.039 ms  0.039 ms  0.039 ms
- 3  203.0.113.1  0.041 ms  0.041 ms  0.041 ms
+ 2  10.1.100.2  0.029 ms  0.029 ms  0.029 ms
+ 3  203.0.113.1  0.032 ms  0.032 ms  0.032 ms
  4  * * *
 ```
 
@@ -140,7 +140,7 @@ Non : elle est `up/up`, et l'autre bout répond. Les marches du bas sont bonnes.
 ```ios
 R-ORVALLE#show ip ospf neighbor
 Neighbor ID     Pri   State           Dead Time   Address         Interface
-2.2.2.2           1   FULL/DR         00:00:39    10.1.100.3      GigabitEthernet0/1
+2.2.2.2           1   FULL/DR         00:00:35    10.1.100.3      GigabitEthernet0/1
 R-ORVALLE#show ip route ospf
 Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP
        D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area
@@ -175,12 +175,12 @@ R-ORVALLE(config-if)#end
 ```console
 root@pc-reseau:~# ping -c 2 10.2.0.10
 PING 10.2.0.10 (10.2.0.10) 56(84) bytes of data.
-64 bytes from 10.2.0.10: icmp_seq=1 ttl=61 time=0.077 ms
-64 bytes from 10.2.0.10: icmp_seq=2 ttl=61 time=0.064 ms
+64 bytes from 10.2.0.10: icmp_seq=1 ttl=61 time=0.071 ms
+64 bytes from 10.2.0.10: icmp_seq=2 ttl=61 time=0.059 ms
 
 --- 10.2.0.10 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.064/0.070/0.077/0.006 ms
+rtt min/avg/max/mdev = 0.059/0.065/0.071/0.006 ms
 ```
 
 ::: question
@@ -218,7 +218,7 @@ Ingress                : Disabled
 
 ```console
 root@pc-reseau:~# tcpdump -i eth0 -w direction.pcap &
-[1] 84
+[1] 65
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -245,8 +245,8 @@ root@pc-reseau:~# kill %1; sleep 1
 [1]+  Done                    tcpdump -i eth0 -w direction.pcap
 root@pc-reseau:~# tcpdump -n -r direction.pcap host 10.1.50.21
 reading from file direction.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:46:17.293402 IP 10.1.20.11 > 10.1.50.21: ICMP echo request, id 1, seq 1, length 64
-08:46:17.293430 IP 10.1.20.11.49152 > 10.1.50.21.80: Flags [S], seq 441267583, win 65535, options [mss 1460,sackOK,TS val 4564700 ecr 0,nop,wscale 7], length 0
+08:46:11.440962 IP 10.1.20.11 > 10.1.50.21: ICMP echo request, id 1, seq 1, length 64
+08:46:11.440989 IP 10.1.20.11.49152 > 10.1.50.21.80: Flags [S], seq 3392119913, win 65535, options [mss 1460,sackOK,TS val 4559100 ecr 0,nop,wscale 7], length 0
 ```
 
 Le poste d'Adèle appelle `10.1.50.21`, et personne ne répond : le serveur du musée est en **`.20`**. L'éditeur a mal rempli sa configuration. Vous lui envoyez la capture, sans commentaire. Il rappelle dans l'heure, moins formel.

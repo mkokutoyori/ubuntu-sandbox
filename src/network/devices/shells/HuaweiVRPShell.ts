@@ -18,6 +18,7 @@
  *   - huawei/HuaweiDhcpCommands.ts     — DHCP commands
  */
 
+import { uint32ToIp } from '@/network/core/ip';
 import { judgeBgpEntry, judgeIsisEntry, judgeUserInterfaceVty } from './huawei/vrpEntryJudges';
 import { runRouterOutboundSsh } from '@/terminal/ssh/routerOutboundSsh';
 import type { Equipment } from '@/network/equipment/Equipment';
@@ -70,6 +71,7 @@ import {
   type HuaweiDisplayState,
   registerDisplayCommands, displayCurrentConfig, resolveHuaweiInterfaceName,
 } from './huawei/HuaweiDisplayCommands';
+import { registerVrpArpReset } from './huawei/huaweiArpReset';
 import { huaweiInteractionPlanFor } from './huawei/HuaweiInteractionPlans';
 import type { CommandInteractionPlan } from '@/shell/interaction/CommandInteraction';
 import {
@@ -212,6 +214,8 @@ function gardeLigneNonRendue(
   const ligne = `peer ${ip} ${mots.join(' ')}`;
   if (!peer.rawLines.includes(ligne)) peer.rawLines.push(ligne);
 }
+
+const PEER_FLAGS: Readonly<Record<string, 'reflectorClient' | 'nextHopSelf'>> = { 'reflect-client': 'reflectorClient', 'next-hop-local': 'nextHopSelf' };
 
 export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiDisplayState, HuaweiIPSecContext, HuaweiACLContext, HuaweiPolicyShellCtx {
   logging = new LoggingConfig();
@@ -1671,34 +1675,7 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
       return this._handlePing(args);
     });
 
-    // reset arp — clear all ARP entries
-    t.register('reset arp', 'Clear all ARP entries', () => {
-      getRouter()._clearARPCache();
-      return '';
-    });
-
-    t.register('reset arp all', 'Clear all ARP entries', () => {
-      getRouter()._clearARPCache();
-      return '';
-    });
-
-    // reset arp dynamic — clear only dynamic ARP entries
-    t.register('reset arp dynamic', 'Clear dynamic ARP entries', () => {
-      const arpTable = getRouter()._getArpTableInternal();
-      for (const [ip, entry] of [...arpTable.entries()]) {
-        if (entry.type !== 'static') arpTable.delete(ip);
-      }
-      return '';
-    });
-
-    t.registerGreedy('reset arp interface', 'Clear ARP entries for an interface', (args) => {
-      if (!args[0]) return '';
-      const arp = getRouter()._getArpTableInternal();
-      for (const [ip, entry] of [...arp.entries()]) {
-        if (entry.iface === args[0]) arp.delete(ip);
-      }
-      return '';
-    });
+    registerVrpArpReset(t, getRouter, (typed) => resolveHuaweiInterfaceName(getRouter(), typed));
 
     // reset counters — reset IP traffic counters
     t.register('reset counters', 'Reset traffic counters', () => {
@@ -2958,12 +2935,81 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
           gardeLigneNonRendue(peer, args[0], [a, args[i + 1]]);
           i++;
         }
+        else if (a in PEER_FLAGS) {
+          if (args.length > i + 1) return 'Error: Too many parameters found at \'^\' position.';
+          bn[PEER_FLAGS[a]] = true;
+          gardeLigneNonRendue(peer, args[0], [a]);
+        }
         else gardeLigneNonRendue(peer, args[0], args.slice(i));
       }
       b.peers.set(args[0], peer);
       converge();
       return '';
     });
+    t.registerGreedy('undo peer', 'Cancel a BGP peer setting', (args) => {
+      if (!args[0] || !args[1]) return 'Error: Incomplete command.';
+      if (!(args[1] in PEER_FLAGS) || args.length > 2) return 'Error: Wrong parameter.';
+      const peer = bgp()?.peers.get(args[0]);
+      const neighbor = bgpEng().getConfig().neighbors.get(args[0]);
+      if (peer === undefined || neighbor === undefined) return 'Error: The peer does not exist.';
+      neighbor[PEER_FLAGS[args[1]]] = false;
+      peer.rawLines = peer.rawLines.filter((line) => !line.endsWith(` ${args[1]}`));
+      converge();
+      return '';
+    });
+    const replaceLine = (keyword: string, line: string | null): void => {
+      const process = bgp();
+      if (process) process.rawLines = [...process.rawLines.filter((held) => !held.includes(keyword)), ...(line === null ? [] : [line])];
+      converge();
+    };
+    t.registerGreedy('reflector', 'Specify the route reflector', ([keyword, id, ...rest]) => {
+      if (keyword === undefined || id === undefined) return 'Error: Incomplete command.';
+      if (keyword !== 'cluster-id' || rest.length > 0) return 'Error: Wrong parameter.';
+      const numbered = boundedInteger(id, 1, BGP_ATTRIBUTE_MAX);
+      if (numbered === null && !estAdresseIPv4(id)) return 'Error: Wrong parameter.';
+      bgpEng().getConfig().clusterId = numbered === null ? id : uint32ToIp(numbered);
+      replaceLine('reflector cluster-id', `reflector cluster-id ${id}`);
+      return '';
+    });
+    t.registerGreedy('undo reflector', 'Cancel the cluster ID', ([keyword]) => {
+      if (keyword !== 'cluster-id') return keyword === undefined ? 'Error: Incomplete command.' : 'Error: Wrong parameter.';
+      bgpEng().getConfig().clusterId = undefined;
+      replaceLine('reflector cluster-id', null);
+      return '';
+    });
+    const confederationChanged = (identifier: number | undefined, members: readonly number[]): void => {
+      const config = bgpEng().getConfig();
+      config.confederation = identifier === undefined && members.length === 0 ? undefined : { identifier: identifier ?? config.asn, members };
+      bgpEng().renegotiatePeers(() => true);
+      const process = bgp();
+      if (process) {
+        process.confederation = { identifier, members };
+        process.rawLines = [
+          ...process.rawLines.filter((line) => !line.startsWith('confederation ')), ...(identifier === undefined ? [] : [`confederation id ${identifier}`]), ...(members.length === 0 ? [] : [`confederation peer-as ${members.join(' ')}`]),
+        ];
+      }
+      converge();
+    };
+    for (const undone of [false, true]) {
+      t.registerGreedy(undone ? 'undo confederation' : 'confederation', 'BGP confederation', ([keyword, ...numbers]) => {
+        const held = bgp()?.confederation ?? { identifier: undefined, members: [] };
+        const asns = numbers.map((each) => boundedInteger(each, 1, BGP_ATTRIBUTE_MAX));
+        if (keyword === undefined || (!undone && numbers.length === 0)) return 'Error: Incomplete command.';
+        if ((keyword !== 'id' && keyword !== 'peer-as') || asns.includes(null) || (keyword === 'id' && numbers.length > 1)) return 'Error: Wrong parameter.';
+        const typed = asns as number[];
+        if (keyword === 'id') confederationChanged(undone ? undefined : typed[0], held.members);
+        else confederationChanged(held.identifier, undone ? held.members.filter((each) => typed.length > 0 && !typed.includes(each)) : [...new Set([...held.members, ...typed])]);
+        return '';
+      });
+    }
+    for (const undone of [false, true]) {
+      t.registerGreedy(undone ? 'undo reflect' : 'reflect', 'Route reflection between clients', ([keyword]) => {
+        if (keyword !== 'between-clients') return keyword === undefined ? 'Error: Incomplete command.' : 'Error: Wrong parameter.';
+        bgpEng().getConfig().isolatesClients = undone;
+        replaceLine('reflect between-clients', undone ? 'undo reflect between-clients' : null);
+        return '';
+      });
+    }
     t.registerGreedy('import-route', 'Import routes', (args) => {
       const b = bgp(); if (!b) return '';
       b.rawLines.push(`import-route ${args.join(' ')}`);

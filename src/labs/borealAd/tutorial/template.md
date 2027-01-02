@@ -349,7 +349,7 @@ On réinitialise le mot de passe, on **désactive** puis on **réactive** un com
 
 {{step:panne-constat}}
 
-👀 **Lire la sortie** : le compte **n'est pas** là, et `repadmin /failcache` nomme le partenaire fautif (`DC1`), le nombre d'échecs et l'**erreur exacte** : `Inbound replication is disabled`. Le diagnostic est immédiat : ce n'est ni le réseau ni le DNS, c'est une **option** posée sur `DC2`.
+👀 **Lire la sortie** : le compte **n'est pas** là, et `repadmin /failcache` nomme le partenaire fautif (`DC1`), le nombre d'échecs et l'**erreur exacte** : `The destination server is currently rejecting replication requests.` Le diagnostic est immédiat : ce n'est ni le réseau ni le DNS, c'est une **option** posée sur `DC2`.
 
 🔧 **Réparation** — on retire l'option puis on demande à `DC1` de pousser :
 

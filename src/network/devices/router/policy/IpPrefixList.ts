@@ -83,6 +83,13 @@ export class IpPrefixListStore {
   private lists = new Map<string, IpPrefixList>();
   private listsV6 = new Map<string, IpPrefixList>();
 
+  replace(name: string, family: 'ipv4' | 'ipv6', entries: readonly IpPrefixEntry[]): void {
+    if (entries.length === 0) { this.remove(name, family); return; }
+    const list = this.upsert(name, family);
+    list.clear();
+    for (const entry of entries) list.upsert(entry);
+  }
+
   upsert(name: string, family: 'ipv4' | 'ipv6' = 'ipv4'): IpPrefixList {
     const map = family === 'ipv4' ? this.lists : this.listsV6;
     let list = map.get(name);

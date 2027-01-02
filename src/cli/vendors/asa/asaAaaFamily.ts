@@ -3,7 +3,17 @@ import type { CommandSpec } from '../../CommandTable';
 import { asaSpec, choice, number, rest, word } from './asaCommandSpec';
 import { ASA_ENABLED_MODES } from './asaModes';
 
+export type AsaLdapSetting = 'baseDn' | 'groupBaseDn' | 'subtree' | 'namingAttribute' | 'loginDn' | 'loginPassword' | 'overSsl' | 'serverType' | 'attributeMap';
+
 export interface AsaAaaHost {
+  ldapSetting(which: AsaLdapSetting, text: string | undefined): string;
+  trafficRule(service: 'authentication' | 'authorization' | 'accounting', acl: string, nameif: string, tag: string, present: boolean): string;
+  httpPrompt(text: string | undefined): string;
+  showUsers(user: string | undefined): string;
+  clearUsers(user: string | undefined): string;
+  attributeMap(name: string, present: boolean): string;
+  mapName(attribute: string, cisco: string, present: boolean): string;
+  mapValue(attribute: string, from: string, to: string, present: boolean): string;
   aaaServer(text: string, present: boolean): string;
   groupSetting(setting: 'max-failed-attempts' | 'reactivation-mode' | 'accounting-mode', text: string | undefined): string;
   serverKey(text: string | undefined): string;
@@ -29,7 +39,28 @@ const ACCOUNTING: readonly EnumValue[] = [
   { keyword: 'simultaneous', description: 'Send accounting messages to all servers in the group' },
   { keyword: 'single', description: 'Send accounting messages to a single server' },
 ];
-const CHOSEN: readonly EnumValue[] = [{ keyword: 'protocol', description: 'Servers of a protocol: radius or tacacs+' }];
+const CHOSEN: readonly EnumValue[] = [{ keyword: 'protocol', description: 'Servers of a protocol: radius, tacacs+ or ldap' }];
+
+const MAP = 'config-ldap-attribute-map';
+
+function ldapSpecs(host: () => AsaAaaHost): CommandSpec[] {
+  const setting = (path: string, which: AsaLdapSetting, description: string): CommandSpec =>
+    asaSpec(`aaa-${path}`, [path, rest('text', description)], description, [HOST], ({ text }) => host().ldapSetting(which, text), () => host().ldapSetting(which, undefined));
+  const kept = (spec: CommandSpec): CommandSpec => ({ ...spec, undoOmitsArguments: false }) as CommandSpec;
+  return [
+    setting('ldap-base-dn', 'baseDn', 'Location in the LDAP hierarchy where the search begins'), setting('ldap-group-base-dn', 'groupBaseDn', 'Location where the groups are searched'),
+    setting('ldap-naming-attribute', 'namingAttribute', 'Attribute that identifies an entry'), setting('ldap-login-dn', 'loginDn', 'Name of the directory object the ASA binds as'),
+    setting('ldap-login-password', 'loginPassword', 'Password of the login DN'), setting('ldap-attribute-map', 'attributeMap', 'Attribute map to use'),
+    asaSpec('aaa-ldap-scope', ['ldap-scope', choice([['onelevel', 'Search one level beneath the base DN'], ['subtree', 'Search all levels beneath the base DN']], 'scope')], 'Extent of the search', [HOST], ({ scope }) => host().ldapSetting('subtree', scope), () => host().ldapSetting('subtree', undefined)),
+    asaSpec('aaa-ldap-over-ssl', ['ldap-over-ssl', 'enable'], 'Require an SSL connection to the LDAP server', [HOST], () => host().ldapSetting('overSsl', 'enable'), () => host().ldapSetting('overSsl', undefined)),
+    asaSpec('aaa-server-type', ['server-type', word('type', 'auto-detect, microsoft, sun, generic, openldap or novell')], 'Model of the LDAP server', [HOST], ({ type }) => host().ldapSetting('serverType', type), () => host().ldapSetting('serverType', undefined)),
+    kept(asaSpec('ldap-attribute-map', ['ldap', 'attribute-map', word('name', 'Name of the attribute map')], 'Configure an LDAP attribute map', ['config'], ({ name }) => host().attributeMap(name ?? '', true), ({ name }) => host().attributeMap(name ?? '', false))),
+    kept(asaSpec('ldap-map-name', ['map-name', word('attribute', 'User-defined attribute name'), word('cisco', 'Cisco attribute name')], 'Map an attribute name', [MAP],
+      ({ attribute, cisco }) => host().mapName(attribute ?? '', cisco ?? '', true), ({ attribute, cisco }) => host().mapName(attribute ?? '', cisco ?? '', false))),
+    kept(asaSpec('ldap-map-value', ['map-value', word('attribute', 'User-defined attribute name'), word('from', 'User-defined value'), word('to', 'Cisco value')], 'Map an attribute value', [MAP],
+      ({ attribute, from, to }) => host().mapValue(attribute ?? '', from ?? '', to ?? '', true), ({ attribute, from, to }) => host().mapValue(attribute ?? '', from ?? '', to ?? '', false))),
+  ];
+}
 
 export function asaAaaFamily(host: () => AsaAaaHost): CommandSpec[] {
   const consoles = choice([
@@ -43,6 +74,14 @@ export function asaAaaFamily(host: () => AsaAaaHost): CommandSpec[] {
   const wait = (which: 'timeout' | 'retry-interval', most: number, description: string): CommandSpec => asaSpec(
     `aaa-${which}`, [which, number('seconds', description, [1, most])], description, [HOST], ({ seconds }) => host().serverWait(which, seconds), () => host().serverWait(which, undefined));
   return [
+    ...ldapSpecs(host),
+    ...(['authentication', 'authorization', 'accounting'] as const).map((service) => ({
+      ...asaSpec(`aaa-${service}-match`, ['aaa', service, 'match', word('acl', 'Extended access list of the traffic'), word('nameif', 'Interface the users come from'), word('tag', 'Name of the AAA server group')], `Traffic that needs ${service}`, ['config'],
+        ({ acl, nameif, tag }) => host().trafficRule(service, acl ?? '', nameif ?? '', tag ?? '', true), ({ acl, nameif, tag }) => host().trafficRule(service, acl ?? '', nameif ?? '', tag ?? '', false)), undoOmitsArguments: false,
+    }) as CommandSpec),
+    asaSpec('auth-prompt', ['auth-prompt', 'prompt', rest('text', 'Challenge text, up to 235 characters')], 'Challenge text for the users of the firewall', ['config'], ({ text }) => host().httpPrompt(text), () => host().httpPrompt(undefined)),
+    asaSpec('show-uauth', ['show', 'uauth', word('user', 'Name of the user', true)], 'Display the authenticated users', ASA_ENABLED_MODES, ({ user }) => host().showUsers(user)),
+    asaSpec('clear-uauth', ['clear', 'uauth', word('user', 'Name of the user', true)], 'Forget the authenticated users', ASA_ENABLED_MODES, ({ user }) => host().clearUsers(user)),
     { ...asaSpec('aaa-server', ['aaa-server', rest('text', 'Name of the group, then protocol, [(interface)] host, or active|fail host')], 'Configure a AAA server group or a AAA server, or change the state of a server', ['privileged', 'config'],
       ({ text }) => host().aaaServer(text ?? '', true), ({ text }) => host().aaaServer(text ?? '', false)), undoOmitsArguments: false } as CommandSpec,
     groupSetting('max-failed-attempts', '<1-5>  Number of failed transactions before a server is deactivated'),

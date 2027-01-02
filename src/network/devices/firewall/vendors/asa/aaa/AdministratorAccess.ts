@@ -1,4 +1,4 @@
-import type { AsaAccountServiceType, AsaConsole } from '../AsaRunningState';
+import type { AsaAaaMethod, AsaAccountServiceType, AsaConsole } from '../AsaRunningState';
 import type { AsaFirewall } from '../AsaFirewall';
 import type { AaaGroup } from './AaaGroups';
 import type { AccountedSession, AdministrativeAttributes } from './AsaAaaServers';
@@ -19,6 +19,8 @@ export interface Admission {
 export type AccountedConsole = Extract<AsaConsole, 'serial' | 'telnet' | 'ssh' | 'enable'>;
 
 interface Proof { readonly attributes: AdministrativeAttributes; readonly group?: AaaGroup }
+
+const originOf = (console: AsaConsole, from: string): string => (console === 'serial' ? 'console' : from);
 
 export class AdministratorAccess {
   private readonly admissions = new Map<string, Admission>();
@@ -61,6 +63,17 @@ export class AdministratorAccess {
     return { attributes: this.localAttributes(user) };
   }
 
+  async provesUser({ group: tag, local }: AsaAaaMethod, user: string, password: string, from: string): Promise<boolean> {
+    const group = this.group(tag);
+    const remote = group === undefined ? undefined : await this.proveRemotely(group, 'ssh', user, password, from);
+    if (remote !== undefined) return remote !== null;
+    return (tag === undefined || local) && this.state.accounts.has(user) && this.proveLocally(user, password, from) !== null;
+  }
+
+  private isShutOut(console: AsaConsole, user: string): boolean {
+    return console !== 'serial' && console !== 'enable' && this.state.passwordPolicy.expired(this.state.accounts.get(user), this.fw.localClockMs());
+  }
+
   private localAttributes(user: string): AdministrativeAttributes {
     const account = this.state.accounts.get(user);
     return account === undefined ? {} : { serviceType: LOCAL_SERVICE_TYPES[account.serviceType ?? 'admin'], privilege: account.privilege };
@@ -71,10 +84,20 @@ export class AdministratorAccess {
     const group = this.group(method?.group);
     let proof = group === undefined ? undefined : await this.proveRemotely(group, console, user, password, from);
     if (proof === undefined && (method === undefined || method.local)) proof = this.proveLocally(user, password, from);
-    if (!proof) return null;
+    if (!proof || (proof.group === undefined && this.isShutOut(console, user))) {
+      if (console !== 'enable') this.fw.loginHistory().record(user, originOf(console, from), false);
+      return null;
+    }
     const admission = await this.authorize(console, user, proof);
     if (console !== 'enable' && admission.enters) this.admissions.set(user, admission);
+    if (console !== 'enable') this.fw.loginHistory().record(user, originOf(console, from), admission.enters, admission.privilege);
     return admission;
+  }
+
+  async verifiesTraffic(tag: string | undefined, user: string, password: string, from: string): Promise<boolean> {
+    const group = this.group(tag);
+    if (tag !== undefined && group === undefined) return false;
+    return Boolean(group === undefined ? this.proveLocally(user, password, from) : await this.proveRemotely(group, 'ssh', user, password, from));
   }
 
   private async authorize(console: AsaConsole, user: string, { attributes, group }: Proof): Promise<Admission> {
@@ -123,11 +146,13 @@ export class AdministratorAccess {
   usesGroup(tag: string): boolean {
     const { authentication, commandAuthorization, accounting, commandAccounting } = this.state;
     return [...authentication.values()].some((method) => method.group === tag) || commandAuthorization?.group === tag
-      || [...accounting.values()].includes(tag) || commandAccounting?.group === tag;
+      || this.fw.trafficAccess().usesGroup(tag) || [...accounting.values()].includes(tag) || commandAccounting?.group === tag || this.vpnMethods().some(({ group }) => group === tag);
   }
+
+  private vpnMethods(): readonly AsaAaaMethod[] { return this.fw.siteToSite().configuration.authenticationMethods(); }
 
   fallsBackToLocal(tag: string): boolean {
     const { authentication, commandAuthorization } = this.state;
-    return [...authentication.values(), ...(commandAuthorization === null ? [] : [commandAuthorization])].some((method) => method.group === tag && method.local);
+    return [...authentication.values(), ...(commandAuthorization === null ? [] : [commandAuthorization]), ...this.vpnMethods()].some((method) => method.group === tag && method.local);
   }
 }

@@ -728,7 +728,7 @@ export class NATEngine {
     const tcp = pkt.payload as TcpSegment;
     const owner = session ?? this.reverseSessions.get(makeKey(pkt.protocol, pkt.sourceIP.toString(), tcp.sourcePort));
     const shifted = owner?.streamShift?.carry(tcp, direction === 'outbound' ? 'c2s' : 's2c') ?? tcp;
-    return shifted === tcp ? pkt : replaceL4Payload(pkt, shifted, 0);
+    return shifted === tcp ? pkt : { ...pkt, payload: shifted };
   }
 
   private translateOutboundPacket(

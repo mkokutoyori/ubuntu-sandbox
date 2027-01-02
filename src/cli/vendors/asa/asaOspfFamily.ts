@@ -1,4 +1,5 @@
 import type { CommandSpec, CommandStep } from '../../CommandTable';
+import type { AsaOspfTuning } from '../../../network/devices/firewall/vendors/asa/routing/AsaOspfState';
 import type { OptionSpec } from '../../OptionBag';
 import { ROUTE_MAP, address, asaSpec, choice, mask, number, rest, word, type AsaArgs } from './asaCommandSpec';
 import { INTERFACE_MODES } from './asaInterfaceFamily';
@@ -12,12 +13,19 @@ export interface AsaOspfHost {
   ospfDefaultInformation(args: AsaArgs, present: boolean): string;
   ospfRedistribute(source: string, args: AsaArgs, present: boolean): string;
   ospfAreaAuthentication(area: string, digest: boolean, present: boolean): string;
-  ospfAreaStub(area: string, noSummary: boolean, present: boolean): string;
+  readonly areas: AsaOspfAreaHost;
+  ospfNeighbor(address: string | undefined, nameif: string | undefined, present: boolean): string;
+  ospfSummaryAddress(args: AsaArgs, present: boolean): string;
   ospfAreaDefaultCost(area: string, cost: number | undefined): string;
   ospfDistance(args: AsaArgs, present: boolean): string;
+  ospfThrottle(what: 'lsa' | 'spf', typed: readonly [number, number, number] | undefined): string;
+  ospfLsaGroup(seconds: number | undefined): string;
   ospfTimers(delaySec: number | undefined, holdSec: number | undefined): string;
   ospfLogging(kind: 'changes' | 'detail' | null): string;
   ospfInterfaceNumber(setting: AsaOspfNumber, value: number | undefined): string;
+  ospfFastHello(multiplier: number): string;
+  ospfInterfaceTuning(setting: AsaOspfTuning, on: boolean): string;
+  ospfAuthenticationKeyChain(name: string): string;
   ospfInterfaceAuthentication(kind: string | undefined, present: boolean): string;
   ospfAuthenticationKey(words: string | undefined): string;
   ospfDigestKey(id: number, words: string | undefined): string;
@@ -27,6 +35,20 @@ export interface AsaOspfHost {
   showOspfDatabase(pid: number | undefined, area: string | undefined, section: string | undefined, words: string | undefined): string;
   showOspfBorderRouters(): string;
   clearOspf(pid: number | undefined): string;
+  clearOspfCounters(pid: number | undefined): string;
+  showOspfVirtualLinks(): string;
+  showOspfSummaryAddresses(pid: number | undefined): string;
+  showOspfTraffic(pid: number | undefined): string;
+  showOspfRequestList(neighbor: string, nameif: string): string;
+  showOspfRetransmissionList(neighbor: string, nameif: string): string;
+}
+
+export interface AsaOspfAreaHost {
+  stub(area: string | undefined, noSummary: boolean, present: boolean): string;
+  nssa(area: string | undefined, args: AsaArgs, present: boolean): string;
+  range(area: string | undefined, network: string | undefined, mask: string | undefined, hidden: boolean, present: boolean): string;
+  filterList(area: string | undefined, list: string | undefined, direction: string | undefined, present: boolean): string;
+  virtualLink(area: string | undefined, peer: string | undefined, options: string | undefined, present: boolean): string;
 }
 
 export type AsaOspfNumber = 'cost' | 'priority' | 'helloSec' | 'deadSec' | 'retransmitSec' | 'transmitDelaySec';
@@ -78,6 +100,24 @@ const DATABASE_SECTIONS: ReadonlyArray<readonly [string, string]> = [
   ['asbr-summary', 'ASBR summary link states'], ['external', 'External link states'], ['nssa-external', 'NSSA External link states'],
 ];
 
+const TUNINGS: ReadonlyArray<readonly [words: readonly string[], setting: AsaOspfTuning, help: string]> = [
+  [['mtu-ignore'], 'mtuIgnore', 'Ignores the MTU in DBD packets'],
+  [['database-filter', 'all', 'out'], 'withholdsLsas', 'Filter OSPF LSA during synchronization and flooding'],
+  [['network', 'point-to-point', 'non-broadcast'], 'pointToPointNonBroadcast', 'Specify OSPF point-to-point non-broadcast network'],
+];
+
+const VIRTUAL_LINK_OPTIONS = [
+  { keyword: 'authentication', description: 'Enable authentication' }, { keyword: 'authentication-key', description: 'Authentication password (key)' },
+  { keyword: 'dead-interval', description: 'Dead router detection time' }, { keyword: 'hello-interval', description: 'Hello packet interval' },
+  { keyword: 'message-digest-key', description: 'Message digest authentication key' }, { keyword: 'retransmit-interval', description: 'LSA retransmit interval' },
+  { keyword: 'transmit-delay', description: 'LSA transmission delay' },
+];
+
+export const OSPF_THROTTLED = [['lsa', 'LSA throttle timers'], ['spf', 'SPF throttle timers']] as const;
+export const THROTTLE_PLACES = [
+  number('initial', 'Delay of the first occurrence, in milliseconds', [0, 600000]), number('hold', 'Minimum delay between two occurrences, in milliseconds', [1, 600000]), number('max', 'Maximum delay, in milliseconds', [1, 600000]),
+];
+
 export function asaOspfFamily(host: () => AsaOspfHost): CommandSpec[] {
   const router = (id: string, path: readonly CommandStep[], description: string, run: (args: AsaArgs) => string, undo?: (args: AsaArgs) => string, options?: readonly OptionSpec[]) =>
     asaSpec(`ospf-${id}`, path, description, MODE, run, undo, options);
@@ -99,6 +139,8 @@ export function asaOspfFamily(host: () => AsaOspfHost): CommandSpec[] {
         (args) => host().showOspfNeighbors(numeric(args.pid), args.filter)),
       show('interface', ['interface', rest('filter', 'Interface name or brief', [{ keyword: 'brief', description: 'Summary of the interfaces' }], true)], 'Interface information',
         (args) => host().showOspfInterfaces(numeric(args.pid), args.filter)),
+      show('summary-address', ['summary-address'], 'Summary-address redistribution information', (args) => host().showOspfSummaryAddresses(numeric(args.pid))),
+      show('traffic', ['traffic'], 'Traffic related statistics', (args) => host().showOspfTraffic(numeric(args.pid))),
       ...database('database', []),
       ...(prefix === 'process' ? database('area-database', [AREA]) : []),
     ];
@@ -114,7 +156,7 @@ export function asaOspfFamily(host: () => AsaOspfHost): CommandSpec[] {
       (args) => host().ospfPassive(args.interface!, true), (args) => host().ospfPassive(args.interface ?? '', false)),
     router('default-information', ['default-information', 'originate'], 'Distribution of default information',
       (args) => host().ospfDefaultInformation(args, true), (args) => host().ospfDefaultInformation(args, false),
-      [{ keyword: 'always', description: 'Always advertise default route' }, METRIC, METRIC_TYPE]),
+      [{ keyword: 'always', description: 'Always advertise default route' }, METRIC, METRIC_TYPE, ROUTE_MAP]),
     redistribution('connected', [], 'Connected', REDISTRIBUTION),
     redistribution('static', [], 'Static routes', REDISTRIBUTION),
     redistribution('rip', [], 'Routing Information Protocol (RIP)', REDISTRIBUTION),
@@ -125,13 +167,38 @@ export function asaOspfFamily(host: () => AsaOspfHost): CommandSpec[] {
       (args) => host().ospfAreaAuthentication(args.area!, args['message-digest'] !== undefined, true),
       (args) => host().ospfAreaAuthentication(args.area!, false, false), [{ keyword: 'message-digest', description: 'Use message-digest authentication' }]),
     router('area-stub', ['area', AREA, 'stub'], 'Specify a stub area',
-      (args) => host().ospfAreaStub(args.area!, args['no-summary'] !== undefined, true),
-      (args) => host().ospfAreaStub(args.area!, args['no-summary'] !== undefined, false), [{ keyword: 'no-summary', description: 'Do not send summary LSA into stub area' }]),
+      (args) => host().areas.stub(args.area, args['no-summary'] !== undefined, true),
+      (args) => host().areas.stub(args.area, args['no-summary'] !== undefined, false), [{ keyword: 'no-summary', description: 'Do not send summary LSA into stub area' }]),
     router('area-default-cost', ['area', AREA, 'default-cost', number('cost', 'Stub\'s advertised external route metric', [0, 65535])], 'Set the summary default-cost of a stub area',
       (args) => host().ospfAreaDefaultCost(args.area!, Number(args.cost)), (args) => host().ospfAreaDefaultCost(args.area!, undefined)),
+    router('area-nssa', ['area', AREA, 'nssa'], 'Specify a NSSA area', (args) => host().areas.nssa(args.area, args, true), (args) => host().areas.nssa(args.area, args, false), [
+      { keyword: 'no-redistribution', description: 'No redistribution into this NSSA area' },
+      { keyword: 'default-information-originate', description: 'Originate Type 7 default into NSSA area' }, METRIC_TYPE, METRIC,
+      { keyword: 'no-summary', description: 'Do not send summary LSA into NSSA' },
+    ]),
+    router('area-range', ['area', AREA, 'range', address('network', 'IP address to match'), mask('mask', 'IP mask for address'), { ...choice([
+      ['advertise', 'Advertise this range (default)'], ['not-advertise', 'DoNotAdvertise this range']], 'status'), optional: true }], 'Summarize routes matching address/mask (border routers only)',
+      (args) => host().areas.range(args.area, args.network, args.mask, args.status === 'not-advertise', true),
+      (args) => host().areas.range(args.area, args.network, args.mask, args.status === 'not-advertise', false)),
+    router('area-filter-list', ['area', AREA, 'filter-list', 'prefix', word('list', 'Name of an IP prefix-list'), choice([
+      ['in', 'Filter networks sent to this area'], ['out', 'Filter networks sent from this area']], 'direction')], 'Filter networks between OSPF areas',
+      (args) => host().areas.filterList(args.area, args.list, args.direction, true), (args) => host().areas.filterList(args.area, args.list, args.direction, false)),
+    router('area-virtual-link', ['area', AREA, 'virtual-link', address('peer', 'ID (IP addr) associated with virtual link neighbor'), rest('options', 'Options', VIRTUAL_LINK_OPTIONS, true)],
+      'Define a virtual link and its parameters',
+      (args) => host().areas.virtualLink(args.area, args.peer, args.options, true), (args) => host().areas.virtualLink(args.area, args.peer, args.options, false)),
+    router('neighbor', ['neighbor', address('address', 'Neighbor address')], 'Specify a neighbor router',
+      (args) => host().ospfNeighbor(args.address, args.interface, true), (args) => host().ospfNeighbor(args.address, args.interface, false),
+      [{ keyword: 'interface', description: 'Interface through which the neighbor is reached', argument: word('interface', 'Name of the interface') }]),
+    router('summary-address', ['summary-address', address('network', 'IP summary address'), mask('mask', 'Summary mask')], 'Configure IP address summaries',
+      (args) => host().ospfSummaryAddress(args, true), (args) => host().ospfSummaryAddress(args, false),
+      [{ keyword: 'not-advertise', description: 'Do not advertise when translating OSPF type-7 LSA' }, { ...TAG, description: 'Set tag' }]),
     { ...router('distance', ['distance', 'ospf'], 'OSPF distance', (args) => host().ospfDistance(args, true), (args) => host().ospfDistance(args, false), DISTANCES), requiresOneOption: true } as CommandSpec,
     router('timers-spf', ['timers', 'spf', number('delay', 'Delay between receiving a change to SPF calculation', [1, 65535]), number('hold', 'Hold time between consecutive SPF calculations', [1, 65535])],
       'OSPF SPF timers', (args) => host().ospfTimers(Number(args.delay), Number(args.hold)), () => host().ospfTimers(undefined, undefined)),
+    router('timers-lsa-group-pacing', ['timers', 'lsa-group-pacing', number('seconds', 'Interval between group of LSA being refreshed or maxaged', [10, 1800])],
+      'OSPF LSA group pacing timer', (args) => host().ospfLsaGroup(Number(args.seconds)), () => host().ospfLsaGroup(undefined)),
+    ...OSPF_THROTTLED.map(([what, description]) => router(`timers-throttle-${what}`, ['timers', 'throttle', what, ...THROTTLE_PLACES], description,
+      ({ initial, hold, max }) => host().ospfThrottle(what, [Number(initial), Number(hold), Number(max)]), () => host().ospfThrottle(what, undefined))),
     router('log-adj-changes', ['log-adj-changes'], 'Log changes in adjacency state',
       (args) => host().ospfLogging(args.detail === undefined ? 'changes' : 'detail'), (args) => host().ospfLogging(args.detail === undefined ? null : 'changes'),
       [{ keyword: 'detail', description: 'Log all state changes' }]),
@@ -139,6 +206,12 @@ export function asaOspfFamily(host: () => AsaOspfHost): CommandSpec[] {
       (args) => host().ospfInterfaceNumber(setting, Number(args.value)), () => host().ospfInterfaceNumber(setting, undefined))),
     asaSpec('ospf-if-authentication', ['ospf', 'authentication', { ...choice([['message-digest', 'Use message-digest authentication'], ['null', 'Use no authentication']], 'kind'), optional: true }],
       'Enable authentication', INTERFACE_MODES, (args) => host().ospfInterfaceAuthentication(args.kind, true), () => host().ospfInterfaceAuthentication(undefined, false)),
+    asaSpec('ospf-if-fast-hello', ['ospf', 'dead-interval', 'minimal', 'hello-multiplier', number('multiplier', 'Number of Hellos sent within 1 second', [3, 20])], 'Set to 1 second',
+      INTERFACE_MODES, (args) => host().ospfFastHello(Number(args.multiplier)), () => host().ospfInterfaceNumber('deadSec', undefined)),
+    ...TUNINGS.map(([words, setting, help]) => asaSpec(`ospf-if-${words[0]}`, ['ospf', ...words], help, INTERFACE_MODES,
+      () => host().ospfInterfaceTuning(setting, true), () => host().ospfInterfaceTuning(setting, false))),
+    asaSpec('ospf-if-authentication-key-chain', ['ospf', 'authentication', 'key-chain', word('name', 'Name of the key chain')], 'Use a key-chain for authentication', INTERFACE_MODES,
+      (args) => host().ospfAuthenticationKeyChain(args.name!), () => host().ospfInterfaceAuthentication(undefined, false)),
     asaSpec('ospf-if-authentication-key', ['ospf', 'authentication-key', rest('key', 'The OSPF password (key)', [{ keyword: '0', description: 'Specifies an UNENCRYPTED password will follow' }])],
       'Authentication password (key)', INTERFACE_MODES, (args) => host().ospfAuthenticationKey(args.key), () => host().ospfAuthenticationKey(undefined)),
     asaSpec('ospf-if-message-digest-key', ['ospf', 'message-digest-key', number('id', 'Key ID', [1, 255]), 'md5', rest('key', 'The OSPF password (key)', [{ keyword: '0', description: 'Specifies an UNENCRYPTED password will follow' }])],
@@ -148,6 +221,13 @@ export function asaOspfFamily(host: () => AsaOspfHost): CommandSpec[] {
     ...views('any', []),
     ...views('process', [PID]),
     asaSpec('show-ospf-border-routers', ['show', 'ospf', 'border-routers'], 'Border and Boundary Router Information', ASA_ENABLED_MODES, () => host().showOspfBorderRouters()),
+    asaSpec('show-ospf-virtual-links', ['show', 'ospf', 'virtual-links'], 'Virtual link information', ASA_ENABLED_MODES, () => host().showOspfVirtualLinks()),
+    asaSpec('show-ospf-request-list', ['show', 'ospf', 'request-list', address('neighbor', 'Neighbor router ID'), word('interface', 'Name of the interface')], 'Link state request list', ASA_ENABLED_MODES,
+      (args) => host().showOspfRequestList(args.neighbor!, args.interface!)),
+    asaSpec('show-ospf-retransmission-list', ['show', 'ospf', 'retransmission-list', address('neighbor', 'Neighbor router ID'), word('interface', 'Name of the interface')], 'Link state retransmission list',
+      ASA_ENABLED_MODES, (args) => host().showOspfRetransmissionList(args.neighbor!, args.interface!)),
+    asaSpec('clear-ospf-counters', ['clear', 'ospf', 'counters'], 'OSPF counters', ASA_ENABLED_MODES, () => host().clearOspfCounters(undefined)),
+    asaSpec('clear-ospf-pid-counters', ['clear', 'ospf', PID, 'counters'], 'OSPF counters', ASA_ENABLED_MODES, (args) => host().clearOspfCounters(Number(args.pid))),
     asaSpec('clear-ospf', ['clear', 'ospf', 'process'], 'Reset OSPF process', ASA_ENABLED_MODES, () => host().clearOspf(undefined)),
     asaSpec('clear-ospf-pid', ['clear', 'ospf', PID, 'process'], 'Reset OSPF process', ASA_ENABLED_MODES, (args) => host().clearOspf(Number(args.pid))),
   ];

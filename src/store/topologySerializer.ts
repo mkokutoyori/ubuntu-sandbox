@@ -36,7 +36,7 @@ import { MESSAGES } from '@/i18n/messages';
 import type { EndHost, Router, Switch, SwitchportMode } from '@/network';
 import { Logger } from '@/network/core/Logger';
 import {
-  IPAddress, IPv6Address, MACAddress, resetCounters, SubnetMask, type ConnectionType, type DeviceType, type PortDuplex,
+  IPAddress, IPv6Address, MACAddress, resetWireCounters, SubnetMask, type ConnectionType, type DeviceType, type PortDuplex,
 } from '@/network/core/types';
 import { isDevicePlatformLoaded } from '@/network/devices/deviceBuilders';
 import { factoryUnitsOf, withUnitsLeftToTheRestoredDisk } from '@/network/devices/linux/systemd/RestoredBoot';
@@ -65,7 +65,7 @@ import { saveAtOnce, SavingAside, type Save } from './saving';
 import type { ContentToSave, SavedContent } from './savedContent';
 import { bytesWithoutNulRuns, withNulRuns, withoutNulRuns } from '@/network/core/nulRuns';
 import type { SavedShadowCopies } from '@/network/devices/windows/backup/ShadowCopyStore';
-import { captureDeviceLogs, restoreDeviceLogs } from './savedLogs';
+import { awaitSavedLogs, captureDeviceLogs, goOnFromSavedLogs, restoreDeviceLogs } from './savedLogs';
 import {
   captureHardLinks, captureInodeTable, extendedAttributesOf, factoryTimesOf, restoreExtendedAttributes, restoreHardLinks, restoreInodeTable,
   sameExtendedAttributes, type InodeAt, type SavedExtendedAttributes, type SavedInode,
@@ -76,7 +76,10 @@ import type { DHCPClientLease } from '@/network/dhcp/types';
 import { followSavedAccountNumbers } from './linuxAccountNumbers';
 import { bondOptionLines } from '@/network/devices/linux/net/LinuxBonding';
 import { USERSPACE_READY_MS } from '@/network/devices/linux/power/BootImage';
-import { OPENSSH_CAPABILITIES, installOpenSsh, openSshInstalled, removeOpenSsh } from '@/network/devices/windows/openSshCapabilities';
+import {
+  OPENSSH_CAPABILITIES, OPENSSH_SERVER_CAPABILITY, installOpenSsh, openSshInstalled, removeOpenSsh,
+} from '@/network/devices/windows/openSshCapabilities';
+import { withOpenSshServerInImage } from '@/network/devices/windows/openSshServerImage';
 import {
   type NetFirewallRuleEntry, firewallRuleKey,
 } from '@/network/devices/windows/netFirewallRule';
@@ -1922,8 +1925,9 @@ function installationInstant(devices: Iterable<Equipment>): string | undefined {
 }
 
 function installedDevice(saved: TopologyDeviceExport): Equipment {
+  const hasOpenSshServer = !(saved.windowsCapabilities?.removed ?? []).includes(OPENSSH_SERVER_CAPABILITY);
   const running = factoryUnitsOf(saved.type);
-  const build = (): Equipment => createDevice(saved.type, saved.x, saved.y, saved.name);
+  const build = (): Equipment => withOpenSshServerInImage(hasOpenSshServer, () => createDevice(saved.type, saved.x, saved.y, saved.name));
   const device = running === undefined ? build() : withUnitsLeftToTheRestoredDisk(running, build);
   device.setName(saved.name);
   device.setHostname(saved.hostname ?? saved.name);
@@ -2044,8 +2048,9 @@ async function rebuiltTopology(json: TopologyExport): Promise<ImportResult> {
   resumeSimulationClockAt(null);
   const clock = saved === null || !startsAgain ? saved : Math.max(saved + USERSPACE_READY_MS, simulationNowMs());
   resumeSimulationClockAt(clock);
+  const comesBackAsItWas = clock !== null && !startsAgain;
   resetDeviceCounters();
-  resetCounters();
+  resetWireCounters();
   resetForestRegistry();
   Logger.clear();
 
@@ -2086,6 +2091,7 @@ async function rebuiltTopology(json: TopologyExport): Promise<ImportResult> {
     idMap.set(devData.id, device);
     deviceInstances.set(device.getId(), device);
     if (belongsTo('Router', device) || belongsTo('Switch', device)) device.beginStartup();
+    if (comesBackAsItWas) awaitSavedLogs(device);
     if (devData.clockOffsetMs !== undefined) device._resumeSystemClock(device.getSystemClockMs() + devData.clockOffsetMs);
     if (belongsTo('Firewall', device) && devData.serialNumber !== undefined) device.keepSerialNumber(devData.serialNumber);
     if (devData.oracleIdentity) oraclePlatform().expectOracleIdentity(device.getId(), devData.oracleIdentity);
@@ -2275,6 +2281,7 @@ async function rebuiltTopology(json: TopologyExport): Promise<ImportResult> {
       device.getFileSystem().withoutInspection(() => device.shadowCopies.restore(saved));
     }
     if (device !== undefined && devData.logs !== undefined) restoreDeviceLogs(device, devData.logs, startsAgain && devData.isPoweredOn);
+    if (device !== undefined && comesBackAsItWas) goOnFromSavedLogs(device);
   }
 
   return {

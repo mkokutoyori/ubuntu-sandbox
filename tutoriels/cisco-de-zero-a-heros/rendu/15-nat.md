@@ -28,7 +28,7 @@ R-ORVALLE(config-if)#ip nat inside
 R-ORVALLE(config-if)#interface GigabitEthernet0/0
 R-ORVALLE(config-if)#ip nat outside
 R-ORVALLE(config-if)#end
-*Jan  4 07:36:56.706: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:36:57.266: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Deux, dire **qui** a droit à la traduction ; trois, dire **en quoi** on traduit :
@@ -39,7 +39,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#access-list 1 permit 10.1.0.0 0.0.255.255
 R-ORVALLE(config)#ip nat inside source list 1 interface GigabitEthernet0/0 overload
 R-ORVALLE(config)#end
-*Jan  4 07:36:56.706: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:36:57.266: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 - `access-list 1 permit 10.1.0.0 0.0.255.255` : une liste qui désigne tout ce qui commence par `10.1`. (Le masque générique, encore lui.) Ici, elle ne *bloque* rien : elle sert seulement à désigner ;
@@ -59,19 +59,19 @@ root@pc-reseau:~# curl -s http://198.51.100.10/
 <html><body><h1>Gazette des Musees - edition du jour</h1></body></html>
 root@pc-reseau:~# ping -c 2 198.51.100.10
 PING 198.51.100.10 (198.51.100.10) 56(84) bytes of data.
-64 bytes from 198.51.100.10: icmp_seq=1 ttl=61 time=0.048 ms
-64 bytes from 198.51.100.10: icmp_seq=2 ttl=61 time=0.048 ms
+64 bytes from 198.51.100.10: icmp_seq=1 ttl=61 time=0.043 ms
+64 bytes from 198.51.100.10: icmp_seq=2 ttl=61 time=0.043 ms
 
 --- 198.51.100.10 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.048/0.048/0.048/0.000 ms
+rtt min/avg/max/mdev = 0.043/0.043/0.043/0.000 ms
 ```
 
 ```ios
 R-ORVALLE#show ip nat translations
 Pro  Inside global          Inside local           Outside local          Outside global
 tcp  203.0.113.2:49153      10.1.10.11:49153       198.51.100.10:80       198.51.100.10:80
-tcp  203.0.113.2:56570      10.1.99.10:56570       198.51.100.10:80       198.51.100.10:80
+tcp  203.0.113.2:46158      10.1.99.10:46158       198.51.100.10:80       198.51.100.10:80
 icmp 203.0.113.2:12         10.1.99.10:12          198.51.100.10:12       198.51.100.10:12
 ```
 
@@ -87,8 +87,8 @@ Et vu du correspondant ? Sur `SRV-INTERNET`, on lit le journal du site web :
 
 ```console
 root@srv-internet:~# tail -n 2 /var/log/nginx/access.log
-203.0.113.2 - - [04/Jan/2027:07:36:56 +0000] "GET / HTTP/1.1" 200 72 "-" "curl/8.5.0"
-203.0.113.2 - - [04/Jan/2027:07:36:56 +0000] "GET / HTTP/1.1" 200 72 "-" "curl/8.5.0"
+203.0.113.2 - - [04/Jan/2027:07:36:57 +0000] "GET / HTTP/1.1" 200 72 "-" "curl/8.5.0"
+203.0.113.2 - - [04/Jan/2027:07:36:57 +0000] "GET / HTTP/1.1" 200 72 "-" "curl/8.5.0"
 ```
 
 Une seule adresse, pour Nour comme pour vous. De là-bas, le musée ressemble à une seule personne très bavarde.
@@ -129,7 +129,7 @@ root@pc-visiteur:~# curl -s http://198.51.100.10/
 
 ```ios
 R-ORVALLE#show ip nat translations | include 10.1.40
-tcp  203.0.113.2:34882      10.1.40.11:34882       198.51.100.10:80       198.51.100.10:80
+tcp  203.0.113.2:35138      10.1.40.11:35138       198.51.100.10:80       198.51.100.10:80
 ```
 :::
 

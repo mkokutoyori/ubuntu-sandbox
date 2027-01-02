@@ -30,7 +30,7 @@ export function issue(ca: CertificateAuthority, subject: string): Identity {
   const issued = ca.issueCertificate({
     subject,
     notBefore: NOW - 3600_000,
-    notAfter: NOW + 365 * 24 * 3600_000,
+    notAfter: NOW + 3650 * 24 * 3600_000,
   });
   return {
     certificate: flat(certToPem(issued.cert)),

@@ -5,20 +5,22 @@ import type { FirewallProfile } from '../../FirewallProfile';
 export const ASA_PIPELINE: readonly string[] = Object.freeze([
   'vdom-bind',
   'ingress-zone',
+  'src-check',
   'session-lookup',
   'tcp-state-check',
   'nat-destination',
   'policy-route',
   'route-lookup',
-  'ttl-decrement',
   'mtu-check',
   'egress-zone',
   'policy-lookup',
   'management-only',
   'egress-policy',
   'nat-source',
+  'tcp-mss',
   'vpn-filter',
   'session-install',
+  'ttl-decrement',
 ]);
 
 export const ASA_PROFILE: FirewallProfile = Object.freeze({
@@ -56,7 +58,7 @@ export const ASA_PROFILE: FirewallProfile = Object.freeze({
   timeouts: Object.freeze({
     tcpEstablished: 3600,
     tcpHandshake: 30,
-    tcpTimeWait: 120,
+    tcpTimeWait: 0,
     tcpHalfClose: 600,
     tcpReset: 0,
     udp: 120,

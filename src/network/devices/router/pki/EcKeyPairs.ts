@@ -16,6 +16,12 @@ export interface CryptoEcKey {
   readonly privateKey: PkiPrivateKey;
 }
 
+export type CryptoEdKey = Omit<CryptoEcKey, 'size'>;
+
+export function generateEdKey(label: string, now: number): CryptoEdKey {
+  return { label, generatedAtMs: now, exportable: true, privateKey: PkiKeyPair.generate('ed25519').privateKey };
+}
+
 export function generateEcKey(label: string, size: EcKeySize, exportable: boolean, now: number): CryptoEcKey {
   const { privateKey } = PkiKeyPair.generate('ecdsa', undefined, undefined, CURVES[size]);
   return { label, size, generatedAtMs: now, exportable, privateKey };
@@ -26,7 +32,7 @@ export function ecKeySizeOf(key: PkiPrivateKey): EcKeySize | null {
   return EC_KEY_SIZES.find((size) => CURVES[size] === curve) ?? null;
 }
 
-export function withEcKey(keys: readonly CryptoEcKey[], added: CryptoEcKey): CryptoEcKey[] {
+export function withEcKey<Key extends CryptoEdKey>(keys: readonly Key[], added: Key): Key[] {
   return [...keys.filter((key) => key.label !== added.label), added];
 }
 

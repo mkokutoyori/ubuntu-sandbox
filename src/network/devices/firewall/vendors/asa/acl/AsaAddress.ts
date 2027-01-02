@@ -1,4 +1,4 @@
-import { isValidIPv4, isValidIPv6, isValidSubnetMask } from '../../../../../core/ip';
+import { ipToUint32, isValidIPv4, isValidIPv6, isValidSubnetMask, networkAddress } from '../../../../../core/ip';
 import { anyAddress6, hostAddress, prefixAddress6, rangeAddress, rangeAddress6, subnetAddress, fqdnAddress, type AddressObject } from '../../../model/AddressObject';
 import type { WordCursor } from './WordCursor';
 
@@ -10,6 +10,18 @@ export type AsaAddress =
   | { readonly kind: 'range'; readonly first: string; readonly last: string }
   | { readonly kind: 'fqdn'; readonly name: string; readonly family?: 'v4' | 'v6' }
   | { readonly kind: 'object' | 'object-group' | 'interface'; readonly name: string };
+
+const EVERY_ADDRESS = [0, 2 ** 32 - 1] as const;
+const NO_ADDRESS = [1, 0] as const;
+
+export function addressBounds(address: AsaAddress): readonly [number, number] {
+  if (address.kind === 'any4' || address.kind === 'any') return EVERY_ADDRESS;
+  if (address.kind === 'host' && address.address.includes(':')) return NO_ADDRESS;
+  if (address.kind === 'host') return [ipToUint32(address.address), ipToUint32(address.address)];
+  if (address.kind !== 'subnet') return NO_ADDRESS;
+  const first = ipToUint32(networkAddress(address.network, address.mask));
+  return [first, first + (2 ** 32 - 1 - ipToUint32(address.mask))];
+}
 
 export type AsaNameResolver = (word: string) => string;
 

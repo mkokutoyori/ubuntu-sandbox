@@ -98,7 +98,7 @@ const GATES: readonly Gate[] = [
   { path: 'web-proxy explicit', names: ['http-incoming-port', 'sec-default-action'], when: equals('status', 'enable') },
   { path: 'system vxlan', names: ['multicast-ttl'], when: oneOf('ip-version', ['ipv4-multicast', 'ipv6-multicast']) },
   { path: 'webfilter search-engine', names: ['safesearch-str'], when: oneOf('safesearch', ['translate', 'url']) },
-  { path: 'firewall service custom', names: ['icmptype', 'icmpcode'], when: equals('protocol', 'ICMP') },
+  { path: 'firewall service custom', names: ['icmptype', 'icmpcode'], when: oneOf('protocol', ['ICMP', 'ICMP6']) },
   { path: 'firewall service custom', names: ['protocol-number'], when: equals('protocol', 'IP') },
   { path: 'firewall service custom', names: ['tcp-portrange', 'udp-portrange', 'udplite-portrange', 'sctp-portrange'], when: equals('protocol', 'TCP/UDP/UDP-Lite/SCTP') },
   { path: 'firewall address', names: ['allow-routing'], when: (object) => value(object, 'type') !== 'iprange' },

@@ -2,6 +2,7 @@ import {
   IP_PROTO_ICMP, IP_PROTO_ICMPV6, IP_PROTO_TCP, IP_PROTO_UDP,
   type ICMPPacket, type ICMPv6Packet, type IPv4Packet, type IPv6Packet, type UDPPacket,
 } from '../../../core/types';
+import type { StreamShift } from '../../../nat/StreamShift';
 import { segmentPayloadSize } from '../../../tcp/TcpStack';
 import type { TcpSegment } from '../../../tcp/types';
 import type { FlowDirection } from './TcpStateMachine';
@@ -13,12 +14,16 @@ export interface ObservedDatagram { readonly protocol: number; readonly payload:
 
 interface Way { carried: number; reset?: boolean; finEnd?: number; finAcknowledged: boolean }
 
+export function acknowledgedBySender(segment: TcpSegment, direction: FlowDirection, shift: StreamShift | undefined): number {
+  return shift?.original(direction === 'c2s' ? 's2c' : 'c2s', segment.acknowledgement) ?? segment.acknowledgement;
+}
+
 export class FlowProgress {
   private readonly ways: Record<FlowDirection, Way> = {
     c2s: { carried: 0, finAcknowledged: false }, s2c: { carried: 0, finAcknowledged: false },
   };
 
-  observe(direction: FlowDirection, datagram: ObservedDatagram): void {
+  observe(direction: FlowDirection, datagram: ObservedDatagram, shift?: StreamShift): void {
     const way = this.ways[direction];
     way.carried += carriedBytes(datagram);
     const segment = datagram.payload as TcpSegment | undefined;
@@ -26,7 +31,7 @@ export class FlowProgress {
     if (segment.flags.fin) way.finEnd = (segment.sequence + segmentPayloadSize(segment) + 1) >>> 0;
     if (segment.flags.rst) way.reset = true;
     const opposite = this.ways[direction === 'c2s' ? 's2c' : 'c2s'];
-    if (segment.flags.ack && opposite.finEnd !== undefined && ((segment.acknowledgement - opposite.finEnd) | 0) >= 0) opposite.finAcknowledged = true;
+    if (segment.flags.ack && opposite.finEnd !== undefined && ((acknowledgedBySender(segment, direction, shift) - opposite.finEnd) | 0) >= 0) opposite.finAcknowledged = true;
   }
 
   carried(direction: FlowDirection): number { return this.ways[direction].carried; }

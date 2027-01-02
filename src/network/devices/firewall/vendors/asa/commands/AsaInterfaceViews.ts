@@ -4,7 +4,7 @@ import { PortLoad } from '@/network/hardware/PortLoad';
 import type { Port } from '@/network/hardware/Port';
 import type { AsaFirewall } from '../AsaFirewall';
 
-const ETHERNET_HEADER_BYTES = 14;
+export const ETHERNET_HEADER_BYTES = 14;
 const RATE_WINDOWS = [{ label: '1 minute', sec: 60 }, { label: '5 minute', sec: 300 }] as const;
 
 const capitalised = (word: string): string => `${word[0].toUpperCase()}${word.slice(1)}`;

@@ -59,6 +59,10 @@ export function onesComplement(words: number[]): number {
   return (~sum) & 0xffff;
 }
 
+export function checksumAfterChange(checksum: number, before: readonly number[], after: readonly number[]): number {
+  return onesComplement([~checksum & 0xffff, ...before.map((word) => ~word & 0xffff), ...after]);
+}
+
 export function internetChecksum(bytes: readonly number[]): number {
   const words: number[] = [];
   pushBytesAsWords(words, bytes as number[]);

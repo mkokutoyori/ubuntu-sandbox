@@ -181,19 +181,18 @@ Vous avez vu ce que le visiteur découvre du serveur. Découvrez ce qu'il peut a
 root@pc-visiteur:~# nmap -F 192.168.1.40
 Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-04 07:30 UTC
 Nmap scan report for 192.168.1.40
-Host is up (0.000054s latency).
-Not shown: 96 filtered tcp ports (no-response)
+Host is up (0.000052s latency).
+Not shown: 97 filtered tcp ports (no-response)
 PORT    STATE SERVICE
-22/tcp  open  ssh
 135/tcp open  msrpc
 139/tcp open  netbios-ssn
 445/tcp open  microsoft-ds
 MAC Address: 02:00:00:00:00:80 (Unknown)
 
-Nmap done: 1 IP address (1 host up) scanned in 1.80 seconds
+Nmap done: 1 IP address (1 host up) scanned in 1.60 seconds
 ```
 
-Quatre portes. `445` et `139` sont le partage de fichiers de Windows, `135` son standard téléphonique interne, et `22` une administration à distance. Aucune n'est une faute en soi : c'est ce que montre un Windows ordinaire à ses voisins. La faute, c'est que le visiteur de la galerie soit l'un de ces voisins.
+Trois portes. `445` et `139` sont le partage de fichiers de Windows, et `135` son standard téléphonique interne. Aucune n'est une faute en soi : c'est ce que montre un Windows ordinaire à ses voisins. La faute, c'est que le visiteur de la galerie soit l'un de ces voisins.
 :::
 
 ### En résumé

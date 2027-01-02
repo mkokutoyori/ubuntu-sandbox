@@ -173,6 +173,7 @@ const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
     'unlink', 'unzip', 'uptime', 'users', 'vi', 'vim', 'vmstat', 'w', 'watch', 'wg', 'wg-quick', 'whatis', 'whereis', 'which', 'who', 'xfreerdp', 'xxd', 'yes', 'zegrep', 'zfgrep', 'zgrep', 'zip',
   ],
   '/usr/sbin': [
+    'openconnect',
     'addgroup', 'adduser', 'anacron', 'arp', 'chpasswd', 'deluser', 'dmidecode', 'dnsmasq', 'exportfs', 'faillock', 'freeradius', 'groupdel',
     'groupmod', 'grpck', 'hping3', 'hwinfo', 'ip6tables', 'ip6tables-restore', 'ip6tables-save', 'iptables-restore', 'iptables-save', 'netplan',
     'nft', 'pwck', 'grpck', 'pwconv', 'pwunconv', 'grpconv', 'grpunconv', 'vipw', 'vigr', 'cppw', 'cpgr', 'chgpasswd', 'newusers', 'groupmems', 'radmin', 'rndc', 'rndc-confgen', 'ddns-confgen', 'tsig-keygen', 'sendmail', 'snmpd', 'snmptrapd', 'sshd', 'visudo',

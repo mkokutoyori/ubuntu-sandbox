@@ -1,4 +1,5 @@
 import { makeFlowKey, type FlowKey } from '../session/FlowKey';
+import { StreamShift } from '../../../nat/StreamShift';
 import type { FirewallSession } from '../session/SessionTable';
 import { IP_PROTO_ICMP, IP_PROTO_ICMPV6, IP_PROTO_UDP } from '../../../core/types';
 import type { HaSyncedSession, VdomSessions } from './HaTypes';
@@ -25,6 +26,8 @@ export function exportSessions(tables: readonly VdomSessions[], pickup: SessionP
     timeoutSec: session.timeoutSec,
     policyId: session.policyId,
     ...(session.translation === undefined ? {} : { replyKey: keyText(session.s2c), translation: session.translation }),
+    ...(session.streamShift === undefined ? {} : { numbering: session.streamShift.numbering() }),
+    ...(session.nextSequence === undefined ? {} : { nextSequence: session.nextSequence }),
   })));
 }
 
@@ -37,7 +40,11 @@ export function importSessions(
     const key = parseKey(synced.key);
     if (!table || !key) continue;
     const known = table.lookup(key);
-    if (known !== undefined) { table.refresh(known.session); continue; }
+    if (known !== undefined) {
+      adoptNumbering(known.session, synced);
+      table.refresh(known.session);
+      continue;
+    }
 
     const session = table.install(key, {
       ingressZone: synced.ingressZone,
@@ -49,9 +56,15 @@ export function importSessions(
       replyKey: synced.replyKey === undefined ? undefined : parseKey(synced.replyKey) ?? undefined,
     });
     session.translation = synced.translation;
+    adoptNumbering(session, synced);
     installed.push(session);
   }
   return installed;
+}
+
+function adoptNumbering(session: FirewallSession, { numbering, nextSequence }: HaSyncedSession): void {
+  if (numbering !== undefined) session.streamShift = new StreamShift(numbering);
+  if (nextSequence !== undefined) session.nextSequence = { ...nextSequence };
 }
 
 export function withdrawSessions(tables: readonly VdomSessions[], keys: readonly string[]): void {

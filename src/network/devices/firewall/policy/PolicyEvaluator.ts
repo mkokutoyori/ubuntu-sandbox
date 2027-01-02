@@ -37,6 +37,7 @@ export interface PolicyEvaluatorDeps {
   userOf?: (ip: string) => string | undefined;
   userGroupsOf?: (user: string) => readonly string[];
   now?: () => number;
+  onHit?: (rule: SecurityRule) => void;
 }
 
 const VIP_RULE_PREFIX = 'vip:';
@@ -109,6 +110,7 @@ export class PolicyEvaluator {
       }
 
       this.countHit(rule, bytes);
+      this.deps.onHit?.(rule);
       return {
         decision: Object.freeze({
           rule, action: rule.action, implicit: false, sawPending, sawIdentityGate,

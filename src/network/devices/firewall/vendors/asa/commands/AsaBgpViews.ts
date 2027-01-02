@@ -1,10 +1,13 @@
 import type { BgpPathRow } from '@/network/bgp/BGPEngine';
-import { classfulMask, prefixLengthToMaskUint32, uint32ToIp } from '@/network/core/ip';
-import { bgpPathColumns, bgpPathTail } from '../../../../shells/cli/bgpPathColumns';
+import { classfulMask, inSameSubnet, networkAddress, prefixLengthToMaskUint32, uint32ToIp } from '@/network/core/ip';
+import { SubnetMask } from '@/network/core/types';
+import { communityShown } from '../routing/AsaBgpLists';
+import { BGP_TABLE_LEGEND, bgpPathColumns, bgpPathTail } from '../../../../shells/cli/bgpPathColumns';
+import { bgpEntryLines } from '../../../../shells/cli/bgpPathDetail';
 import { padToWidth } from '../../../../shells/cli/TextTable';
 import { formatIosElapsed } from '../../../../shells/cisco/iosElapsed';
 import type { AsaFirewall } from '../AsaFirewall';
-import type { AsaBgpProcess } from '../routing/AsaBgpState';
+import { advertisementIntervalOf, type AsaBgpProcess } from '../routing/AsaBgpState';
 
 const NETWORK_ENTRY_BYTES = 200;
 const PATH_ENTRY_BYTES = 80;
@@ -12,30 +15,60 @@ const ATTRIBUTE_ENTRY_BYTES = 208;
 const AS_PATH_ENTRY_BYTES = 40;
 const COMMUNITY_ENTRY_BYTES = 24;
 
-const LEGEND: readonly string[] = [
-  'Status codes: s suppressed, d damped, h history, * valid, > best, i - internal,',
-  '              r RIB-failure, S Stale, m multipath, b backup-path, x best-external',
-  'Origin codes: i - IGP, e - EGP, ? - incomplete',
-  '',
-  '   Network          Next Hop            Metric LocPrf Weight Path',
-];
+const NOT_IN_TABLE = '% Network not in table';
 
 const distinct = (values: readonly string[]): number => new Set(values).size;
 const attributesOf = ({ asPath, origin, med, localPref, communities, nextHop }: BgpPathRow): string => JSON.stringify([asPath, origin, med, localPref, communities, nextHop]);
 
+interface ViewedFamily { readonly name: string; readonly rows: readonly BgpPathRow[]; readonly version: number; readonly owns: (address: string) => boolean }
+
+const isIpv6 = (address: string): boolean => address.includes(':');
+
 function prefixText({ network, prefixLength }: BgpPathRow): string {
+  if (isIpv6(network)) return `${network}/${prefixLength}`;
   return uint32ToIp(prefixLengthToMaskUint32(prefixLength)) === classfulMask(network) ? network : `${network}/${prefixLength}`;
 }
 
 export class AsaBgpViews {
   constructor(private readonly fw: AsaFirewall) {}
 
-  table(): string {
+  private ipv4(): ViewedFamily {
     const bgp = this.fw.getRouting().getBgp();
-    const paths = bgp.pathTable();
+    return { name: 'IPv4 Unicast', rows: bgp.pathTable(), version: bgp.tableVersion(), owns: (address) => !isIpv6(address) };
+  }
+
+  private ipv6(): ViewedFamily {
+    const bgp = this.fw.getRouting().getBgp();
+    return { name: 'IPv6 Unicast', rows: bgp.ipv6Table(), version: bgp.ipv6TableVersion(), owns: isIpv6 };
+  }
+
+  table(): string { return this.listed(this.ipv4().rows); }
+
+  ipv6Table(): string { return this.listed(this.ipv6().rows, this.ipv6().version); }
+
+  ipv6Entry({ network, prefixLength }: { readonly network: string; readonly prefixLength: number }): string {
+    const { rows, version } = this.ipv6();
+    const process = this.fw.dynamicRouting().state.bgp;
+    const announced = (peer: string): boolean => this.fw.getRouting().getBgp().ipv6AnnouncedTo(peer).some((nlri) => nlri.network === network && nlri.prefixLength === prefixLength);
+    return this.entryLines(rows.filter((path) => path.network === network && path.prefixLength === prefixLength), [...process?.ipv6?.neighbors.keys() ?? []].filter(announced), version);
+  }
+
+  ipv6NeighborRoutes(ip: string, which: string): string {
+    if (which === 'policy') return this.policies(ip);
+    const { rows, version } = this.ipv6();
+    const announced = new Set(this.fw.getRouting().getBgp().ipv6AnnouncedTo(ip).map((nlri) => `${nlri.network}/${nlri.prefixLength}`));
+    return this.listed(rows.filter((path) => (which === 'routes' ? path.peerIp === ip : path.best && announced.has(prefixText(path)))), version);
+  }
+
+  ipv6Summary(process: AsaBgpProcess): string { return this.summary(process, this.ipv6()); }
+
+  ipv6Neighbors(process: AsaBgpProcess, only: string | undefined): string { return this.neighbors(process, only, this.ipv6()); }
+
+  private listed(paths: readonly BgpPathRow[], version = this.fw.getRouting().getBgp().tableVersion()): string {
+    const bgp = this.fw.getRouting().getBgp();
     return [
-      `BGP table version is ${bgp.tableVersion()}, local router ID is ${bgp.routerId()}`,
-      ...LEGEND,
+      `BGP table version is ${version}, local router ID is ${bgp.routerId()}`,
+      ...BGP_TABLE_LEGEND,
       ...paths.map((path, at) => {
         const above = paths[at - 1];
         const repeated = above?.network === path.network && above.prefixLength === path.prefixLength;
@@ -47,10 +80,80 @@ export class AsaBgpViews {
     ].join('\n');
   }
 
-  summary(process: AsaBgpProcess): string {
+  entry(destination: string, typedMask: string | undefined): string {
+    const bgp = this.fw.getRouting().getBgp();
+    const mask = typedMask ?? classfulMask(destination);
+    const length = new SubnetMask(mask).toCIDR();
+    const table = bgp.pathTable();
+    const exact = table.filter((path) => path.network === networkAddress(destination, mask) && path.prefixLength === length);
+    const covering = [...table].filter((path) => inSameSubnet(destination, path.network, uint32ToIp(prefixLengthToMaskUint32(path.prefixLength))))
+      .sort((left, right) => right.prefixLength - left.prefixLength)[0];
+    const paths = exact.length > 0 || typedMask !== undefined || covering === undefined ? exact
+      : table.filter((path) => path.network === covering.network && path.prefixLength === covering.prefixLength);
+    if (paths.length === 0) return NOT_IN_TABLE;
+    return this.entryLines(paths, bgp.peersReceiving(paths[0].network, paths[0].prefixLength), bgp.tableVersion());
+  }
+
+  private entryLines(paths: readonly BgpPathRow[], receivers: readonly string[], version: number): string {
+    if (paths.length === 0) return NOT_IN_TABLE;
+    const { newCommunityFormat } = this.fw.dynamicRouting().bgpLists;
+    return bgpEntryLines(paths, receivers, version, (community) => communityShown(community, newCommunityFormat));
+  }
+
+  neighborRoutes(ip: string, which: string): string {
+    const bgp = this.fw.getRouting().getBgp();
+    if (which === 'policy') return this.policies(ip);
+    if (which === 'routes') return this.listed(bgp.pathsFrom(ip, 'accepted') ?? []);
+    const announced = new Set((bgp.advertisedRoutes(ip)?.routes ?? []).map(({ nlri }) => `${nlri.network}/${nlri.prefixLength}`));
+    return this.listed(bgp.pathTable().filter((path) => path.best && announced.has(`${path.network}/${path.prefixLength}`)));
+  }
+
+  private policies(ip: string): string {
+    const process = this.fw.dynamicRouting().state.bgp;
+    const neighbor = isIpv6(ip) ? process?.ipv6?.neighbors.get(ip) : process?.neighbors.get(ip);
+    const { weight, prefixLimit } = neighbor ?? {};
+    return [
+      `Neighbor: ${ip}, Address-Family: IPv${isIpv6(ip) ? 6 : 4} Unicast`, 'Locally configured policies:',
+      ...Object.entries(neighbor?.filters ?? {}).map(([key, name]) => ` ${key.split(' ')[0]} ${name} ${key.split(' ')[1]}`),
+      ...(weight === undefined ? [] : [` weight ${weight}`]), ...(prefixLimit === undefined ? [] : [` maximum-prefix ${prefixLimit.maximum}`]),
+    ].join('\n');
+  }
+
+  neighbors(process: AsaBgpProcess, only: string | undefined, family = this.ipv4()): string {
+    const bgp = this.fw.getRouting().getBgp();
+    const engine = bgp.getEngine();
+    return bgp.summaryFacts().neighbours.filter((peer) => (only === undefined ? family.owns(peer.address) : peer.address === only)).map((peer) => {
+      const state = this.isShutDown(process, peer.address) ? 'Idle (Admin)' : engine?.isOverPrefixLimit(peer.address) === true ? 'Idle (PfxCt)' : peer.state;
+      const timers = engine?.sessionTimersOf(peer.address);
+      const silence = engine?.sessionSilences(peer.address);
+      const history = engine?.connectionHistory(peer.address);
+      const settings = process.neighbors.get(peer.address) ?? process.ipv6?.neighbors.get(peer.address);
+      const { localAs, securityHops, ignoresPathMtu } = settings ?? {};
+      return [
+        `BGP neighbor is ${peer.address}, remote AS ${peer.remoteAs},${localAs === undefined ? '' : ` local AS ${localAs.asn}${localAs.how === '' ? '' : ` ${localAs.how}`},`} ${peer.remoteAs === process.asn ? 'internal' : 'external'} link`,
+        ...(peer.description === undefined ? [] : [` Description: ${peer.description}`]),
+        `  BGP version 4, remote router ID ${peer.remoteRouterId || '0.0.0.0'}`,
+        `  BGP state = ${state}${peer.isUp ? `, up for ${formatIosElapsed(peer.uptimeSec * 1000)}` : ''}`,
+        ...(timers && silence ? [`  Last read ${formatIosElapsed(silence.readMs)}, last write ${formatIosElapsed(silence.writeMs)}, hold time is ${timers.holdSec}, keepalive interval is ${timers.keepaliveSec} seconds`] : []),
+        ...(peer.isUp ? ['  Neighbor capabilities:', '    Route refresh: advertised and received(new)', `    Address family ${family.name}: advertised and received`] : []),
+        ...(settings === undefined ? [] : [`  Default minimum time between advertisement runs is ${advertisementIntervalOf(settings, process.asn)} seconds`]),
+        '',
+        ` For address family: ${family.name}`,
+        `  BGP table version ${family.version}, neighbor version ${peer.tableVersionSent}/0`,
+        `  Connections established ${history?.established ?? 0}; dropped ${history?.dropped ?? 0}`,
+        `  Last reset ${history?.sinceResetMs === undefined ? 'never' : formatIosElapsed(history.sinceResetMs)}`,
+        `  Transport(tcp) path-mtu-discovery is ${ignoresPathMtu === true ? 'disabled' : 'enabled'}`,
+        ...(securityHops === undefined ? [] : [`External BGP neighbor may be up to ${securityHops} hops away.`]),
+      ].join('\n');
+    }).join('\n\n');
+  }
+
+  private isShutDown({ neighbors, ipv6 }: AsaBgpProcess, address: string): boolean { return (neighbors.get(address) ?? ipv6?.neighbors.get(address))?.shutdown === true; }
+
+  summary(process: AsaBgpProcess, family = this.ipv4()): string {
     const bgp = this.fw.getRouting().getBgp();
     const facts = bgp.summaryFacts();
-    const paths = bgp.pathTable();
+    const paths = family.rows;
     const best = paths.filter((path) => path.best);
     const activity = bgp.tableActivity();
     const entries: ReadonlyArray<readonly [count: number, label: string, bytes: number]> = [
@@ -64,15 +167,15 @@ export class AsaBgpViews {
     ];
     return [
       `BGP router identifier ${bgp.routerId()}, local AS number ${process.asn}`,
-      `BGP table version is ${facts.tableVersion}, main routing table version ${facts.tableVersion}`,
+      `BGP table version is ${family.version}, main routing table version ${family.version}`,
       ...entries.map(([count, label, bytes]) => `${label} using ${count * bytes} bytes of memory`),
       `BGP using ${entries.reduce((total, [count, , bytes]) => total + count * bytes, 0)} total bytes of memory`,
       `BGP activity ${activity.prefixesAdded}/${activity.prefixesRemoved} prefixes, ${activity.pathsAdded}/${activity.pathsRemoved} paths, scan interval 60 secs`,
       '',
       'Neighbor        V           AS MsgRcvd MsgSent   TblVer  InQ OutQ Up/Down  State/PfxRcd',
-      ...facts.neighbours.map((peer) => {
-        const state = process.neighbors.get(peer.address)?.shutdown === true ? 'Idle (Admin)' : peer.isUp ? String(peer.prefixesReceived) : peer.state;
-        return `${padToWidth(peer.address, 16)}4${padToWidth(String(peer.remoteAs), 13, 'right')} ${padToWidth(String(peer.messages.received), 7)} ${padToWidth(String(peer.messages.sent), 7)}`
+      ...facts.neighbours.filter((peer) => family.owns(peer.address)).map((peer) => {
+        const state = this.isShutDown(process, peer.address) ? 'Idle (Admin)' : bgp.getEngine()?.isOverPrefixLimit(peer.address) === true ? 'Idle (PfxCt)' : peer.isUp ? String(peer.prefixesReceived) : peer.state;
+        return `${peer.address.length < 16 ? padToWidth(peer.address, 16) : `${peer.address}\n${' '.repeat(16)}`}4${padToWidth(String(peer.remoteAs), 13, 'right')} ${padToWidth(String(peer.messages.received), 7)} ${padToWidth(String(peer.messages.sent), 7)}`
           + `${padToWidth(String(peer.tableVersionSent), 9, 'right')}${padToWidth('0', 5, 'right')}${padToWidth('0', 5, 'right')} ${peer.isUp ? formatIosElapsed(peer.uptimeSec * 1000) : 'never'}  ${padToWidth(state, 8)}`;
       }),
     ].join('\n');

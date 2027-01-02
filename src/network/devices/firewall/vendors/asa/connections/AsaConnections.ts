@@ -29,6 +29,7 @@ export interface AsaConnection {
   readonly upMs: number;
   readonly timeoutSec: number;
   readonly bytes: number;
+  readonly probes?: { readonly initiator: number; readonly responder: number };
   close(): void;
 }
 
@@ -110,6 +111,8 @@ export class AsaConnections {
       flags: c2s.protocol === IP_PROTO_TCP ? tcpFlags(session, fromOutside, fromOutside ? 'c2s' : 's2c') : datagramFlags(session),
       inspections: new Set(session.treatment?.inspections.keys() ?? []),
       idleMs: now - session.lastSeenAt, upMs: now - session.createdAt, timeoutSec: session.timeoutSec, bytes: session.progress.total,
+      ...(session.probesSent === undefined && session.treatment?.deadDetection === undefined ? {}
+        : { probes: { initiator: session.probesSent?.c2s ?? 0, responder: session.probesSent?.s2c ?? 0 } }),
       close: () => { this.fw.getSessionTable().close(session, 'clear'); },
     };
   }
@@ -132,6 +135,8 @@ export class AsaConnections {
   private level(port: string): number { return this.fw.securityLevelOf(port) ?? 0; }
 }
 
+export const connectionSocket = ({ nameif, address, port }: AsaConnectionEnd): string => `${nameif}:${address}/${port}`;
+
 function shownEnd({ nameif, address, port, mapped }: AsaConnectionEnd): string {
   return `${nameif} ${address}${mapped === undefined ? '' : `(${mapped})`}:${port}`;
 }
@@ -142,10 +147,11 @@ export function connectionLine(connection: AsaConnection): string {
 }
 
 export function connectionDetail(connection: AsaConnection): string[] {
-  const { protocol, outer, inner, idleMs, upMs, timeoutSec, bytes, flags, initiator, responder } = connection;
+  const { protocol, outer, inner, idleMs, upMs, timeoutSec, bytes, flags, initiator, responder, probes } = connection;
   return [
     `${xlateProtocolName(protocol)} ${outer.nameif}:${outer.address}/${outer.port} ${inner.nameif}:${inner.address}/${inner.port},`,
     `    flags ${flags}, idle ${asaSpan(idleMs / 1000)}, uptime ${asaSpan(upMs / 1000)}, timeout ${Number.isFinite(timeoutSec) ? asaSpan(timeoutSec) : NO_FLAG}, bytes ${bytes}`,
     `  Initiator: ${initiator.address}, Responder: ${responder.address}`,
+    ...(probes === undefined ? [] : [`  DCD probes sent: Initiator ${probes.initiator}, Responder ${probes.responder}`]),
   ];
 }

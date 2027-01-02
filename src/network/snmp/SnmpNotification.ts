@@ -1,5 +1,6 @@
 import type { IPAddress } from '../core/types';
 import type { PortNumber } from '../core/ports/PortNumber';
+import type { DialAddress } from '../tcp/dial';
 import {
   OID_SYS_UPTIME, oidStartsWith, v, vb,
   type SnmpPacket, type SnmpTrapV1Packet, type SnmpVarBinding, type SnmpVersion,
@@ -23,10 +24,10 @@ export interface SnmpNotification {
 export interface SnmpNotificationTarget {
   readonly version: SnmpVersion;
   readonly community: string;
-  readonly destination: IPAddress;
+  readonly destination: DialAddress;
   readonly destinationPort: PortNumber;
   readonly sourcePort: PortNumber;
-  readonly source?: IPAddress;
+  readonly source?: DialAddress;
   readonly iface?: string;
 }
 

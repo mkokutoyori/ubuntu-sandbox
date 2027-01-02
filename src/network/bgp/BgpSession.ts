@@ -51,12 +51,14 @@ export interface BgpSessionConfig {
   readonly expectedPeerAsn?: number;
   readonly capabilities?: readonly BgpAddressFamily[];
   readonly gracefulRestartSec?: number;
+  readonly routeRefresh?: boolean;
 }
 
 export interface BgpSessionCallbacks {
   onStateChange?(oldState: BgpFsmState, newState: BgpFsmState): void;
   onEstablished?(peerAsn: number, peerRouterId: string): void;
   onUpdate?(update: BgpUpdateMessage): void;
+  onRefresh?(family: BgpAddressFamily): void;
   onClose?(): void;
   onNotification?(error: BgpErrorCode): void;
 }
@@ -78,6 +80,7 @@ export class BgpSession {
   private peerRouterId: string | null = null;
   private peerFamilies: readonly BgpAddressFamily[] = [];
   private peerRestartSec: number | null = null;
+  private peerRefreshes = false;
   private sentOpen = false;
   private negotiatedHoldSec: number;
   private readonly timers: TimerSet;
@@ -90,18 +93,24 @@ export class BgpSession {
    * final KEEPALIVE; buffering replays them instead of dropping them.
    */
   private pendingUpdates: BgpUpdateMessage[] = [];
+  private readAt = 0;
+  private writtenAt = 0;
 
   constructor(
     private readonly transport: BgpTransport,
     private readonly cfg: BgpSessionConfig,
     private readonly cb: BgpSessionCallbacks = {},
-    getScheduler: () => IScheduler = () => getDefaultScheduler(),
+    private readonly getScheduler: () => IScheduler = () => getDefaultScheduler(),
   ) {
     this.negotiatedHoldSec = cfg.holdTimeSec ?? BGP_DEFAULT_HOLD_SEC;
     this.timers = new TimerSet(getScheduler);
     transport.onMessage((m) => this.receive(m));
     transport.onClose(() => this.onTransportClosed());
   }
+
+  private now(): number { return this.getScheduler().now(); }
+
+  silences(): { readonly readMs: number; readonly writeMs: number } { return { readMs: this.now() - this.readAt, writeMs: this.now() - this.writtenAt }; }
 
   get state(): BgpFsmState { return this._state; }
   get remoteAsn(): number | null { return this.peerAsn; }
@@ -133,6 +142,12 @@ export class BgpSession {
     this.emit(update);
   }
 
+  get refreshable(): boolean { return this.cfg.routeRefresh === true && this.peerRefreshes; }
+
+  requestRefresh(family: BgpAddressFamily): void {
+    if (this._state === 'Established' && this.refreshable) this.emit({ type: 'bgp', message: 'route-refresh', ...family });
+  }
+
   close(ceaseSubcode: number): void {
     if (this._state === 'Idle') return;
     this.emit({
@@ -148,6 +163,7 @@ export class BgpSession {
 
   private emit(msg: BgpMessage): void {
     this.messagesOut++;
+    this.writtenAt = this.now();
     if (msg.message === 'notification') {
       this.notificationsOut++;
       this.cb.onNotification?.(errorCodeOf(msg));
@@ -166,6 +182,7 @@ export class BgpSession {
   // ── inbound ────────────────────────────────────────────────────────
   private receive(msg: BgpMessage): void {
     this.messagesIn++;
+    this.readAt = this.now();
     if (msg.message === 'notification') {
       this.notificationsIn++;
       this.cb.onNotification?.(errorCodeOf(msg));
@@ -175,6 +192,7 @@ export class BgpSession {
       case 'open': this.handleOpen(msg); break;
       case 'keepalive': this.handleKeepalive(); break;
       case 'update': this.handleUpdate(msg); break;
+      case 'route-refresh': if (this._state === 'Established') this.cb.onRefresh?.({ afi: msg.afi, safi: msg.safi }); break;
       case 'notification': this.teardown(); break;
     }
   }
@@ -197,6 +215,7 @@ export class BgpSession {
     this.peerAsn = open.asn;
     this.peerRouterId = open.bgpIdentifier;
     this.peerFamilies = open.capabilities?.multiprotocol ?? [];
+    this.peerRefreshes = open.capabilities?.routeRefresh === true;
     this.peerRestartSec = open.capabilities?.gracefulRestartSec ?? null;
     // Negotiate the Hold Time down to the smaller of the two (§4.2).
     this.negotiatedHoldSec = Math.min(
@@ -239,6 +258,7 @@ export class BgpSession {
           capabilities: {
             multiprotocol: this.cfg.capabilities ?? [],
             ...(this.cfg.gracefulRestartSec !== undefined ? { gracefulRestartSec: this.cfg.gracefulRestartSec } : {}),
+            ...(this.cfg.routeRefresh === true ? { routeRefresh: true } : {}),
           },
         } : {}),
     };
@@ -246,7 +266,7 @@ export class BgpSession {
   }
 
   private offersCapabilities(): boolean {
-    return (this.cfg.capabilities?.length ?? 0) > 0 || this.cfg.gracefulRestartSec !== undefined;
+    return (this.cfg.capabilities?.length ?? 0) > 0 || this.cfg.gracefulRestartSec !== undefined || this.cfg.routeRefresh === true;
   }
 
   private reject(errorCode: number, errorSubcode: number): void {

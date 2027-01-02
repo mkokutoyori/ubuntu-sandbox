@@ -192,7 +192,7 @@ PS C:\Users\Administrator> @'
 >> "Age des signatures    : $($defender.AntivirusSignatureAge) jour(s)"
 >> "Exclusions            : $((Get-MpPreference).ExclusionPath)"
 >> "Services modifies     : $((Compare-Object (Import-Csv $dossier\services.csv) (Get-Service) -Property Name,StartType,BinaryPathName).Name | Sort-Object -Unique)"
->> "Ports modifies        : $((Compare-Object (Get-Content $dossier\ports.txt) (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique)).InputObject)"
+>> "Ports modifies        : $((Compare-Object (Get-Content $dossier\ports.txt) (C:\Administration\ports.ps1)).InputObject)"
 >> "Regles modifiees      : $((Compare-Object (Get-Content $dossier\regles.txt) (Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object)).InputObject)"
 >> '@ | Set-Content C:\Administration\controle.ps1
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
@@ -206,7 +206,7 @@ Ports modifies        :
 Regles modifiees      :
 ```
 
-Ce qui se trouve entre `@'` et `'@` est un texte sur plusieurs lignes, que `Set-Content` écrit dans un fichier. Chaque ligne du script affiche une étiquette et une réponse, et chaque réponse est une commande que vous connaissez déjà. `$( )` glisse le résultat d'une commande au milieu d'une phrase.
+Ce qui se trouve entre `@'` et `'@` est un texte sur plusieurs lignes, que `Set-Content` écrit dans un fichier. Chaque ligne du script affiche une étiquette et une réponse, et chaque réponse est une commande que vous connaissez déjà. `$( )` glisse le résultat d'une commande au milieu d'une phrase. Pour les ports, il appelle notre `ports.ps1` du chapitre 16 : si Windows redistribue ses postes RPC au prochain redémarrage, la ligne restera vide, et c'est ce que nous voulons.
 
 Lisez le résultat comme un tableau de bord : en haut, trois valeurs à surveiller ; en bas, quatre lignes qui doivent rester **vides**. Il ne reste plus qu'à le faire travailler tous les matins, comme nous l'avons fait pour les signatures au chapitre 19 :
 
@@ -267,10 +267,10 @@ Le partage de Marie, depuis le serveur de sauvegarde :
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sans-sucre!' -c 'ls'
   .                                   D        0  Mon Jan 11 12:00:10 2027
   ..                                  D        0  Mon Jan 11 12:00:10 2027
-  Archives                            D        0  Mon Dec 21 11:44:50 2026
+  Archives                            D        0  Mon Dec 21 11:41:44 2026
   clients.csv                         A       94  Mon Dec 21 08:10:00 2026
 
-		26214400 blocks of size 4096. 26163381 blocks available
+		26214400 blocks of size 4096. 26163238 blocks available
 ```
 
 Le poste de la comptabilité a-t-il lui aussi son antivirus à jour ?

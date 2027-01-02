@@ -1356,6 +1356,17 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
         if (changed) bgp().engine.renegotiatePeers((ip) => ip === address);
         return converge();
       },
+      setRouteReflectorClient: (address, client) => {
+        const entry = neighborConfig(address);
+        if (client && entry.remoteAs !== config().asn) return CISCO_ERRORS.INVALID_INPUT;
+        if ((entry.reflectorClient === true) === client) return '';
+        entry.reflectorClient = client;
+        bgp().engine.renegotiatePeers((_ip, cfg) => cfg.evpn === true);
+        return converge();
+      },
+      setNextHopUnchanged: (address, paths) => { neighborConfig(address).nextHopUnchanged = paths; return converge(); },
+      setRewriteTargetAsn: (on) => { bgp().setRewriteTargetAsn(on); bgp().engine.renegotiatePeers((_ip, cfg) => cfg.evpn === true); return converge(); },
+      setClusterId: (id) => { config().clusterId = id; bgp().engine.renegotiatePeers(() => true); return converge(); },
       setRetainRouteTargetAll: (on) => { bgp().setRetainRouteTargetAll(on); return ''; },
       showEvpnSummary: () => this.d().hasSwitchBgp() && (bgp().settle(), true)
         ? bgpSummaryText(bgp().engine as never, (entry) => entry.evpn === true,
@@ -1391,16 +1402,20 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const config = bgp.engine.getConfig();
     const lines = ['!', `router bgp ${config.asn}`];
     if (config.routerId !== undefined) lines.push(` bgp router-id ${config.routerId}`);
+    if (config.clusterId !== undefined) lines.push(` bgp cluster-id ${config.clusterId}`);
     for (const [ip, neighbor] of config.neighbors) {
       if (neighbor.remoteAs !== undefined) lines.push(` neighbor ${ip} remote-as ${neighbor.remoteAs}`);
       if (neighbor.updateSource !== undefined) lines.push(` neighbor ${ip} update-source ${neighbor.updateSource}`);
       if (neighbor.shutdown === true) lines.push(` neighbor ${ip} shutdown`);
     }
     const evpnNeighbors = [...config.neighbors.values()].filter((neighbor) => neighbor.evpn === true);
-    if (evpnNeighbors.length > 0 || bgp.retainsAllRouteTargets()) {
+    if (evpnNeighbors.length > 0 || bgp.retainsAllRouteTargets() || bgp.rewritesTargetAsn()) {
       lines.push(' !', ' address-family l2vpn evpn');
-      for (const neighbor of evpnNeighbors) lines.push(`  neighbor ${neighbor.ip} activate`);
+      for (const { ip, reflectorClient, nextHopUnchanged } of evpnNeighbors) {
+        lines.push(`  neighbor ${ip} activate`, ...(reflectorClient === true ? [`  neighbor ${ip} route-reflector-client`] : []), ...(nextHopUnchanged === undefined ? [] : [`  neighbor ${ip} next-hop-unchanged${nextHopUnchanged === 'all' ? ' allpaths' : ''}`]));
+      }
       if (bgp.retainsAllRouteTargets()) lines.push('  retain route-target all');
+      if (bgp.rewritesTargetAsn()) lines.push('  rewrite-evpn-rt-asn');
       lines.push(' exit-address-family');
     }
     for (const vrf of sw.evpnFabric.advertisingVrfList()) lines.push(' !', ` address-family ipv4 vrf ${vrf}`, '  advertise l2vpn evpn', ' exit-address-family');

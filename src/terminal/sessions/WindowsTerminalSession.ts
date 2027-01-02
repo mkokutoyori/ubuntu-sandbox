@@ -1,4 +1,5 @@
 import { oracleWantedBy } from '@/adapters/oracle/OraclePlatform';
+import { VpnClientSubShell } from '@/terminal/subshells/VpnClientSubShell';
 import { shellSpacesItsPrompt } from '@/terminal/core/promptSpacing';
 import { greetingLinesOf } from '@/terminal/ssh/loginGreeting';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
@@ -336,6 +337,14 @@ export class WindowsTerminalSession extends TerminalSession {
     // Sub-shell asked for a pending input value (typically a nested ssh
     // password). Capture it via password/text mode and feed it back to
     // the sub-shell's handleInput on Enter. Ctrl+C aborts.
+    if (this.activeSubShell instanceof VpnClientSubShell && e.key === 'c' && e.ctrlKey) {
+      this.addLine('^C');
+      this.setPasswordBuf('');
+      this.setInputBuf('');
+      this.activeSubShell.dispose();
+      return true;
+    }
+
     if (this.activeSubShell && this.subShellPendingInput) {
       if (e.key === 'Enter') {
         const value = this.subShellPendingInput.kind === 'password'
@@ -829,6 +838,7 @@ export class WindowsTerminalSession extends TerminalSession {
     const oracle = oracleWantedBy(trimmed);
     if (oracle !== null) await oracle;
     if (this.tryEnterSqlPlusClient(trimmed)) return;
+    if (this.tryEnterOpenConnect(trimmed)) return;
 
     // Execute on device (root cmd)
     try {
@@ -1359,11 +1369,40 @@ export class WindowsTerminalSession extends TerminalSession {
     this.notify();
   }
 
+  private tryEnterOpenConnect(line: string): boolean {
+    const opened = /openconnect/i.test(line) && this.device instanceof WindowsPC ? this.device.openConnectOnConsole(line) : null;
+    if (opened === null) return false;
+    if (opened.output !== '') this.emitWindowsOutput(opened.output.replace(/\n$/, ''));
+    const { handoff } = opened;
+    if (handoff !== undefined) {
+      if (this.activeSubShell) this.subShellStack.push(this.activeSubShell);
+      this.activeSubShell = new VpnClientSubShell(handoff);
+      handoff.onLine((text) => {
+        for (const each of text.split('\n')) this.addLine(each);
+        this.notify();
+      });
+      handoff.onQuestion((promptText, hidden) => {
+        this.subShellPendingInput = { kind: hidden ? 'password' : 'text', promptText };
+        this.inputMode = { type: hidden ? 'password' : 'interactive-text', promptText };
+        this.notify();
+      });
+      handoff.onEnd(() => {
+        this.subShellPendingInput = null;
+        this.inputMode = { type: 'normal' };
+        if (this.activeSubShell instanceof VpnClientSubShell) this.exitSubShell();
+      });
+      handoff.start();
+    }
+    this.notify();
+    return true;
+  }
+
   private typesIntoPowerShell(): boolean {
     return this.activeSubShell instanceof ShellSubShellAdapter && this.activeSubShell.inner.kind === 'powershell';
   }
 
   private runSubShellLine(line: string): void {
+    if (this.tryEnterOpenConnect(line)) return;
     if (this.typesIntoPowerShell() && this.tryEnterSqlPlusClient(line)) return;
     if (line.trim() === 'runas' || line.trim().toLowerCase().startsWith('runas ')) {
       if (parseRunasArgs(line.split(/\s+/).slice(1)).ok) {

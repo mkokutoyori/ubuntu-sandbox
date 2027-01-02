@@ -27,7 +27,7 @@ Relevons la pellicule :
 ```ios
 R-ORVALLE#monitor capture point stop OREILLE
 R-ORVALLE#show monitor capture buffer FIBRE dump | include GET|Host|html|caisse|reserv
-0F7CF900: 0059B280 47455420 2F204854 54502F31  .Y..GET / HTTP/1
+0F7CF900: 00599EC6 47455420 2F204854 54502F31  .Y..GET / HTTP/1
 0F7CF910: 2E310D0A 486F7374 3A203130 2E312E35  .1..Host: 10.1.5
 0F7CFA60: 78742F68 746D6C0D 0A436F6E 74656E74  xt/html..Content
 0F7CFAF0: 3C68746D 6C3E3C62 6F64793E 3C68313E  <html><body><h1>
@@ -120,13 +120,13 @@ Le couloir ne s'ouvre que lorsque quelqu'un l'emprunte :
 ```console
 root@pc-reseau:~# ping -c 3 10.2.0.10
 PING 10.2.0.10 (10.2.0.10) 56(84) bytes of data.
-64 bytes from 10.2.0.10: icmp_seq=1 ttl=61 time=0.065 ms
-64 bytes from 10.2.0.10: icmp_seq=2 ttl=61 time=0.065 ms
-64 bytes from 10.2.0.10: icmp_seq=3 ttl=61 time=0.065 ms
+64 bytes from 10.2.0.10: icmp_seq=1 ttl=61 time=0.060 ms
+64 bytes from 10.2.0.10: icmp_seq=2 ttl=61 time=0.060 ms
+64 bytes from 10.2.0.10: icmp_seq=3 ttl=61 time=0.060 ms
 
 --- 10.2.0.10 ping statistics ---
 3 packets transmitted, 3 received, 0% packet loss, time 2000ms
-rtt min/avg/max/mdev = 0.065/0.065/0.065/0.000 ms
+rtt min/avg/max/mdev = 0.060/0.060/0.060/0.000 ms
 ```
 
 ```ios
@@ -173,16 +173,16 @@ root@pc-reserves:~# curl -s http://10.1.50.20/ | head -1
 ```ios
 R-ORVALLE#monitor capture point stop OREILLE
 R-ORVALLE#show monitor capture buffer FIBRE dump
-10:08:15.368 CET Jan 04 2027 : IPv4 | CEF   : Gi0/2 None => None None
+10:08:09.952 CET Jan 04 2027 : IPv4 | CEF   : Gi0/2 None => None None
 
 0F7CF5D0: 4500007C BA5C4000 3F326CF1 0A000002  E..|.\@.?2l.....
-0F7CF5E0: 0A000001 95DA721B 00000006 3973FBD3  ......r.....9s..
-0F7CF5F0: A6ABECFC D8B269CC 3083F6C3 5DF67FBC  ......i.0...]...
-0F7CF600: 4F8845FB ED7682A6 E8F35493 CD035F0D  O.E..v....T..._.
-0F7CF610: CD22B105 7E0A8E01 4B765942 3476A112  ."..~...KvYB4v..
-0F7CF620: AA04237F FBC7B9EC B053B687 A2249AC4  ..#......S...$..
-0F7CF630: 1856F1D2 BC1B50AF 3AC4B6FE 11643049  .V....P.:....d0I
-0F7CF640: 60E8DC5F 6066ED63 AC28B414           `.._`f.c.(..
+0F7CF5E0: 0A000001 6DD397EA 00000006 6FB5F8B4  ....m.......o...
+0F7CF5F0: 5F7C6A30 07A7BB0B ED2F7226 0D700156  _|j0...../r&.p.V
+0F7CF600: 36917B24 AE2E30E7 38967D1F D7621F27  6.{$..0.8.}..b.'
+0F7CF610: 009C00FB 6CBE6745 1095517E 21391A2C  ....l.gE..Q~!9.,
+0F7CF620: 58AC84C3 5310976F 9D0FD246 F5D8B241  X...S..o...F...A
+0F7CF630: A796F602 CBC48722 836593AD D3B00D1C  .......".e......
+0F7CF640: 058B7EFE A4920C19 F4B12C3A           ..~.......,:
 [... 134 lignes omises ...]
 ```
 

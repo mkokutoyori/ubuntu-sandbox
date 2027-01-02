@@ -1,40 +1,6 @@
-const BUCKET_MS = 10_000;
-
 export const WINDOW_MINUTES: readonly number[] = Object.freeze([1, 10, 30]);
 
 const LONGEST_MS = 30 * 60_000;
-
-export class CounterWindow {
-  private readonly buckets = new Map<number, number>();
-
-  constructor(private readonly now: () => number) {}
-
-  add(amount: number): void {
-    const slot = Math.floor(this.now() / BUCKET_MS);
-    this.buckets.set(slot, (this.buckets.get(slot) ?? 0) + amount);
-    this.forget();
-  }
-
-  total(withinMs: number): number {
-    const oldest = Math.floor((this.now() - withinMs) / BUCKET_MS);
-    let sum = 0;
-    for (const [slot, amount] of this.buckets) {
-      if (slot >= oldest) sum += amount;
-    }
-    return sum;
-  }
-
-  ratePerSecond(withinMs: number): number {
-    return this.total(withinMs) / (withinMs / 1000);
-  }
-
-  private forget(): void {
-    const oldest = Math.floor((this.now() - LONGEST_MS) / BUCKET_MS);
-    for (const slot of this.buckets.keys()) {
-      if (slot < oldest) this.buckets.delete(slot);
-    }
-  }
-}
 
 interface GaugeStep {
   readonly at: number;

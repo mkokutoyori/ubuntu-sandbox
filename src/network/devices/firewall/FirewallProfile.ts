@@ -30,6 +30,7 @@ export interface SessionTimeoutProfile {
   readonly tcpTimeWait: number;
   readonly tcpHalfClose: number;
   readonly tcpReset: number;
+  readonly tcpResetLingers?: boolean;
   readonly udp: number;
   readonly icmp: number;
   readonly other: number;

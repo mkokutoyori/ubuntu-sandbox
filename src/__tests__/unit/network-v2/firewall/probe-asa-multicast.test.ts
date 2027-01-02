@@ -2,57 +2,30 @@
  * Multicast routing of the ASA: IGMP, PIM sparse mode, static multicast routes, on real frames.
  * Authority: ASA command reference (multicast-routing, igmp ..., pim ..., mroute, multicast boundary, show igmp groups, show
  * igmp interface, show igmp traffic, show mroute, show pim interface, neighbor, group-map, topology, bsr-router).
+ * The views are pinned on the 9.x captures of Cisco documents 217900 and 225838, which win over the older layouts of the reference.
  * On the previous sources every case falls but the witness (without multicast-routing the group does not cross).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CiscoRouter } from '@/network/devices/CiscoRouter';
 import { AsaFirewall } from '@/network/devices/firewall/vendors/asa/AsaFirewall';
-import { LinuxPC } from '@/network/devices/LinuxPC';
+import type { LinuxPC } from '@/network/devices/LinuxPC';
 import { Cable } from '@/network/hardware/Cable';
-import type { Port } from '@/network/hardware/Port';
-import { MACAddress, resetCounters, type IPv4Packet } from '@/network/core/types';
+import type { IPv4Packet } from '@/network/core/types';
 import type { Equipment } from '@/network/equipment/Equipment';
-import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
-import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
+import { hostBehind } from '../../../support/asaTunnelLab';
+import { delivered as pinged, seconds, startMulticastLab, type } from '../../../support/multicastLab';
 import { framesSentOn } from '../../../support/wireWatch';
-
-interface Cli { executeCommand(line: string): Promise<string> }
 
 const REFUSED = /ERROR: %/;
 const GROUP = '239.1.1.1';
 const [INSIDE, OUTSIDE] = ['GigabitEthernet0/0', 'GigabitEthernet0/1'];
-let clock: VirtualTimeScheduler;
 
-async function type(device: Cli, ...lines: string[]): Promise<string> {
-  let last = '';
-  for (const line of lines) last = await device.executeCommand(line);
-  return last;
-}
-
-async function seconds(count: number): Promise<void> {
-  for (let at = 0; at < count; at++) {
-    clock.advance(1000);
-    await new Promise((resolve) => { setImmediate(resolve); });
-  }
-}
-
-beforeEach(() => {
-  resetCounters(); resetDeviceCounters(); MACAddress.resetCounter();
-  clock = new VirtualTimeScheduler();
-  __setDefaultScheduler(clock);
-});
-
-async function host(name: string, port: Port, network: string): Promise<LinuxPC> {
-  const pc = new LinuxPC('linux-pc', name, 0, 0);
-  new Cable(name).connect(port, pc.getPort('eth0')!);
-  await type(pc, `sudo ip addr add ${network}.10/24 dev eth0`, 'sudo ip link set eth0 up', `sudo ip route add default via ${network}.1`);
-  return pc;
-}
+beforeEach(startMulticastLab);
 
 async function lab(...settings: string[]) {
   const fw = new AsaFirewall('firewall-cisco', 'HQ', 0, 0);
-  const sender = await host('SND', fw.getPort(INSIDE)!, '10.1.0');
-  const receiver = await host('RCV', fw.getPort(OUTSIDE)!, '10.2.0');
+  const sender = await hostBehind('SND', fw.getPort(INSIDE)!, '10.1.0');
+  const receiver = await hostBehind('RCV', fw.getPort(OUTSIDE)!, '10.2.0');
   await type(fw, 'enable', 'configure terminal', `interface ${INSIDE}`, 'nameif inside', 'ip address 10.1.0.1 255.255.255.0', 'no shutdown', `interface ${OUTSIDE}`, 'nameif outside', 'ip address 10.2.0.1 255.255.255.0', 'no shutdown', 'exit', ...settings);
   await seconds(1);
   return { fw, sender, receiver };
@@ -60,11 +33,7 @@ async function lab(...settings: string[]) {
 
 const RP = ['multicast-routing', 'pim rp-address 10.1.0.1'];
 
-async function delivered(fw: AsaFirewall, sender: LinuxPC, group = GROUP, port = OUTSIDE): Promise<number> {
-  const frames = framesSentOn(fw as unknown as Equipment, port);
-  await Promise.all([type(sender, `sudo ping -c 2 -W 1 -t 8 ${group}`), seconds(4)]);
-  return frames.filter(({ payload }) => (payload as IPv4Packet).destinationIP?.toString() === group && (payload as IPv4Packet).protocol === 1).length;
-}
+const delivered = (fw: AsaFirewall, sender: LinuxPC, group = GROUP, port = OUTSIDE): Promise<number> => pinged(fw, port, sender, group);
 
 describe('IGMP on the ASA', () => {
   it('witness: without multicast-routing the group stays on its segment', async () => {
@@ -81,7 +50,7 @@ describe('IGMP on the ASA', () => {
     expect(await type(fw, 'show igmp groups')).toMatch(new RegExp(`^IGMP Connected Group Membership\nGroup Address +Interface +Uptime +Expires +Last Reporter\n${GROUP} +outside +00:00:05 +00:04:1\\d +10\\.2\\.0\\.10$`));
     expect(await delivered(fw, sender)).toBe(2);
     const routes = await type(fw, 'show mroute');
-    expect(routes).toMatch(new RegExp(`\\(\\*, ${GROUP}\\), 00:00:\\d\\d/never, RP 10\\.1\\.0\\.1, flags: SCJ\n  Incoming interface: Null\n  RPF nbr: 0\\.0\\.0\\.0\n  Outgoing interface list:\n    outside, Forward, 00:00:\\d\\d/never$`));
+    expect(routes).toMatch(new RegExp(`\\(\\*, ${GROUP}\\), 00:00:\\d\\d/never, RP 10\\.1\\.0\\.1, flags: SCJ\n  Incoming interface: Tunnel0\n  RPF nbr: 10\\.1\\.0\\.1\n  Immediate Outgoing interface list:\n    outside, Forward, 00:00:\\d\\d/never\n\n\\(10\\.1\\.0\\.10, ${GROUP}\\), 00:00:\\d\\d/00:03:\\d\\d, flags: ST\n  Incoming interface: inside\n  RPF nbr: 10\\.1\\.0\\.10\n  Inherited Outgoing interface list:\n    outside, Forward, 00:00:\\d\\d/never$`));
     receiver.getIgmpHostAgent().leave('eth0', GROUP);
     await seconds(3);
     expect(await delivered(fw, sender)).toBe(0);
@@ -101,8 +70,9 @@ describe('IGMP on the ASA', () => {
     const { fw, sender } = await lab(...RP, `interface ${OUTSIDE}`, `igmp static-group ${GROUP}`, 'igmp join-group 239.2.2.2', 'igmp query-interval 60', 'exit');
     expect(await delivered(fw, sender)).toBe(2);
     expect(await type(fw, 'show mroute 239.2.2.2')).toContain('flags: SCLJ');
-    expect(await type(fw, 'show igmp interface outside')).toBe(['outside is up, line protocol is up', ' Internet address is 10.2.0.1, subnet mask is 255.255.255.0', ' IGMP is enabled on interface', ' IGMP query interval is 60 seconds', ' Inbound IGMP access group is not set',
-      ' Multicast routing is enabled on interface', ' Multicast TTL threshold is 0', ' Multicast designated router (DR) is 10.2.0.1', ' Multicast groups joined:', `  ${GROUP}`, '  239.2.2.2'].join('\n'));
+    expect(await type(fw, 'show igmp interface outside')).toBe(['outside is up, line protocol is up', '  Internet address is 10.2.0.1/24', '  IGMP is enabled on interface', '  Current IGMP version is 2', '  IGMP query interval is 60 seconds',
+      '  IGMP querier timeout is 255 seconds', '  IGMP max query response time is 10 seconds', '  Last member query response interval is 1 seconds', '  Inbound IGMP access group is:', '  IGMP limit is 500, currently active joins: 0',
+      '  Cumulative IGMP activity: 2 joins, 0 leaves', '  IGMP querying router is 10.2.0.1 (this system)'].join('\n'));
     await type(fw, 'clear igmp traffic');
     await seconds(180);
     expect(/\nQueries +0 +(\d+)\n/.exec(await type(fw, 'show igmp traffic'))?.[1]).toBe('5');
@@ -130,8 +100,8 @@ describe('PIM on the ASA', () => {
     const fw = new AsaFirewall('firewall-cisco', 'HQ', 0, 0);
     const router = new CiscoRouter('R1');
     new Cable('up').connect(fw.getPort(OUTSIDE)!, router.getPort(INSIDE)!);
-    const receiver = await host('RCV', fw.getPort(INSIDE)!, '10.1.0');
-    const sender = await host('SND', router.getPort(OUTSIDE)!, '10.3.0');
+    const receiver = await hostBehind('RCV', fw.getPort(INSIDE)!, '10.1.0');
+    const sender = await hostBehind('SND', router.getPort(OUTSIDE)!, '10.3.0');
     await type(router, 'enable', 'configure terminal', 'ip multicast-routing', `interface ${INSIDE}`, 'ip address 10.2.0.2 255.255.255.0', 'ip pim sparse-mode', 'no shutdown', `interface ${OUTSIDE}`, 'ip address 10.3.0.1 255.255.255.0', 'ip pim sparse-mode', 'no shutdown', 'exit', 'ip pim rp-address 10.2.0.2', 'end');
     await type(fw, 'enable', 'configure terminal', `interface ${INSIDE}`, 'nameif inside', 'ip address 10.1.0.1 255.255.255.0', 'no shutdown', `interface ${OUTSIDE}`, 'nameif outside', 'ip address 10.2.0.1 255.255.255.0', 'no shutdown', 'exit',
       'route outside 0.0.0.0 0.0.0.0 10.2.0.2', 'access-list IN extended permit icmp any any', 'access-group IN in interface outside', 'multicast-routing', 'pim rp-address 10.2.0.2', ...settings);
@@ -143,13 +113,40 @@ describe('PIM on the ASA', () => {
 
   it('joins the shared tree of an IOS rendezvous point and receives the group', async () => {
     const { fw, router, sender } = await withRouter();
-    expect(await type(fw, 'show pim neighbor outside')).toMatch(/^Neighbor Address +Interface +Uptime +Expires +DR +pri +Bidir\n10\.2\.0\.2 +outside +00:00:\d\d +00:01:\d\d +1 +\(DR\)\n10\.2\.0\.1\* +outside +00:00:\d\d +00:01:\d\d +1$/);
+    expect(await type(fw, 'show pim neighbor outside')).toMatch(/^Neighbor Address {2}Interface {10}Uptime {4}Expires DR pri Bidir\n10\.2\.0\.2 {10}outside {12}00:00:\d\d {2}00:01:\d\d 1 \(DR\)$/);
     expect(await type(fw, 'show pim interface outside')).toMatch(/\n10\.2\.0\.1 +outside +v2\/S +2 +30 +1 +10\.2\.0\.2$/);
     expect(await type(fw, 'show mroute')).toContain('Incoming interface: outside\n  RPF nbr: 10.2.0.2');
     expect(await type(router, 'show ip mroute')).toContain(GROUP);
     expect(await type(fw, 'show pim topology')).toMatch(new RegExp(`\\(\\*,${GROUP}\\) SM Up: 00:00:\\d\\d RP: 10\\.2\\.0\\.2\nJP: Join\\(00:00:5\\d\\) RPF: outside,10\\.2\\.0\\.2 Flags: LH\n  inside +00:00:\\d\\d fwd LI LH`));
-    expect(await type(fw, 'show pim group-map 239.1.1.1')).toMatch(/\n224\.0\.0\.0\/4\* +SM +config 1 +10\.2\.0\.2 +RPF: outside,10\.2\.0\.2$/);
+    expect(await type(fw, 'show pim group-map 239.1.1.1')).toMatch(/\n224\.0\.0\.0\/4\* +SM +config +1 +10\.2\.0\.2 +RPF: outside,10\.2\.0\.2$/);
     expect(await delivered(fw, sender, GROUP, INSIDE)).toBe(2);
+  });
+
+  it('registers its own sources with the IOS rendezvous point', async () => {
+    const { fw, router } = await withRouter();
+    const near = await hostBehind('NEAR', fw.getPort('GigabitEthernet0/2')!, '10.4.0');
+    await type(fw, 'interface GigabitEthernet0/2', 'nameif dmz', 'security-level 50', 'ip address 10.4.0.1 255.255.255.0', 'no shutdown', 'exit');
+    await type(router, 'configure terminal', 'ip route 10.4.0.0 255.255.255.0 10.2.0.1', 'end');
+    await type(router, 'configure terminal', `interface ${OUTSIDE}`, `ip igmp static-group 239.7.7.7`, 'end');
+    await seconds(3);
+    const frames = framesSentOn(router as unknown as Equipment, OUTSIDE);
+    await Promise.all([type(near, 'sudo ping -c 4 -W 1 -t 8 239.7.7.7'), seconds(7)]);
+    expect(frames.filter(({ payload }) => (payload as IPv4Packet).destinationIP?.toString() === '239.7.7.7' && (payload as IPv4Packet).protocol === 1)).toHaveLength(4);
+    expect(await type(fw, 'show pim traffic')).toMatch(/\nRegister +0 +[1-9]\d*\nRegister Stop +[1-9]\d* +0\n/);
+    expect(await type(fw, 'show pim tunnel')).toBe('Interface          RP Address        Source Address\nTunnel0            10.2.0.2          10.2.0.1');
+    expect(await type(fw, 'show mfib 239.7.7.7')).toMatch(/\n\(10\.4\.0\.10,239\.7\.7\.7\) Flags: K\n {3}Forwarding: 4\/\d+\/84\/\d+, Other: 0\/0\/0\n/);
+  });
+
+  it('accepts as a rendezvous point only the sources its filter admits', async () => {
+    const { fw, router, sender } = await withRouter('no pim rp-address 10.2.0.2', 'pim rp-address 10.2.0.1', 'access-list REG extended permit ip host 10.3.0.99 any4', 'pim accept-register list REG');
+    await type(router, 'configure terminal', 'no ip pim rp-address 10.2.0.2', 'ip pim rp-address 10.2.0.1', 'end');
+    expect(await delivered(fw, sender, GROUP, INSIDE)).toBe(0);
+    expect(await type(fw, 'show pim traffic')).toMatch(/\nRegister +1 +0\nRegister Stop +0 +1\n/);
+    await type(fw, 'access-list REG extended permit ip host 10.3.0.10 any4');
+    await seconds(70);
+    expect(await delivered(fw, sender, GROUP, INSIDE)).toBe(2);
+    await type(fw, 'no pim accept-register');
+    expect(await type(fw, 'show running-config pim')).toBe('pim rp-address 10.2.0.1');
   });
 
   it('refuses a neighbor its filter denies, and a rendezvous point outside its groups', async () => {

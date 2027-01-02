@@ -157,6 +157,12 @@ Nous connaissons aujourd'hui l'état exact du serveur, et nous savons qu'il est 
 
 {{step:ch16-inventaire}}
 
+La liste des ports sort d'un petit script d'une ligne, `ports.ps1`, que nous relancerons à chaque contrôle. Il écrit le **numéro** de chaque port ordinaire, celui qui est au-dessous de 49152. Pour les autres, les postes RPC du chapitre 15, il écrit le **nom du programme** : `lsass`, `spoolsv`, `wininit`…
+
+::: warning
+Pourquoi pas les numéros partout ? Parce que Windows peut redistribuer les postes RPC à chaque redémarrage. Dans notre laboratoire, `lsass` garde toujours le 49664. Sur votre serveur, il pourrait recevoir le 49670 demain : une liste de numéros crierait au loup, alors que rien n'a changé. Le programme, lui, garde son nom.
+:::
+
 Cela s'appelle un **état de référence** (*baseline*). Le jour où quelque chose vous semblera louche, il suffira de comparer. Gardez ce jour en tête : il arrive au prochain chapitre.
 
 ### À vous de jouer

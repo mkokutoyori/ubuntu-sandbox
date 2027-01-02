@@ -1,4 +1,5 @@
-import type { IPAddress, IPv4Packet } from '@/network/core/types';
+import type { IPAddress } from '@/network/core/types';
+import type { PppInterface } from '@/network/sslvpn/VpnInterface';
 import { PppLink } from '@/network/ppp/PppLink';
 
 export const PPPD_PATH = '/usr/sbin/pppd';
@@ -7,14 +8,6 @@ export const PPPD_MRU = 1354;
 export const PPPD_REMOTE_ADDRESS = '169.254.2.1';
 
 export const PPPD_EXIT = { success: 0, userRequest: 5, hangup: 16 } as const;
-
-export interface PppInterface {
-  readonly name: string;
-  configure(local: IPAddress, peer: IPAddress, mtu: number): void;
-  onTransmit(handler: (packet: IPv4Packet) => boolean): void;
-  receive(packet: IPv4Packet): void;
-  remove(): void;
-}
 
 export interface PppdHost {
   readonly createInterface: (wanted: string | null) => PppInterface;

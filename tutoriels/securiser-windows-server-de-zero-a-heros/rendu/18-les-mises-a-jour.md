@@ -22,7 +22,7 @@ Source        Description      HotFixID      InstalledBy          InstalledOn
 ------        -----------      --------      -----------          -----------
 SRV-ARPEGE    Security Update  KB5011497     NT AUTHORITY\SYSTEM  3/8/2022 12:00:00 AM
 PS C:\Users\Administrator> Get-Date
-Monday, December 21, 2026 11:44:50 AM
+Monday, December 21, 2026 11:41:44 AM
 ```
 
 La première ligne donne la version complète de Windows. Découpons-la :
@@ -315,9 +315,9 @@ Rien d'approuvé, en tout cas.
 Après chaque mise à jour, on contrôle. Notre inventaire du chapitre 16 est fait pour cela :
 
 ```powershell
-PS C:\Users\Administrator> (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique) -join ' '
-22 135 445 3389 5986 8530
-PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\ports.txt) (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique)
+PS C:\Users\Administrator> (C:\Administration\ports.ps1) -join ' '
+22 135 445 3389 5986 8530 lsass services spoolsv svchost wininit
+PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\ports.txt) (C:\Administration\ports.ps1)
 InputObject SideIndicator
 ----------- -------------
        8530 =>
@@ -349,7 +349,7 @@ On ouvre donc, pour les bureaux seulement, et l'on **met à jour l'inventaire** 
 
 ```powershell
 PS C:\Users\Administrator> New-NetFirewallRule -Name Arpege-WSUS -DisplayName "Mises a jour pour les bureaux" -Direction Inbound -Protocol TCP -LocalPort 8530 -RemoteAddress 192.168.10.0/24 -Action Allow | Out-Null
-PS C:\Users\Administrator> Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique | Set-Content C:\Administration\ports.txt
+PS C:\Users\Administrator> C:\Administration\ports.ps1 | Set-Content C:\Administration\ports.txt
 PS C:\Users\Administrator> Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object | Set-Content C:\Administration\regles.txt
 PS C:\Users\Administrator> Get-Content C:\Administration\ports.txt
 22
@@ -358,6 +358,11 @@ PS C:\Users\Administrator> Get-Content C:\Administration\ports.txt
 3389
 5986
 8530
+lsass
+services
+spoolsv
+svchost
+wininit
 ```
 
 ```powershell
@@ -379,8 +384,8 @@ Ne laissez jamais le port 8530 visible d'Internet. En octobre 2025, une faille d
 PS C:\Users\Administrator> Get-WsusComputer
 Computer   IP Address    Operating System                       Last Status Report
 --------   ----------    ----------------                       ------------------
-SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/21/2026 11:44:52 AM
-PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/21/2026 11:44:52 AM
+SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/21/2026 11:41:46 AM
+PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/21/2026 11:41:46 AM
 PS C:\Users\Administrator> Get-WsusUpdate -Status Needed | Format-Table Title,Approved -Wrap
 Title                                                                                                          Approved
 -----                                                                                                          --------
@@ -423,7 +428,7 @@ Une semaine passe.
 
 ```powershell
 PS C:\Users\Administrator> Get-Date
-Tuesday, December 29, 2026 11:45:06 AM
+Tuesday, December 29, 2026 11:42:00 AM
 PS C:\Users\Administrator> cmd /c ver
 Microsoft Windows [Version 10.0.20348.4648]
 PS C:\Users\Administrator> Get-HotFix
@@ -431,7 +436,7 @@ Source        Description      HotFixID      InstalledBy          InstalledOn
 ------        -----------      --------      -----------          -----------
 SRV-ARPEGE    Security Update  KB5073457     NT AUTHORITY\SYSTEM  12/27/2026 12:00:00 AM
 PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='System';Id=1074} -MaxEvents 1 | Format-List TimeCreated,Message
-TimeCreated : 12/27/2026 3:15:02 AM
+TimeCreated : 12/27/2026 3:15:56 AM
 Message     : The process C:\Windows\system32\svchost.exe (SRV-ARPEGE) has initiated the restart of computer SRV-ARPEGE on behalf of user NT AUTHORITY\SYSTEM for the following reason: Operating System: Service pack (Planned)
  Reason Code: 0x80020010
  Shutdown Type: restart
@@ -448,8 +453,8 @@ Count
 PS C:\Users\Administrator> Get-WsusComputer
 Computer   IP Address    Operating System                       Last Status Report
 --------   ----------    ----------------                       ------------------
-SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/28/2026 7:46:04 PM
-PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/21/2026 11:44:52 AM
+SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/28/2026 7:42:58 PM
+PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/21/2026 11:41:46 AM
 ```
 
 Plus rien ne manque. Vous gardez la seule décision qui compte, **approuver**, et la machine fait le reste.

@@ -161,7 +161,6 @@ import {
 } from '../core/types';
 import type { IIPv4Route } from '../core/interfaces';
 import { ipv4MulticastToMac, tryIpToUint32 } from '../core/ip';
-import { forwardingOf } from '../pim/forwarding';
 import { Logger } from '../core/Logger';
 import { CarPolicer } from '../qos/CarPolicer';
 import {
@@ -265,7 +264,7 @@ import { HuaweiBfdService } from './router/bfd/HuaweiBfdService';
 import { UDP_PORT_BFD_CONTROL } from '../bfd/types';
 import { MplsEngine } from '../mpls/MplsEngine';
 import { LdpEngine, type LdpRoute } from '../ldp/LdpEngine';
-import type { VpnExportSource, VpnV4Host, VpnVrfConfig } from '../bgp/vpn/VpnV4Speaker';
+import type { VpnExportSource, VpnV4DeviceHost, VpnVrfConfig } from '../bgp/vpn/VpnV4Speaker';
 import { RouterMplsOam } from './router/MplsOam';
 import { MPLS_ECHO_UDP_PORT } from '../mpls/oam/EchoCodec';
 import { isEchoLoopbackDestination, isEchoRequestPacket } from '../mpls/oam/EchoAgent';
@@ -645,14 +644,18 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       name: this.name,
       getPorts: () => this.ports,
       getRoutingTable: () => this.routingTable,
-      setRoutingTable: (table) => { this.routingTable = table; this.scheduleTunnelRefresh(); },
-      pushRoute: (route) => { this.routingTable.push({ ...route, installedAt: route.installedAt ?? this.getMonotonicClockMs() }); },
+      setRoutingTable: (table) => { this.routingTable = table; this.routesMoved(); },
+      pushRoute: (route) => {
+        this.routingTable.push({ ...route, installedAt: route.installedAt ?? this.getMonotonicClockMs() });
+        this.routesMoved();
+      },
       getMonotonicClockMs: () => this.getMonotonicClockMs(),
       sendFrame: (iface, frame) => { this.sendFrame(iface, frame); },
       getRipVersion: () => this._ripVersion,
       isInterfaceUsable: (iface) => !(this.getPort(iface)?.isAdminDown() ?? false),
       sendIpv4ArpAware: (iface, packet, nextHop) =>
         this.sendIpv4FrameArpAware(iface, packet, nextHop),
+      ripRoutePolicies: () => this.ripRoutePolicies(),
       getInterfaceRipAuth: (iface) => this.ripAuthOn(iface),
       getInterfaceRipAcceptAuth: (iface, keyId) => this.ripAcceptAuthOn(iface, keyId),
       getBus: () => this.getBus(),
@@ -685,7 +688,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       },
       getDhcpv6Server: () => this.dhcpv6Server,
       getDhcpv6ServerPool: (iface) => this.dhcpv6InterfacePools.get(iface),
-      getDhcpv6RelayDestinations: (iface) => this.dhcpv6RelayDestinations.get(iface) ?? [],
+      getDhcpv6RelayDestinations: (iface) => this.getDhcpv6RelayDestinations(iface).map((address) => ({ address })),
       deliverOspfv3: (inPort, packet) => this.ospfIntegration?.receivePacketV3(inPort, packet),
       deliverTcp6: (inPort, ipv6) => { this.tcpv2.handleIp6(inPort, ipv6.sourceIP, ipv6); },
       deliverUdp6: (inPort, ipv6, udp) => this.deliverUdp6(inPort, ipv6, udp),
@@ -701,8 +704,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       name: this.name,
       getPorts: () => this.ports,
       getRoutingTable: () => this.routingTable,
-      setRoutingTable: (table) => { this.routingTable = table; this.scheduleTunnelRefresh(); },
-      pushRoute: (route) => { this.routingTable.push({ ...route, installedAt: route.installedAt ?? this.getMonotonicClockMs() }); },
+      setRoutingTable: (table) => { this.routingTable = table; this.routesMoved(); },
+      pushRoute: (route) => {
+        this.routingTable.push({ ...route, installedAt: route.installedAt ?? this.getMonotonicClockMs() });
+        this.routesMoved();
+      },
       sendFrame: (iface, frame) => { this.sendFrame(iface, frame); },
       getArpEntry: (ip) => this.arpTable.get(ip),
       checksOspfMtu: () => this.checksOspfMtu(),
@@ -725,7 +731,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       id: this.id,
       getPorts: () => this.ports,
       getRoutingTable: () => this.routingTable,
-      setRoutingTable: (table) => { this.routingTable = table; this.scheduleTunnelRefresh(); },
+      setRoutingTable: (table) => { this.routingTable = table; this.routesMoved(); },
       getMonotonicClockMs: () => this.getMonotonicClockMs(),
       bgpPreference: (source) => this.defaultPreference(source),
       sendFrame: (iface, frame) => { this.sendFrame(iface, frame); },
@@ -734,6 +740,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       getOspfIntegration: () => this.ospfIntegration,
       getTcpStack: () => this.tcpv2,
       egressInterfaceTowards: (ip) => this.resolveRouteForHost(ip)?.iface ?? null,
+      bgpNextHop: (nextHop) => this.bgpNextHop(nextHop),
       getBus: () => this.getBus(),
     });
     this.dynamicRouting.bgp.setVpnHost(this.vpnHost());
@@ -816,18 +823,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       },
       resolveRoute: (targetIp: string) => this.resolveRouteForHost(targetIp),
       pathMtu: (remoteIp: string, linkMtu: number) => Math.min(linkMtu, this.ipsecEngine?.tunnelMtuTowards(remoteIp) ?? linkMtu),
-      resolveRoute6: (targetIp: string) => {
-        const path = this.ipv6Engine.resolvePath(new IPv6Address(targetIp));
-        return path ? { iface: path.iface, nextHopIp: path.nextHopIP.toString() } : null;
-      },
-      localAddress6: (iface: string, remoteIp: string) => {
-        const port = this.getPort(iface);
-        if (!port) return null;
-        const src = selectIpv6SourceAddress(port, new IPv6Address(remoteIp));
-        return src ? src.withScopeId(null).toString() : null;
-      },
-      sendIpv6FrameNdpAware: (iface: string, pkt: IPv6Packet, nextHopIP: IPv6Address) =>
-        this.ipv6Engine.sendFrameNdpAware(iface, pkt, nextHopIP),
+      ...this.ipv6Engine.tcpRoutes(),
       defaultTtl: (family: string) => family === 'ipv6' ? undefined : this.defaultTTL,
     };
     this.tcpv2 = new TcpStack(tcpHost, () => this.getBus(),
@@ -1515,16 +1511,16 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
    * l'opérateur, pas une panne d'interface.
    */
   isRouteUsable(route: {
-    iface: string; track?: string; permanent?: boolean; nextHop?: IPAddress | null;
+    iface: string; type?: string; track?: string; permanent?: boolean; nextHop?: IPAddress | null;
   }): boolean {
     if (!this.isRouteTrackUp(route.track)) return false;
     if (route.permanent) return true;
     if (route.iface !== '') return this.isRouteInterfaceUsable(route.iface);
-    return this.resolveRecursiveNextHop(route.nextHop ?? null) !== null;
+    return this.resolvedHopOf(route) !== null;
   }
 
   resolveRecursiveNextHop(
-    nextHop: IPAddress | null, depth = 0,
+    nextHop: IPAddress | null, depth = 0, mayResolve?: (route: RouteEntry) => boolean,
   ): { iface: string; nextHop: IPAddress } | null {
     if (!nextHop || depth > RECURSION_MAX) return null;
 
@@ -1534,18 +1530,22 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       return this.isRouteInterfaceUsable(name) ? { iface: name, nextHop } : null;
     }
 
-    const covering = this.routeCovering(nextHop);
+    const covering = this.routeCovering(nextHop, mayResolve);
     if (!covering) return null;
     if (covering.iface !== '' && covering.nextHop) {
       return this.isRouteInterfaceUsable(covering.iface)
         ? { iface: covering.iface, nextHop: covering.nextHop }
         : null;
     }
-    return this.resolveRecursiveNextHop(covering.nextHop ?? null, depth + 1);
+    return this.resolveRecursiveNextHop(covering.nextHop ?? null, depth + 1, mayResolve);
   }
 
-  egressInterfaceOf(route: { iface: string; nextHop?: IPAddress | null }): string {
-    return route.iface !== '' ? route.iface : this.resolveRecursiveNextHop(route.nextHop ?? null)?.iface ?? '';
+  private resolvedHopOf({ nextHop, type }: { readonly nextHop?: IPAddress | null; readonly type?: string }): { iface: string; nextHop: IPAddress } | null {
+    return type === 'bgp' && nextHop ? this.bgpNextHop(nextHop) : this.resolveRecursiveNextHop(nextHop ?? null);
+  }
+
+  egressInterfaceOf(route: { type?: string;  iface: string; nextHop?: IPAddress | null }): string {
+    return route.iface !== '' ? route.iface : this.resolvedHopOf(route)?.iface ?? '';
   }
 
   private nextHopTarget(
@@ -1554,11 +1554,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     return nextHop && !nextHop.isUnspecified() ? nextHop : destination;
   }
 
-  private routeCovering(address: IPAddress): RouteEntry | null {
+  private routeCovering(address: IPAddress, mayResolve?: (route: RouteEntry) => boolean): RouteEntry | null {
     let best: RouteEntry | null = null;
     for (const route of this.routingTable) {
       if (!route.nextHop && route.iface === '') continue;
-      if (route.mask.toCIDR() === 0) continue;
+      if (mayResolve === undefined ? route.mask.toCIDR() === 0 : !mayResolve(route)) continue;
       if (!route.network.isInSameSubnet(address, route.mask)) continue;
       if (!best || route.mask.toCIDR() > best.mask.toCIDR()) best = route;
     }
@@ -1858,6 +1858,22 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
 
   private tunnelRefreshPending = false;
 
+  private nextHopCheckPending = false;
+
+  private routesMoved(): void {
+    this.scheduleTunnelRefresh();
+    if (this.nextHopCheckPending || this.dynamicRouting?.bgp.isEnabled() !== true) return;
+    this.nextHopCheckPending = true;
+    queueMicrotask(() => {
+      this.nextHopCheckPending = false;
+      this.dynamicRouting.nextHopsMoved();
+    });
+  }
+
+  private bgpNextHop(nextHop: IPAddress): { iface: string; nextHop: IPAddress } | null {
+    return this.resolveRecursiveNextHop(nextHop, 0, (route) => route.type !== 'bgp');
+  }
+
   scheduleTunnelRefresh(): void {
     if (this.tunnelRefreshPending || this.tunnels.names().length === 0) return;
     this.tunnelRefreshPending = true;
@@ -2126,7 +2142,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     const port = this.ports.get(ifName);
     this.routingTable = this.routingTable.filter(
       (r) => !(r.type === 'connected' && r.iface === ifName));
-    this.scheduleTunnelRefresh();
+    this.routesMoved();
     if (!port) return;
 
     const addresses = [
@@ -2354,7 +2370,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
 
   private staticRoutesChanged(): void {
     this.ospfIntegration.staticRoutesChanged();
-    this.scheduleTunnelRefresh();
+    this.routesMoved();
   }
 
   removeDefaultRoute(nextHop?: IPAddress): boolean {
@@ -2452,7 +2468,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     return this.vrfBgpRedistribution.get(vrf) ?? new Set();
   }
 
-  private vpnHost(): Omit<VpnV4Host, 'vpnPeers' | 'localAsn'> {
+  private vpnHost(): VpnV4DeviceHost {
     return {
       localRouterId: () => this.dynamicRouting.bgp.getRouterId(),
       vrfs: () => this.vpnVrfConfigs(),
@@ -2561,7 +2577,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
 
   private forwardable(route: RouteEntry): RouteEntry {
     if (route.iface !== '') return route;
-    const resolved = this.resolveRecursiveNextHop(route.nextHop ?? null);
+    const resolved = this.resolvedHopOf(route);
     if (!resolved) return route;
     return { ...route, iface: resolved.iface, nextHop: resolved.nextHop };
   }
@@ -2719,6 +2735,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   // ═══════════════════════════════════════════════════════════════
   // RIPv2 Engine — delegated to RouterRIPEngine
   // ═══════════════════════════════════════════════════════════════
+
+  protected ripRoutePolicies(): import('./router/policy/iosInterfacePolicies').IosRoutePoliciesOnInterfaces | null { return null; }
 
   enableRIP(config?: Partial<import('./router/RouterRIPEngine').RIPConfig>) { this.ripEngine.enable(config); }
   disableRIP() { this.ripEngine.disable(); }
@@ -3618,7 +3636,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     if (verdict.accepted === false) return true;
     const udp = verdict.datagram;
     if (udp.destinationPort === UDP_PORT_BFD_CONTROL) {
-      this.getBfdAgent()?.handleUdp(inPort, ipv6.sourceIP.withScopeId(null), udp);
+      this.getBfdAgent()?.handleUdp(inPort, ipv6.sourceIP.withScopeId(null), udp, ipv6.hopLimit);
       return true;
     }
     if (this.handleLocalUdp6(ipv6, udp)) return true;
@@ -4027,33 +4045,26 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
    * PIM Joins. Drops silently (no PIM/no matching mroute/RPF failure) —
    * strictly no worse than the previous always-drop behavior.
    */
-  private forwardMulticast(inPort: string, ipPkt: IPv4Packet): void {
+  protected forwardMulticast(inPort: string, ipPkt: IPv4Packet): void {
     const pimAgent = this.getPimAgent();
     if (!pimAgent) return;
     const group = ipPkt.destinationIP.toString();
-    const forwarding = forwardingOf(pimAgent, inPort, ipPkt, (source) => this.lookupRoute(source)?.iface);
+    const forwarding = pimAgent.forwardData(inPort, ipPkt);
     if (forwarding.kind === 'wrong-interface') {
       Logger.info(this.id, 'router:mcast-rpf-fail',
         `${this.name}: RPF failure for ${ipPkt.sourceIP} → ${group} on ${inPort} (expected ${forwarding.expected})`);
     }
-    if (forwarding.kind !== 'forward') return;
-    const fwdPktBase = forwarding.packet;
-    const dstMAC = new MACAddress(ipv4MulticastToMac(group));
+  }
 
-    for (const oif of forwarding.interfaces) {
-      const outPort = this.ports.get(oif);
-      if (!outPort || !outPort.getIsUp() || !outPort.isConnected()) continue;
-      this.counters.ipForwDatagrams++;
-      this.counters.ifOutOctets += fwdPktBase.totalLength;
-      // Each OIF gets its own packet object — sendFrame() hands the same
-      // reference all the way to the receiving device's handleFrame(), so
-      // sharing one object across multiple egress ports would let one
-      // receiver's in-place mutation (or a future one) leak into another's.
-      this.sendFrame(oif, {
-        srcMAC: outPort.getMAC(), dstMAC,
-        etherType: ETHERTYPE_IPV4, payload: { ...fwdPktBase },
-      });
-    }
+  protected emitMulticast(iface: string, packet: IPv4Packet): void {
+    const outPort = this.ports.get(iface);
+    if (!outPort || !outPort.getIsUp() || !outPort.isConnected()) return;
+    this.counters.ipForwDatagrams++;
+    this.counters.ifOutOctets += packet.totalLength;
+    this.sendFrame(iface, {
+      srcMAC: outPort.getMAC(), dstMAC: new MACAddress(ipv4MulticastToMac(packet.destinationIP.toString())),
+      etherType: ETHERTYPE_IPV4, payload: packet,
+    });
   }
 
   // ─── ICMP Error Generation (Control Plane) ────────────────────
@@ -5120,11 +5131,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
    * `TcpHost`. Read-only: no packet mutation, same freshness refresh as
    * the data-path lookup in `forwardPacket`.
    */
-  resolveRouteForHost(destIp: string): { iface: string; nextHopIp: string } | null {
+  resolveRouteForHost(destIp: string): { iface: string; nextHopIp: string; distance: number; metric: number } | null {
     const dest = new IPAddress(destIp);
     const route = this.lookupRoute(dest);
     if (!route) return null;
-    return { iface: route.iface, nextHopIp: this.nextHopTarget(route.nextHop, dest).toString() };
+    return { iface: route.iface, nextHopIp: this.nextHopTarget(route.nextHop, dest).toString(), distance: route.ad, metric: route.metric };
   }
 
   /** Add a static ARP entry */
@@ -5217,6 +5228,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     if (pkt.op === 2) relayDhcpReply(this.dhcpRelayHost(), pkt);
   }
 
+  protected trustsRelayInformation(_iface: string): boolean { return true; }
+
   private dhcpRelayHost(): DhcpRelayHost {
     return {
       deviceId: this.id,
@@ -5244,6 +5257,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
         this.sendDhcpFrameOnPort(iface, reply, to.address, to.mac, DHCP_CLIENT_PORT);
       },
       relayInformationOption: () => this.dhcpServer.isRelayInformationOptionEnabled(),
+      trustsRelayInformation: (iface) => this.trustsRelayInformation(iface),
       countForward: () => this.dhcpServer.countRelayForward(),
       countReply: () => this.dhcpServer.countRelayReply(),
       countDrop: () => this.dhcpServer.countRelayDrop(),

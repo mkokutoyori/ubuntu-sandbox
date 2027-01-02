@@ -21,6 +21,7 @@ import {
   RIPEngine, type RIPConfig, type RIPRedistSource, type RIPRouteEntry_RIB,
 } from '../../rip/RIPEngine';
 import type { RouteEntry } from '../Router';
+import type { IosRoutePoliciesOnInterfaces } from './policy/iosInterfacePolicies';
 
 export type { RIPConfig } from '../../rip/RIPEngine';
 export type RIPRedistSourceArg = RIPRedistSource;
@@ -40,6 +41,7 @@ export interface RIPRouterContext {
   sendFrame(iface: string, frame: EthernetFrame): void;
   getRipVersion?(): 1 | 2;
   defaultPreference?(): number;
+  ripRoutePolicies?(): IosRoutePoliciesOnInterfaces | null;
   getInterfaceRipAuth?(iface: string): { mode: 'md5' | 'text'; keyId: number; key: string } | null;
   getInterfaceRipAcceptAuth?(iface: string, keyId: number): { mode: 'md5' | 'text'; keyId: number; key: string } | null;
   /** Optional reactive overrides (multi-topology tests). */
@@ -77,6 +79,8 @@ export class RouterRIPEngine {
       getInterfaceAcceptAuth: ctx.getInterfaceRipAcceptAuth
         ? (iface, keyId) => ctx.getInterfaceRipAcceptAuth!(iface, keyId)
         : undefined,
+      permitsRoute: (direction, iface, network, mask, source) => ctx.ripRoutePolicies?.()?.permits(direction, iface, network.toString(), mask.toCIDR(), source) !== false,
+      metricOffset: (direction, iface, network, mask) => ctx.ripRoutePolicies?.()?.offset(direction, iface, network.toString(), mask.toCIDR()) ?? 0,
       evaluateRoutePolicy: ctx.evaluateRoutePolicy
         ? (name, network, mask) => ctx.evaluateRoutePolicy!(name, network, mask)
         : undefined,

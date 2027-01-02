@@ -240,6 +240,7 @@ export function routingProcessConfigLines(
       lines.push(` neighbor ${name} peer-group`);
       if (group.remoteAs !== undefined) lines.push(` neighbor ${name} remote-as ${group.remoteAs}`);
       if (group.description) lines.push(` neighbor ${name} description ${group.description}`);
+      for (const attr of group.attrs) lines.push(` ${attr}`);
     }
     for (const [ip, neighbor] of [...bgp.neighbors.entries()].sort()) {
       if (neighbor.remoteAs !== undefined) {
@@ -258,6 +259,8 @@ export function routingProcessConfigLines(
     }
     for (const network of bgp.networks) lines.push(` network ${network}`);
     for (const source of bgp.redistribute) lines.push(` redistribute ${renderRedistribute(source)}`);
+    if (bgp.defaultMetric !== undefined) lines.push(` default-metric ${bgp.defaultMetric}`);
+    if (bgp.originatesDefault) lines.push(' default-information originate');
     for (const extra of bgp.extras) lines.push(` ${extra}`);
     if (bgp.vpnv4Neighbors.size > 0 || bgp.sendCommunityExtended.size > 0) {
       lines.push(' address-family vpnv4');

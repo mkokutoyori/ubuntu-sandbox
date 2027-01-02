@@ -124,7 +124,7 @@ Troisième temps : le serveur fait-il toujours son travail ? Nous avons un inven
 
 {{step:ch20-ports}}
 
-Silence : les mêmes portes sont ouvertes qu'avant. Et le partage de Marie ?
+Une seule ligne, et la flèche pointe vers la photo : `spoolsv` y était, et n'y est plus. C'est le programme du spouleur, celui qui tenait le 49668, l'un des six numéros étranges du chapitre 15. Un service arrêté, une porte de moins, sans toucher au pare-feu : voilà la surface d'attaque qui rétrécit. Toutes les autres portes sont à leur place. Et le partage de Marie ?
 
 {{step:ch20-partage}}
 
@@ -214,11 +214,11 @@ Après réflexion, le cabinet ne gardera pas ce logiciel : nous fabriquerons nou
 
 {{step:ch20-desinstaller}}
 
-Et l'inventaire, pour finir. Comparons la photo d'avant et celle d'après :
+Et l'inventaire, pour finir. Comparons la photo d'avant et celle d'après. Une porte a disparu : nous refaisons aussi la liste des ports, sinon elle nous réclamerait `spoolsv` à chaque contrôle :
 
 {{step:ch20-inventaire}}
 
-Douze services de moins, tous choisis, et `services.csv` rejoint `ports.txt` et `regles.txt` dans `C:\Administration`. Le jour où un service apparaîtra, vous le saurez en une commande.
+Douze services de moins, tous choisis, et `services.csv` rejoint `regles.txt` et un `ports.txt` remis à jour dans `C:\Administration`. Le jour où un service apparaîtra, vous le saurez en une commande.
 
 ### À vous de jouer
 

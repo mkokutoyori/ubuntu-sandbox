@@ -21,15 +21,36 @@ export interface AsaVpnHost {
   responderOnly(only: boolean): string;
   globalLimits(text: string, present: boolean): string;
   cryptoMap(text: string, present: boolean): string;
+  packetPolicy(setting: 'df-bit' | 'fragmentation', text: string, present: boolean): string;
   dynamicMap(text: string, present: boolean): string;
   tunnelGroupLine(name: string, text: string | undefined, present: boolean): string;
   defaultGroupPolicy(name: string | undefined): string;
   groupTrustpoint(side: 'trustpoint' | 'localTrustpoint', name: string | undefined): string;
   acceptsCertificates(on: boolean): string;
-  preSharedKey(side: 'ikev1Key' | 'localKey' | 'remoteKey', key: string | undefined): string;
+  ikev1Key(key: string | undefined): string;
+  ikev2Key(side: 'localKey' | 'remoteKey', typed: string | undefined): string;
+  sendsChain(on: boolean): string;
+  groupMap(text: string, present: boolean): string;
   keepalive(text: string | undefined): string;
   groupPolicyLine(name: string, text: string | undefined, present: boolean): string;
-  vpnFilter(text: string | undefined): string;
+  namedAttribute(which: 'filter' | 'domain' | 'splitList' | 'groupLock' | 'accessHours', text: string | undefined): string;
+  listAttribute(which: 'dnsServers' | 'winsServers' | 'addressPools' | 'ipv6AddressPools', text: string | undefined): string;
+  splitPolicy(which: 'splitPolicy' | 'ipv6SplitPolicy', policy: string | undefined): string;
+  simultaneousLogins(text: string | undefined): string;
+  clientBanner(text: string | undefined): string;
+  userPolicy(name: string | undefined): string;
+  framedAddress(text: string | undefined): string;
+  addressPool(text: string, present: boolean): string;
+  addressAssignment(text: string | undefined, present: boolean): string;
+  userFromCertificate(text: string | undefined): string;
+  groupIpv6AddressPools(text: string, present: boolean): string;
+  ipv6AddressPool(text: string, present: boolean): string;
+  showIpv6Pool(name: string): string;
+  groupAddressPools(text: string, present: boolean): string;
+  authenticationServers(text: string, present: boolean): string;
+  userAuthentication(text: string, present: boolean): string;
+  acceptsEap(queryIdentity: boolean, on: boolean): string;
+  showPool(name: string): string;
   vpnMinutes(which: 'idleMinutes' | 'sessionMinutes', text: string | undefined): string;
   tunnelProtocols(text: string | undefined): string;
   permitTunnelled(permits: boolean): string;
@@ -51,6 +72,18 @@ const rest = (name: string, description: string, alternatives: readonly EnumValu
 });
 
 const word = (name: string, description: string): ArgumentSpec => ({ name, type: 'WORD', description });
+
+const VALUE_OR_NONE = keywords([['none', 'No value, and none inherited'], ['value', 'Value of the attribute']]);
+const NAMED_ATTRIBUTES = [['vpn-access-hours', 'accessHours', 'Enter name of a configured time-range policy'], ['vpn-filter', 'filter', 'Enter name of a configured ACL to apply to users'], ['group-lock', 'groupLock', 'Enter name of an existing tunnel-group that the user is required to connect with']] as const;
+const POLICY_NAMES = [['default-domain', 'domain', 'Configure the default domain name given to users of this group'], ['split-tunnel-network-list', 'splitList', 'Configure the name of the access list for split tunnels']] as const;
+const LIST_ATTRIBUTES = [['ipv6-address-pools', 'ipv6AddressPools', 'Configure list of up to 6 IPv6 address pools'], ['address-pools', 'addressPools', 'Configure list of up to 6 address pools'], ['dns-server', 'dnsServers', 'Configure the primary and secondary DNS servers'], ['wins-server', 'winsServers', 'Configure the primary and secondary WINS servers']] as const;
+
+const PACKET_POLICIES = [
+  ['df-bit', 'DF bit policy of an interface', [['clear-df', 'Clear the DF bit of the outer header'], ['copy-df', 'Copy the DF bit of the original packet'], ['set-df', 'Set the DF bit of the outer header']]],
+  ['fragmentation', 'Fragmentation policy of an interface', [['after-encryption', 'Fragment after encryption'], ['before-encryption', 'Fragment before encryption']]],
+] as const;
+
+const KEY = rest('key', 'Enter an alphanumeric string between 1-128 characters', keywords([['hex', 'Hexadecimal pre-shared key']]));
 
 const AES = [['aes', 'aes encryption'], ['aes-192', 'aes-192 encryption'], ['aes-256', 'aes-256 encryption']] as const;
 const GCM = [['aes-gcm', 'aes-gcm encryption'], ['aes-gcm-192', 'aes-gcm-192 encryption'], ['aes-gcm-256', 'aes-gcm-256 encryption']] as const;
@@ -82,7 +115,7 @@ const TUNNEL_SET = keywords([
 ]);
 
 const GROUP_SECTIONS = keywords([
-  ['general-attributes', 'Enter the general-attributes sub command mode'], ['ipsec-attributes', 'Enter the ipsec-attributes sub command mode'], ['type', 'Enter the type of this group-policy'],
+  ['general-attributes', 'Enter the general-attributes sub command mode'], ['ipsec-attributes', 'Enter the ipsec-attributes sub command mode'], ['type', 'Enter the type of this group-policy'], ['webvpn-attributes', 'Enter the webvpn-attributes sub command mode'],
 ]);
 
 const IPSEC_SCOPES = keywords([
@@ -95,12 +128,15 @@ const SA_CLEARED = keywords([
 ]);
 
 const SESSIONS = keywords([
-  ['detail', 'Show detailed output'], ['filter', 'Filter the output'], ['index', 'Show the session with this index'], ['l2l', 'Show LAN-to-LAN sessions'], ['summary', 'Show VPN session summary'],
+  ['anyconnect', 'Show AnyConnect VPN client sessions'], ['webvpn', 'Show clientless SSL VPN sessions'],
+  ['detail', 'Show detailed output'], ['filter', 'Filter the output'], ['index', 'Show the session with this index'], ['l2l', 'Show LAN-to-LAN sessions'],
+  ['ra-ikev1-ipsec', 'Show IKEv1 IPsec remote access sessions'], ['ra-ikev2-ipsec', 'Show IKEv2 IPsec remote access sessions'], ['summary', 'Show VPN session summary'],
 ]);
 
 const LEAVING = keywords([
-  ['all', 'All sessions'], ['index', 'The session with this index'], ['ipaddress', 'The sessions of an IP address'], ['l2l', 'LAN-to-LAN sessions'],
-  ['protocol', 'The sessions that use a protocol'], ['tunnel-group', 'The sessions of a tunnel group'],
+  ['anyconnect', 'AnyConnect VPN client sessions'], ['webvpn', 'Clientless SSL VPN sessions'],
+  ['all', 'All sessions'], ['index', 'The session with this index'], ['ipaddress', 'The sessions of an IP address'], ['l2l', 'LAN-to-LAN sessions'], ['name', 'The sessions of a user'],
+  ['ra-ikev1-ipsec', 'IKEv1 remote access sessions'], ['ra-ikev2-ipsec', 'IKEv2 remote access sessions'], ['protocol', 'The sessions that use a protocol'], ['tunnel-group', 'The sessions of a tunnel group'],
 ]);
 
 export function asaVpnFamily(host: () => AsaVpnHost): CommandSpec[] {
@@ -116,6 +152,44 @@ export function asaVpnFamily(host: () => AsaVpnHost): CommandSpec[] {
     spec(`${mode}-${path.join('-')}`, [...path, argument], description, [mode], (args) => set(args[argument.name]), () => set(undefined), true);
 
   const versions = [1, 2] as const;
+
+  const shared = (mode: string): CommandSpec[] => [
+    ...NAMED_ATTRIBUTES.map(([word_, which, description]) => setting(mode, [word_], rest('value', description, VALUE_OR_NONE), description, (text) => host().namedAttribute(which, text))),
+    setting(mode, ['vpn-idle-timeout'], rest('minutes', '<1-35791394>  Number of minutes', keywords([['none', 'No idle timeout']])), 'Enter idle timeout period in minutes', (text) => host().vpnMinutes('idleMinutes', text)),
+    setting(mode, ['vpn-session-timeout'], rest('minutes', '<1-35791394>  Number of minutes', keywords([['none', 'No session timeout']])), 'Enter maximum user connection time in minutes', (text) => host().vpnMinutes('sessionMinutes', text)),
+    setting(mode, ['vpn-simultaneous-logins'], word('logins', '<0-2147483647>  Number of simultaneous logins'), 'Enter maximum number of simultaneous logins allowed', (text) => host().simultaneousLogins(text)),
+    setting(mode, ['vpn-tunnel-protocol'], rest('protocols', 'Permitted tunneling protocols', keywords([
+      ['ikev1', 'IKE version 1'], ['ikev2', 'IKE version 2'], ['l2tp-ipsec', 'L2TP using IPSec for security'], ['ssl-client', 'SSL VPN Client'], ['ssl-clientless', 'Clientless SSL VPN'],
+    ])), 'Enter permitted tunneling protocols', (text) => host().tunnelProtocols(text)),
+  ];
+
+  const both = (mode: string, path: readonly string[], text: string, description: string, set: (text: string, present: boolean) => string): CommandSpec => (
+    spec(`${mode}-${path.join('-')}`, [...path, rest('text', text)], description, [mode], (args) => set(args.text ?? '', true), (args) => set(args.text ?? '', false)));
+
+  const remoteAccess: CommandSpec[] = [
+    ...LIST_ATTRIBUTES.map(([word_, which, description]) => setting('config-group-policy', [word_], rest('values', description, VALUE_OR_NONE), description, (text) => host().listAttribute(which, text))),
+    ...POLICY_NAMES.map(([word_, which, description]) => setting('config-group-policy', [word_], rest('value', description, VALUE_OR_NONE), description, (text) => host().namedAttribute(which, text))),
+    ...([['split-tunnel-policy', 'splitPolicy'], ['ipv6-split-tunnel-policy', 'ipv6SplitPolicy']] as const).map(([keyword, which]) => setting('config-group-policy', [keyword], { name: 'policy', type: 'ENUM', description: 'Split tunneling policy', values: keywords([
+      ['excludespecified', 'Exclude only networks specified by the split-tunnel-network-list'], ['tunnelall', 'Tunnel everything'], ['tunnelspecified', 'Tunnel only networks specified by the split-tunnel-network-list'],
+    ]) } as ArgumentSpec, 'Select method for how split tunnels should be handled', (policy) => host().splitPolicy(which, policy))),
+    setting('config-group-policy', ['banner'], rest('banner', 'Text shown to the client', VALUE_OR_NONE), 'Configure a banner displayed to the remote clients', (text) => host().clientBanner(text)),
+    setting('config-username', ['vpn-group-policy'], word('name', 'Name of the group policy'), 'Enter name of a group-policy to inherit attributes from', (name) => host().userPolicy(name)),
+    setting('config-username', ['vpn-framed-ip-address'], rest('address', 'IP address and mask'), 'Enter the IP address and the net mask to be assigned to the client', (text) => host().framedAddress(text)),
+    both('config', ['ipv6', 'local', 'pool'], 'Name, first address with its prefix length, number of addresses', 'Define a local pool of IPv6 addresses', (text, present) => host().ipv6AddressPool(text, present)),
+    both('config', ['ip', 'local', 'pool'], 'Name, first-last addresses, mask', 'Define a local pool of IP addresses', (text, present) => host().addressPool(text, present)),
+    spec('config-vpn-addr-assign', ['vpn-addr-assign', rest('source', 'Source of the addresses', keywords([
+      ['aaa', 'Allow AAA servers to specify an IP address'], ['local', 'Allow local pools to specify an IP address'],
+    ]))], 'Global settings for VPN IP address assignment policy', ['config'], (args) => host().addressAssignment(args.source, true), (args) => host().addressAssignment(args.source, false), true),
+    both('config-tunnel-general', ['ipv6-address-pool'], '(interface) and names of the pools', 'Enter a list of IPv6 address pools to assign addresses from', (text, present) => host().groupIpv6AddressPools(text, present)),
+    both('config-tunnel-general', ['address-pool'], '(interface) and names of the pools', 'Enter a list of address pools to assign addresses from', (text, present) => host().groupAddressPools(text, present)),
+    both('config-tunnel-general', ['authentication-server-group'], '(interface), server group and LOCAL', 'Enter name of the authentication server group', (text, present) => host().authenticationServers(text, present)),
+    setting('config-tunnel-general', ['username-from-certificate'], rest('fields', 'Primary and secondary attributes, or use-entire-name'), 'The DN of the peer certificate used as username for authorization', (text) => host().userFromCertificate(text)),
+    both('config-tunnel-ipsec', ['ikev1', 'user-authentication'], '(interface) none or xauth', 'Set the IKEv1 user authentication method', (text, present) => host().userAuthentication(text, present)),
+    spec('config-tunnel-ipsec-eap', ['ikev2', 'remote-authentication', 'eap'], 'Authenticate the remote user with EAP', ['config-tunnel-ipsec'], () => host().acceptsEap(false, true), () => host().acceptsEap(false, false)),
+    spec('config-tunnel-ipsec-eap-identity', ['ikev2', 'remote-authentication', 'eap', 'query-identity'], 'Request the EAP identity from the peer', ['config-tunnel-ipsec'], () => host().acceptsEap(true, true), () => host().acceptsEap(true, false)),
+    spec('show-ipv6-local-pool', ['show', 'ipv6', 'local', 'pool', word('name', 'Name of the address pool')], 'Show the addresses of an IPv6 pool', ASA_ENABLED_MODES, (args) => host().showIpv6Pool(args.name ?? '')),
+    spec('show-ip-local-pool', ['show', 'ip', 'local', 'pool', word('name', 'Name of the address pool')], 'Show the addresses of a pool', ASA_ENABLED_MODES, (args) => host().showPool(args.name ?? '')),
+  ];
 
   return [
     ...versions.flatMap((version) => [
@@ -146,6 +220,8 @@ export function asaVpnFamily(host: () => AsaVpnHost): CommandSpec[] {
       () => host().responderOnly(true), () => host().responderOnly(false)),
     spec('ipsec-lifetime', ['crypto', 'ipsec', 'security-association', rest('lifetime', 'Security association lifetime', keywords([['lifetime', 'Security association lifetime']]))],
       'Set security association parameters', ['config'], (args) => host().globalLimits(args.lifetime ?? '', true), (args) => host().globalLimits(args.lifetime ?? '', false)),
+    ...PACKET_POLICIES.map(([setting, description, values]) => spec(`ipsec-${setting}`, ['crypto', 'ipsec', setting, rest('policy', description, keywords(values))], description, ['config'],
+      (args) => host().packetPolicy(setting, args.policy ?? '', true), (args) => host().packetPolicy(setting, args.policy ?? '', false))),
     spec('crypto-dynamic-map', ['crypto', 'dynamic-map', rest('map', 'Dynamic crypto map name, sequence and settings')], 'Configure a dynamic crypto map', ['config'],
       (args) => host().dynamicMap(args.map ?? '', true), (args) => host().dynamicMap(args.map ?? '', false)),
     spec('crypto-map', ['crypto', 'map', rest('map', 'Crypto map name, sequence and settings')], 'Configure a crypto map', ['config'],
@@ -156,11 +232,11 @@ export function asaVpnFamily(host: () => AsaVpnHost): CommandSpec[] {
       (args) => host().tunnelGroupLine(args.name ?? '', args.section, true), (args) => host().tunnelGroupLine(args.name ?? '', args.section, false)),
     setting('config-tunnel-general', ['default-group-policy'], word('name', 'Name of the group policy'), 'Enter name of the default group policy', (name) => host().defaultGroupPolicy(name)),
     setting('config-tunnel-ipsec', ['ikev1', 'pre-shared-key'], word('key', 'Enter an alphanumeric string between 1-128 characters'), 'Associate a pre-shared key with the connection policy',
-      (key) => host().preSharedKey('ikev1Key', key)),
-    setting('config-tunnel-ipsec', ['ikev2', 'local-authentication', 'pre-shared-key'], word('key', 'Enter an alphanumeric string between 1-128 characters'), 'Configure the local pre-shared-key used to authenticate to the remote peer',
-      (key) => host().preSharedKey('localKey', key)),
-    setting('config-tunnel-ipsec', ['ikev2', 'remote-authentication', 'pre-shared-key'], word('key', 'Enter an alphanumeric string between 1-128 characters'), 'Configure the pre-shared-key used to authenticate the remote peer',
-      (key) => host().preSharedKey('remoteKey', key)),
+      (key) => host().ikev1Key(key)),
+    setting('config-tunnel-ipsec', ['ikev2', 'local-authentication', 'pre-shared-key'], KEY, 'Configure the local pre-shared-key used to authenticate to the remote peer',
+      (key) => host().ikev2Key('localKey', key)),
+    setting('config-tunnel-ipsec', ['ikev2', 'remote-authentication', 'pre-shared-key'], KEY, 'Configure the pre-shared-key used to authenticate the remote peer',
+      (key) => host().ikev2Key('remoteKey', key)),
     setting('config-tunnel-ipsec', ['ikev1', 'trust-point'], word('trustpoint', 'Trustpoint that identifies the certificate to be sent to the IKE peer'), 'Select the trustpoint of the IKEv1 certificate',
       (name) => host().groupTrustpoint('trustpoint', name)),
     setting('config-tunnel-ipsec', ['ikev2', 'local-authentication', 'certificate'], word('trustpoint', 'Trustpoint that identifies the certificate to send to the remote peer'), 'Select the trustpoint of the IKEv2 certificate',
@@ -171,16 +247,17 @@ export function asaVpnFamily(host: () => AsaVpnHost): CommandSpec[] {
       ['disable', 'Disable IKE keepalives'], ['retry', 'Interval between retries'], ['threshold', 'Idle time before keepalives start'],
     ])), 'Configure ISAKMP keepalives', (text) => host().keepalive(text)),
 
+    spec('config-tunnel-ipsec-chain', ['chain'], 'Send the certificate chain', ['config-tunnel-ipsec'], () => host().sendsChain(true), () => host().sendsChain(false)),
+    spec('tunnel-group-map', ['tunnel-group-map', rest('mapping', 'Certificate map, rule and tunnel group', keywords([
+      ['default-group', 'Tunnel group used when no other method gives one'], ['enable', 'Method that derives the tunnel group from a certificate'],
+    ]))], 'Map certificate-based sessions to tunnel groups', ['config'], (args) => host().groupMap(args.mapping ?? '', true), (args) => host().groupMap(args.mapping ?? '', false)),
+
     spec('group-policy', ['group-policy', word('name', 'Name of the group policy'), rest('form', 'Group policy form', keywords([
       ['attributes', 'Enter the attributes sub command mode'], ['internal', 'Enter this keyword to specify an internal group policy'],
     ]), true)], 'Configure or remove a group policy', ['config'],
       (args) => host().groupPolicyLine(args.name ?? '', args.form, true), (args) => host().groupPolicyLine(args.name ?? '', args.form, false)),
-    setting('config-group-policy', ['vpn-filter'], rest('filter', 'Name of the ACL', keywords([['none', 'No filter'], ['value', 'Name of an existing ACL']])), 'Enter name of a configured ACL to apply to users', (text) => host().vpnFilter(text)),
-    setting('config-group-policy', ['vpn-idle-timeout'], rest('minutes', '<1-35791394>  Number of minutes', keywords([['none', 'No idle timeout']])), 'Enter idle timeout period in minutes', (text) => host().vpnMinutes('idleMinutes', text)),
-    setting('config-group-policy', ['vpn-session-timeout'], rest('minutes', '<1-35791394>  Number of minutes', keywords([['none', 'No session timeout']])), 'Enter maximum user connection time in minutes', (text) => host().vpnMinutes('sessionMinutes', text)),
-    setting('config-group-policy', ['vpn-tunnel-protocol'], rest('protocols', 'Permitted tunneling protocols', keywords([
-      ['ikev1', 'IKE version 1'], ['ikev2', 'IKE version 2'], ['l2tp-ipsec', 'L2TP using IPSec for security'], ['ssl-client', 'SSL VPN Client'],
-    ])), 'Enter permitted tunneling protocols', (text) => host().tunnelProtocols(text)),
+    ...['config-group-policy', 'config-username'].flatMap(shared),
+    ...remoteAccess,
 
     spec('sysopt-permit-vpn', ['sysopt', 'connection', 'permit-vpn'], 'Implicitly permit any packet that came from an IPSec tunnel', ['config'],
       () => host().permitTunnelled(true), () => host().permitTunnelled(false)),

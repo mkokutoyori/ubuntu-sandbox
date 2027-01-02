@@ -119,8 +119,10 @@ export class AsaAccessLists {
   get(name: string): AsaAccessList | undefined { return this.lists.get(name); }
 
   isUsable(name: string): boolean {
-    return this.lists.get(name)?.entries.some(({ entry }) => entry.kind !== 'remark') ?? false;
+    return this.lists.get(name)?.entries.some(({ entry }) => entry.kind !== 'remark' && entry.kind !== 'webtype') ?? false;
   }
+
+  filtersWeb(name: string): boolean { return this.lists.get(name)?.entries.some(({ entry }) => entry.kind === 'webtype') ?? false; }
 
   add(name: string, entry: AsaAclEntry, line?: number): boolean {
     const list = this.lists.get(name) ?? { name, entries: [], retainedHits: new Map<string, number>() };
@@ -204,7 +206,7 @@ export class AsaAccessLists {
   elementCount(name?: string): number {
     return [...this.lists.values()].filter((list) => name === undefined || list.name === name)
       .flatMap((list) => list.entries)
-      .reduce((sum, { entry }) => sum + (entry.kind === 'extended' ? this.elementsOf(entry).length : entry.kind === 'standard' ? 1 : 0), 0);
+      .reduce((sum, { entry }) => sum + (entry.kind === 'extended' ? this.elementsOf(entry).length : entry.kind === 'remark' ? 0 : 1), 0);
   }
 
   showBrief(name: string, reader: HitReader): string {
@@ -246,6 +248,7 @@ export class AsaAccessLists {
       const prefix = `access-list ${list.name} line ${index + 1} `;
       const { entry } = stored;
       if (entry.kind === 'remark') { body.push(`${prefix}${renderEntry(entry)}`); return; }
+      if (entry.kind === 'webtype') { body.push(`${prefix}${renderEntry(entry)} (hitcnt=${list.retainedHits.get(String(stored.id)) ?? 0})${entry.inactive ? ' (inactive)' : ''} ${aclHash(`${list.name} ${digestedEntry(entry)}`)}`); return; }
       if (entry.kind === 'standard') {
         body.push(`${prefix}${renderEntry(entry)} (hitcnt=0) ${aclHash(`${list.name} ${digestedEntry(entry)}`)}`);
         return;
@@ -280,7 +283,7 @@ export class AsaAccessLists {
 }
 
 function withoutActivity(entry: AsaAclEntry): AsaAclEntry {
-  return entry.kind === 'extended' ? { ...entry, inactive: false, log: undefined, timeRange: undefined } : entry;
+  return entry.kind === 'extended' || entry.kind === 'webtype' ? { ...entry, inactive: false, log: undefined, timeRange: undefined } : entry;
 }
 
 export function harvestHits(list: AsaAccessList, key: string, rule: SecurityRule): void {

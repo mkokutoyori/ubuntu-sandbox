@@ -184,7 +184,7 @@ export interface ExtendedPingParams {
   validateReply: boolean;
   dataPattern: string;
   routeOptions: string;
-  sweep: { min: number; max: number; interval: number } | null;
+  sweep: PingSweep | null;
 }
 
 export function defaultExtendedPingParams(): ExtendedPingParams {
@@ -215,6 +215,19 @@ export const EXTENDED_PING_PROMPTS = {
   sweepInterval: 'Sweep interval [1]:',
 } as const;
 
+export interface PingSweep { readonly min: number; readonly max: number; readonly interval: number }
+
+export const DEFAULT_PING_SWEEP: PingSweep = { min: 36, max: 18024, interval: 1 };
+
+export function pingSizeLabel(sizeBytes: number, sweep: PingSweep | null): string {
+  return sweep === null ? String(sizeBytes) : `[${sweep.min}..${sweep.max}]`;
+}
+
+export function verbosePingLine({ success, seq, rttMs }: CiscoPingRow, sweptSize?: number): string {
+  const size = sweptSize === undefined ? '' : ` (size ${sweptSize})`;
+  return success ? `Reply to request ${seq} (${rttMs.toFixed(0)} ms)${size}` : `Request ${seq} timed out${size}`;
+}
+
 /** IOS treats an empty answer as the bracketed default. */
 export function answerOr(value: string, fallback: string): string {
   const t = value.trim();
@@ -232,7 +245,7 @@ export function isYes(value: string, fallback = false): boolean {
  * sweep is how an operator finds the real path MTU by hand, so the sizes
  * have to be genuinely sent, not summarised.
  */
-export function sweepSizes(sweep: { min: number; max: number; interval: number }): number[] {
+export function sweepSizes(sweep: PingSweep): number[] {
   const step = Math.max(1, Math.floor(sweep.interval));
   const sizes: number[] = [];
   for (let s = sweep.min; s <= sweep.max; s += step) sizes.push(s);

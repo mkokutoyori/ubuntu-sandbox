@@ -96,10 +96,10 @@ describe('ASA BGP settings decide', () => {
     expect(await table()).not.toMatch(/^B\*/m);
     expect(await play(router, 'show ip bgp')).toMatch(/172\.20\.0\.0\/16 +10\.0\.0\.1 +50 .*65001 \?/);
     await play(fw, ...family('default-information originate'));
-    await lab.pass(5);
+    await lab.pass(35);
     expect(await table()).toMatch(/^B\*/m);
     await play(fw, ...family('no redistribute static'));
-    await lab.pass(5);
+    await lab.pass(35);
     expect(await table()).not.toMatch(/172\.20|^B\*/m);
   });
 

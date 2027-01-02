@@ -5,6 +5,7 @@
  * Used by CiscoIOSShell for "show" commands in user and privileged modes.
  */
 
+import type { BfdAgent } from '@/network/bfd/BfdAgent';
 import { inSameSubnet } from '../../../core/ip';
 import { ripDatabaseText } from './CiscoRipDatabaseView';
 import { ospfv3InterfaceConfigLines, ospfv3ProcessConfigLines } from './CiscoOspfv3Views';
@@ -14,7 +15,8 @@ import type { EnableSecretAlgorithm } from '../../../equipment/Equipment';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { C2900_SOFTWARE, CISCO_COPYRIGHT, ciscoSoftwareDescriptor } from './CiscoPlatform';
-import { OSPF_DEFAULT_REFERENCE_BANDWIDTH } from '../../../ospf/types';
+import { OSPF_DEFAULT_REFERENCE_BANDWIDTH, type OSPFArea } from '../../../ospf/types';
+import { nssaOptionsOf, nssaWords } from './ciscoOspfText';
 import type { MaximumMetric } from '../../../ospf/LinkStateEngine';
 import type { ExternalSummary } from '../../../ospf/ExternalSummary';
 import { ARP_TIMEOUT_DEFAULT_SEC } from '../../../arp/ArpCache';
@@ -1079,7 +1081,7 @@ function lignesDAire(
       lignes.push(`area ${id} authentication message-digest`);
     }
     if (aire.defaultCost !== undefined) lignes.push(`area ${id} default-cost ${aire.defaultCost}`);
-    if (aire.type === 'nssa') lignes.push(`area ${id} nssa`);
+    if (aire.type === 'nssa') lignes.push([`area ${id} nssa`, ...nssaWords(nssaOptionsOf(aire as OSPFArea))].join(' '));
     else if (aire.type === 'stub') lignes.push(`area ${id} stub`);
     else if (aire.type === 'totally-stubby') lignes.push(`area ${id} stub no-summary`);
     for (const plage of aire.ranges ?? []) {
@@ -1090,6 +1092,7 @@ function lignesDAire(
   const extra = (router as unknown as {
     _getOSPFExtraConfig?: () => {
       virtualLinks: Map<string, string>;
+      areaPrefixFilters?: Map<string, { in?: string; out?: string }>;
       shamLinks?: Map<string, { areaId: string; source: string; destination: string }>;
       nbmaNeighbors?: Array<{ ip: string; priority?: number; pollInterval?: number }>;
       capabilities?: { transit?: boolean; opaque?: boolean };
@@ -1121,6 +1124,9 @@ function lignesDAire(
       discardRouteExternal?: boolean;
     };
   })._getOSPFExtraConfig?.();
+  for (const [id, filters] of extra?.areaPrefixFilters ?? []) {
+    for (const direction of ['in', 'out'] as const) if (filters[direction] !== undefined) lignes.push(`area ${id} filter-list prefix ${filters[direction]} ${direction}`);
+  }
   for (const [id, voisin] of extra?.virtualLinks ?? []) {
     lignes.push(`area ${id} virtual-link ${voisin}`);
   }
@@ -1283,7 +1289,8 @@ function ospfInterfaceRunningConfigLines(pending: Record<string, unknown>, servi
   if (pending.cost !== undefined) lines.push(` ip ospf cost ${pending.cost}`);
   if (ecart('priority')) lines.push(` ip ospf priority ${pending.priority}`);
   if (ecart('helloInterval')) lines.push(` ip ospf hello-interval ${pending.helloInterval}`);
-  if (ecart('deadInterval')) lines.push(` ip ospf dead-interval ${pending.deadInterval}`);
+  if (pending.helloMultiplier) lines.push(` ip ospf dead-interval minimal hello-multiplier ${pending.helloMultiplier}`);
+  else if (ecart('deadInterval')) lines.push(` ip ospf dead-interval ${pending.deadInterval}`);
   if (ecart('networkType')) lines.push(` ip ospf network ${pending.networkType}`);
   if (ecart('retransmitInterval')) lines.push(` ip ospf retransmit-interval ${pending.retransmitInterval}`);
   if (ecart('transmitDelay')) lines.push(` ip ospf transmit-delay ${pending.transmitDelay}`);
@@ -1420,9 +1427,11 @@ function interfaceConfigLines(
   for (const r of (router.getCarPolicer(name)?.list() ?? [])) lines.push(` ${r.raw}`);
   const ospfExtra = (router as unknown as { _getOSPFExtraConfig?: () => { pendingIfConfig: Map<string, Record<string, unknown>> } })._getOSPFExtraConfig?.();
   const pending = ospfExtra?.pendingIfConfig.get(name);
-  const bfdTimers = (router as unknown as { getBfdAgent?: () => { getInterfaceTimers(iface: string): { txMs: number; rxMs: number; multiplier: number } | undefined } | undefined }).getBfdAgent?.()?.getInterfaceTimers(name);
+  const bfdAgent = (router as unknown as { getBfdAgent?: () => BfdAgent | undefined }).getBfdAgent?.();
+  const bfdTimers = bfdAgent?.getInterfaceTimers(name);
   const bfdIntervalLine = bfdTimers === undefined ? null : ` bfd interval ${bfdTimers.txMs} min_rx ${bfdTimers.rxMs} multiplier ${bfdTimers.multiplier}`;
-  if (pending === undefined && bfdIntervalLine !== null) lines.push(bfdIntervalLine);
+  const bfdLines = [...(bfdIntervalLine === null ? [] : [bfdIntervalLine]), ...(pending?.bfdTemplate ? [` bfd template ${pending.bfdTemplate}`] : []), ...(bfdAgent?.echoIsRefused(name) ? [' no bfd echo'] : [])];
+  if (pending === undefined) lines.push(...bfdLines);
   if (pending) {
     lines.push(...ospfInterfaceRunningConfigLines(pending, router.getServiceFlags().get('password-encryption') === true));
     if (pending.tunnelKeepalivePeriod) {
@@ -1444,9 +1453,7 @@ function interfaceConfigLines(
       if (pmtud.minMtu !== undefined) s += ` min-mtu ${pmtud.minMtu}`;
       lines.push(s);
     }
-    if (bfdIntervalLine !== null) lines.push(bfdIntervalLine);
-    if (pending.bfdTemplate) lines.push(` bfd template ${pending.bfdTemplate}`);
-    if (pending.bfdEchoDisabled) lines.push(' no bfd echo');
+    lines.push(...bfdLines);
     const fr = pending.frameRelay as Record<string, unknown> | undefined;
     if (fr) {
       if (fr.dlci !== undefined) lines.push(` frame-relay interface-dlci ${fr.dlci}`);

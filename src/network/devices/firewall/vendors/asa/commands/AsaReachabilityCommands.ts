@@ -6,7 +6,7 @@ import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INVALID_INPUT } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';
-import { clockSetting } from '../time/AsaDeviceClock';
+import { nextClock } from '../time/AsaDeviceClock';
 
 const DEFAULTS = Object.freeze({ frequency: 60, timeout: 5000, threshold: 5000, 'num-packets': 1, 'request-data-size': 28, tos: 0 });
 export type AsaSlaSetting = keyof typeof DEFAULTS;
@@ -139,13 +139,9 @@ export class AsaReachabilityCommands implements AsaReachabilityHost {
     if (seconds === undefined) words.refuse();
     const now = this.fw.localNow();
     const named = words.peek() !== undefined && !['life', 'ageout', 'recurring'].includes(words.peek()!) ? [words.take(), words.take()] : undefined;
-    const full = clock.split(':').length === 2 ? `${clock}:00` : clock;
-    const year = new Date(now).getUTCFullYear();
-    const midnight = Math.floor(now / 86_400_000) * 86_400_000;
-    const at = named === undefined ? midnight + seconds! * 1000 : clockSetting(full, [...named, String(year)]);
-    if (at === undefined) words.refuse();
-    const later = at! >= now ? at! : named === undefined ? at! + 86_400_000 : clockSetting(full, [...named, String(year + 1)])!;
-    schedule.startAfterSeconds = Math.floor((later - now) / 1000);
+    const later = nextClock(clock, named, now);
+    if (later === undefined) words.refuse();
+    schedule.startAfterSeconds = Math.floor((later! - now) / 1000);
   }
 
   track(id: string, operation: string, present: boolean): string {

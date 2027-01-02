@@ -1,6 +1,10 @@
 import { IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP, type ICMPPacket, type IPv4Packet, type UDPPacket } from '../../../core/types';
+import type { TcpSegment } from '../../../tcp/types';
 import { dnsMessageFault, dnsMessageId, type DnsInspectionSettings } from '../inspection/DnsInspection';
 import type { FirewallSession, SessionTable } from './SessionTable';
+import { InspectedStream, type SegmentRuling, type StreamInspection } from './StreamInspection';
+import type { DeadDetection } from './DeadConnectionDetection';
+import { acknowledgedBySender } from './FlowProgress';
 import type { FlowDirection } from './TcpStateMachine';
 
 export interface TreatedFlow {
@@ -16,7 +20,14 @@ export interface TreatedFlow {
   readonly tos: number;
 }
 
+export function flowOfSession({ c2s, ingressInterface, egressInterface }: FirewallSession): TreatedFlow {
+  const { protocol, sourceIP, destIP, sourcePort, destPort } = c2s;
+  return { ingressInterface, egressInterface, protocol, tos: 0, sourceIP, destIP, sourcePort, destPort };
+}
+
 export interface FlowCounters { packets: number; drops: number }
+
+export interface InspectionCounters extends FlowCounters { resetDrops: number }
 
 export interface ConnectionLimits {
   readonly owner: object;
@@ -29,7 +40,8 @@ export interface ConnectionLimits {
 }
 
 export interface FlowTreatment {
-  readonly inspections: ReadonlyMap<string, FlowCounters>;
+  readonly inspections: ReadonlyMap<string, InspectionCounters>;
+  readonly streams?: readonly StreamInspection[];
   readonly dns?: DnsInspectionSettings;
   readonly idleSec: number;
   readonly handshakeSec: number;
@@ -37,7 +49,11 @@ export interface FlowTreatment {
   readonly lingerSec: number;
   readonly resetsIdle: boolean;
   readonly ignoresTcpState: boolean;
+  readonly decrementsTtl: boolean;
+  readonly deadDetection?: DeadDetection;
+  readonly initialSequence?: (packet: IPv4Packet, segment: TcpSegment) => number;
   readonly limits?: ConnectionLimits;
+  readonly admits?: (direction: FlowDirection, bytes: number) => boolean;
 }
 
 export type FlowTreatmentReader = (flow: TreatedFlow) => FlowTreatment;
@@ -125,6 +141,14 @@ export function faultFoundByInspection(session: FirewallSession, direction: Flow
     if (fault !== undefined) counters.drops++;
   }
   return fault;
+}
+
+export function examineStream(session: FirewallSession, direction: FlowDirection, packet: IPv4Packet): SegmentRuling | undefined {
+  const streams = session.treatment?.streams ?? [];
+  const segment = packet.payload as TcpSegment | null | undefined;
+  if (streams.length === 0 || packet.protocol !== IP_PROTO_TCP || segment?.type !== 'tcp') return undefined;
+  session.inspectedStream ??= new InspectedStream(streams, session);
+  return session.inspectedStream.examine(direction, segment, acknowledgedBySender(segment, direction, session.streamShift));
 }
 
 export function settleExchange(sessions: SessionTable, session: FirewallSession, direction: FlowDirection, packet: IPv4Packet): void {

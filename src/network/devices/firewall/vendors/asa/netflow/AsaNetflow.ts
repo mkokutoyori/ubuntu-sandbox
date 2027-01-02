@@ -2,6 +2,7 @@ import { IP_PROTO_ICMP, IPAddress, type IPv4Packet } from '@/network/core/types'
 import { netflowV9Bytes } from '@/network/netflow/NetFlowWire';
 import { NETFLOW_V9_VERSION, type NetFlowV9Packet } from '@/network/netflow/types';
 import { transportPorts } from '../../../policy/probeFields';
+import { flowOfSession } from '../../../session/FlowTreatment';
 import type { FirewallSession, SessionCloseReason } from '../../../session/SessionTable';
 import type { AsaFirewall } from '../AsaFirewall';
 import { aclHash } from '../acl/AsaAccessLists';
@@ -135,8 +136,7 @@ export class AsaNetflow {
   private export(session: FirewallSession, event: AsaFlowEvent, template: NselTemplate, more: Partial<NselRecord>): void {
     const { c2s, s2c } = session;
     const isIcmp = c2s.protocol === IP_PROTO_ICMP;
-    const flow = { ingressInterface: session.ingressInterface, egressInterface: session.egressInterface, protocol: c2s.protocol, tos: 0, sourceIP: c2s.sourceIP, destIP: c2s.destIP, sourcePort: c2s.sourcePort, destPort: c2s.destPort };
-    this.send(this.fw.flowExportsFor(flow, event), template, {
+    this.send(this.fw.flowExportsFor(flowOfSession(session), event), template, {
       ...EMPTY, connection: session.id, sourceAddress: c2s.sourceIP, destinationAddress: c2s.destIP, protocol: c2s.protocol,
       sourcePort: isIcmp ? 0 : c2s.sourcePort, destinationPort: isIcmp ? 0 : c2s.destPort, icmpType: isIcmp ? c2s.destPort & 0xff : 0,
       ingressInterface: this.indexOf(session.ingressInterface), egressInterface: this.indexOf(session.egressInterface),

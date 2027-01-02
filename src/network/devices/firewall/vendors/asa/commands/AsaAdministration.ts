@@ -1,59 +1,111 @@
-import { ciscoAsaPbkdf2, isCiscoAsaPbkdf2, verifyCiscoAsaPbkdf2 } from '@/crypto/passwords';
+import type { CommandInteractionPlan } from '@/shell/interaction/CommandInteraction';
 import type { AsaAdministrationHost } from '@/cli/vendors/asa/asaAdministrationFamily';
-import { isValidIPv4 } from '@/network/core/ip';
+import { isValidIPv4, isValidSubnetMask } from '@/network/core/ip';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import type { AsaFirewall } from '../AsaFirewall';
-import { ASA_ACCOUNT_SERVICE_TYPES, ASA_CONSOLES, type AsaAaaMethod, type AsaCommandForm, type AsaCommandPrivilege, type AsaConsole } from '../AsaRunningState';
-import { ASA_INVALID_INPUT, ASA_LOCAL_DATABASE_EMPTIED, ASA_LOCAL_DATABASE_EMPTY } from '../AsaMessages';
+import { ASA_ACCOUNT_SERVICE_TYPES, ASA_CONSOLES, type AsaAaaMethod, type AsaAccount, type AsaCommandForm, type AsaCommandPrivilege, type AsaConsole } from '../AsaRunningState';
+import { ASA_INVALID_INPUT, ASA_INVALID_PASSWORD, ASA_LOCAL_DATABASE_EMPTIED, ASA_LOCAL_DATABASE_EMPTY, ASA_OWN_PASSWORD, ASA_PASSWORD_AGAINST_POLICY, ASA_USERNAME_FAILED } from '../AsaMessages';
 import type { AaaProtocol } from '../aaa/AaaGroups';
 import { WordCursor } from '../acl/WordCursor';
+import { methodWords } from '../vpn/AsaVpnConfiguration';
+import { userAttributeLines } from '../vpn/AsaGroupPolicies';
 import type { AsaSession } from './AsaSession';
+import { acceptableAsaPassword, hashedAsaPassword, matchesAsaPassword } from '../accounts/AsaSecrets';
+import type { PasswordMinimum } from '../accounts/AsaPasswordPolicy';
 
-export const ASA_PASSWORD_MIN = 3;
-const PASSWORD_MAX = 127;
 const LOCKOUT_SEC = 600;
 const UNTYPEABLE_SECRET = '\u0000';
 const PRIVILEGE_MODES = ['exec', 'configure'];
 
+const HOST_NAME = /^[A-Za-z_-][A-Za-z0-9_-]{0,62}$/;
+
 const levelIn = (word: string, highest = 15): number | undefined => (/^\d+$/.test(word) && Number(word) <= highest ? Number(word) : undefined);
-
-const methodWords = ({ group, local }: AsaAaaMethod): string => [...(group === undefined ? [] : [group]), ...(local ? ['LOCAL'] : [])].join(' ');
-
-export function acceptableAsaPassword(password: string): boolean {
-  return password.length >= ASA_PASSWORD_MIN && password.length <= PASSWORD_MAX && !/[\s?]/.test(password);
-}
-
-export function hashedAsaPassword(password: string): string {
-  const salt = new Uint8Array(16);
-  if (typeof globalThis.crypto?.getRandomValues === 'function') globalThis.crypto.getRandomValues(salt);
-  return ciscoAsaPbkdf2(password, salt);
-}
-
-export function matchesAsaPassword(stored: string, typed: string): boolean {
-  return isCiscoAsaPbkdf2(stored) ? verifyCiscoAsaPbkdf2(typed, stored) : stored === typed;
-}
 
 export class AsaAdministration implements AsaAdministrationHost {
   private selectedAccount?: string;
 
-  constructor(private readonly fw: AsaFirewall, private readonly session: AsaSession, private readonly enterMode: (mode: string) => void) {}
+  constructor(private readonly fw: AsaFirewall, private readonly session: AsaSession, private readonly enterMode: (mode: string, user?: string) => void) {}
+
+  private get vpnAttributes() { return this.fw.siteToSite().configuration.userAttributes; }
 
   private get state() { return this.fw.runningState(); }
 
-  private secretFrom(words: WordCursor, forms: readonly string[]): string {
+  private secretFrom(words: WordCursor, forms: readonly string[]): string { return this.secretAdmitted(words, forms, () => true)!; }
+
+  private secretAdmitted(words: WordCursor, forms: readonly string[], admits: (typed: string) => boolean): string | undefined {
     const typed = words.take();
     if (forms.some((form) => words.accept(form))) return typed;
     if (!acceptableAsaPassword(typed)) words.refuse();
-    return hashedAsaPassword(typed);
+    return admits(typed) ? hashedAsaPassword(typed) : undefined;
   }
+
+  private get policy() { return this.state.passwordPolicy; }
+
+  private isProtected(name: string): boolean { return this.policy.protectsOwnAccount && this.session.username === name; }
+
+  deletesItself(): boolean { return this.isProtected(this.session.username) && this.state.accounts.has(this.session.username); }
+
+  private keep(account: AsaAccount, known: AsaAccount | undefined): void {
+    const { name, secret, nopassword, privilege } = account;
+    this.state.accounts.set(name, secret === known?.secret ? account : { ...account, history: this.policy.historyAfter(known), changedAt: this.fw.localClockMs() });
+    this.fw.applyAdminAccount({
+      name, password: secret ?? (nopassword ? '' : UNTYPEABLE_SECRET),
+      profile: privilege >= 15 ? 'super_admin' : 'prof_admin', vdoms: [], trustHosts: [],
+    });
+  }
+
+  changePassword(old: string, fresh: string): string {
+    const account = this.state.accounts.get(this.session.username);
+    if (account === undefined || account.secret === null) return ASA_INVALID_INPUT;
+    if (!matchesAsaPassword(account.secret, old)) return ASA_INVALID_PASSWORD;
+    if (!acceptableAsaPassword(fresh)) return ASA_INVALID_INPUT;
+    if (!this.policy.accepts(fresh, account, [...this.state.accounts.keys()], old)) return ASA_PASSWORD_AGAINST_POLICY;
+    this.keep({ ...account, secret: hashedAsaPassword(fresh) }, account);
+    return '';
+  }
+
+  changePasswordTyped(text: string): string {
+    const words = WordCursor.of(text);
+    words.accept('/silent');
+    words.expect('old-password');
+    const old = words.take();
+    words.expect('new-password');
+    const fresh = words.take();
+    words.finish();
+    return this.changePassword(old, fresh);
+  }
+
+  changePasswordPlan(line: string): CommandInteractionPlan | null {
+    const typed = /^\S+(?:\s+\/silent)?(?:\s+old-password\s+(\S+))?$/.exec(line);
+    return typed === null ? null : this.session.changePasswordPlan((old, fresh) => this.changePassword(old, fresh), typed[1]);
+  }
+
+  passwordHistory(hashes: string): string {
+    const account = this.state.accounts.get(this.selectedAccount ?? '');
+    if (account === undefined) return ASA_INVALID_INPUT;
+    this.state.accounts.set(account.name, { ...account, history: hashes.split(',').map((each) => each.trim()) });
+    return '';
+  }
+
+  passwordMinimum(key: PasswordMinimum, value: number | undefined): string { return this.policy.setMinimum(key, value) ? '' : ASA_INVALID_INPUT; }
+
+  passwordLifetime(days: number): string { this.policy.lifetimeDays = days; return ''; }
+
+  passwordReuse(interval: number | undefined): string { this.policy.reuseInterval = interval; return ''; }
+
+  passwordUsernameCheck(on: boolean): string { this.policy.checksUsername = on; return ''; }
+
+  passwordAuthenticate(on: boolean): string { this.policy.protectsOwnAccount = on; return ''; }
 
   username(text: string, present: boolean): string {
     const words = WordCursor.of(text);
     const name = words.take();
     if (words.peek() === 'attributes') return this.accountAttributes(name, words, present);
     if (!present) {
+      if (this.isProtected(name)) return ASA_INVALID_INPUT;
       if (!this.state.accounts.delete(name)) return ASA_INVALID_INPUT;
       this.fw.removeAdminAccount(name);
+      this.vpnAttributes.delete(name);
       return this.state.accounts.size === 0 && [...this.state.authentication.values()].some((method) => method.local) ? ASA_LOCAL_DATABASE_EMPTIED : '';
     }
     const known = this.state.accounts.get(name);
@@ -61,7 +113,10 @@ export class AsaAdministration implements AsaAdministrationHost {
     let nopassword = known?.nopassword ?? false;
     let privilege = known?.privilege ?? 2;
     if (words.accept('password')) {
-      secret = this.secretFrom(words, ['pbkdf2', 'encrypted']);
+      if (known !== undefined && this.isProtected(name)) return ASA_OWN_PASSWORD;
+      const chosen = this.secretAdmitted(words, ['pbkdf2', 'encrypted'], (typed) => this.policy.accepts(typed, known, [...this.state.accounts.keys(), name]));
+      if (chosen === undefined) return `${ASA_PASSWORD_AGAINST_POLICY}\n${ASA_USERNAME_FAILED}`;
+      secret = chosen;
       nopassword = false;
     } else if (words.accept('nopassword')) {
       secret = null;
@@ -69,11 +124,7 @@ export class AsaAdministration implements AsaAdministrationHost {
     }
     if (words.accept('privilege')) privilege = words.require((word) => levelIn(word));
     words.finish();
-    this.state.accounts.set(name, { ...known, name, secret, nopassword, privilege });
-    this.fw.applyAdminAccount({
-      name, password: secret ?? (nopassword ? '' : UNTYPEABLE_SECRET),
-      profile: privilege >= 15 ? 'super_admin' : 'prof_admin', vdoms: [], trustHosts: [],
-    });
+    this.keep({ ...known, name, secret, nopassword, privilege }, known);
     return '';
   }
 
@@ -82,9 +133,13 @@ export class AsaAdministration implements AsaAdministrationHost {
     words.finish();
     const account = this.state.accounts.get(name);
     if (account === undefined) return ASA_INVALID_INPUT;
-    if (!present) { this.state.accounts.set(name, { ...account, serviceType: undefined }); return ''; }
+    if (!present) {
+      this.state.accounts.set(name, { ...account, serviceType: undefined });
+      this.vpnAttributes.delete(name);
+      return '';
+    }
     this.selectedAccount = name;
-    this.enterMode('config-username');
+    this.enterMode('config-username', name);
     return '';
   }
 
@@ -209,13 +264,21 @@ export class AsaAdministration implements AsaAdministrationHost {
     const address = words.require((word) => (isValidIPv4(word) ? word : undefined));
     if (!present) {
       const named = words.done() ? [...this.state.names].find(([, held]) => held === address)?.[0] : words.take();
+      if (named !== undefined) this.state.nameDescriptions.delete(named);
       return named !== undefined && this.state.names.delete(named) ? '' : ASA_INVALID_INPUT;
     }
-    const name = words.take();
+    if (isValidSubnetMask(address)) return ASA_INVALID_INPUT;
+    const name = words.require((word) => (HOST_NAME.test(word) ? word : undefined));
+    const description = words.accept('description') ? words.rest() : '';
     words.finish();
+    for (const [held, at] of [...this.state.names]) if (at === address && held !== name) { this.state.names.delete(held); this.state.nameDescriptions.delete(held); }
     this.state.names.set(name, address);
+    if (description === '') this.state.nameDescriptions.delete(name);
+    else this.state.nameDescriptions.set(name, description);
     return '';
   }
+
+  showNamed(on: boolean): string { this.state.namesShown = on; return ''; }
 
   lines(): { readonly early: readonly string[]; readonly late: readonly string[] } {
     const { state } = this;
@@ -235,8 +298,12 @@ export class AsaAdministration implements AsaAdministrationHost {
 
   accountLines(): readonly string[] {
     return [
+      ...this.policy.lines(),
       ...[...this.state.accounts.values()].map((account) => `username ${account.name}${account.secret !== null ? ` password ${account.secret} pbkdf2` : account.nopassword ? ' nopassword' : ''} privilege ${account.privilege}`),
-      ...[...this.state.accounts.values()].flatMap((account) => (account.serviceType === undefined ? [] : [`username ${account.name} attributes`, ` service-type ${account.serviceType}`])),
+      ...[...this.state.accounts.values()].flatMap(({ name, serviceType, history = [] }) => {
+        const attributes = [...(history.length === 0 ? [] : [` password-history ${history.join(',')}`]), ...userAttributeLines(this.vpnAttributes.get(name) ?? {}), ...(serviceType === undefined ? [] : [` service-type ${serviceType}`])];
+        return attributes.length === 0 ? [] : [`username ${name} attributes`, ...attributes];
+      }),
       ...this.state.commandPrivileges.map((row) => `privilege ${row.form === null ? '' : `${row.form === 'configure' ? 'cmd' : row.form} `}level ${row.level}${row.mode === null ? '' : ` mode ${row.mode}`} command ${row.command}`),
     ];
   }

@@ -114,6 +114,7 @@ export interface SyslogServer {
    * le collecteur ne sait pas ou l'un finit et l'autre commence.
    */
   transport: 'udp' | 'tcp';
+  secure: boolean;
   /** `logging delimiter tcp` : un saut de ligne apres chaque message. */
   delimiter: boolean;
   facility: SyslogFacilityName;
@@ -155,8 +156,9 @@ export function defaultServer(ip: string,
                               severityThreshold: SyslogSeverityName = 'informational',
                               port: number = UDP_PORT_SYSLOG,
                               transport: 'udp' | 'tcp' = 'udp',
-                              delimiter: boolean = false): SyslogServer {
-  return { ip, port, transport, delimiter, facility, severityThreshold, count: 0, lastSentMs: 0 };
+                              delimiter: boolean = false,
+                              secure: boolean = false): SyslogServer {
+  return { ip, port, transport, delimiter, secure, facility, severityThreshold, count: 0, lastSentMs: 0 };
 }
 
 export function priValue(facility: number, severity: number): number {

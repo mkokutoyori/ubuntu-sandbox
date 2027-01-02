@@ -124,8 +124,8 @@ async function bench(): Promise<Bench> {
   new Cable('c1').connect(linux.getPort('eth0')!, windows.getPort('eth0')!);
   await linux.executeCommand('sudo ip -6 addr add fd00::1/64 dev eth0');
   await windows.executeCommand('netsh interface ipv6 add address "Ethernet0" fd00::7/64');
-  windows.udpListen(UDP_PORT, 'probe', {});
-  linux.udpListen(UDP_PORT, 'probe', {});
+  windows.udpListen(UDP_PORT, 'probe', {}, undefined, '::');
+  linux.udpListen(UDP_PORT, 'probe', {}, undefined, '::');
   await linux.executeCommand('ping -6 -c 1 fd00::7');
   const b = {
     linux, windows,
@@ -762,7 +762,7 @@ async function routed(egressMtuCommands: string[] = ['ipv6 mtu 1400']): Promise<
   await linux.executeCommand('sudo ip -6 route add default via fd00:1::1 dev eth0');
   await windows.executeCommand('netsh interface ipv6 add address "Ethernet0" fd00:2::7/64');
   await windows.executeCommand('netsh interface ipv6 add route ::/0 "Ethernet0" fd00:2::1');
-  windows.udpListen(UDP_PORT, 'probe', {});
+  windows.udpListen(UDP_PORT, 'probe', {}, undefined, '::');
   await linux.executeCommand('ping -6 -c 1 fd00:2::7');
   const lab = {
     linux, windows, router,
@@ -899,7 +899,7 @@ describe('the IPv6 MTU of an interface is one fact, read by the data plane and b
     await linux.executeCommand('sudo ip -6 route add default via fd00:1::1 dev eth0');
     await windows.executeCommand('netsh interface ipv6 add address "Ethernet0" fd00:2::7/64');
     await windows.executeCommand('netsh interface ipv6 add route ::/0 "Ethernet0" fd00:2::1');
-    windows.udpListen(UDP_PORT, 'probe', {});
+    windows.udpListen(UDP_PORT, 'probe', {}, undefined, '::');
     await linux.executeCommand('ping -6 -c 1 fd00:2::7');
     const received = framesReceivedOn(linux, 'eth0');
     linux.sendUdpDatagram6(RUN_TARGET, UDP_PORT, 40000, 'x', 3000 - 8);

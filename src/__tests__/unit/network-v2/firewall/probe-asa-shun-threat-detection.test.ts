@@ -2,7 +2,8 @@
  * Shun, basic threat detection and scanning threat detection of the ASA, and the message of a refused ICMP packet.
  * Authority: ASA command reference (shun, show shun, clear shun, threat-detection basic-threat, rate, scanning-threat, show
  * threat-detection rate, scanning-threat, shun) and the ASA syslog guide (313001, 401002, 401003, 401004).
- * On the previous sources every case falls but the witness (the ping crosses the firewall).
+ * On the previous sources every case falls but the witness (the ping crosses the firewall). The abbreviation case falls when `shun` exists and `sh` is
+ * left to the ordinary rule: the reference types `sh runn pim` on an ASA (page pim bsr-candidate), so `sh` means `show`.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AsaFirewall } from '@/network/devices/firewall/vendors/asa/AsaFirewall';
@@ -92,6 +93,15 @@ describe('shun', () => {
   });
 });
 
+describe('the abbreviation of show', () => {
+  it('stays `sh`, and `shu` is shun', async () => {
+    const { fw } = await lab();
+    expect(await type(fw, 'sh shun statistics')).toBe(await type(fw, 'show shun statistics'));
+    expect(fw.cliTabComplete('sh')).toBe('show ');
+    expect(await type(fw, 'shu 10.1.0.10')).toContain('Shun 10.1.0.10 successful');
+  });
+});
+
 describe('threat detection', () => {
   const SCAN = ['threat-detection rate scanning-threat rate-interval 600 average-rate 0 burst-rate 0'];
 
@@ -121,12 +131,12 @@ describe('threat detection', () => {
 
   it('renders, refuses and clears its configuration', async () => {
     const { fw } = await lab(...SCAN, 'threat-detection scanning-threat shun except ip-address 10.1.0.0 255.255.255.0');
-    expect((await type(fw, 'show running-config threat-detection')).split('\n')).toEqual(['threat-detection basic-threat', ...SCAN, 'threat-detection scanning-threat shun', 'threat-detection scanning-threat shun except ip-address 10.1.0.0 255.255.255.0']);
+    expect((await type(fw, 'show running-config threat-detection')).split('\n')).toEqual(['threat-detection basic-threat', ...SCAN, 'threat-detection statistics access-list', 'threat-detection scanning-threat shun', 'threat-detection scanning-threat shun except ip-address 10.1.0.0 255.255.255.0']);
     for (const line of ['threat-detection rate acl-drop rate-interval 10 average-rate 1 burst-rate 1', 'threat-detection rate other rate-interval 600 average-rate 1 burst-rate 1', 'threat-detection scanning-threat shun duration 5']) expect(await type(fw, line), line).toMatch(REFUSED);
     await type(fw, 'no threat-detection basic-threat');
     expect(await type(fw, 'show running-config threat-detection')).toContain('no threat-detection basic-threat');
     await type(fw, 'clear configure threat-detection');
-    expect(await type(fw, 'show running-config threat-detection')).toBe('threat-detection basic-threat');
+    expect(await type(fw, 'show running-config threat-detection')).toBe('threat-detection basic-threat\nthreat-detection statistics access-list');
   });
 });
 

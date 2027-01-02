@@ -14,6 +14,7 @@
  * session level, not at the device level. This device only handles cmd.exe.
  */
 
+import type { TunInterface } from '@/network/sslvpn/VpnInterface';
 import { fileTextOfWireString } from '@/crypto/encoding';
 import { GAI_NO_NAME } from './NameResolution';
 import { registerDeviceFamily } from './deviceFamilies';
@@ -30,7 +31,10 @@ import { cmdMpCmdRun } from './windows/defender/WinMpCmdRun';
 import type { WindowsDefaultShell } from '@/network/protocols/ssh/server/WindowsSshServerContext';
 import { currentBuild, installedUpdates, updateBuildRevision } from './windows/updates/InstalledUpdates';
 import { stealthModeHidesClosedPorts } from './windows/firewallStealthMode';
-import { OPENSSH_REGISTRY_KEY, type OpenSshHost } from './windows/openSshCapabilities';
+import {
+  OPENSSH_REGISTRY_KEY, OPENSSH_SERVER_CAPABILITY, openSshCapabilityNamed, openSshInstalled, removeOpenSsh, type OpenSshHost,
+} from './windows/openSshCapabilities';
+import { imageShipsOpenSshServer } from './windows/openSshServerImage';
 import { stripLocalQualifier } from './windows/LocalAccountName';
 import type { SqlPlusRun } from '@/terminal/commands/sqlPlusInvocation';
 import { windowsEchoData } from '../icmp/EchoPayload';
@@ -163,6 +167,8 @@ import { createWindowsPSProviders } from '@/powershell/providers/WindowsPSProvid
 import { PROCESS_POLICY_VARIABLE, type ExecutionPolicy } from '@/powershell/executionPolicy';
 import { VpnPhonebook, type PhonebookScope } from './windows/vpnPhonebook';
 import { RasDialer, type RasHost } from './windows/ras/RasDialer';
+import { openConnectOnConsole, OPENCONNECT_DIRECTORY, runOpenConnect, type OpenConnectMachine } from './windows/openconnect/OpenConnectProgram';
+import type { VpnClientHandoff } from './linux/InteractiveHandoff';
 import { runRasdial } from './windows/ras/rasdialCommand';
 import type { WinCommandContext, RouteEntry, TracerouteHop } from './windows/WinCommandExecutor';
 import type { CommandInput, WinFileCommandContext } from './windows/WinFileCommands';
@@ -203,6 +209,9 @@ import {
   NETBIOS_NAME_PORT, NetbiosNameService, SUFFIX_DOMAIN_CONTROLLERS, SUFFIX_FILE_SERVER, SUFFIX_WORKSTATION, type NetbiosInterface,
 } from '@/network/netbios/NetbiosNameService';
 import type { DirectoryStore, DomainFsmoRole } from './windows/server/ad/DirectoryStore';
+import { ENDPOINT_MAPPER_PORT, serveEndpointMapper } from '../dcerpc/EndpointMapper';
+import { serveRpcInterfaces } from '../dcerpc/RpcServer';
+import { LSASS_IMAGE, LSASS_RPC_PORT, systemRpcServers, WindowsRpcServers } from './windows/WindowsRpcServers';
 import { AD_WEB_SERVICES_PORT, closeOnUnreadableRequest, greetWithRpcOverHttp, KPASSWD_PORT, RPC_OVER_HTTP_ENDPOINT_MAPPER_PORT } from './windows/server/ad/domainControllerPorts';
 import { accountNameOf, principalKeyAmong, type PrincipalKey } from './windows/PrincipalName';
 import { createAuditIdentity, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
@@ -287,7 +296,7 @@ import { KerberosTicketCache, type CachedTicket } from '@/network/kerberos/Kerbe
 import { KerberosSignalStore } from '@/network/kerberos/observables';
 import { KerberosSignalRefreshActor } from '@/network/kerberos/actors/KerberosSignalRefreshActor';
 import {
-  ReplicationServerHandler, AD_REPLICATION_PORT, pullReplication, notifySyncNow, queryRemoteReplicationStatus, triggerRemotePull, setRemoteOption,
+  ReplicationServerHandler, DIRECTORY_REPLICATION_INTERFACE, pullReplication, notifySyncNow, queryRemoteReplicationStatus, triggerRemotePull, setRemoteOption,
   type ReplicationPullResult, type ReplicationLogEntry,
 } from './windows/server/ad/replication/ReplicationSession';
 import { encodeHighWatermarkVector } from './windows/server/ad/replication/HighWatermarkVector';
@@ -423,7 +432,7 @@ import type { NetIPAddressEntry } from './windows/netIpAddress';
 import type { NetRouteEntry } from './windows/netRoute';
 import {
   type FirewallAddress, type FirewallPacketFacts, type NetFirewallDirection, type NetFirewallRuleEntry,
-  firewallRuleMatches, profileSpecMatches, addressSetIsEmpty, type FirewallAddressSets,
+  firewallRuleMatches, profileSpecMatches, addressSetIsEmpty, type FirewallKeywordSets,
   firewallRuleKey,
 } from './windows/netFirewallRule';
 import {
@@ -818,6 +827,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   readonly vpnPhonebook: VpnPhonebook = new VpnPhonebook(this.name);
   private rasDialerInstance: RasDialer | null = null;
   private readonly rasAdapters = new Map<string, string>();
+  private readonly wintunAdapters = new Set<string>();
   private nextRasAdapter = 0;
   /** In-memory registry hive (HKLM / HKCU). */
   readonly registry: PSRegistryProvider = new PSRegistryProvider(
@@ -896,7 +906,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     });
     this.fs.attachVolumeLocks(this.bitLocker);
     this.seedVolumesFromHardware();
-    seedWindowsOpenSshFiles(this.fs);
+    if (imageShipsOpenSshServer()) seedWindowsOpenSshFiles(this.fs);
     // Materialise the event logs as .evtx files under winevt\Logs.
     this.eventLog.attachFilesystem(this.fs);
     this.eventLog.newEventLog('OpenSSH/Operational', 'OpenSSH');
@@ -930,6 +940,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.svcMgr.attachImageLocator({ locate: (commandLine) => launchedImage(commandLine, (path) => this.fs.isFile(path)) });
     this.procMgr = new WindowsProcessManager();
     this.procMgr.attachServiceManager(this.svcMgr, () => this.simulatedDate().getTime());
+    if (!imageShipsOpenSshServer()) removeOpenSsh(this.openSshHost(), openSshCapabilityNamed(OPENSSH_SERVER_CAPABILITY)!);
     // Une seule horloge pour la machine : celle que `Get-Date` lit est
     // celle qui horodate le journal, sans quoi un filtre temporel écarte
     // les événements que la machine vient d'écrire.
@@ -1718,12 +1729,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       families: DUAL_STACK,
     });
     this.servicePortProjection.declare({
-      ports: [AD_REPLICATION_PORT],
+      ports: [ENDPOINT_MAPPER_PORT.value],
       owner: { service: 'RpcSs' },
       active: () => this.svcMgr.isStarted('RpcSs'),
-      accept: () => (socket) => this.serveReplication(socket),
+      accept: () => (socket) => serveEndpointMapper(socket, (interfaceId) => this.rpcServers.endpointOf(interfaceId)),
       families: DUAL_STACK,
     });
+    for (const listener of this.rpcServers.listeners()) this.servicePortProjection.declare(listener);
     this.servicePortProjection.declare({
       ports: [DFSR_PORT],
       owner: { service: 'DFSR' },
@@ -1821,7 +1833,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     conn.client.unbind();
   }
 
-  private firewallAddressSets(): FirewallAddressSets {
+  private firewallAddressSets(): FirewallKeywordSets {
     const ports = [...this.getPorts()];
     const unique = (values: ReadonlyArray<string | null>): string[] => [...new Set(values.filter((value): value is string => value !== null && value !== ''))];
     return {
@@ -1837,6 +1849,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         }),
         ...(this.getDirectoryStore()?.listSubnets().map((subnet) => subnet.cidr) ?? this.siteSubnets),
       ]),
+      rpcPorts: () => this.rpcServers.listeningPorts(),
+      programListeningOn: (localPort) => this.getTcpStack().listListeners()
+        .find((listener) => listener.localPort === localPort)?.identity.processName ?? null,
       localSubnets: () => unique(ports.flatMap((port) => {
         const address = port.getIPAddress();
         const mask = port.getSubnetMask();
@@ -1988,7 +2003,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private initDefaultSockets(): void {
     // Persist SSH server config + host key under C:\ProgramData\ssh\ on
     // first boot so OpenSSH-for-Windows files are visible from the shell.
-    this.getSshServerContext();
+    if (openSshInstalled(this.openSshHost(), openSshCapabilityNamed(OPENSSH_SERVER_CAPABILITY)!)) this.getSshServerContext();
   }
 
   private winRmPorts(transport: WinRmTransport): number[] {
@@ -2266,6 +2281,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return this.domainPrincipals() !== null;
   }
 
+  private readonly rpcServers = new WindowsRpcServers([{
+    port: LSASS_RPC_PORT,
+    owner: { image: LSASS_IMAGE },
+    active: () => true,
+    interfaces: () => (this.isDomainController() ? [DIRECTORY_REPLICATION_INTERFACE] : []),
+    accept: (socket) => (this.isDomainController() ? this.serveReplication(socket) : serveRpcInterfaces(socket, [])),
+  }, ...systemRpcServers((service) => this.svcMgr.isStarted(service))]);
+
   private isDomainController(): boolean {
     return Boolean(this.getDirectoryStore());
   }
@@ -2305,7 +2328,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   /**
    * One AD replication pull cycle against `partnerIp` (PRD-Windows-
-   * Server-Advanced.md §5 P4) — dials the partner's TCP/135, exchanges
+   * Server-Advanced.md §5 P4) — asks the partner's endpoint mapper for its drsuapi port, exchanges
    * high-watermark vectors, and applies whatever the partner has that
    * this DC doesn't. Manually triggered (no KCC/scheduled replication
    * modeled, per PRD §2.2 scope).
@@ -2412,7 +2435,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
             topic: 'replication.pull.failed',
             payload: {
               deviceId: this.getHostname(), invocationId: store.getInvocationId(), partnerAddress: partnerIp,
-              error: result.error ?? 'unknown error', siteRelation,
+              error: result.error ?? 'unknown error', status: result.status, siteRelation,
             },
           },
     );
@@ -4972,6 +4995,79 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     };
   }
 
+  private createWintunAdapter(alias: string): TunInterface {
+    let unit = 0;
+    while (this.ports.has(`wintun${unit}`)) unit++;
+    const name = `wintun${unit}`;
+    const port = new Port(name, 'ethernet', undefined, { carrierless: true, pointToPoint: true });
+    port.setAlias(alias);
+    this.addPort(port);
+    this.wintunAdapters.add(name);
+    return this.tunInterfaceOver(port, {
+      configured: () => undefined,
+      removed: () => {
+        this.wintunAdapters.delete(name);
+        this.unconfigureInterface(name);
+        this.forgetRoutesThrough(name);
+        this.dnsConfig.delete(name);
+        this.winsServers.delete(name);
+        this.ports.delete(name);
+      },
+    });
+  }
+
+  private openConnectMachine(): OpenConnectMachine {
+    const defaultOutside = () => this.getRoutingTable().find(({ mask, nextHop, iface }) => mask.toCIDR() === 0 && nextHop !== null && !this.wintunAdapters.has(iface));
+    return {
+      tcp: () => this.getTcpStack(), resolve: (name) => this.resolveHostname(name), trustAnchors: () => this.certificateAnchors(),
+      readFile: (path) => this.readOracleClientPath(path),
+      nowMs: () => this.simulatedDate().getTime(),
+      clockText: () => this.simulatedDate().toISOString().slice(0, 19).replace('T', ' '),
+      after: (milliseconds, run) => { const timer = this.hostTimers.setTimeout(run, milliseconds); return () => { this.hostTimers.clear(timer); }; },
+      pathMtu: (gateway) => this.getPort(this.resolveRoute(gateway)?.iface ?? '')?.getMTU() ?? 0,
+      udpConnect: (pid, gateway, port, localPort, received) => this.udpConnect(gateway, port, {
+        processName: 'openconnect.exe', pid, ...(localPort === undefined ? {} : { localPort }), onDatagram: ({ udp }) => { if (udp.payload instanceof Uint8Array) received(udp.payload); },
+      }),
+      mayCreateAdapters: () => this.userMgr.isCurrentUserAdmin(),
+      createAdapter: (alias) => this.createWintunAdapter(alias),
+      script: {
+        interfaceIndex: (device) => this.adapterIfIndexOf(device), interfaceAlias: (device) => this.adapterAlias(device),
+        defaultGateway: () => { const route = defaultOutside(); return route === undefined ? null : { gateway: route.nextHop!, iface: route.iface }; },
+        defaultGateway6: () => {
+          const route = this.getIPv6RoutingTable().find(({ prefixLength, nextHop, iface }) => prefixLength === 0 && nextHop !== null && !this.wintunAdapters.has(iface));
+          return route === undefined ? '' : `${this.adapterIfIndexOf(route.iface)} ${route.nextHop}`;
+        },
+        setAddress: (device, address, mask) => { this.configureInterface(device, address, mask); },
+        setWinsServers: (device, servers) => { this.winsServers.set(device, [...servers]); },
+        setNameServers: (device, servers) => { this.setDnsServers(device, [...servers]); },
+        addRoute: (network, mask, iface, nextHop) => this.installTunnelRoute(network, mask, nextHop, iface, 0),
+        removeRoute: (network, mask, iface) => { this.removeTunnelRoute(network, mask, iface); },
+        addRoute6: (prefix, prefixLength, iface, nextHop) => { this.addIPv6StaticRoute(prefix, prefixLength, nextHop, iface, 0); },
+      },
+      spawn: (commandLine) => {
+        const { pid } = this.procMgr.spawnProcess('openconnect.exe', this.procMgr.getProcessesByName('explorer.exe')[0]?.pid ?? 0, this.userMgr.currentUser, {
+          session: 'Console', sessionId: 1, elevation: this.resolveElevationForCurrentUser(), commandLine, imagePath: `${OPENCONNECT_DIRECTORY}\\openconnect.exe`,
+        });
+        return {
+          pid, exit: () => { this.procMgr.endProcess(pid); }, after: (milliseconds, run) => { this.hostTimers.setTimeout(run, milliseconds); },
+          whenKilled: (listener) => this.getBus().subscribe('windows.process.stopped', ({ payload }) => { if (payload.deviceId === this.id && payload.pid === pid) listener(); }),
+        };
+      },
+    };
+  }
+
+  openConnectOnConsole(line: string): { readonly output: string; readonly handoff?: VpnClientHandoff } | null {
+    const words = this.parseCommandLine(line.trim().replace(/^&\s*/, '').replace(/^\.\\(?=openconnect)/i, ''));
+    if (words.length === 0 || this.programStemOf(words[0]) !== 'openconnect') return null;
+    return openConnectOnConsole(this.openConnectMachine(), words.slice(1));
+  }
+
+  private async runOpenConnectProgram(args: readonly string[], stdin?: string): Promise<string> {
+    const { output, exitCode } = await runOpenConnect(this.openConnectMachine(), args, stdin);
+    this.commandExitStatus = exitCode;
+    return output.replace(/\n$/, '');
+  }
+
   private attachRasAdapter(
     connection: string, address: IPAddress, dnsServers: readonly IPAddress[], transmit: (packet: IPv4Packet) => void,
   ): string {
@@ -5039,6 +5135,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   interfaceDescriptionOf(portName: string): string {
     const connection = this.rasAdapters.get(portName);
     if (connection !== undefined) return connection;
+    if (this.wintunAdapters.has(portName)) return 'OpenConnect Tunnel';
     const model = this.driverModelOf(portName);
     const ordinal = this.getPorts()
       .filter(p => this.driverModelOf(p.getName()) === model)
@@ -5060,7 +5157,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       description: this.interfaceDescriptionOf(portName),
       ifIndex: this.adapterIfIndexOf(portName),
       guid: this.interfaceGuidOf(portName),
-      ...(this.rasAdapters.has(portName) ? { adapterKind: 'PPP' as const } : {}),
+      ...(this.rasAdapters.has(portName) ? { adapterKind: 'PPP' as const } : this.wintunAdapters.has(portName) ? { adapterKind: 'Unknown' as const } : {}),
     };
   }
 
@@ -5746,6 +5843,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
     const stem = this.programStemOf(parts[0]);
     const cmd = stem ?? parts[0].toLowerCase();
+    if (stem === 'openconnect') return this.runOpenConnectProgram(parts.slice(1), stdin ?? this._scenarioStdin);
     return this.asObservedProgram(cmd, parts.slice(1), expanded, () => this.executeResolvedCommand(expanded, parts, stem, cmd, stdin));
   }
 
@@ -7775,6 +7873,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         resolveCurlName(name, family ?? null, { v4: (n) => this.resolveHostname(n), v6: (n) => this.resolveHostname6(n), destinations: this.destinationSelectionPort() }),
       tcpStack: () => this.getTcpStack(),
       interfaceAddress: (name: string): string | null => this.getPorts().find(port => port.getName() === name)?.getIPAddress()?.toString() ?? null,
+      resetText: 'Connection was reset',
       ownsAddress: (address: string): boolean => {
         const ip = IPAddress.tryParse(address);
         return ip !== null && this.isLocalAddress(ip);
@@ -9364,7 +9463,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const agent = this.getNtpAgent();
     this.udpBind(UDP_PORT_NTP, ({ inPort, sourceIP, udp }) => {
       agent.handleUdp(inPort, sourceIP as IPAddress, udp);
-    }, identity.processName, { pid: identity.pid, service: identity.service });
+    }, identity.processName, { pid: identity.pid, service: identity.service, families: DUAL_STACK });
     if (this.ntpPortOpened) return;
     this.ntpPortOpened = true;
     this.getW32Time().applyConfiguration();

@@ -146,7 +146,8 @@ import {
 } from './cisco/CiscoIpSlaShowCommands';
 import { describeCiscoArguments } from './cisco/ciscoArgumentHelp';
 import { renderStartupConfig } from './cisco/ciscoConfigSerializer';
-import { PolicyRepository } from '../inspection/config/PolicyRepository';
+import { ciscoRouterStores, type CiscoRouterStores } from '../inspection/config/ciscoRouterStores';
+import type { PolicyRepository } from '../inspection/config/PolicyRepository';
 import {
   policyShowSpecs,
 } from './cisco/CiscoPolicyCommands';
@@ -1404,8 +1405,8 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
   }
 
   getKeyChains(): KeyChainRepository { return this.keyChains; }
-  private readonly policy = new PolicyRepository();
-  private readonly routingCfg = new RoutingConfigRepository();
+  private readonly policy: PolicyRepository;
+  private readonly routingCfg: RoutingConfigRepository;
   /** Lu par le sérialiseur de configuration (`showRunningConfig`). */
   getRoutingConfig(): RoutingConfigRepository { return this.routingCfg; }
   getPolicyRepo(): PolicyRepository { return this.policy; }
@@ -2116,8 +2117,11 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
   getFlowMonitor(): string | null { return this.selectedFlowMonitor; }
   setFlowMonitor(n: string | null): void { this.selectedFlowMonitor = n; }
 
-  constructor() {
+  constructor(stores?: CiscoRouterStores) {
     super();
+    const { policy, routing } = stores ?? ciscoRouterStores(() => this.r().getIpPrefixListStore());
+    this.policy = policy;
+    this.routingCfg = routing;
     this.initializeCommands();
     // `registerShowCommands` est appelé pour plusieurs tries ; le debug
     // est privilégié seulement, donc enregistré ici une seule fois.

@@ -1855,10 +1855,14 @@ export function generateId(): string {
   return `${simulationNowMs()}-${idCounter.toString(36)}`;
 }
 
-export function resetCounters(): void {
-  idCounter = 0;
+export function resetWireCounters(): void {
   ipIdCounter = 0;
   hostIpIdCounters.clear();
   ipv6FragmentIdCounter = 0;
   MACAddress.resetCounter();
+}
+
+export function resetCounters(): void {
+  idCounter = 0;
+  resetWireCounters();
 }

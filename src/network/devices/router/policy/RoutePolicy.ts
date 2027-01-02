@@ -4,6 +4,19 @@ import type { CommunityListStore } from './CommunityList';
 
 export type RoutePolicyAction = 'permit' | 'deny';
 
+const ROUTE_TYPES: Readonly<Record<string, readonly string[]>> = {
+  internal: ['intra-area', 'inter-area', 'internal'],
+  external: ['external-type1', 'external-type2', 'external'],
+  'external type-1': ['external-type1'],
+  'external type-2': ['external-type2'],
+  'nssa-external': ['nssa-external-type1', 'nssa-external-type2'],
+  'nssa-external type-1': ['nssa-external-type1'],
+  'nssa-external type-2': ['nssa-external-type2'],
+  local: ['local'],
+};
+
+export const isRouteOfType = (typed: string, routeType: string | undefined): boolean => ROUTE_TYPES[typed]?.includes(routeType ?? '') === true;
+
 export interface RoutePolicyRouteInput {
   network: string;
   prefixLength: number;
@@ -39,6 +52,7 @@ export interface RoutePolicyMatch {
 export interface RoutePolicyApply {
   ipNextHop?: string;
   ipv6NextHop?: string;
+  nextHopIsPeer?: boolean;
   cost?: number;
   preference?: number;
   tag?: number;

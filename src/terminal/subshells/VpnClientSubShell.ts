@@ -4,7 +4,7 @@ import type { ISubShell, SubShellKeyResult, SubShellResult } from './ISubShell';
 
 const INTERRUPTED = 130;
 
-export class OpenFortiVpnSubShell implements ISubShell {
+export class VpnClientSubShell implements ISubShell {
   readonly kind = 'openfortivpn';
   readonly connection = 'subshell' as const;
 

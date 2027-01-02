@@ -16,6 +16,8 @@ import { RouteTable } from '../l3/RouteTable';
 import { PolicyRouteTable } from '../l3/PolicyRouteTable';
 import { SessionTtlTable } from '../session/SessionTtlTable';
 import { SessionTable, type FirewallSession, type SessionCloseReason } from '../session/SessionTable';
+import type { FlowDirection } from '../session/TcpStateMachine';
+import type { SecurityRule } from '../model/SecurityRule';
 import { ExpectedFlowTable } from '../session/ExpectedFlowTable';
 import { PolicyEvaluator } from '../policy/PolicyEvaluator';
 import { DosPolicyStore } from '../dos/DosPolicyStore';
@@ -124,6 +126,9 @@ export interface VdomRegistryDeps {
   readonly sameSecurityInterAllowed: () => boolean;
   readonly onSessionClosed: (
     vdom: string, session: FirewallSession, reason: SessionCloseReason) => void;
+  readonly outlivesIdle?: (sessions: SessionTable, session: FirewallSession) => boolean;
+  readonly onSessionTraffic: (session: FirewallSession, direction: FlowDirection, bytes: number) => void;
+  readonly onPolicyHit: (rule: SecurityRule) => void;
   readonly onSessionCountChanged?: (count: number, created: boolean) => void;
   readonly realServerPool?: (name: string) => RealServerPool | undefined;
   readonly onLogRecord?: (record: FirewallLogRecord) => void;
@@ -141,16 +146,25 @@ export class VdomAssignedInterfacesError extends Error {
 export class VdomRegistry {
   private readonly contexts = new Map<string, VdomContext>();
   private readonly interfaceOwner = new Map<string, string>();
+  private savedLogsToCome = false;
 
   constructor(private readonly deps: VdomRegistryDeps) {
     this.create(ROOT_VDOM);
   }
 
   private logStoreOf(name: string): FirewallLogStore {
-    const store = new FirewallLogStore(name);
+    const store = new FirewallLogStore(name, () => this.savedLogsToCome);
     const relay = this.deps.onLogRecord;
     if (relay) store.addSink(relay);
     return store;
+  }
+
+  awaitSavedLogs(): void {
+    this.savedLogsToCome = true;
+  }
+
+  goOnFromSavedLogs(): void {
+    this.savedLogsToCome = false;
   }
 
   create(name: string): VdomContext {
@@ -262,6 +276,8 @@ export class VdomRegistry {
     const sessions = new SessionTable({
       now: deps.now,
       scheduler: deps.scheduler,
+      onTraffic: deps.onSessionTraffic,
+      outlivesIdle: (session) => deps.outlivesIdle?.(sessions, session) === true,
       onCreated: () => deps.onSessionCountChanged?.(sessions.count(), true),
       onClosed: (session, reason) => {
         expectedFlows.forgetChildrenOf(session.id);
@@ -292,6 +308,7 @@ export class VdomRegistry {
       scheduleActive: (schedule, at) => schedules.activeAt(schedule, at),
       sameSecurityInterAllowed: deps.sameSecurityInterAllowed,
       now: deps.now,
+      onHit: deps.onPolicyHit,
     });
 
     const nat = deps.natEngine({

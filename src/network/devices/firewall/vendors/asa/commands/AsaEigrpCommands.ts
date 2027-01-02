@@ -1,9 +1,9 @@
 import type { AsaArgs } from '@/cli/vendors/asa/asaCommandSpec';
 import type { AsaEigrpHost, AsaEigrpNumber, AsaEigrpTopologySelection } from '@/cli/vendors/asa/asaEigrpFamily';
-import { classfulMask, isValidIPv4, networkAddress } from '@/network/core/ip';
+import { classfulMask, inSameSubnet, isValidIPv4, networkAddress } from '@/network/core/ip';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
-import { AsaEigrpProcess, type AsaEigrpInterface, type AsaEigrpMetric, type AsaRoutedNetwork } from '../routing/AsaEigrpState';
+import { AsaEigrpProcess, type AsaEigrpStubOption, type AsaRouteDistribution, type AsaEigrpInterface, type AsaEigrpMetric, type AsaRoutedNetwork } from '../routing/AsaEigrpState';
 import type { AsaOspfRouteMatch } from '../routing/AsaOspfState';
 import { AsaEigrpViews } from './AsaEigrpViews';
 import { matchesTyped, NUMBERED_SOURCES, setPassive, type AsaRoutingShell } from './AsaOspfCommands';
@@ -23,6 +23,22 @@ export function changeRoutedNetwork(networks: AsaRoutedNetwork[], network: strin
   if (at < 0 && !present) return false;
   if (at >= 0) networks.splice(at, 1);
   if (present) networks.push(entry);
+  return true;
+}
+
+export function changeDistribution(
+  fw: AsaFirewall, distributions: AsaRouteDistribution[], args: AsaArgs, direction: 'in' | 'out', present: boolean,
+): boolean {
+  const { acl, interface: typed, source, instance } = args;
+  const port = typed === undefined ? undefined : fw.nameifHolder(typed);
+  if (acl === undefined || (typed !== undefined && port === undefined)) return false;
+  if (source !== undefined && NUMBERED_SOURCES.includes(source) !== (instance !== undefined)) return false;
+  const nameif = port === undefined ? undefined : fw.getZoneTable().zoneOf(port);
+  const from = source === undefined ? undefined : [source, ...(instance === undefined ? [] : [instance])].join(' ');
+  const at = distributions.findIndex((held) => held.direction === direction && held.nameif === nameif && held.source === from);
+  if (!present && (at < 0 || distributions[at].acl !== acl)) return false;
+  if (at >= 0) distributions.splice(at, 1);
+  if (present) distributions.push({ acl, direction, nameif, source: from });
   return true;
 }
 
@@ -113,11 +129,51 @@ export class AsaEigrpCommands implements AsaEigrpHost {
     return this.settle();
   }
 
-  eigrpDefaultInformation(direction: 'in' | 'out', allowed: boolean): string {
-    const { refusedDefaults } = this.process();
+  eigrpDefaultInformation(direction: 'in' | 'out', acl: string | undefined, allowed: boolean): string {
+    const { refusedDefaults, defaultLists } = this.process();
+    defaultLists.delete(direction);
     if (allowed) refusedDefaults.delete(direction);
     else refusedDefaults.add(direction);
+    if (allowed && acl !== undefined) defaultLists.set(direction, acl);
     return this.settle();
+  }
+
+  eigrpStub(options: readonly AsaEigrpStubOption[] | undefined): string {
+    if (options !== undefined && options.includes('receive-only') && options.length > 1) return ASA_INVALID_INPUT;
+    this.process().stub = options;
+    return this.settle();
+  }
+
+  eigrpNeighborWarnings(setting: number | boolean): string {
+    this.process().neighborWarnings = setting;
+    return '';
+  }
+
+  eigrpNeighbor(address: string | undefined, nameif: string | undefined, present: boolean): string {
+    if (address === undefined || nameif === undefined) return ASA_INCOMPLETE;
+    const { neighbors } = this.process();
+    const port = this.fw.nameifHolder(nameif);
+    const { ip, mask } = this.fw.getInterfaceTable().get(port ?? '') ?? {};
+    const name = port === undefined ? undefined : this.fw.getZoneTable().zoneOf(port);
+    const at = neighbors.findIndex((held) => held.address === address && held.nameif === name);
+    if (name === undefined || (!present && at < 0)) return ASA_INVALID_INPUT;
+    if (present && (!ip || !mask || !inSameSubnet(address, ip, mask))) return ASA_INVALID_INPUT;
+    if (at >= 0) neighbors.splice(at, 1);
+    if (present) neighbors.push({ address, nameif: name });
+    return this.settle();
+  }
+
+  eigrpDistributeList(args: AsaArgs, direction: 'in' | 'out', present: boolean): string {
+    return changeDistribution(this.fw, this.process().distributions, args, direction, present) ? this.settle() : ASA_INVALID_INPUT;
+  }
+
+  eigrpSummaryAddress(asn: number, network: string | undefined, mask: string | undefined, distance: number | undefined, present: boolean): string {
+    if (network === undefined || mask === undefined) return ASA_INCOMPLETE;
+    const prefix = networkAddress(network, mask);
+    const held = this.fw.dynamicRouting().state.eigrpInterfaces.get(this.shell.selectedPort())?.get(asn)?.summaries ?? [];
+    const others = held.filter((summary) => summary.network !== prefix || summary.mask !== mask);
+    if (!present && others.length === held.length) return ASA_INVALID_INPUT;
+    return this.changeInterface(asn, (settings) => { settings.summaries = present ? [...others, { network: prefix, mask, distance }] : others; });
   }
 
   eigrpRedistribute(source: string, args: AsaArgs, present: boolean): string {
@@ -178,6 +234,25 @@ export class AsaEigrpCommands implements AsaEigrpHost {
 
   showEigrpInterfaces(asn: number | undefined, nameif: string | undefined): string {
     return this.onInterface(nameif, (port) => (this.runs(asn) ? this.views.interfaces(port) : ''));
+  }
+
+  showEigrpNeighborDetails(asn: number | undefined, nameif: string | undefined): string {
+    return this.onInterface(nameif, (port) => (this.runs(asn) ? this.views.neighborDetails(port) : ''));
+  }
+
+  showEigrpStaticNeighbors(asn: number | undefined, nameif: string | undefined): string {
+    return this.onInterface(nameif, () => (this.runs(asn) ? this.views.staticNeighbors(this.process(), nameif) : ''));
+  }
+
+  showEigrpTraffic(asn: number | undefined): string { return this.runs(asn) ? this.views.traffic() : ''; }
+
+  clearEigrpTraffic(asn: number | undefined): string {
+    if (this.runs(asn)) this.fw.getRouting().getEigrp().getEngine()?.resetTraffic();
+    return '';
+  }
+
+  showEigrpTopologyEntry(asn: number | undefined, network: string, mask: string | undefined): string {
+    return this.runs(asn) ? this.views.topologyEntry(network, mask ?? classfulMask(network)) : '';
   }
 
   showEigrpTopology(asn: number | undefined, selection: AsaEigrpTopologySelection): string {

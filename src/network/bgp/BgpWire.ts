@@ -1,9 +1,10 @@
 import { uint32ToIp } from '@/network/core/ip';
+import { ipv6TextOfBytes, ipv6TextToBytes } from '@/network/core/Ipv6Arithmetic';
 import { ipv4ToBytes, u16, u24, u32 } from '@/network/core/WireBytes';
 import { BGP_ORIGINS, type BgpOrigin } from './attributes';
 import {
-  AFI_IPV4, AFI_L2VPN, SAFI_MPLS_VPN, SAFI_VPLS, SAFI_EVPN, BGP_ERROR, BGP_HEADER_ERROR, BGP_UPDATE_ERROR,
-  type BgpAddressFamily, type BgpLayer2Info, type BgpMessage, type BgpNlri, type BgpOpenMessage, type BgpPathAttributes,
+  AFI_IPV4, AFI_IPV6, AFI_L2VPN, SAFI_UNICAST, SAFI_MPLS_VPN, SAFI_VPLS, SAFI_EVPN, BGP_ERROR, BGP_HEADER_ERROR, BGP_UPDATE_ERROR,
+  type BgpAddressFamily, type BgpAggregator, type BgpLayer2Info, type BgpMessage, type BgpNlri, type BgpOpenMessage, type BgpPathAttributes, BgpReflectionTrace,
   type BgpEvpnRoute, type BgpUpdateMessage, type BgpVpnv4Nlri, type BgpVpnv4Withdrawal, type BgpVplsNlri,
 } from './messages';
 
@@ -14,9 +15,11 @@ const TYPE_OPEN = 1;
 const TYPE_UPDATE = 2;
 const TYPE_NOTIFICATION = 3;
 const TYPE_KEEPALIVE = 4;
+const TYPE_ROUTE_REFRESH = 5;
 const AS_TRANS = 23456;
 const PARAMETER_CAPABILITIES = 2;
 const CAPABILITY_MULTIPROTOCOL = 1;
+const CAPABILITY_ROUTE_REFRESH = 2;
 const CAPABILITY_GRACEFUL_RESTART = 64;
 const CAPABILITY_FOUR_OCTET_AS = 65;
 const RESTART_TIME_MASK = 0x0fff;
@@ -28,6 +31,11 @@ const ATTR_AS_PATH = 2;
 const ATTR_NEXT_HOP = 3;
 const ATTR_MED = 4;
 const ATTR_LOCAL_PREF = 5;
+const ATTR_ORIGINATOR_ID = 9;
+const ATTR_CLUSTER_LIST = 10;
+const CLUSTER_ID_BYTES = 4;
+const ATTR_ATOMIC_AGGREGATE = 6;
+const ATTR_AGGREGATOR = 7;
 const ATTR_COMMUNITIES = 8;
 const ATTR_MP_REACH = 14;
 const ATTR_MP_UNREACH = 15;
@@ -38,7 +46,10 @@ const FLAG_EXTENDED_LENGTH = 0x10;
 const FLAGS_WELL_KNOWN = FLAG_TRANSITIVE;
 const FLAGS_OPTIONAL_NON_TRANSITIVE = FLAG_OPTIONAL;
 const FLAGS_OPTIONAL_TRANSITIVE = FLAG_OPTIONAL | FLAG_TRANSITIVE;
+const AS_SET = 1;
 const AS_SEQUENCE = 2;
+const AS_CONFED_SEQUENCE = 3;
+const AS_CONFED_SET = 4;
 const MAX_SEGMENT_ASNS = 255;
 const LABEL_SHIFT = 4;
 const LABEL_BOTTOM_OF_STACK = 1;
@@ -57,6 +68,8 @@ const EVPN_INCLUSIVE_MULTICAST = 3;
 const EVPN_IP_PREFIX = 5;
 const ESI_BYTES = 10;
 const MAC_BYTES = 6;
+const IPV6_BYTES = 16;
+const IPV6_BITS = 128;
 const LAYER2_CONTROL_WORD = 0x02;
 const LAYER2_SEQUENCED = 0x01;
 
@@ -153,19 +166,22 @@ function attribute(flags: number, type: number, value: readonly number[]): [numb
   return [type, [long ? flags | FLAG_EXTENDED_LENGTH : flags, type, ...(long ? u16(value.length) : [value.length]), ...value]];
 }
 
-function asPathBytes(asPath: readonly number[]): number[] {
+function asPathBytes(asPath: readonly number[], asSet: readonly number[] = [], confederationPath: readonly number[] = []): number[] {
   const segments: number[] = [];
-  for (let at = 0; at < asPath.length; at += MAX_SEGMENT_ASNS) {
-    const chunk = asPath.slice(at, at + MAX_SEGMENT_ASNS);
-    segments.push(AS_SEQUENCE, chunk.length, ...chunk.flatMap(u32));
+  for (const [type, asns] of [[AS_CONFED_SEQUENCE, confederationPath], [AS_SEQUENCE, asPath]] as const) {
+    for (let at = 0; at < asns.length; at += MAX_SEGMENT_ASNS) {
+      const chunk = asns.slice(at, at + MAX_SEGMENT_ASNS);
+      segments.push(type, chunk.length, ...chunk.flatMap(u32));
+    }
   }
+  if (asSet.length > 0) segments.push(AS_SET, asSet.length, ...asSet.flatMap(u32));
   return segments;
 }
 
-function commonAttributes(origin: BgpOrigin, asPath: readonly number[], med: number | undefined, localPref: number | undefined): Array<[number, number[]]> {
+function commonAttributes(origin: BgpOrigin, asPath: readonly number[], med: number | undefined, localPref: number | undefined, asSet?: readonly number[], confederationPath?: readonly number[]): Array<[number, number[]]> {
   return [
     attribute(FLAGS_WELL_KNOWN, ATTR_ORIGIN, [BGP_ORIGINS.indexOf(origin)]),
-    attribute(FLAGS_WELL_KNOWN, ATTR_AS_PATH, asPathBytes(asPath)),
+    attribute(FLAGS_WELL_KNOWN, ATTR_AS_PATH, asPathBytes(asPath, asSet, confederationPath)),
     ...(med === undefined ? [] : [attribute(FLAGS_OPTIONAL_NON_TRANSITIVE, ATTR_MED, u32(med))]),
     ...(localPref === undefined ? [] : [attribute(FLAGS_WELL_KNOWN, ATTR_LOCAL_PREF, u32(localPref))]),
   ];
@@ -243,17 +259,36 @@ function mpUnreach(afi: number, safi: number, nlri: readonly number[]): [number,
   return attribute(FLAGS_OPTIONAL_NON_TRANSITIVE, ATTR_MP_UNREACH, [...u16(afi), safi, ...nlri]);
 }
 
-function updateAttributes(update: BgpUpdateMessage): Array<[number, number[]]> {
-  const entries: Array<[number, number[]]> = [];
-  const attrs = update.attributes;
-  if (attrs !== undefined) {
-    entries.push(...commonAttributes(attrs.origin, attrs.asPath, attrs.med, attrs.localPref), attribute(FLAGS_WELL_KNOWN, ATTR_NEXT_HOP, ipv4ToBytes(attrs.nextHop)));
+function reflectionAttributes({ originatorId, clusterList }: BgpReflectionTrace): Array<[number, number[]]> {
+  return [
+    ...(originatorId === undefined ? [] : [attribute(FLAGS_OPTIONAL_NON_TRANSITIVE, ATTR_ORIGINATOR_ID, ipv4ToBytes(originatorId))]),
+    ...(clusterList === undefined || clusterList.length === 0 ? [] : [attribute(FLAGS_OPTIONAL_NON_TRANSITIVE, ATTR_CLUSTER_LIST, clusterList.flatMap(ipv4ToBytes))]),
+  ];
+}
+
+function pathAttributes(attrs: BgpPathAttributes): Array<[number, number[]]> {
+  const entries: Array<[number, number[]]> = [...commonAttributes(attrs.origin, attrs.asPath, attrs.med, attrs.localPref, attrs.asSet, attrs.confederationPath)];
+    if (attrs.atomicAggregate === true) entries.push(attribute(FLAGS_WELL_KNOWN, ATTR_ATOMIC_AGGREGATE, []));
+    if (attrs.aggregator !== undefined) entries.push(attribute(FLAGS_OPTIONAL_TRANSITIVE, ATTR_AGGREGATOR, [...u32(attrs.aggregator.asn), ...ipv4ToBytes(attrs.aggregator.routerId)]));
     const communities = (attrs.communities ?? []).map(communityValue).filter((value): value is number => value !== null);
     if (communities.length > 0) entries.push(attribute(FLAGS_OPTIONAL_TRANSITIVE, ATTR_COMMUNITIES, communities.flatMap(u32)));
+  entries.push(...reflectionAttributes(attrs));
+  return entries;
+}
+
+const ipv6Nlri = ({ network, prefixLength }: BgpNlri): number[] => [prefixLength, ...ipv6TextToBytes(network).slice(0, Math.ceil(prefixLength / 8))];
+
+function updateAttributes(update: BgpUpdateMessage): Array<[number, number[]]> {
+  const entries: Array<[number, number[]]> = [];
+  if (update.attributes !== undefined) entries.push(...pathAttributes(update.attributes), attribute(FLAGS_WELL_KNOWN, ATTR_NEXT_HOP, ipv4ToBytes(update.attributes.nextHop)));
+  if (update.ipv6Reach !== undefined) {
+    const { attributes, linkLocalNextHop, nlri } = update.ipv6Reach;
+    entries.push(...pathAttributes(attributes), mpReach(AFI_IPV6, SAFI_UNICAST, [attributes.nextHop, ...(linkLocalNextHop === undefined ? [] : [linkLocalNextHop])].flatMap(ipv6TextToBytes), nlri.flatMap(ipv6Nlri)));
   }
+  if (update.ipv6Unreach !== undefined) entries.push(mpUnreach(AFI_IPV6, SAFI_UNICAST, update.ipv6Unreach.nlri.flatMap(ipv6Nlri)));
   const reach = update.mpReach;
   if (reach !== undefined) {
-    entries.push(...commonAttributes(reach.attributes.origin, reach.attributes.asPath, reach.attributes.med, reach.attributes.localPref));
+    entries.push(...commonAttributes(reach.attributes.origin, reach.attributes.asPath, reach.attributes.med, reach.attributes.localPref, undefined, reach.attributes.confederationPath), ...reflectionAttributes(reach.attributes));
     if (reach.attributes.extendedCommunities.length > 0) entries.push(attribute(FLAGS_OPTIONAL_TRANSITIVE, ATTR_EXTENDED_COMMUNITIES, reach.attributes.extendedCommunities.flatMap(extendedCommunityOf)));
     entries.push(mpReach(reach.afi, reach.safi, [...new Array<number>(RD_BYTES).fill(0), ...ipv4ToBytes(reach.nextHop)], reach.nlri.flatMap(vpnv4Nlri)));
   }
@@ -267,7 +302,7 @@ function updateAttributes(update: BgpUpdateMessage): Array<[number, number[]]> {
   if (update.vplsUnreach !== undefined) entries.push(mpUnreach(AFI_L2VPN, SAFI_VPLS, update.vplsUnreach.nlri.flatMap(vplsNlri)));
   const evpn = update.evpnReach;
   if (evpn !== undefined) {
-    entries.push(...commonAttributes(evpn.attributes.origin, evpn.attributes.asPath, undefined, evpn.attributes.localPref));
+    entries.push(...commonAttributes(evpn.attributes.origin, evpn.attributes.asPath, undefined, evpn.attributes.localPref, undefined, evpn.attributes.confederationPath), ...reflectionAttributes(evpn.attributes));
     entries.push(attribute(FLAGS_OPTIONAL_TRANSITIVE, ATTR_EXTENDED_COMMUNITIES, evpnExtendedCommunities(evpn.attributes.routeTargets, evpn.attributes.routerMac, evpn.attributes.macMobilitySequence)));
     entries.push(mpReach(AFI_L2VPN, SAFI_EVPN, ipv4ToBytes(evpn.nextHop), evpn.routes.flatMap(evpnRoute)));
   }
@@ -283,6 +318,7 @@ function gracefulRestartCapability(restartTimeSec: number): number[] {
 function openBody(open: BgpOpenMessage): number[] {
   const capabilities = [
     ...(open.capabilities?.multiprotocol ?? []).map((family) => [CAPABILITY_MULTIPROTOCOL, 4, ...u16(family.afi), 0, family.safi]),
+    ...(open.capabilities?.routeRefresh === true ? [[CAPABILITY_ROUTE_REFRESH, 0]] : []),
     ...(open.capabilities?.gracefulRestartSec === undefined ? [] : [gracefulRestartCapability(open.capabilities.gracefulRestartSec)]),
     [CAPABILITY_FOUR_OCTET_AS, 4, ...u32(open.asn)],
   ];
@@ -305,6 +341,9 @@ export function encodeBgpMessage(message: BgpMessage): Uint8Array {
   } else if (message.message === 'update') {
     type = TYPE_UPDATE;
     body = updateBody(message);
+  } else if (message.message === 'route-refresh') {
+    type = TYPE_ROUTE_REFRESH;
+    body = [...u16(message.afi), 0, message.safi];
   } else if (message.message === 'notification') {
     type = TYPE_NOTIFICATION;
     body = [message.errorCode, message.errorSubcode, ...bytesOfText(message.data ?? '')];
@@ -321,6 +360,7 @@ function decodeOpen(body: readonly number[]): BgpOpenMessage {
   let asn = read16(body, 1);
   const multiprotocol: BgpAddressFamily[] = [];
   let gracefulRestartSec: number | undefined;
+  let routeRefresh = false;
   const parametersEnd = 10 + body[9];
   let at = 10;
   while (at + 2 <= parametersEnd) {
@@ -333,6 +373,7 @@ function decodeOpen(body: readonly number[]): BgpOpenMessage {
         const size = body[cursor + 1];
         if (code === CAPABILITY_MULTIPROTOCOL && size === 4) multiprotocol.push({ afi: read16(body, cursor + 2), safi: body[cursor + 5] });
         if (code === CAPABILITY_GRACEFUL_RESTART && size >= 2) gracefulRestartSec = read16(body, cursor + 2) & RESTART_TIME_MASK;
+        if (code === CAPABILITY_ROUTE_REFRESH) routeRefresh = true;
         if (code === CAPABILITY_FOUR_OCTET_AS && size === 4) asn = read32(body, cursor + 2);
         cursor += 2 + size;
       }
@@ -341,7 +382,8 @@ function decodeOpen(body: readonly number[]): BgpOpenMessage {
   }
   return {
     type: 'bgp', message: 'open', version: body[0], asn, holdTimeSec: read16(body, 3), bgpIdentifier: uint32ToIp(read32(body, 5)),
-    ...(multiprotocol.length > 0 || gracefulRestartSec !== undefined ? { capabilities: { multiprotocol, ...(gracefulRestartSec === undefined ? {} : { gracefulRestartSec }) } } : {}),
+    ...(multiprotocol.length > 0 || gracefulRestartSec !== undefined || routeRefresh
+      ? { capabilities: { multiprotocol, ...(gracefulRestartSec === undefined ? {} : { gracefulRestartSec }), ...(routeRefresh ? { routeRefresh } : {}) } } : {}),
   };
 }
 
@@ -360,24 +402,33 @@ function decodePrefixes(bytes: readonly number[], start: number, end: number): B
   return entries;
 }
 
-function decodeAsPath(value: readonly number[]): number[] {
+function decodeAsPath(value: readonly number[]): { readonly asPath: number[]; readonly asSet: number[]; readonly confederationPath: number[] } {
   const asPath: number[] = [];
+  const confederationPath: number[] = [];
+  const asSet: number[] = [];
   let at = 0;
   while (at < value.length) {
     const count = value[at + 1];
     if (at + 2 + count * 4 > value.length) throw malformed(BGP_UPDATE_ERROR.MALFORMED_AS_PATH, 'AS_PATH segment past the end of the attribute');
-    for (let index = 0; index < count; index++) asPath.push(read32(value, at + 2 + index * 4));
+    const segment = value[at] === AS_SET ? asSet : value[at] === AS_CONFED_SEQUENCE || value[at] === AS_CONFED_SET ? confederationPath : asPath;
+    for (let index = 0; index < count; index++) segment.push(read32(value, at + 2 + index * 4));
     at += 2 + count * 4;
   }
-  return asPath;
+  return { asPath, asSet, confederationPath };
 }
 
 interface DecodedAttributes {
   origin?: BgpOrigin;
   asPath: number[];
+  asSet: number[];
+  confederationPath: number[];
+  atomicAggregate?: true;
+  aggregator?: BgpAggregator;
   nextHop?: string;
   med?: number;
   localPref?: number;
+  originatorId?: string;
+  clusterList?: string[];
   communities: string[];
   extended: number[][];
   layer2?: BgpLayer2Info;
@@ -386,7 +437,7 @@ interface DecodedAttributes {
 }
 
 function decodeAttributes(bytes: readonly number[], start: number, end: number): DecodedAttributes {
-  const decoded: DecodedAttributes = { asPath: [], communities: [], extended: [] };
+  const decoded: DecodedAttributes = { asPath: [], asSet: [], confederationPath: [], communities: [], extended: [] };
   let at = start;
   while (at < end) {
     if (at + 3 > end) throw malformed(BGP_UPDATE_ERROR.MALFORMED_ATTRIBUTE_LIST, 'attribute header past the end of the list');
@@ -398,10 +449,14 @@ function decodeAttributes(bytes: readonly number[], start: number, end: number):
     if (valueAt + length > end) throw malformed(BGP_UPDATE_ERROR.ATTRIBUTE_LENGTH_ERROR, 'attribute value past the end of the list');
     const value = bytes.slice(valueAt, valueAt + length);
     if (type === ATTR_ORIGIN) decoded.origin = BGP_ORIGINS[value[0]];
-    else if (type === ATTR_AS_PATH) decoded.asPath = decodeAsPath(value);
+    else if (type === ATTR_AS_PATH) Object.assign(decoded, decodeAsPath(value));
+    else if (type === ATTR_ATOMIC_AGGREGATE) decoded.atomicAggregate = true;
+    else if (type === ATTR_AGGREGATOR) decoded.aggregator = { asn: read32(value, 0), routerId: uint32ToIp(read32(value, 4)) };
     else if (type === ATTR_NEXT_HOP) decoded.nextHop = uint32ToIp(read32(value, 0));
     else if (type === ATTR_MED) decoded.med = read32(value, 0);
     else if (type === ATTR_LOCAL_PREF) decoded.localPref = read32(value, 0);
+    else if (type === ATTR_ORIGINATOR_ID) decoded.originatorId = uint32ToIp(read32(value, 0));
+    else if (type === ATTR_CLUSTER_LIST) decoded.clusterList = Array.from({ length: Math.floor(value.length / CLUSTER_ID_BYTES) }, (_, index) => uint32ToIp(read32(value, index * CLUSTER_ID_BYTES)));
     else if (type === ATTR_COMMUNITIES) for (let index = 0; index + 4 <= value.length; index += 4) decoded.communities.push(communityText(read32(value, index)));
     else if (type === ATTR_EXTENDED_COMMUNITIES) for (let index = 0; index + 8 <= value.length; index += 8) decoded.extended.push(value.slice(index, index + 8));
     else if (type === ATTR_MP_REACH) decoded.reach = { afi: read16(value, 0), safi: value[2], nextHop: value.slice(4, 4 + value[3]), nlri: value.slice(5 + value[3]) };
@@ -477,6 +532,18 @@ function decodeEvpn(nlri: readonly number[]): BgpEvpnRoute[] {
   return routes;
 }
 
+function decodeIpv6Nlri(nlri: readonly number[]): BgpNlri[] {
+  const entries: BgpNlri[] = [];
+  for (let at = 0; at < nlri.length;) {
+    const prefixLength = nlri[at];
+    const size = Math.ceil(prefixLength / 8);
+    if (prefixLength > IPV6_BITS || at + 1 + size > nlri.length) throw malformed(BGP_UPDATE_ERROR.OPTIONAL_ATTRIBUTE_ERROR, 'IPv6 NLRI past the end of the attribute');
+    entries.push({ network: ipv6TextOfBytes(nlri.slice(at + 1, at + 1 + size)), prefixLength });
+    at += 1 + size;
+  }
+  return entries;
+}
+
 function decodeUpdate(body: readonly number[]): BgpUpdateMessage {
   const withdrawnLength = read16(body, 0);
   if (2 + withdrawnLength + 2 > body.length) throw malformed(BGP_UPDATE_ERROR.MALFORMED_ATTRIBUTE_LIST, 'withdrawn routes past the end of the UPDATE');
@@ -489,20 +556,29 @@ function decodeUpdate(body: readonly number[]): BgpUpdateMessage {
   const origin = attrs.origin ?? 'incomplete';
   const common = { origin, asPath: attrs.asPath, ...(attrs.localPref === undefined ? {} : { localPref: attrs.localPref }) };
   const update: { -readonly [K in keyof BgpUpdateMessage]: BgpUpdateMessage[K] } = { type: 'bgp', message: 'update', withdrawn, announced };
-  if (attrs.nextHop !== undefined) {
-    const path: BgpPathAttributes = {
-      origin, asPath: attrs.asPath, nextHop: attrs.nextHop,
+  const trace = { ...(attrs.confederationPath.length === 0 ? {} : { confederationPath: attrs.confederationPath }), ...(attrs.originatorId === undefined ? {} : { originatorId: attrs.originatorId }), ...(attrs.clusterList === undefined ? {} : { clusterList: attrs.clusterList }) };
+  const pathTowards = (nextHop: string): BgpPathAttributes => ({
+      origin, asPath: attrs.asPath, nextHop,
       ...(attrs.med === undefined ? {} : { med: attrs.med }), ...(attrs.localPref === undefined ? {} : { localPref: attrs.localPref }),
       ...(attrs.communities.length > 0 ? { communities: attrs.communities } : {}),
-    };
-    update.attributes = path;
-  }
+      ...(attrs.asSet.length > 0 ? { asSet: attrs.asSet } : {}),
+      ...(attrs.atomicAggregate === undefined ? {} : { atomicAggregate: attrs.atomicAggregate }), ...(attrs.aggregator === undefined ? {} : { aggregator: attrs.aggregator }),
+      ...trace,
+  });
+  if (attrs.nextHop !== undefined) update.attributes = pathTowards(attrs.nextHop);
   const reach = attrs.reach;
+  if (reach !== undefined && reach.afi === AFI_IPV6 && reach.safi === SAFI_UNICAST) {
+    if (reach.nextHop.length !== IPV6_BYTES && reach.nextHop.length !== IPV6_BYTES * 2) throw malformed(BGP_UPDATE_ERROR.OPTIONAL_ATTRIBUTE_ERROR, 'IPv6 next hop of a wrong length');
+    update.ipv6Reach = {
+      attributes: pathTowards(ipv6TextOfBytes(reach.nextHop.slice(0, IPV6_BYTES))), nlri: decodeIpv6Nlri(reach.nlri),
+      ...(reach.nextHop.length > IPV6_BYTES ? { linkLocalNextHop: ipv6TextOfBytes(reach.nextHop.slice(IPV6_BYTES)) } : {}),
+    };
+  }
   if (reach !== undefined && reach.afi === AFI_IPV4 && reach.safi === SAFI_MPLS_VPN) {
     update.mpReach = {
       afi: reach.afi, safi: reach.safi, nextHop: uint32ToIp(read32(reach.nextHop, reach.nextHop.length - 4)),
       nlri: decodeVpnv4(reach.nlri) as BgpVpnv4Nlri[],
-      attributes: { ...common, ...(attrs.med === undefined ? {} : { med: attrs.med }), extendedCommunities: attrs.extended.map((entry) => extendedCommunityText(entry, 0)).filter((text): text is string => text !== null) },
+      attributes: { ...common, ...trace, ...(attrs.med === undefined ? {} : { med: attrs.med }), extendedCommunities: attrs.extended.map((entry) => extendedCommunityText(entry, 0)).filter((text): text is string => text !== null) },
     };
   }
   if (reach !== undefined && reach.afi === AFI_L2VPN && reach.safi === SAFI_VPLS) {
@@ -524,7 +600,7 @@ function decodeUpdate(body: readonly number[]): BgpUpdateMessage {
     update.evpnReach = {
       nextHop: uint32ToIp(read32(reach.nextHop, 0)), routes: decodeEvpn(reach.nlri),
       attributes: {
-        ...common,
+        ...common, ...trace,
         routeTargets: attrs.extended.map((entry) => extendedCommunityText(entry, 0)).filter((text): text is string => text !== null).map((text) => text.slice(3)),
         ...(routerMac === undefined ? {} : { routerMac: hexText(routerMac, 2, MAC_BYTES) }),
         ...(mobility === undefined ? {} : { macMobilitySequence: read32(mobility, 4) }),
@@ -532,6 +608,7 @@ function decodeUpdate(body: readonly number[]): BgpUpdateMessage {
     };
   }
   const unreach = attrs.unreach;
+  if (unreach !== undefined && unreach.afi === AFI_IPV6 && unreach.safi === SAFI_UNICAST) update.ipv6Unreach = { nlri: decodeIpv6Nlri(unreach.nlri) };
   if (unreach !== undefined && unreach.afi === AFI_L2VPN && unreach.safi === SAFI_EVPN) update.evpnUnreach = { routes: decodeEvpn(unreach.nlri) };
   if (unreach !== undefined && unreach.afi === AFI_IPV4 && unreach.safi === SAFI_MPLS_VPN) {
     update.mpUnreach = { afi: unreach.afi, safi: unreach.safi, nlri: decodeVpnv4(unreach.nlri) as BgpVpnv4Withdrawal[] };
@@ -546,6 +623,7 @@ function decodeBody(type: number, body: readonly number[]): BgpMessage {
   if (type === TYPE_NOTIFICATION) {
     return { type: 'bgp', message: 'notification', errorCode: body[0] ?? 0, errorSubcode: body[1] ?? 0, ...(body.length > 2 ? { data: textOfBytes(body.slice(2)) } : {}) };
   }
+  if (type === TYPE_ROUTE_REFRESH) return { type: 'bgp', message: 'route-refresh', afi: read16(body, 0), safi: body[3] };
   return { type: 'bgp', message: 'keepalive' };
 }
 
@@ -564,7 +642,7 @@ export class BgpStreamDecoder {
       if (length < HEADER_BYTES || length > MAX_MESSAGE_BYTES) {
         throw new BgpWireError(BGP_ERROR.MESSAGE_HEADER, BGP_HEADER_ERROR.BAD_MESSAGE_LENGTH, `message length ${length}`);
       }
-      if (type < TYPE_OPEN || type > TYPE_KEEPALIVE) throw new BgpWireError(BGP_ERROR.MESSAGE_HEADER, BGP_HEADER_ERROR.BAD_MESSAGE_TYPE, `message type ${type}`);
+      if (type < TYPE_OPEN || type > TYPE_ROUTE_REFRESH) throw new BgpWireError(BGP_ERROR.MESSAGE_HEADER, BGP_HEADER_ERROR.BAD_MESSAGE_TYPE, `message type ${type}`);
       if (this.pending.length < length) break;
       const body = this.pending.slice(HEADER_BYTES, length);
       this.pending = this.pending.slice(length);

@@ -93,7 +93,28 @@ export interface PostQuantumPresharedKey {
   readonly secret: string;
 }
 
+export type Ikev2PeerMethod = 'pre-share' | 'certificate' | 'eap';
+
+export interface IkePeerFacts {
+  readonly address: string;
+  readonly identity: import('./Ikev2Identity').Ikev2Identity;
+  readonly version: 1 | 2;
+  readonly method: Ikev2PeerMethod;
+  readonly certificate?: import('../pki/X509Certificate').X509Certificate;
+  readonly wantsConfiguration: boolean;
+}
+
 export interface CryptoMapEntry {
+  tailoredTo?: (peer: IkePeerFacts) => Partial<CryptoMapEntry> | null;
+  derivedFrom?: CryptoMapEntry;
+  tailoredFor?: IkePeerFacts;
+  narrowsToAssigned?: boolean;
+  offersAssignedSource?: boolean;
+  dfBit?: DfBitPolicy;
+  natTDisabled?: boolean;
+  validatesIcmpErrors?: boolean;
+  connectionProfile?: string;
+  ikev2Keys?: { readonly local: import('./Ikev2Keyring').Ikev2KeyText; readonly remote: import('./Ikev2Keyring').Ikev2KeyText };
   ppk?: PostQuantumPresharedKey;
   seq: number;
   type: 'ipsec-isakmp';
@@ -112,7 +133,7 @@ export interface CryptoMapEntry {
   exchangeMode?: 'main' | 'aggressive';
   requireXauth?: boolean;
   eapClient?: EapClientCredentials;
-  eapServer?: (peerIdentity: string) => import('../radius/eaptls/InnerAuth').InnerAuthServer;
+  eapServer?: (peerIdentity: string) => import('./Ikev2Eap').EapResponder | null;
   peerList?: import('./CryptoPeers').CryptoPeerList;
   reverseRoute?: import('./ReverseRoute').ReverseRouteSettings;
   /** Huawei `ike-peer NAME` — named peer whose remote-address feeds `peers`. */
@@ -124,6 +145,9 @@ export interface CryptoMapEntry {
   requirePeerIdentity?: boolean;
   ikeAuthentication?: 'pre-share' | 'signature';
   ikeCertAuth?: import('./IkeCertAuthConfig').IkeCertAuthConfig;
+  versionCertAuth?: Readonly<Partial<Record<1 | 2, import('./IkeCertAuthConfig').IkeCertAuthConfig>>>;
+  ikev2Methods?: readonly Ikev2PeerMethod[];
+  ikev2PeerVerifier?: import('./IkeCertAuthConfig').IkePeerVerifier;
   trafficSelectors?: SATrafficSelector;
   identityName?: string;
   managedBy?: 'ezvpn';
@@ -165,7 +189,8 @@ export interface ISAKMPProfile {
 }
 
 export interface DynamicCryptoMapEntry extends Partial<Pick<CryptoMapEntry,
-  'versionTransformSets' | 'localIdentity' | 'liveness' | 'idleTimeSeconds' | 'sessionTimeSeconds' | 'peers' | 'ikeAuthentication' | 'ikeCertAuth'>> {
+  'versionTransformSets' | 'localIdentity' | 'liveness' | 'idleTimeSeconds' | 'sessionTimeSeconds' | 'peers' | 'ikeAuthentication' | 'ikeCertAuth'
+  | 'dfBit' | 'natTDisabled' | 'validatesIcmpErrors' | 'tailoredTo' | 'narrowsToAssigned' | 'connectionProfile' | 'ikev2Keys' | 'presharedKey' | 'versionCertAuth' | 'ikev2Methods' | 'ikev2PeerVerifier' | 'eapServer' | 'requireXauth'>> {
   seq: number;
   identityName?: string;
   transformSets: string[];
@@ -329,6 +354,7 @@ export interface IkeV2Chosen {
 export interface X509CertPayload {
   readonly cert: unknown;
   readonly authSignature: string;
+  readonly chain?: readonly unknown[];
 }
 
 export interface IkeOfferMessage {
@@ -351,6 +377,7 @@ export interface IkeOfferMessage {
   rekeyedSpi?: number;
   additionalChild?: boolean;
   natTHint: boolean;
+  natTRefused?: boolean;
   authMode?: 'psk' | 'x509' | 'rsa-encr' | 'eap';
   rsaNonce?: string;
   certPayload?: X509CertPayload;
@@ -379,6 +406,8 @@ export interface IkeConfigRequest {
   readonly identity?: string;
   readonly credential?: string;
   readonly authenticatedBy?: 'eap';
+  readonly peerIdentity?: string;
+  readonly version?: 1 | 2;
 }
 
 export interface IkeConfigReply {
@@ -723,6 +752,8 @@ export interface IPSec_SA {
    *   - 'clear' : always clear DF in outer header
    */
   dfBitPolicy: DfBitPolicy;
+  validatesIcmpErrors?: boolean;
+  checksSource?: boolean;
   idleTimeSec?: number;
   lastActivityMs: number;
   lastSentMs?: number;

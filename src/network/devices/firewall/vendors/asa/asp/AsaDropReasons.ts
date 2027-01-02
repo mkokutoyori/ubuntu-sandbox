@@ -10,6 +10,7 @@ const DENIED = reason('acl-drop', 'Flow is denied by configured rule');
 const NO_ROUTE = reason('no-route', 'No route to host');
 const NAT_FAILED = reason('nat-xlate-failed', 'NAT failed');
 export const ASA_SHUNNED = reason('shunned', 'Packet shunned');
+export const ASA_SPOOFED = reason('rpf-violated', 'Reverse-path verify failed');
 const INSPECTION = reason('inspect-fail', 'Inspection failure');
 
 const BY_VERDICT: Partial<Readonly<Record<VerdictReason, AsaDropReason>>> = Object.freeze({
@@ -19,12 +20,13 @@ const BY_VERDICT: Partial<Readonly<Record<VerdictReason, AsaDropReason>>> = Obje
   'invalid-tcp-flags': reason('bad-tcp-flags', 'Bad TCP flags'),
   'tcp-state-violation': reason('tcp-3whs-failed', 'TCP failed 3 way handshake'),
   'session-table-full': reason('unable-to-create-flow', 'Flow denied due to resource limitation'),
+  'rate-exceeded': reason('rate-exceeded', 'QoS rate exceeded'),
   'connection-limit': reason('conn-limit', 'Connection limit reached'),
   'nat-port-exhausted': NAT_FAILED, 'nat-no-rule': NAT_FAILED,
   'nat-reverse-path': reason('nat-rpf-failed', 'NAT reverse path failed'),
   'interface-down': reason('interface-down', 'Interface is down'),
   'ttl-expired': reason('ttl-exceeded', 'ttl exceeded'),
-  'reverse-path-failed': reason('rpf-violated', 'Reverse-path verify failed'),
+  'reverse-path-failed': ASA_SPOOFED,
   'ha-subordinate': reason('fo-standby', 'Dropped by standby unit'),
 });
 

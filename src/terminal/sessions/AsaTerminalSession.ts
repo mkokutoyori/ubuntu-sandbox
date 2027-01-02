@@ -9,6 +9,8 @@ import { IOS_TELNET, type TelnetDialect } from '@/terminal/subshells/telnetDiale
 interface SerialLoginShell {
   serialLoginPlan(): CommandInteractionPlan | null;
   closesSession(line: string): boolean;
+  consoleIdleMs(): number;
+  consoleIdled(): boolean;
 }
 
 const ASA_THEME: TerminalTheme = {
@@ -76,6 +78,7 @@ export class AsaTerminalSession extends CLITerminalSession {
   protected override onFlowComplete(): void {
     super.onFlowComplete();
     if (this.lastFlowWasAuthGate) this.serialGatePassed = true;
+    this.watchIdleness();
     this.updatePrompt();
   }
 
@@ -83,7 +86,17 @@ export class AsaTerminalSession extends CLITerminalSession {
     const leaves = this.serialGatePassed && this.asaShell()?.closesSession(args[0]) === true;
     const output = await super.executeOnDevice(...args);
     if (leaves) this.askForSerialLogin();
+    this.watchIdleness();
     return output;
+  }
+
+  private watchIdleness(): void {
+    const shell = this.asaShell();
+    if (shell?.consoleIdleMs === undefined) return;
+    this.armIdleTimer(shell.consoleIdleMs(), () => {
+      if (shell.consoleIdled()) this.askForSerialLogin();
+      this.updatePrompt();
+    });
   }
 
   getInfoBarContent() {

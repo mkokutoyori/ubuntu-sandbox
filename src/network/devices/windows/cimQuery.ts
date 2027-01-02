@@ -37,7 +37,7 @@ export function applyCimCriteria<T>(rows: readonly T[], criteria: CimCriteria<T>
   for (const [values, of] of criteria) {
     if (values === undefined) continue;
     const wanted = values.map(v => v.trim());
-    kept = kept.filter(r => wanted.some(value => wildcardMatches(value, of(r))));
+    kept = kept.filter(r => wanted.some(value => value.toLowerCase() === of(r).trim().toLowerCase() || wildcardMatches(value, of(r))));
   }
   return kept;
 }

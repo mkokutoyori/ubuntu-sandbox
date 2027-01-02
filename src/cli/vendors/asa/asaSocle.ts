@@ -1,4 +1,4 @@
-import { CommandTable } from '../../CommandTable';
+import { CommandTable, type CommandSpec } from '../../CommandTable';
 import { newSession, type CliSession } from '../../CliSession';
 import { parseCommand } from '../../CommandParser';
 import { complete, type CompletionTrigger } from '../../CompletionEngine';
@@ -11,20 +11,30 @@ import { isArgumentSpec } from '../../ArgumentTypes';
 import { asaInterfaceFamily, type AsaInterfaceHost } from './asaInterfaceFamily';
 import { asaRoutingFamily, type AsaRoutingHosts } from './asaRoutingFamily';
 import { asaServicePolicyFamily, type AsaServicePolicyHost } from './asaServicePolicyFamily';
+import { asaInspectPolicyFamily, type AsaInspectPolicyHost } from './asaInspectPolicyFamily';
 import { asaNatFamily, type AsaNatHost } from './asaNatFamily';
 import { asaConnectionFamily, type AsaConnectionHost } from './asaConnectionFamily';
 import { asaTroubleshootingFamily, type AsaTroubleshootingHost } from './asaTroubleshootingFamily';
 import { asaDhcpFamily, type AsaDhcpHost } from './asaDhcpFamily';
+import { asaDynamicDnsFamily, type AsaDynamicDnsHost } from './asaDynamicDnsFamily';
 import { asaFailoverFamily, type AsaFailoverHost } from './asaFailoverFamily';
 import { asaAaaFamily, type AsaAaaHost } from './asaAaaFamily';
 import { asaTimeFamily, type AsaBannerHost, type AsaTimeHost } from './asaTimeFamily';
 import { asaSnmpFamily, type AsaSnmpHostCommands } from './asaSnmpFamily';
 import { asaFlowExportFamily, type AsaFlowExportHost } from './asaFlowExportFamily';
 import { asaMulticastFamily, type AsaMulticastHost } from './asaMulticastFamily';
+import { asaUtilityFamily, type AsaUtilityHost } from './asaUtilityFamily';
+import { asaWebvpnFamily, type AsaWebvpnHost } from './asaWebvpnFamily';
+import { ASA_DEBUG_LEGENDS, asaDebugFamily, type AsaDebugHost } from './asaDebugFamily';
 import { asaPkiFamily, type AsaPkiHost } from './asaPkiFamily';
 import { asaThreatFamily, type AsaThreatHost } from './asaThreatFamily';
+import { asaBgpListFamily, type AsaBgpListHost } from './asaBgpListFamily';
+import { asaKeyChainFamily, type AsaKeyChainHost } from './asaKeyChainFamily';
+import { asaMaintenanceFamily, type AsaMaintenanceHost } from './asaMaintenanceFamily';
+import { asaGuardFamily, type AsaGuardHost } from './asaGuardFamily';
 import { asaBfdFamily, type AsaBfdHost } from './asaBfdFamily';
 import { asaOspf6Family, type AsaOspf6Host } from './asaOspf6Family';
+import { asaDhcp6Family, type AsaDhcp6Host } from './asaDhcp6Family';
 import { asaIpv6Family, type AsaIpv6Host } from './asaIpv6Family';
 import { asaFileFamily, type AsaFileHost } from './asaFileFamily';
 import { asaEventFamily, type AsaEventHost } from './asaEventFamily';
@@ -61,10 +71,12 @@ export interface AsaSocleHosts {
   readonly configuration: () => AsaConfigurationHost;
   readonly routing: () => AsaRoutingHosts;
   readonly servicePolicies: () => AsaServicePolicyHost;
+  readonly inspectPolicies: () => AsaInspectPolicyHost;
   readonly translations: () => AsaNatHost;
   readonly connections: () => AsaConnectionHost;
   readonly troubleshooting: () => AsaTroubleshootingHost;
   readonly dhcp: () => AsaDhcpHost;
+  readonly ddns: () => AsaDynamicDnsHost;
   readonly failover: () => AsaFailoverHost;
   readonly aaa: () => AsaAaaHost;
   readonly time: () => AsaTimeHost;
@@ -75,10 +87,18 @@ export interface AsaSocleHosts {
   readonly routeMaps: () => AsaRouteMapHost;
   readonly files: () => AsaFileHost;
   readonly ipv6: () => AsaIpv6Host;
+  readonly dhcp6: () => AsaDhcp6Host;
   readonly ospf6: () => AsaOspf6Host;
   readonly bfd: () => AsaBfdHost;
+  readonly guards: () => AsaGuardHost;
+  readonly maintenance: () => AsaMaintenanceHost;
+  readonly keyChains: () => AsaKeyChainHost;
+  readonly bgpLists: () => AsaBgpListHost;
   readonly threat: () => AsaThreatHost;
   readonly pki: () => AsaPkiHost;
+  readonly utilities: () => AsaUtilityHost;
+  readonly debugging: () => AsaDebugHost;
+  readonly webvpn: () => AsaWebvpnHost;
   readonly multicast: () => AsaMulticastHost;
   readonly flowExport: () => AsaFlowExportHost;
   readonly events: () => AsaEventHost;
@@ -119,10 +139,12 @@ export class AsaSocle {
     for (const spec of asaAdministrationFamily(hosts.administration)) this.table.declare(spec);
     for (const spec of asaInterfaceFamily(hosts.interfaces)) this.table.declare(spec);
     for (const spec of asaServicePolicyFamily(hosts.servicePolicies)) this.table.declare(spec);
+    for (const spec of asaInspectPolicyFamily(hosts.inspectPolicies)) this.table.declare(spec);
     for (const spec of asaNatFamily(hosts.translations)) this.table.declare(spec);
     for (const spec of asaConnectionFamily(hosts.connections)) this.table.declare(spec);
     for (const spec of asaTroubleshootingFamily(hosts.troubleshooting)) this.table.declare(spec);
     for (const spec of asaDhcpFamily(hosts.dhcp)) this.table.declare(spec);
+    for (const spec of asaDynamicDnsFamily(hosts.ddns)) this.table.declare(spec);
     for (const spec of asaFailoverFamily(hosts.failover)) this.table.declare(spec);
     for (const spec of asaAaaFamily(hosts.aaa)) this.table.declare(spec);
     for (const spec of asaTimeFamily(hosts.time, hosts.banners)) this.table.declare(spec);
@@ -130,10 +152,19 @@ export class AsaSocle {
     for (const spec of asaFlowExportFamily(hosts.flowExport)) this.table.declare(spec);
     for (const spec of asaMulticastFamily(hosts.multicast)) this.table.declare(spec);
     for (const spec of asaPkiFamily(hosts.pki)) this.table.declare(spec);
+    for (const spec of asaUtilityFamily(hosts.utilities)) this.table.declare(spec);
+    for (const spec of asaWebvpnFamily(hosts.webvpn)) this.table.declare(spec);
+    for (const spec of asaDebugFamily(hosts.debugging)) this.table.declare(spec);
+    for (const [path, legend] of ASA_DEBUG_LEGENDS) this.table.describePath(path, legend);
     for (const spec of asaThreatFamily(hosts.threat)) this.table.declare(spec);
     for (const spec of asaBfdFamily(hosts.bfd)) this.table.declare(spec);
+    for (const spec of asaGuardFamily(hosts.guards)) this.table.declare(spec);
+    for (const spec of asaMaintenanceFamily(hosts.maintenance)) this.table.declare(spec);
+    for (const spec of asaKeyChainFamily(hosts.keyChains)) this.table.declare(spec);
+    for (const spec of asaBgpListFamily(hosts.bgpLists)) this.table.declare(spec);
     for (const spec of asaOspf6Family(hosts.ospf6)) this.table.declare(spec);
     for (const spec of asaIpv6Family(hosts.ipv6)) this.table.declare(spec);
+    for (const spec of asaDhcp6Family(hosts.dhcp6)) this.table.declare(spec);
     for (const spec of asaFileFamily(hosts.files)) this.table.declare(spec);
     for (const spec of asaEventFamily(hosts.events)) this.table.declare(spec);
     for (const spec of asaRouteMapFamily(hosts.routeMaps)) this.table.declare(spec);
@@ -160,6 +191,11 @@ export class AsaSocle {
     if (parsed.status !== 'ok') return undefined;
     const section = parsed.args.section;
     return [...parsed.spec.path.filter((step): step is string => !isArgumentSpec(step)), ...(section === undefined ? [] : [section.split(/\s+/)[0]])];
+  }
+
+  specsOf(word: string, mode: string): readonly CommandSpec[] {
+    const session = this.session(mode);
+    return this.table.specs().filter((spec) => spec.path[0] === word && spec.hidden !== true && this.table.admetLeMode(spec, session));
   }
 
   configures(line: string, mode: string): boolean | undefined {

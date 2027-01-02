@@ -7,6 +7,13 @@
  *   - Boot sequence: Cisco IOS bootstrap
  */
 
+import { getGlobalConfig } from './router/config/CiscoGlobalConfig';
+import { IosRoutePolicies } from './router/policy/iosRoutePolicies';
+import { IosBgpProjection } from './router/bgp/iosBgpProjection';
+import { interfacePoliciesOf, IosRoutePoliciesOnInterfaces } from './router/policy/iosInterfacePolicies';
+import type { BgpProcess } from './inspection/config/RoutingConfigRepository';
+import { ciscoRouterStores, type CiscoRouterStores } from './inspection/config/ciscoRouterStores';
+import { resolveInterfaceName } from './shells/cisco/CiscoConfigCommands';
 import type { SecretVault } from '../core/secrets/SecretVault';
 import type { IkeCertAuthConfig, IkePeerVerifier } from '../ipsec/IkeCertAuthConfig';
 import type { EapResponder, EapResponderRequest } from '../ipsec/Ikev2Eap';
@@ -49,9 +56,12 @@ import { UDP_PORT_NTP } from '../ntp/types';
 import { GlbpAgent } from '../glbp/GlbpAgent';
 import { UDP_PORT_GLBP } from '../glbp/types';
 import { BfdAgent } from '../bfd/BfdAgent';
-import { UDP_PORT_BFD_CONTROL } from '../bfd/types';
+import { UDP_PORT_BFD_CONTROL, UDP_PORT_BFD_ECHO } from '../bfd/types';
 import { IgmpAgent } from '../igmp/IgmpAgent';
 import { PimAgent } from '../pim/PimAgent';
+import { ipToUint32 } from '../core/ip';
+import { AutoRpAgent } from '../pim/autorp/AutoRpAgent';
+import type { AutoRpRange } from '../pim/autorp/AutoRpMessage';
 import { followMembership } from '../pim/membership';
 import { SyslogAgent } from '../syslog/SyslogAgent';
 import { RadiusClientAgent } from '../radius/RadiusClientAgent';
@@ -110,6 +120,7 @@ const CISCO_UDP_OWNERS: ReadonlyMap<number, string> = new Map([
   [UDP_PORT_VXLAN, 'vxlan'],
 ]);
 
+const NO_SEGMENT_SETTING = JSON.stringify([undefined, undefined, undefined, false]);
 const TUNNEL_BW_KBPS = 100;
 const TUNNEL_DELAY_US = 50_000;
 
@@ -127,7 +138,71 @@ interface IkeVerifierConfig {
 export class CiscoRouter extends Router {
   private readonly bgpBfdSessions = new Map<string, string>();
 
+  protected override trustsRelayInformation(iface: string): boolean {
+    return getGlobalConfig(this).dhcpRelayInfoTrustAll || this.getPort(iface)?.isDhcpRelayInfoTrusted() === true;
+  }
+
+  declare private stores?: CiscoRouterStores;
+  declare readonly _ciscoAsPathLists?: ReadonlyMap<string, readonly string[]>;
+  declare readonly _ciscoCommunityLists?: ReadonlyMap<string, readonly string[]>;
+
+  private routerStores(): CiscoRouterStores { return (this.stores ??= ciscoRouterStores(() => this.getIpPrefixListStore())); }
+
+  private policies: IosRoutePolicies | null = null;
+  private bgpProjection: IosBgpProjection | null = null;
+  private readonly bgpSegments = new Map<string, string>();
+
+  private routePolicies(): IosRoutePolicies {
+    return (this.policies ??= new IosRoutePolicies({
+      accessLists: () => this._getACLEngineInternal().getAccessListsInternal(), prefixLists: () => this.getIpPrefixListStore(),
+      routeMap: (name) => this.routerStores().policy.allRouteMaps().get(name),
+      asPathRules: (name) => this._ciscoAsPathLists?.get(name),
+      communityRules: (name) => {
+        const lists = this._ciscoCommunityLists;
+        const kind = (['standard', 'expanded'] as const).find((each) => lists?.has(`${each} ${name}`));
+        return kind === undefined ? undefined : { kind, rules: lists!.get(`${kind} ${name}`)! };
+      },
+      interfaceNamed: (words) => this.interfaceNamed(words),
+    }));
+  }
+
+  private interfaceNamed(words: string): string | undefined { return resolveInterfaceName(this, words) ?? undefined; }
+
+  protected override ripRoutePolicies(): IosRoutePoliciesOnInterfaces {
+    return new IosRoutePoliciesOnInterfaces(interfacePoliciesOf(this.routerStores().routing.rip.extras, { policies: this.routePolicies(), interfaceNamed: (words) => this.interfaceNamed(words) }));
+  }
+
+  private projectRoutingPolicies(): void {
+    const configured = this.routerStores().routing;
+    const eigrp = this.getEIGRPEngine();
+    const process = eigrp.isEnabled() ? configured.allEigrp().find(({ asn }) => asn === eigrp.getConfig().asn) : undefined;
+    if (process !== undefined) {
+      const { filters, offsets } = interfacePoliciesOf(process.extras, { policies: this.routePolicies(), interfaceNamed: (words) => this.interfaceNamed(words) });
+      eigrp.setRouteFilters(filters);
+      eigrp.setMetricOffsets(offsets);
+    }
+    const bgp = this.getBGPEngine().isEnabled() ? configured.getBgp() : undefined;
+    if (bgp) this.projectBgp(bgp);
+  }
+
+  private projectBgp(process: BgpProcess): void {
+    const engine = this.getBGPEngine();
+    const projection = (this.bgpProjection ??= new IosBgpProjection({ policies: this.routePolicies(), routes: () => this._getRoutingTableInternal() }));
+    Object.assign(engine.getConfig(), projection.process(process));
+    for (const [ip, neighbor] of process.neighbors) {
+      const held = engine.getConfig().neighbors.get(ip);
+      if (held === undefined) continue;
+      const settings = projection.neighbor(process, neighbor);
+      Object.assign(held, settings);
+      const segments = JSON.stringify([settings.localAs, settings.securityHops, settings.hopLimit, settings.mayBeOffLink]);
+      if (segments === (this.bgpSegments.get(ip) ?? NO_SEGMENT_SETTING)) continue;
+      this.bgpSegments.set(ip, segments);
+      engine.neighborTransportChanged(ip);
+    }
+  }
+
   override convergeDynamicRouting(): void {
+    this.projectRoutingPolicies();
     super.convergeDynamicRouting();
     this.watchBgpNeighbours();
   }
@@ -157,6 +232,11 @@ export class CiscoRouter extends Router {
     if (!this.bgpBfdSessions.has(ip)) return;
     this.getBGPEngine().forwardingLost(ip, !up);
     this.convergeDynamicRouting();
+  }
+
+  protected override processIPv4(inPort: string, packet: IPv4Packet, reinjected = false, ttlAccounted = false): void {
+    if ((packet?.payload as UDPPacket | undefined)?.destinationPort === UDP_PORT_BFD_ECHO && this.bfdAgent.handleEcho(inPort, packet)) return;
+    super.processIPv4(inPort, packet, reinjected, ttlAccounted);
   }
 
   protected override unreachableRateLimitDefaultMs(): number | null {
@@ -292,6 +372,7 @@ export class CiscoRouter extends Router {
   private readonly bfdAgent: BfdAgent;
   private readonly igmpAgent: IgmpAgent;
   private readonly pimAgent: PimAgent;
+  private readonly autoRpAgent: AutoRpAgent;
   private igmpPimUnsubs: Array<() => void> = [];
   private readonly syslogAgent: SyslogAgent;
   private readonly radiusClient: RadiusClientAgent;
@@ -323,8 +404,9 @@ export class CiscoRouter extends Router {
       resolveRoute: (ip: string) => this.resolveRouteForHost(ip),
       nextHopTowards: (address: string) => {
         const route = this.resolveRouteForHost(address);
-        return route === null ? undefined : { iface: route.iface, nextHop: route.nextHopIp };
+        return route === null ? undefined : { iface: route.iface, nextHop: route.nextHopIp, distance: route.distance, metric: route.metric };
       },
+      emitMulticast: (iface: string, packet: IPv4Packet) => { this.emitMulticast(iface, packet); },
       sendIpv4FrameArpAware: (p: string, ipPkt: IPv4Packet, nextHopIP: IPAddress) =>
         this.sendIpv4FrameArpAware(p, ipPkt, nextHopIP),
       sendIpv4Packet: (request: Ipv4SendRequest) => this.sendIpv4Packet(request),
@@ -367,7 +449,7 @@ export class CiscoRouter extends Router {
     this.bfdAgent = new BfdAgent({
       ...hostBase,
       sendIpv6FrameNdpAware: (iface, packet, nextHop) => { this.ipv6Engine.sendFrameNdpAware(iface, packet, nextHop); },
-    }, () => this.getBus(), () => this.getScheduler());
+    }, () => this.getBus(), () => this.getScheduler(), { echoByDefault: true });
     this.getBus().subscribe('bfd.session.changed', (e) => {
       if (e.payload.deviceId !== this.id) return;
       this.bgpNeighbourSeenByBfd(e.payload.neighborIp, e.payload.newState === 'up');
@@ -376,6 +458,9 @@ export class CiscoRouter extends Router {
     });
     this.igmpAgent = new IgmpAgent(hostBase, () => this.getBus(), () => this.getScheduler());
     this.pimAgent = new PimAgent(hostBase, () => this.getBus(), () => this.getScheduler());
+    this.autoRpAgent = new AutoRpAgent({
+      ...hostBase, hasMember: (iface: string, group: string) => this.igmpAgent.hasMember(iface, group), rangesOf: (list: string | undefined) => this.multicastRangesOf(list),
+    }, this.pimAgent, () => this.getScheduler());
     this.bindIgmpToPim();
     this.syslogAgent = new SyslogAgent(hostBase, () => this.getBus(),
       () => this.getRouterScheduler());
@@ -408,7 +493,7 @@ export class CiscoRouter extends Router {
     this.agents.registerAll(
       this.cdpAgent, this.lldpAgent, this.hsrpAgent, this.vrrpAgent,
       this.ntpAgent, this.glbpAgent, this.bfdAgent, this.igmpAgent,
-      this.pimAgent, this.syslogAgent, this.radiusClient, this.radiusServer,
+      this.pimAgent, this.autoRpAgent, this.syslogAgent, this.radiusClient, this.radiusServer,
       this.radiusAccountingClient, this.coaListener, this.coaClient,
       this.radiusTcpClient, this.radiusTcpServer,
       this.greAgent, this.snmpAgent, this.netflowAgent, this.tacacsClient,
@@ -509,7 +594,7 @@ export class CiscoRouter extends Router {
       return true;
     }
     if (udp.destinationPort === UDP_PORT_BFD_CONTROL) {
-      this.bfdAgent.handleUdp(inPort, ipPkt.sourceIP, udp);
+      this.bfdAgent.handleUdp(inPort, ipPkt.sourceIP, udp, ipPkt.ttl);
       return true;
     }
     if (udp.destinationPort === UDP_PORT_RADIUS_AUTH) {
@@ -588,6 +673,17 @@ export class CiscoRouter extends Router {
   protected override checksOspfMtu(): boolean { return true; }
   getIgmpAgent(): IgmpAgent { return this.igmpAgent; }
   getPimAgent(): PimAgent { return this.pimAgent; }
+  getAutoRpAgent(): AutoRpAgent { return this.autoRpAgent; }
+
+  private multicastRangesOf(list: string | undefined): readonly AutoRpRange[] {
+    if (list === undefined) return [{ address: '224.0.0.0', maskBits: 4 }];
+    const held = this._getAccessListsInternal().find((acl) => acl.name === list || String(acl.id) === list);
+    return (held?.entries ?? []).map((entry) => ({ address: entry.srcIP.toString(), maskBits: Math.clz32(ipToUint32(entry.srcWildcard.toString())), ...(entry.action === 'deny' ? { denied: true } : {}) }));
+  }
+
+  protected override forwardMulticast(inPort: string, packet: IPv4Packet): void {
+    if (!this.autoRpAgent.receive(inPort, packet)) super.forwardMulticast(inPort, packet);
+  }
   private radiusSourceAddress(): IPAddress | null {
     const name = getSecurityConfig(this).radiusDefaults.sourceInterface;
     const port = name === undefined ? undefined : this.getPort(name);
@@ -702,7 +798,7 @@ export class CiscoRouter extends Router {
   }
 
   protected createShell(): IRouterShell {
-    return new CiscoIOSShell();
+    return new CiscoIOSShell(this.routerStores());
   }
 
   /**

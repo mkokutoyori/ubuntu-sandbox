@@ -1634,6 +1634,9 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
       const topo = setupWANTopology();
       await configureWANIPs(topo);
       await topo.clock.advanceUntilSettled(topo.pc2.executeCommand('netsh interface set interface "Ethernet" admin=disabled'));
+      const known = await topo.clock.advanceUntilSettled(topo.pc1.executeCommand('traceroute -m 5 10.0.2.10'));
+      expect(known).toMatch(/^ 4 {2}\* \* \*$/m);
+      await topo.hw_sw1.executeCommand('reset arp dynamic');
       const output = await topo.clock.advanceUntilSettled(topo.pc1.executeCommand('traceroute 10.0.2.10'));
       expect(output).toMatch(/ {2}\d+\.\d+ ms !H {2}\d+\.\d+ ms !H {2}\d+\.\d+ ms !H$/m);
     });
@@ -2062,6 +2065,7 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
       await configureWANIPs(topo);
       // PC2 (Windows) is on, shutdown interface to make it unresponsive
       await topo.clock.advanceUntilSettled(topo.pc2.executeCommand('netsh interface set interface "Ethernet" admin=disabled'));
+      await topo.hw_sw1.executeCommand('reset arp dynamic');
       const output = await topo.clock.advanceUntilSettled(topo.pc1.executeCommand('ping -c 1 -W 1 10.0.2.10'));
       expect(output.toLowerCase()).toContain('unreachable');
     });

@@ -120,7 +120,7 @@ describe('packet-tracer', () => {
 
 describe('show conn and clear conn', () => {
   it('reads the state and the application bytes of a real exchange', async () => {
-    const { run, client } = await cabled();
+    const { run, client } = await cabled('sysopt connection timewait');
     await client.executeCommand('echo ping | nc 203.0.113.200 80 &');
     expect(run('show conn')).toMatch(/^1 in use, 1 most used\nTCP outside 203\.0\.113\.200:80 inside 10\.1\.1\.10:\d+, idle 0:00:\d\d, bytes \d+, flags U/);
     run('clear conn protocol tcp');
@@ -176,7 +176,7 @@ describe('capture', () => {
     run('capture W access-list WEB interface outside');
     await client.executeCommand('curl -s http://203.0.113.200/');
     const text = run('show capture W');
-    expect(text).toMatch(/10\.1\.1\.10\.\d+ > 203\.0\.113\.200\.80: S (\d+):\1\(0\) win \d+ <mss 1460/);
+    expect(text).toMatch(/10\.1\.1\.10\.\d+ > 203\.0\.113\.200\.80: S (\d+):\1\(0\) win \d+ <mss 1380/);
     expect(text).toMatch(/\.80: P \d+:\d+\(\d+\) ack \d+ win \d+/);
     expect(text).not.toContain('203.0.113.200.80 > ');
     expect(run('show capture W detail count 1')).toMatch(/[0-9a-f.]{14} [0-9a-f.]{14} 0x0800 Length: \d+\n {6}10\.1\.1\.10/);

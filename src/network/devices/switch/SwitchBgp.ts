@@ -25,6 +25,7 @@ export class SwitchBgp {
   readonly engine: BGPEngine;
   private readonly tcp: BgpTcpAttachment;
   private retainRouteTargets = false;
+  private rewritesAsn = false;
   private evpnLocal: () => readonly EvpnLocalRoute[] = () => [];
   private evpnImports: () => readonly string[] = () => [];
   private evpnChanged: () => void = () => undefined;
@@ -45,6 +46,7 @@ export class SwitchBgp {
       localRoutes: () => this.evpnLocal(),
       importRouteTargets: () => this.evpnImports(),
       retainAllRouteTargets: () => this.retainRouteTargets,
+      rewritesTargetAsn: () => this.rewritesAsn,
       changed: () => this.evpnChanged(),
     });
   }
@@ -73,6 +75,10 @@ export class SwitchBgp {
   setRetainRouteTargetAll(on: boolean): void {
     this.retainRouteTargets = on;
   }
+
+  setRewriteTargetAsn(on: boolean): void { this.rewritesAsn = on; }
+
+  rewritesTargetAsn(): boolean { return this.rewritesAsn; }
 
   retainsAllRouteTargets(): boolean { return this.retainRouteTargets; }
 

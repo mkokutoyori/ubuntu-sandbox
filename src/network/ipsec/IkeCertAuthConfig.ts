@@ -14,7 +14,7 @@ export interface IkePeerVerifier {
   readonly clock?: () => number;
   readonly verifier: CertificateVerifier;
   readonly peerAcceptable?: (peerIp: string, cert: X509Certificate) => string | null;
-  readonly verifyPeer?: (cert: X509Certificate, authorization?: PeerAuthorization) => VerificationResult;
+  readonly verifyPeer?: (cert: X509Certificate, authorization?: PeerAuthorization, chain?: readonly X509Certificate[]) => VerificationResult;
   readonly needsAuthorization?: (cert: X509Certificate) => boolean;
   readonly authorizePeer?: (cert: X509Certificate) => Promise<PeerAuthorization>;
 }
@@ -22,6 +22,7 @@ export interface IkePeerVerifier {
 export interface IkeCertAuthConfig extends IkePeerVerifier {
   readonly localCert: X509Certificate;
   readonly localKey: PkiPrivateKey;
+  readonly localChain?: readonly X509Certificate[];
 }
 
 export function verificationToIkeReason(res: VerificationResult): string {

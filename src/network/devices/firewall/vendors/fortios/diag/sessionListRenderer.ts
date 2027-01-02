@@ -23,6 +23,7 @@ export interface SessionRenderDeps {
   readonly family?: SessionFamily;
   readonly nextHop6?: (destination: string) => { iface: string; nextHop: string } | null;
   readonly interfaceIp6?: (iface: string) => string | null;
+  readonly helperFor?: (protocol: number, port: number) => string | undefined;
 }
 
 const UNSPECIFIED = Object.freeze({ ipv4: '0.0.0.0', ipv6: '::' });
@@ -110,6 +111,7 @@ function renderSession(session: FirewallSession, deps: SessionRenderDeps): strin
   const egress = ifIndex(deps.interfaces, session.egressInterface);
 
   const family = familyOf(deps);
+  const helper = deps.helperFor?.(session.c2s.protocol, session.c2s.destPort);
 
   return [
     `${family === 'ipv6' ? 'session6' : 'session'} info:`
@@ -119,7 +121,7 @@ function renderSession(session: FirewallSession, deps: SessionRenderDeps): strin
     'origin-shaper=',
     'reply-shaper=',
     'per_ip_shaper=',
-    `class_id=0 ha_id=0 policy_dir=0 tunnel=/ vlan_cos=0/255`,
+    `class_id=0 ha_id=0 policy_dir=0 tunnel=/${helper === undefined ? '' : ` helper=${helper}`} vlan_cos=0/255`,
     `state=${session.state === 'discard' ? 'log' : 'may_dirty'}`,
     'statistic(bytes/packets/allow_err):'
     + ` org=${counters.bytesC2S}/${counters.packetsC2S}/1`

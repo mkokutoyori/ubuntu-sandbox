@@ -114,7 +114,7 @@ R-ARPEGE(config-ext-nacl)#exit
 R-ARPEGE(config)#ip access-list extended DEPUIS-SERVEURS
 R-ARPEGE(config-ext-nacl)#35 permit ip host 192.168.20.30 192.168.10.0 0.0.0.255
 R-ARPEGE(config-ext-nacl)#end
-*Jan 12 07:37:33.091: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 12 07:36:44.390: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#write memory
 Building configuration...
 [OK]
@@ -333,7 +333,7 @@ Notre serveur sort du carton, et nous savons depuis le chapitre 15 ce que cela v
 
 ```powershell
 PS C:\Users\Administrator> (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique) -join " "
-22 53 88 135 139 389 445 464 593 636 3268 3269 5985 9389
+53 88 135 139 389 445 464 593 636 3268 3269 5985 9389 49664 49665 49666 49667 49668 49669
 PS C:\Users\Administrator> Get-NetFirewallProfile | Format-Table Name,DefaultInboundAction
 Name    DefaultInboundAction
 ----    --------------------
@@ -342,13 +342,13 @@ Private Allow
 Public  Allow
 ```
 
-Quatorze ports, et un pare-feu qui laisse tout entrer. Une partie de ces ports est la raison d'être du serveur :
+Dix-neuf ports, et un pare-feu qui laisse tout entrer. Une partie de ces ports est la raison d'être du serveur :
 
 | Port | Service | Qui en a besoin |
 |------|---------|-----------------|
 | 53 | DNS | toutes les machines du domaine |
 | 88 | Kerberos | toutes |
-| 135, et de 49152 à 65535 | RPC : un programme demande à une autre machine d'exécuter une tâche pour lui | toutes |
+| 135, et de 49152 à 65535 | RPC : le standard et ses postes intérieurs, du chapitre 15 | toutes |
 | 389, 636 | LDAP, l'annuaire, en clair ou chiffré | toutes |
 | 445 | SMB : les stratégies s'y téléchargent | toutes |
 | 464 | changement de mot de passe | toutes |
@@ -356,7 +356,9 @@ Quatorze ports, et un pare-feu qui laisse tout entrer. Une partie de ces ports e
 | 139 | SMB par NetBIOS, l'ancêtre du chapitre 15 | personne |
 | 593 | RPC à travers HTTP, un héritage | personne au cabinet |
 | 9389 | le service qui répond aux commandes `Get-ADUser`, `New-ADUser`… lancées à distance | personne : nous les tapons sur le contrôleur lui-même |
-| 22, 5985 | SSH et WinRM | personne : on administre ce serveur devant sa console |
+| 5985 | WinRM | personne : on administre ce serveur devant sa console |
+
+Le spouleur d'impression a son port ici aussi : c'est le 49668. Un contrôleur de domaine n'imprime rien : appliquez-lui la méthode du chapitre 20 dès que le livre vous laisse souffler.
 
 Appliquons la méthode du chapitre 16 : on autorise d'abord ce qui est nécessaire, depuis les deux réseaux du cabinet, et on bloque ensuite tout le reste.
 
@@ -368,7 +370,6 @@ PS C:\Users\Administrator> New-NetFirewallRule -Name Arpege-Domaine-TCP -Display
 PS C:\Users\Administrator> New-NetFirewallRule -Name Arpege-Domaine-UDP -DisplayName 'Domaine pour le cabinet (UDP)' -Direction Inbound -Protocol UDP -LocalPort 53,88,123,389,464 -RemoteAddress $cabinet -Action Allow | Out-Null
 PS C:\Users\Administrator> Disable-NetFirewallRule -DisplayGroup 'Active Directory Domain Services','Active Directory Web Services','Kerberos Key Distribution Center'
 PS C:\Users\Administrator> Disable-NetFirewallRule -DisplayGroup 'Windows Remote Management'
-PS C:\Users\Administrator> Disable-NetFirewallRule -Name OpenSSH-Server-In-TCP
 PS C:\Users\Administrator> Set-NetFirewallProfile -Profile Domain,Private,Public -DefaultInboundAction Block -LogBlocked True
 PS C:\Users\Administrator> Get-NetFirewallProfile | Format-Table Name,DefaultInboundAction,LogBlocked
 Name    DefaultInboundAction LogBlocked
@@ -395,7 +396,7 @@ Oui, et il trouve `srv-arpege.arpege.lan` : en entrant dans le domaine, notre se
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.30
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-12 07:37 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-12 07:36 UTC
 Nmap scan report for 192.168.20.30
 Host is up.
 All 1000 scanned ports on 192.168.20.30 are in ignored states.

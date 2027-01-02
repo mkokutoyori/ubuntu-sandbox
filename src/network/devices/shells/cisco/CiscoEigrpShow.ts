@@ -336,3 +336,14 @@ function cidrFromMask(mask: string): number {
   return mask.split('.')
     .reduce((n, o) => n + ((Number(o) >>> 0).toString(2).match(/1/g)?.length ?? 0), 0);
 }
+
+export function eigrpTrafficLines(e: EIGRPEngine): string[] {
+  const t = e.traffic;
+  return [
+    `  Hellos sent/received: ${t.helloSent}/${t.helloRcvd}`,
+    `  Updates sent/received: ${t.updateSent}/${t.updateRcvd}`,
+    `  Queries sent/received: ${t.querySent}/${t.queryRcvd}`,
+    `  Replies sent/received: ${t.replySent}/${t.replyRcvd}`,
+    `  Acks sent/received: ${t.ackSent}/${t.ackRcvd}`,
+  ];
+}
