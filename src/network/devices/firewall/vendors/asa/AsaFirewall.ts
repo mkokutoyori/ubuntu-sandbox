@@ -2,6 +2,7 @@ import { inSameSubnet, isValidIPv4 } from '@/network/core/ip';
 import { DHCP_CLIENT_PORT, DHCP_SERVER_PORT } from '@/network/core/WellKnownPorts';
 import { buildEchoRequest } from '@/network/icmp/IcmpEcho';
 import { Port } from '@/network/hardware/Port';
+import type { NeighborParameters } from '@/network/devices/host/NeighborCache';
 import { AsaUrlLists } from './webvpn/portal/AsaUrlLists';
 import { AsaUrlTransfer } from './files/AsaUrlTransfer';
 import type { Ipv6ClientTunnel } from '@/network/devices/router/IPv6DataPlane';
@@ -491,6 +492,31 @@ export class AsaFirewall extends Firewall {
   failover(): AsaFailover { return (this.failoverUnit ??= new AsaFailover(this)); }
 
   override forwardsTransit(): boolean { return this.failover().carriesTraffic(); }
+
+  carries(name: string): boolean {
+    if (this.isBridgeInterface(name)) return this.membersOfBridge(name).some((member) => this.carries(member));
+    const port = this.getPort(name);
+    return port !== undefined && port.getIsUp() && port.isConnected() && this.getInterfaceTable().isUp(name) && this.getZoneTable().zoneOf(name) !== undefined;
+  }
+
+  duplicateAddress(name: string, address: IPv6Address, holder: MACAddress): void {
+    this.logNumbered('325002', `Duplicate address ${address}/${holder.toCiscoString()} on ${this.nameOf(name)}`);
+  }
+
+  conflictingRouter(name: string, router: IPv6Address): void {
+    this.logNumbered('325001', `Router ${router} on ${this.nameOf(name)} has conflicting ND (Neighbor Discovery) settings`);
+  }
+
+  protected override addPort(port: Port): void {
+    super.addPort(port);
+    port.onLinkChange((state) => { if (state === 'up') this.ipv6State?.linkRestored(port.getName()); });
+  }
+
+  protected override neighborParameters(iface: string): NeighborParameters | undefined { return this.ipv6State?.neighborParameters(iface); }
+
+  protected override testsAddress6(iface: string, address: IPv6Address): boolean { return this.ipv6State?.uniqueness.tests(iface, address) === true; }
+
+  protected override addressContested6(iface: string, address: IPv6Address, holder: MACAddress): void { this.ipv6State?.uniqueness.contested(iface, address, holder); }
 
   waitsForMate(): boolean { return this.bridge.groups.inUse().length > 0 || this.ipv6Settings().detectsDuplicates(); }
 
@@ -1513,7 +1539,8 @@ export class AsaFirewall extends Firewall {
   private holderOfDiscovery(member: string, bridge: string, { payload }: IPv6Packet): string {
     const discovery = (payload as ICMPv6Packet | undefined)?.ndp;
     if (discovery === undefined || discovery.ndpType === 'router-solicitation') return member;
-    return 'targetAddress' in discovery && this.getPort(member)?.hasIPv6Address(discovery.targetAddress) === true ? member : bridge;
+    if (!('targetAddress' in discovery)) return bridge;
+    return this.getPort(member)?.hasIPv6Address(discovery.targetAddress) === true || this.testsAddress6(member, discovery.targetAddress) ? member : bridge;
   }
 
   private receiveIpv6(member: string, bridge: string, frame: EthernetFrame): void {

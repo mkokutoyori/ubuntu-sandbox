@@ -27,12 +27,12 @@ import {
   ETHERTYPE_IPV6, IP_PROTO_ICMPV6, IP_PROTO_UDP, IP_PROTO_TCP,
   createIPv6Packet, createNeighborSolicitation, createNeighborAdvertisement, createRouterAdvertisement,
   createICMPv6EchoReply, createICMPv6EchoRequest,
-  IPV6_ALL_NODES_MULTICAST, IPV6_ALL_ROUTERS_MULTICAST, type NDPRouterAdvertisement,
+  IPV6_ALL_NODES_MULTICAST, IPV6_UNSPECIFIED, IPV6_ALL_ROUTERS_MULTICAST, type NDPRouterAdvertisement,
 } from '../../core/types';
 import { Logger } from '../../core/Logger';
 import { isOspfv3Traffic } from '../../ospf/Ospfv3Authentication';
 import { iosInterfaceUsable } from '../inspection/InterfaceStatusView';
-import { NeighborCache, type NeighborCacheEntry } from '../host/NeighborCache';
+import { DEFAULT_NEIGHBOR_PARAMETERS, NDP_MAX_MULTICAST_SOLICIT, NeighborCache, type NeighborCacheEntry, type NeighborParameters } from '../host/NeighborCache';
 import { dhcpv6ClientFrame } from '../../dhcpv6/Dhcpv6ClientFrame';
 import { DHCPv6Server } from '../../dhcpv6/DHCPv6Server';
 import { startReconfigure } from '../../dhcpv6/Dhcpv6Reconfigure';
@@ -81,6 +81,8 @@ export interface RAConfig {
   managedFlag: boolean;
   otherConfigFlag: boolean;
   routerLifetime: number;
+  reachableTimeMs?: number;
+  retransTimerMs?: number;
   declaredPrefixesOnly?: boolean;
   prefixes: Array<{
     prefix: IPv6Address;
@@ -102,6 +104,9 @@ export interface IPv6RouterContext {
   sendFrame(iface: string, frame: EthernetFrame): void;
   clientTunnel?(packet: IPv6Packet): Ipv6ClientTunnel | undefined;
   addressHolderOf?(iface: string): string;
+  neighborParameters?(iface: string): NeighborParameters;
+  testsAddress?(iface: string, address: IPv6Address): boolean;
+  onAddressContested?(iface: string, address: IPv6Address, holder: MACAddress): void;
   getCounters(): RouterCounters;
   /** Reactive bus accessor (Phase 5.10 — NDP learn emissions). */
   getBus(): IEventBus;
@@ -224,11 +229,13 @@ export interface IPv6EgressResolution {
 export class IPv6DataPlane {
   private routingTable: IPv6RouteEntry[] = [];
   private readonly neighborCache = new NeighborCache(() => this.ctx.getScheduler(), {
+    parameters: (iface) => this.neighborParameters(iface),
     onLearned: (ip, entry) => this.emitNdpLearned({
       ip, mac: entry.mac.toString(), iface: entry.iface,
     }),
     sendUnicastSolicit: (ip, entry) => this.sendUnicastNeighborSolicit(ip, entry),
   });
+  private claimed?: { readonly iface: string; readonly address: string; holder?: MACAddress };
   /** Dedup signal for in-flight NDP solicitations (Phase 5.9, replaces
    *  the pendingNDPs Map which only carried the same dedup semantics). */
   private inFlightNDPs: Set<string> = new Set();
@@ -481,8 +488,10 @@ export class IPv6DataPlane {
 
   private isProxiedSolicitation(inPort: string, ipv6: IPv6Packet): boolean {
     const ndp = (ipv6.payload as ICMPv6Packet | undefined)?.ndp;
-    return ndp?.ndpType === 'neighbor-solicitation' && this.ctx.proxiesNeighbor?.(inPort, ndp.targetAddress) === true;
+    return ndp?.ndpType === 'neighbor-solicitation' && (this.ctx.proxiesNeighbor?.(inPort, ndp.targetAddress) === true || this.contests(inPort, ipv6, ndp.targetAddress));
   }
+
+  private contests(inPort: string, ipv6: IPv6Packet, target: IPv6Address): boolean { return ipv6.sourceIP.isUnspecified() && this.ctx.testsAddress?.(inPort, target) === true; }
 
   private shouldAcceptSolicitedNode(destIP: IPv6Address): boolean {
     const destHextets = destIP.getHextets();
@@ -511,7 +520,7 @@ export class IPv6DataPlane {
     }
 
     if (ipv6.nextHeader === IP_PROTO_ICMPV6) {
-      this.handleICMPv6(inPort, ipv6);
+      this.handleICMPv6(inPort, ipv6, srcMAC);
     } else if (ipv6.nextHeader === IP_PROTO_UDP) {
       const udp = ipv6.payload as UDPPacket | undefined;
       if (udp?.type !== 'udp') return;
@@ -683,14 +692,7 @@ export class IPv6DataPlane {
     const port = this.ctx.getPorts().get(iface);
     const srcIp = port && solicitingAddressOf(port);
     if (!port || !srcIp) return null;
-    const solicitedNode = dstIp.toSolicitedNodeMulticast();
-    this.v6Counters.ndOutSolicits++;
-    this.v6Counters.outRequests++;
-    const ns = createNeighborSolicitation(dstIp, port.getMAC());
-    const nsPkt = createIPv6Packet(srcIp, solicitedNode, IP_PROTO_ICMPV6, 255, ns, 32);
-    this.ctx.sendFrame(iface, {
-      srcMAC: port.getMAC(), dstMAC: solicitedNode.toMulticastMAC(), etherType: ETHERTYPE_IPV6, payload: nsPkt,
-    });
+    this.solicitGroup(port, iface, srcIp, dstIp);
     return this.neighborCache.get(dstIp.toString())?.mac ?? null;
   }
 
@@ -790,7 +792,7 @@ export class IPv6DataPlane {
     });
   }
 
-  private handleICMPv6(inPort: string, ipv6: IPv6Packet): void {
+  private handleICMPv6(inPort: string, ipv6: IPv6Packet, srcMAC: MACAddress | undefined): void {
     const icmpv6 = ipv6.payload as ICMPv6Packet;
     if (!icmpv6 || icmpv6.type !== 'icmpv6') return;
 
@@ -801,7 +803,7 @@ export class IPv6DataPlane {
         break;
       case 'neighbor-solicitation':
         this.v6Counters.ndInSolicits++;
-        this.handleNeighborSolicitation(inPort, ipv6, icmpv6);
+        this.handleNeighborSolicitation(inPort, ipv6, icmpv6, srcMAC);
         break;
       case 'neighbor-advertisement':
         this.v6Counters.ndInAdverts++;
@@ -888,13 +890,17 @@ export class IPv6DataPlane {
 
   // ─── NDP ──────────────────────────────────────────────────────
 
-  private handleNeighborSolicitation(inPort: string, ipv6: IPv6Packet, icmpv6: ICMPv6Packet): void {
+  private handleNeighborSolicitation(inPort: string, ipv6: IPv6Packet, icmpv6: ICMPv6Packet, srcMAC: MACAddress | undefined): void {
     const ns = icmpv6.ndp as NDPNeighborSolicitation;
     if (!ns || ns.ndpType !== 'neighbor-solicitation') return;
 
     const port = this.ctx.getPorts().get(inPort);
     if (!port) return;
 
+    if (this.contests(inPort, ipv6, ns.targetAddress)) {
+      if (srcMAC) this.ctx.onAddressContested?.(inPort, ns.targetAddress, srcMAC);
+      return;
+    }
     if (!port.hasIPv6Address(ns.targetAddress) && this.ctx.proxiesNeighbor?.(inPort, ns.targetAddress) !== true) return;
 
     const srcLLOpt = ns.options.find(o => o.optionType === 'source-link-layer');
@@ -943,6 +949,7 @@ export class IPv6DataPlane {
 
     const mac = tgtLLOpt.address;
     const key = na.targetAddress.toString();
+    if (this.claimed?.iface === inPort && this.claimed.address === na.targetAddress.withScopeId(null).toString()) { this.claimed.holder = mac; return; }
 
     this.neighborCache.learnFromAdvertisement(key, mac, inPort, {
       solicited: na.solicitedFlag,
@@ -1068,14 +1075,14 @@ export class IPv6DataPlane {
     }
   }
 
-  private sendRouterAdvertisement(ifName: string, destIP: IPv6Address | null): void {
+  advertisementOf(ifName: string): NDPRouterAdvertisement | undefined {
     const port = this.ctx.getPorts().get(ifName);
-    if (!port || !port.isIPv6Enabled()) return;
+    const ndp = this.raConfig.get(ifName)?.enabled === true && port?.isIPv6Enabled() ? this.buildAdvertisement(port, ifName).ndp : undefined;
+    return ndp?.ndpType === 'router-advertisement' ? ndp : undefined;
+  }
 
+  private buildAdvertisement(port: Port, ifName: string): ICMPv6Packet {
     const config = this.raConfig.get(ifName);
-    const srcIP = port.getLinkLocalIPv6();
-    if (!srcIP) return;
-
     const declared = config?.prefixes ?? [];
     const prefixes = declared.length > 0 || config?.declaredPrefixesOnly === true ? declared : port.getIPv6Addresses()
       .filter(entry => entry.origin !== 'link-local' && entry.address.isGlobalUnicast())
@@ -1088,13 +1095,24 @@ export class IPv6DataPlane {
         preferredLifetime: 604800,
       }));
 
-    const ra = createRouterAdvertisement(prefixes, port.getMAC(), {
+    return createRouterAdvertisement(prefixes, port.getMAC(), {
       curHopLimit: config?.curHopLimit ?? 64,
       managed: config?.managedFlag ?? false,
       other: config?.otherConfigFlag ?? false,
       routerLifetime: config?.routerLifetime ?? 1800,
+      reachableTimeMs: config?.reachableTimeMs,
+      retransTimerMs: config?.retransTimerMs,
     });
+  }
 
+  private sendRouterAdvertisement(ifName: string, destIP: IPv6Address | null): void {
+    const port = this.ctx.getPorts().get(ifName);
+    if (!port || !port.isIPv6Enabled()) return;
+
+    const srcIP = port.getLinkLocalIPv6();
+    if (!srcIP) return;
+
+    const ra = this.buildAdvertisement(port, ifName);
     const dstIP = destIP || IPV6_ALL_NODES_MULTICAST;
     const dstMAC = destIP
       ? this.neighborCache.get(destIP.toString())?.mac || dstIP.toSolicitedNodeMulticast().toMulticastMAC()
@@ -1112,7 +1130,7 @@ export class IPv6DataPlane {
     });
 
     Logger.debug(this.ctx.id, 'router:ra-sent',
-      `${this.ctx.name}: RA sent on ${ifName} with ${prefixes.length} prefixes`);
+      `${this.ctx.name}: RA sent on ${ifName} with ${(ra.ndp as NDPRouterAdvertisement).options.filter(({ optionType }) => optionType === 'prefix-info').length} prefixes`);
   }
 
   // ─── Forwarding ───────────────────────────────────────────────
@@ -1212,6 +1230,28 @@ export class IPv6DataPlane {
       dstMAC: entry.mac,
       etherType: ETHERTYPE_IPV6,
       payload: nsPkt,
+    });
+  }
+
+  holderOnLink(iface: string, address: IPv6Address): MACAddress | undefined {
+    const port = this.ctx.getPorts().get(iface);
+    if (port === undefined) return undefined;
+    const claimed: NonNullable<typeof this.claimed> = { iface, address: address.withScopeId(null).toString() };
+    this.claimed = claimed;
+    this.solicitGroup(port, iface, IPV6_UNSPECIFIED, address);
+    this.claimed = undefined;
+    return claimed.holder;
+  }
+
+  private neighborParameters(iface: string): NeighborParameters { return this.ctx.neighborParameters?.(iface) ?? DEFAULT_NEIGHBOR_PARAMETERS; }
+
+  private solicitGroup(port: Port, iface: string, source: IPv6Address, target: IPv6Address): void {
+    this.v6Counters.ndOutSolicits++;
+    this.v6Counters.outRequests++;
+    const group = target.toSolicitedNodeMulticast();
+    this.ctx.sendFrame(iface, {
+      srcMAC: port.getMAC(), dstMAC: group.toMulticastMAC(), etherType: ETHERTYPE_IPV6,
+      payload: createIPv6Packet(source, group, IP_PROTO_ICMPV6, 255, createNeighborSolicitation(target, source.isUnspecified() ? undefined : port.getMAC()), source.isUnspecified() ? 24 : 32),
     });
   }
 
@@ -1342,7 +1382,7 @@ export class IPv6DataPlane {
         q => !(q.nextHopIP.equals(nextHopIP) && q.outIface === iface)
       );
       this.inFlightNDPs.delete(nextHopIP.toString());
-    }, 2000);
+    }, NDP_MAX_MULTICAST_SOLICIT * this.neighborParameters(iface).retransTimerMs);
 
     this.packetQueue.push({ frame: pkt, outIface: iface, nextHopIP, timer });
 
@@ -1350,28 +1390,16 @@ export class IPv6DataPlane {
     if (!this.inFlightNDPs.has(key)) {
       this.inFlightNDPs.add(key);
 
-      const srcIP = solicitingAddressOf(port);
-      if (!srcIP) return;
-
-      this.v6Counters.ndOutSolicits++;
-      this.v6Counters.outRequests++;
-      const ns = createNeighborSolicitation(nextHopIP, port.getMAC());
-      const nsPkt = createIPv6Packet(
-        srcIP,
-        nextHopIP.toSolicitedNodeMulticast(),
-        IP_PROTO_ICMPV6,
-        255,
-        ns,
-        24,
-      );
-
-      this.ctx.sendFrame(iface, {
-        srcMAC: port.getMAC(),
-        dstMAC: nextHopIP.toSolicitedNodeMulticast().toMulticastMAC(),
-        etherType: ETHERTYPE_IPV6,
-        payload: nsPkt,
-      });
+      this.solicitUntilAnswered(port, iface, nextHopIP, 1);
     }
+  }
+
+  private solicitUntilAnswered(port: Port, iface: string, nextHopIP: IPv6Address, attempt: number): void {
+    const source = solicitingAddressOf(port);
+    if (!source || !this.inFlightNDPs.has(nextHopIP.toString())) return;
+    this.solicitGroup(port, iface, source, nextHopIP);
+    if (attempt >= NDP_MAX_MULTICAST_SOLICIT || !this.inFlightNDPs.has(nextHopIP.toString())) return;
+    this.timers.setTimeout(() => { this.solicitUntilAnswered(port, iface, nextHopIP, attempt + 1); }, this.neighborParameters(iface).retransTimerMs);
   }
 
   private flushPacketQueue(resolvedIP: IPv6Address, resolvedMAC: MACAddress): void {

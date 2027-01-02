@@ -29,6 +29,7 @@ import type {
 import type { AggregateSpec } from './l2/AggregateSpec';
 import { buildUdpOverIpv4, type UdpSendRequest } from '../../layers/transport/UdpEgress';
 import { Port } from '../../hardware/Port';
+import type { NeighborParameters } from '../host/NeighborCache';
 import { interfacesBootShutdown } from '../inspection/InterfaceStatusView';
 import { VlanSubInterfaceTable, type VlanSubInterface } from '../../layers/link/vlan/VlanSubInterfaces';
 import { isPriorityTagged } from '../../layers/link/vlan/VlanTag';
@@ -462,6 +463,9 @@ export class Firewall extends Equipment {
     routesInterface: (iface) => this.routesInterface(iface),
     egressBehind: (iface, packet) => this.egressBehind6(iface, packet),
     addressHolderOf: (iface) => this.interfaces.addressHolderOf(iface),
+    neighborParameters: (iface) => this.neighborParameters(iface),
+    testsAddress: (iface, address) => this.testsAddress6(iface, address),
+    onAddressContested: (iface, address, holder) => { this.addressContested6(iface, address, holder); },
     acceptsWithoutSyn: (iface) => this.vdoms.contextOfInterface(iface).settings.tcpSessionWithoutSyn,
     idleTimeout: (iface, flow, rule) => sessionTimeoutFor(
       { sessionTimeouts: this.sessionTimers }, this.vdoms.contextOfInterface(iface).sessionTtl, flow, rule),
@@ -4166,6 +4170,12 @@ export class Firewall extends Equipment {
   protected handleIpv6Frame(iface: string, frame: EthernetFrame): void {
     this.ipv6.dataPlane().processPacket(iface, this.preparedIpv6(frame.payload as IPv6Packet), frame.srcMAC);
   }
+
+  protected neighborParameters(_iface: string): NeighborParameters | undefined { return undefined; }
+
+  protected testsAddress6(_iface: string, _address: IPv6Address): boolean { return false; }
+
+  protected addressContested6(_iface: string, _address: IPv6Address, _holder: MACAddress): void {}
 
   protected egressBehind6(iface: string, _packet: IPv6Packet): string { return iface; }
 
