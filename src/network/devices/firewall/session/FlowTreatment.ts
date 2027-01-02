@@ -42,6 +42,7 @@ export interface FlowTreatment {
   readonly lingerSec: number;
   readonly resetsIdle: boolean;
   readonly ignoresTcpState: boolean;
+  readonly decrementsTtl: boolean;
   readonly limits?: ConnectionLimits;
   readonly admits?: (direction: FlowDirection, bytes: number) => boolean;
 }

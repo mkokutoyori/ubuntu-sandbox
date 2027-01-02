@@ -4882,6 +4882,8 @@ export class Firewall extends Equipment {
     this.forward(route?.iface ?? context.ingressPort, reply, route?.nextHop);
   }
 
+  protected admitsIcmpError(): boolean { return true; }
+
   private sendIcmpError(
     ingressPort: string, packet: IPv4Packet,
     kind: 'time-exceeded' | 'destination-unreachable', code: number,
@@ -4890,7 +4892,7 @@ export class Firewall extends Equipment {
     if (!mayGenerateICMPError(packet)) return;
 
     const source = this.interfaces.get(ingressPort)?.ip;
-    if (!source) return;
+    if (!source || !this.admitsIcmpError()) return;
 
     const error = buildICMPError(
       new IPAddress(source), packet, kind, code, ICMP_ERROR_TTL, options);

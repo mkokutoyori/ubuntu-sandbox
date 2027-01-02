@@ -269,6 +269,11 @@ export class AsaServicePolicyCommands implements AsaServicePolicyHost {
       settings.bypassesTcpState = present;
       return '';
     }
+    if (words.accept('decrement-ttl')) {
+      words.finish();
+      settings.decrementsTtl = present;
+      return '';
+    }
     const counts = new Map<typeof CONNECTION_COUNTS[number], number>();
     let randomizes: boolean | undefined;
     do {

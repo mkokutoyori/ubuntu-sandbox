@@ -52,6 +52,7 @@ const INSPECTIONS = keywords([
 
 const CONNECTION = keywords([
   ['advanced-options', 'Configure advanced connection parameters'], ['conn-max', 'Maximum number of simultaneous connections'],
+  ['decrement-ttl', 'Decrement the time to live'],
   ['embryonic-conn-max', 'Maximum number of simultaneous embryonic connections'], ['per-client-embryonic-max', 'Maximum number of embryonic connections per client'],
   ['per-client-max', 'Maximum number of connections per client'], ['random-sequence-number', 'TCP sequence number randomization'],
   ['syn-cookie-mss', 'Maximum segment size of the SYN cookies'], ['timeout', 'Configure connection timeout parameters'],

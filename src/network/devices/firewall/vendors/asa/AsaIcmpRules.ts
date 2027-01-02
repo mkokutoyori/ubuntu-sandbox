@@ -1,5 +1,6 @@
 import { IP_PROTO_ICMP, IPAddress, type ICMPPacket, type IPv4Packet } from '../../../../core/types';
 import { icmpTypeNumber } from '../../session/FlowKey';
+import { IcmpErrorTokenBucket, type TokenBucketSetting } from '../../../router/IcmpErrorTokenBucket';
 import { asaIcmpName } from './acl/AsaLiterals';
 
 export interface AsaIcmpRule {
@@ -10,11 +11,27 @@ export interface AsaIcmpRule {
   readonly nameif: string;
 }
 
-export const DEFAULT_UNREACHABLE_RATE = Object.freeze({ rate: 1, burst: 1 });
+export interface UnreachableRate { readonly rate: number; readonly burst: number }
+
+export const DEFAULT_UNREACHABLE_RATE: UnreachableRate = Object.freeze({ rate: 1, burst: 1 });
+
+const bucketOf = ({ rate, burst }: UnreachableRate): TokenBucketSetting => ({ intervalMs: 1000 / rate, bucketSize: burst });
 
 export class AsaIcmpRules {
   readonly rules: AsaIcmpRule[] = [];
-  unreachable: { readonly rate: number; readonly burst: number } = DEFAULT_UNREACHABLE_RATE;
+  private unreachableRate = DEFAULT_UNREACHABLE_RATE;
+  private readonly errors: IcmpErrorTokenBucket;
+
+  constructor(now: () => number) { this.errors = new IcmpErrorTokenBucket(bucketOf(DEFAULT_UNREACHABLE_RATE), now); }
+
+  get unreachable(): UnreachableRate { return this.unreachableRate; }
+
+  set unreachable(rate: UnreachableRate) {
+    this.unreachableRate = rate;
+    this.errors.configure(bucketOf(rate));
+  }
+
+  admitsError(): boolean { return this.errors.admit(); }
 
   admits(nameif: string | undefined, packet: IPv4Packet): boolean {
     if (packet.protocol !== IP_PROTO_ICMP) return true;

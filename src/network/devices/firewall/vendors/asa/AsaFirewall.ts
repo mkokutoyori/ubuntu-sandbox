@@ -130,7 +130,7 @@ const ASA_HOST_KEY_ALGORITHMS = ['rsa-sha2-512', 'rsa-sha2-256', 'ssh-rsa'];
 
 export class AsaFirewall extends Firewall {
   private shellInstance?: AsaShell;
-  private readonly state = new AsaRunningState();
+  private readonly state = new AsaRunningState(() => this.now());
   private readonly routing = new AsaRouting(this);
   private replayShell?: AsaShell;
   private readonly factoryName: string;
@@ -324,6 +324,8 @@ export class AsaFirewall extends Firewall {
   }
 
   protected override clientPeerTowards(packet: IPv4Packet): string | undefined { return this.sslClientAt(packet.destinationIP.toString())?.client.peer; }
+
+  protected override admitsIcmpError(): boolean { return this.state.icmp.admitsError(); }
 
   protected override publishesService(iface: string, port: number | undefined): boolean { return port !== undefined && this.headend.serves(this.getZoneTable().zoneOf(iface) ?? '', port); }
 

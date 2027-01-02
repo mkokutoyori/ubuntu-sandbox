@@ -1249,6 +1249,8 @@ function transitTtl(
   if (!packet) return null;
   if (context.egressPort === undefined) return null;
   if (vdom(services, context).opmode === 'transparent') return null;
+  const treatment = context.session?.treatment ?? services.treatmentFor?.(treatedFlowOf(context, services, packet));
+  if (treatment?.decrementsTtl === false) return null;
   const decision = decrementForForwarding(packet);
   if (decision.kind === 'expired') return deny(context, stage, 'ttl-expired');
 

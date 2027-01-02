@@ -11,7 +11,6 @@ export const ASA_PIPELINE: readonly string[] = Object.freeze([
   'nat-destination',
   'policy-route',
   'route-lookup',
-  'ttl-decrement',
   'mtu-check',
   'egress-zone',
   'policy-lookup',
@@ -21,6 +20,7 @@ export const ASA_PIPELINE: readonly string[] = Object.freeze([
   'tcp-mss',
   'vpn-filter',
   'session-install',
+  'ttl-decrement',
 ]);
 
 export const ASA_PROFILE: FirewallProfile = Object.freeze({

@@ -96,7 +96,7 @@ export class AsaRunningState {
   mostXlates = 0;
   readonly banners = new AsaBanners();
   readonly housekeeping = new AsaHousekeeping();
-  readonly icmp = new AsaIcmpRules();
+  readonly icmp: AsaIcmpRules;
   managementAccess: string | null = null;
   pagerLines = ASA_DEFAULT_PAGE;
   terminalWidth = ASA_DEFAULT_WIDTH;
@@ -136,6 +136,8 @@ export class AsaRunningState {
   readonly forcedSpeeds = new Map<string, number>();
   readonly forcedDuplexes = new Map<string, 'full' | 'half'>();
   readonly staticArps = new Map<string, string>();
+
+  constructor(now: () => number) { this.icmp = new AsaIcmpRules(now); }
 
   nameLines(): readonly string[] {
     return [...this.names].map(([name, address]) => ['name', address, name, ...(this.nameDescriptions.has(name) ? ['description', this.nameDescriptions.get(name)] : [])].join(' '));

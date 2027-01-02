@@ -55,6 +55,7 @@ export interface AsaClassActions {
   randomizesSequence?: boolean;
   timeouts: AsaConnectionTimeouts;
   bypassesTcpState: boolean;
+  decrementsTtl: boolean;
   readonly flowExports: Map<AsaFlowSelection, string[]>;
   readonly counters: Map<string, InspectionCounters>;
   readonly tallies: Map<string, InspectTally>;
@@ -75,11 +76,11 @@ export interface PolicyAttachment { readonly nameif?: string; readonly policy: s
 const UNTUNED_DNS: DnsInspectionSettings = Object.freeze({ guard: true, enforcesProtocol: true, rewritesNat: true });
 
 function newActions(): AsaClassActions {
-  return { inspections: [], counts: new Map(), timeouts: {}, bypassesTcpState: false, flowExports: new Map(), counters: new Map(), tallies: new Map(), police: new Map(), buckets: new Map() };
+  return { inspections: [], counts: new Map(), timeouts: {}, bypassesTcpState: false, decrementsTtl: false, flowExports: new Map(), counters: new Map(), tallies: new Map(), police: new Map(), buckets: new Map() };
 }
 
 function limitsConnections(actions: AsaClassActions): boolean {
-  return actions.counts.size > 0 || actions.randomizesSequence !== undefined || actions.bypassesTcpState || Object.keys(actions.timeouts).length > 0;
+  return actions.counts.size > 0 || actions.randomizesSequence !== undefined || actions.bypassesTcpState || actions.decrementsTtl || Object.keys(actions.timeouts).length > 0;
 }
 
 function countersOf(actions: AsaClassActions, key: string): InspectionCounters {
@@ -238,6 +239,7 @@ export class AsaServicePolicies {
       resetsIdle: timeouts.resets === true,
       admits: this.policeOf(flow),
       ignoresTcpState: bypass,
+      decrementsTtl: connection?.decrementsTtl === true,
       limits: connection === undefined || connection.counts.size === 0 ? undefined : {
         owner: connection, counters: countersOf(connection, 'connection'),
         sessions: connection.counts.get('conn-max') ?? 0,
@@ -436,6 +438,7 @@ export class AsaServicePolicies {
       ...actions.inspections.map((each) => `inspect ${renderInspection(each)} `),
       ...(counts === '' ? [] : [`set connection ${counts}`]),
       ...(timeouts === '' ? [] : [`set connection timeout ${timeouts}`]),
+      ...(actions.decrementsTtl ? ['set connection decrement-ttl'] : []),
       ...[...actions.flowExports].map(([event, destinations]) => `flow-export event-type ${event} destination ${destinations.join(' ')}`),
       ...(actions.bypassesTcpState ? ['set connection advanced-options tcp-state-bypass'] : []),
       ...POLICE_DIRECTIONS.flatMap((direction) => { const rate = actions.police.get(direction); return rate === undefined ? [] : [renderPolice(direction, rate)]; }),
