@@ -61,7 +61,7 @@ Se servir des outils déjà présents plutôt que d'apporter les siens est une t
 
 #### 3. Ce que voit le pirate
 
-Sans option, `nmap` n'essaie que les mille ports les plus courants, et le 8445 n'en fait pas partie. Un pirate patient élargit :
+Rappelez-vous : sans option, `nmap` n'essaie que les mille ports les plus courants, et le 8445 n'en fait pas partie. Un pirate patient élargit :
 
 {{step:ch17-pirate-scan}}
 
@@ -136,7 +136,7 @@ Et reprenons notre liste des défauts :
 | 2 | Trop de comptes administrateurs | critique | **fermé** (chapitres 5 et 9) |
 | 3 | Aucune exigence sur les mots de passe, aucun verrouillage | critique | **fermé** (chapitre 6) |
 | 4 | Le partage `Compta` est ouvert à tous en contrôle total | critique | **fermé** (chapitres 7 et 8) |
-| 5 | Cinq ports ouverts à tout le réseau | élevée | **fermé** (chapitres 15 et 16) |
+| 5 | Onze ports ouverts à tout le réseau | élevée | **fermé** (chapitres 15 et 16) |
 | 6 | Pare-feu qui laisse tout entrer par défaut | critique | **fermé** (chapitre 16) |
 | 7 | Échanges SMB non signés | moyenne | **fermé** (chapitre 8) |
 | 8 | Bureau à distance ouvert à tous | élevée | **fermé** (chapitres 11 et 12) |

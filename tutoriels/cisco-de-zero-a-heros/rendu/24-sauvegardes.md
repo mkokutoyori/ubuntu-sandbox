@@ -110,13 +110,13 @@ R-ORVALLE(config)#end
 root@pc-reseau:~# mkdir -p sauvegardes
 root@pc-reseau:~# scp -O 10.1.100.2:running-config sauvegardes/r-orvalle.cfg
 (adminreseau@10.1.100.2) Password:
-running-config                               100% 3555     3.5KB/s   00:00
+running-config                               100% 3579     3.5KB/s   00:00
 ```
 
 ```console
 root@pc-reseau:~# ls -l sauvegardes
 total 4
--rw-r--r-- 1 root root 3555 Jan  4 08:37 r-orvalle.cfg
+-rw-r--r-- 1 root root 3579 Jan  4 08:36 r-orvalle.cfg
 root@pc-reseau:~# grep hostname sauvegardes/r-orvalle.cfg
 hostname R-ORVALLE
 ```
@@ -148,11 +148,9 @@ R-ORVALLE(config-if)#end
 ```console
 root@pc-reseau:~# ping -c 2 10.1.100.2
 PING 10.1.100.2 (10.1.100.2) 56(84) bytes of data.
-From 10.1.99.1 icmp_seq=1 Destination Host Unreachable
-From 10.1.99.1 icmp_seq=2 Destination Host Unreachable
 
 --- 10.1.100.2 ping statistics ---
-2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1000ms
+2 packets transmitted, 0 received, 100% packet loss, time 1000ms
 ```
 
 Plus personne. À trente kilomètres de là, vous seriez en train de chercher vos clés de voiture. Au lieu de cela, vous allez vous faire un café.
@@ -160,19 +158,19 @@ Plus personne. À trente kilomètres de là, vous seriez en train de chercher vo
 ```console
 root@pc-reseau:~# ping -c 2 10.1.100.2
 PING 10.1.100.2 (10.1.100.2) 56(84) bytes of data.
-64 bytes from 10.1.100.2: icmp_seq=1 ttl=254 time=0.043 ms
-64 bytes from 10.1.100.2: icmp_seq=2 ttl=254 time=0.043 ms
+64 bytes from 10.1.100.2: icmp_seq=1 ttl=254 time=0.038 ms
+64 bytes from 10.1.100.2: icmp_seq=2 ttl=254 time=0.038 ms
 
 --- 10.1.100.2 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.043/0.043/0.043/0.000 ms
+rtt min/avg/max/mdev = 0.038/0.038/0.038/0.000 ms
 ```
 
 ```ios
 R-ORVALLE>enable
 R-ORVALLE#show version | include uptime|returned
 R-ORVALLE uptime is 2 minutes
-System returned to ROM by reload at 09:42:00 CET Mon Jan 4 2027
+System returned to ROM by reload at 09:41:53 CET Mon Jan 4 2027
 R-ORVALLE#show running-config interface GigabitEthernet0/1
 Building configuration...
 
@@ -194,7 +192,7 @@ end
 ```console
 root@pc-reseau:~# ssh 10.1.100.2 show clock
 (adminreseau@10.1.100.2) Password:
-*09:44:02.077 CET Mon Jan 4 2027
+*09:43:56.225 CET Mon Jan 4 2027
 ```
 
 ::: question

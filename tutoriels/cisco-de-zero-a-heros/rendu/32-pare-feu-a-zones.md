@@ -69,19 +69,19 @@ root@pc-reseau:~# curl -s -m 3 http://198.51.100.10/ | head -1
 <html><body><h1>Gazette des Musees - edition du jour</h1></body></html>
 root@pc-reseau:~# ping -c 2 198.51.100.10
 PING 198.51.100.10 (198.51.100.10) 56(84) bytes of data.
-64 bytes from 198.51.100.10: icmp_seq=1 ttl=61 time=0.048 ms
-64 bytes from 198.51.100.10: icmp_seq=2 ttl=61 time=0.048 ms
+64 bytes from 198.51.100.10: icmp_seq=1 ttl=61 time=0.043 ms
+64 bytes from 198.51.100.10: icmp_seq=2 ttl=61 time=0.043 ms
 
 --- 198.51.100.10 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.048/0.048/0.048/0.000 ms
+rtt min/avg/max/mdev = 0.043/0.043/0.043/0.000 ms
 ```
 
 ```ios
 R-ORVALLE#show policy-map type inspect zone-pair sessions | include Established Sessions|Session [0-9]
         Number of Established Sessions = 2
         Established Sessions
-        Session 0000001 (10.1.99.10:38630)=>(198.51.100.10:80) tcp SIS_CLOSING
+        Session 0000001 (10.1.99.10:47256)=>(198.51.100.10:80) tcp SIS_CLOSING
         Session 0000002 (10.1.99.10:2)=>(198.51.100.10:2) icmp SIS_OPEN
 ```
 

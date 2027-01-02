@@ -57,12 +57,12 @@ Ce qui doit passer :
 root@pc-visiteur:~# dhclient eth0 2>/dev/null
 root@pc-visiteur:~# ping -c 2 198.51.100.10
 PING 198.51.100.10 (198.51.100.10) 56(84) bytes of data.
-64 bytes from 198.51.100.10: icmp_seq=1 ttl=61 time=0.052 ms
-64 bytes from 198.51.100.10: icmp_seq=2 ttl=61 time=0.048 ms
+64 bytes from 198.51.100.10: icmp_seq=1 ttl=61 time=0.046 ms
+64 bytes from 198.51.100.10: icmp_seq=2 ttl=61 time=0.043 ms
 
 --- 198.51.100.10 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.048/0.050/0.052/0.002 ms
+rtt min/avg/max/mdev = 0.043/0.044/0.046/0.001 ms
 root@pc-visiteur:~# curl -s -m 3 http://198.51.100.10/ | head -1
 <html><body><h1>Gazette des Musees - edition du jour</h1></body></html>
 ```
@@ -130,12 +130,12 @@ R-ORVALLE(config-if)#end
 ```console
 root@pc-reseau:~# ping -c 2 198.51.100.10
 PING 198.51.100.10 (198.51.100.10) 56(84) bytes of data.
-64 bytes from 198.51.100.10: icmp_seq=1 ttl=61 time=0.071 ms
-64 bytes from 198.51.100.10: icmp_seq=2 ttl=61 time=0.048 ms
+64 bytes from 198.51.100.10: icmp_seq=1 ttl=61 time=0.066 ms
+64 bytes from 198.51.100.10: icmp_seq=2 ttl=61 time=0.043 ms
 
 --- 198.51.100.10 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.048/0.059/0.071/0.011 ms
+rtt min/avg/max/mdev = 0.043/0.054/0.066/0.011 ms
 ```
 
 Et si, depuis Internet, quelqu'un se déguise en votre propre poste, `10.1.99.10` ?

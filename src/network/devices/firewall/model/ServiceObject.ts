@@ -1,9 +1,9 @@
-import { IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP } from '../../../core/types';
+import { IP_PROTO_ICMP, IP_PROTO_SCTP, IP_PROTO_TCP, IP_PROTO_UDP, IP_PROTO_UDPLITE } from '../../../core/types';
 
 const IP_PROTO_ICMPV6 = 58;
-const IP_PROTO_SCTP = 132;
 
-export type ServiceProtocol = 'tcp' | 'udp' | 'sctp' | 'icmp' | 'icmp6' | 'ip';
+export const PORTED_PROTOCOLS = ['tcp', 'udp', 'udplite', 'sctp'] as const;
+export type ServiceProtocol = typeof PORTED_PROTOCOLS[number] | 'icmp' | 'icmp6' | 'ip';
 
 export interface PortRange {
   readonly from: number;
@@ -48,6 +48,7 @@ export type PortSpec = number | PortRange;
 const NAMED_PROTOCOL_NUMBER: Readonly<Record<Exclude<ServiceProtocol, 'ip'>, number>> = {
   tcp: IP_PROTO_TCP,
   udp: IP_PROTO_UDP,
+  udplite: IP_PROTO_UDPLITE,
   sctp: IP_PROTO_SCTP,
   icmp: IP_PROTO_ICMP,
   icmp6: IP_PROTO_ICMPV6,

@@ -20,7 +20,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-ACCUEIL(config)#interface FastEthernet0/1
 SW-ACCUEIL(config-if)#switchport access vlan 40
 SW-ACCUEIL(config-if)#end
-*Jan  4 07:39:46.722: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:39:47.282: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -30,10 +30,10 @@ SW-COEUR(config)#interface FastEthernet0/23
 SW-COEUR(config-if)#switchport trunk allowed vlan 10,40,50,99
 SW-COEUR(config-if)#interface vlan 20
 SW-COEUR(config-if)#shutdown
-*Jan  4 07:39:46.722: %LINK-5-CHANGED: Interface Vlan20, changed state to administratively down
-*Jan  4 07:39:46.722: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan20, changed state to down
+*Jan  4 07:39:47.282: %LINK-5-CHANGED: Interface Vlan20, changed state to administratively down
+*Jan  4 07:39:47.282: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan20, changed state to down
 SW-COEUR(config-if)#end
-*Jan  4 07:39:46.722: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:39:47.282: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -42,7 +42,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#no access-list 1
 R-ORVALLE(config)#access-list 1 permit 10.1.0.0 0.0.15.255
 R-ORVALLE(config)#end
-*Jan  4 07:39:46.722: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:39:47.282: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ### Les symptômes
@@ -117,7 +117,7 @@ PING 10.1.50.20 (10.1.50.20) 56(84) bytes of data.
 
 --- 10.1.50.20 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.059/0.059/0.059/0.000 ms
+rtt min/avg/max/mdev = 0.053/0.053/0.053/0.000 ms
 root@pc-reseau:~# ping -c 2 -q 198.51.100.10
 PING 198.51.100.10 (198.51.100.10) 56(84) bytes of data.
 
@@ -158,7 +158,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-ACCUEIL(config)#interface FastEthernet0/1
 SW-ACCUEIL(config-if)#switchport access vlan 10
 SW-ACCUEIL(config-if)#end
-*Jan  4 07:40:57.229: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:40:57.789: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```powershell
@@ -233,12 +233,12 @@ SW-COEUR#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-COEUR(config)#interface vlan 20
 SW-COEUR(config-if)#no shutdown
-*Jan  4 07:41:57.234: %LINK-3-UPDOWN: Interface Vlan20, changed state to up
-*Jan  4 07:41:57.234: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan20, changed state to up
+*Jan  4 07:41:57.794: %LINK-3-UPDOWN: Interface Vlan20, changed state to up
+*Jan  4 07:41:57.794: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan20, changed state to up
 SW-COEUR(config-if)#interface FastEthernet0/23
 SW-COEUR(config-if)#switchport trunk allowed vlan add 20
 SW-COEUR(config-if)#end
-*Jan  4 07:41:57.234: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:41:57.794: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Le mot important est `add`. Sans lui, `switchport trunk allowed vlan 20` **remplacerait** la liste par le seul 20, et couperait d'un coup tous les autres. Ce mot oublié a mis plus d'une entreprise à l'arrêt.
@@ -277,7 +277,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#no access-list 1
 R-ORVALLE(config)#access-list 1 permit 10.1.0.0 0.0.255.255
 R-ORVALLE(config)#end
-*Jan  4 07:42:57.239: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:42:57.799: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```console
@@ -286,7 +286,7 @@ PING 198.51.100.10 (198.51.100.10) 56(84) bytes of data.
 
 --- 198.51.100.10 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.048/0.048/0.048/0.000 ms
+rtt min/avg/max/mdev = 0.043/0.043/0.043/0.000 ms
 ```
 
 ::: question

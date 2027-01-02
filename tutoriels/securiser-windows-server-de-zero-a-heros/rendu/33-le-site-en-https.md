@@ -98,9 +98,9 @@ PS C:\Users\Administrator> $cert = New-SelfSignedCertificate -DnsName srv-arpege
 PS C:\Users\Administrator> $cert | Format-List Subject,Issuer,NotBefore,NotAfter,Thumbprint,HasPrivateKey
 Subject       : CN=srv-arpege.arpege.lan
 Issuer        : CN=srv-arpege.arpege.lan
-NotBefore     : 1/13/2027 8:58:56 AM
-NotAfter      : 1/13/2028 8:58:56 AM
-Thumbprint    : FBE2A606448BC73045A35253C68DF0409D3F2297
+NotBefore     : 1/13/2027 8:58:08 AM
+NotAfter      : 1/13/2028 8:58:08 AM
+Thumbprint    : AE290A823933F84EC73BA13BE2F4068E1A1475EA
 HasPrivateKey : True
 ```
 
@@ -134,7 +134,7 @@ PS C:\Users\Administrator> netsh http show sslcert
 SSL Certificate bindings:
 -----------------------------------------
     IP:port                 : 0.0.0.0:443
-    Certificate Hash        : fbe2a606448bc73045a35253c68df0409d3f2297
+    Certificate Hash        : ae290a823933f84ec73ba13be2f4068e1a1475ea
     Application ID          : {4dc3e181-e14b-4a21-b022-59fc669b0914}
 PS C:\Users\Administrator> curl.exe -k -s -o NUL -w "%{http_code}" https://localhost/
 401
@@ -169,16 +169,16 @@ PS C:\Users\Administrator> Export-Certificate -Cert $cert -FilePath C:\Users\adm
 PS C:\Users\Administrator> Get-Content C:\Users\adm-tech\agenda.cer
 -----BEGIN CERTIFICATE-----
 MIICCDCCAXGgAwIBAgICUAMwDQYJKoZIhvcNAQELBQAwIDEeMBwGA1UEAwwVc3J2
-LWFycGVnZS5hcnBlZ2UubGFuMB4XDTI3MDExMzA4NTg1NloXDTI4MDExMzA4NTg1
-NlowIDEeMBwGA1UEAwwVc3J2LWFycGVnZS5hcnBlZ2UubGFuMIGfMA0GCSqGSIb3
-DQEBAQUAA4GNADCBiQKBgQCr+PmNfDB4qyLHmQoU1JhrNLlqeBBA8cOeZPjIGY3S
-O99FRINttSKbvxbF27cxIu9WnyNZJZ1tZXPXAER56yLlRD972rTctFdyYa2Y/2m9
-OSVJp1AYbm7YnW49N+3BJZxqMB8OZZD+bj5udqgTFzhzCJ/vmdNZG/OKmumhUlJH
-cQIDAQABo1EwTzAJBgNVHRMEAjAAMAsGA1UdDwQEAwIFoDATBgNVHSUEDDAKBggr
+LWFycGVnZS5hcnBlZ2UubGFuMB4XDTI3MDExMzA4NTgwOFoXDTI4MDExMzA4NTgw
+OFowIDEeMBwGA1UEAwwVc3J2LWFycGVnZS5hcnBlZ2UubGFuMIGfMA0GCSqGSIb3
+DQEBAQUAA4GNADCBiQKBgQC+rsLG5jBc4m2ov5Im8q6k5h+61y6cpSrGKDtxpFNr
+a3+uSThZ8N+AVmf6bs3iRJa33nfA1hSCZw+yBlCWD23IF7gHEcR0PzgsB8Sv37bX
+Z8I9oxFK814Xh/NIiJbceAl/CPPUa/gEeiM9uqXrBzqZRhdIor7C2wc7rrWtYkre
+hQIDAQABo1EwTzAJBgNVHRMEAjAAMAsGA1UdDwQEAwIFoDATBgNVHSUEDDAKBggr
 BgEFBQcDATAgBgNVHREEGTAXghVzcnYtYXJwZWdlLmFycGVnZS5sYW4wDQYJKoZI
-hvcNAQELBQADgYEAUshO6zNQ6o4oqxTK2i+M7NTHxjqFelGv+0g17vklxpNMPAKy
-VaWLu2O7bxKmGWu1b9+BgBrROeWNlPaGpG3ew/GcKlHfga5unt4PrDIFtf6/OC/c
-nv7I+ptAij5Di8JIqJZWiVUdIKUhVuEgtaPfwUjAS7lBQwPtB++R6kQgj7g=
+hvcNAQELBQADgYEAKZM4HjE9G1nj7ViA/Tw/sgtGlr+QrJ3VGo49wUT6yB+wueer
+6xGUenxQftKEWsfYZQocKZnmHpFLIorL7ulCBQqgkB9ukEXQZXIq/5aPPJOs4UIq
+LhtM8OxBlBQfJvDcShgXLSkjWoYlRzPJf8j6/kTFghFFZnIbc+G6CJ6Ou5g=
 -----END CERTIFICATE-----
 ```
 
@@ -196,7 +196,7 @@ PS C:\Users\Administrator> Import-Certificate -FilePath $HOME\agenda.cer -CertSt
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-FBE2A606448BC73045A35253C68DF0409D3F2297  CN=srv-arpege.arpeg… Server Authentication
+AE290A823933F84EC73BA13BE2F4068E1A1475EA  CN=srv-arpege.arpeg… Server Authentication
 PS C:\Users\Administrator> curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" https://srv-arpege.arpege.lan/
 401 0
 ```
@@ -228,11 +228,19 @@ PS C:\Users\Administrator> curl.exe -v -u julien:Bidon-2024 https://srv-arpege.a
 <html><body><h2>401 - Unauthorized: Access is denied due to invalid credentials.</h2><h3>You do not have permission to view this directory or page using the credentials that you supplied.</h3></body></html>
 *   Trying 192.168.20.10:443...
 * Connected to srv-arpege.arpege.lan (192.168.20.10) port 443
+* TLSv1.3 (OUT), TLS handshake, Client hello (1):
+* TLSv1.3 (IN), TLS handshake, Server hello (2):
+* TLSv1.3 (IN), TLS handshake, Encrypted Extensions (8):
+* TLSv1.3 (IN), TLS handshake, Certificate (11):
+* TLSv1.3 (IN), TLS handshake, CERT verify (15):
+* TLSv1.3 (IN), TLS handshake, Finished (20):
+* TLSv1.3 (OUT), TLS change cipher, Change cipher spec (1):
+* TLSv1.3 (OUT), TLS handshake, Finished (20):
 * SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
 * Server certificate:
 *  subject: CN=srv-arpege.arpege.lan
-*  start date: Jan 13 08:58:56 2027 GMT
-*  expire date: Jan 13 08:58:56 2028 GMT
+*  start date: Jan 13 08:58:08 2027 GMT
+*  expire date: Jan 13 08:58:08 2028 GMT
 *  issuer: CN=srv-arpege.arpege.lan
 *  SSL certificate verify ok.
 > GET / HTTP/1.1
@@ -260,7 +268,7 @@ Au chapitre 22, nous avions éteint dans le registre les vieilles versions de TL
 
 ```console
 root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 -tls1_1 -cipher 'DEFAULT@SECLEVEL=0' </dev/null 2>&1 | grep -E 'alert|Protocol'
-4097FCCB497F0000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:../ssl/record/rec_layer_s3.c:1584:SSL alert number 70
+40175DA56C7F0000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:../ssl/record/rec_layer_s3.c:1584:SSL alert number 70
     Protocol  : TLSv1.1
 root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 -tls1_2 </dev/null 2>&1 | grep -E 'alert|New,'
 New, TLSv1.2, Cipher is ECDHE-RSA-AES256-GCM-SHA384
@@ -274,8 +282,8 @@ Le même outil sait aussi lire la carte d'identité à voix haute :
 root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -dates
 subject=CN = srv-arpege.arpege.lan
 issuer=CN = srv-arpege.arpege.lan
-notBefore=Jan 13 08:58:56 2027 GMT
-notAfter=Jan 13 08:58:56 2028 GMT
+notBefore=Jan 13 08:58:08 2027 GMT
+notAfter=Jan 13 08:58:08 2028 GMT
 ```
 
 Trois choses à relire dans n'importe quel dépannage : **quel nom**, **signé par qui**, **jusqu'à quand**.
@@ -301,7 +309,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-ARPEGE(config)#ip access-list extended DEPUIS-BUREAUX
 R-ARPEGE(config-ext-nacl)#90 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 443
 R-ARPEGE(config-ext-nacl)#end
-*Jan 13 08:58:56.344: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 13 08:58:08.043: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#write memory
 Building configuration...
 [OK]
@@ -333,7 +341,7 @@ PS C:\Users\Administrator> Invoke-Command -Session $compta { Import-Certificate 
 
 Thumbprint                                Subject              EnhancedKeyUsageList  PSComputerName
 ----------                                -------              --------------------  --------------
-FBE2A606448BC73045A35253C68DF0409D3F2297  CN=srv-arpege.arpeg… Server Authentication PC-COMPTA
+AE290A823933F84EC73BA13BE2F4068E1A1475EA  CN=srv-arpege.arpeg… Server Authentication PC-COMPTA
 PS C:\Users\Administrator> Remove-PSSession $compta
 ```
 
@@ -370,8 +378,8 @@ Un certificat meurt. Le nôtre est valable un an, et ce jour-là, tout s'arrête
 PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter
 Subject                  NotAfter
 -------                  --------
-CN=SRV-ARPEGE            12/21/2027 9:59:55 AM
-CN=srv-arpege.arpege.lan 1/13/2028 8:58:56 AM
+CN=SRV-ARPEGE            12/21/2027 9:59:57 AM
+CN=srv-arpege.arpege.lan 1/13/2028 8:58:08 AM
 PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Where-Object NotAfter -lt (Get-Date).AddDays(30)
 ```
 
@@ -383,7 +391,7 @@ Nous avons ouvert un port, ajouté des règles et changé des services. Que dit 
 
 ```powershell
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/13/2027 08:58:56
+Controle du 01/13/2027 08:58:08
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -402,11 +410,11 @@ Il dit la vérité : ce serveur ne ressemble plus à sa photo. Chaque ligne corr
 
 ```powershell
 PS C:\Users\Administrator> Set-NetFirewallRule -Name Arpege-Web -LocalPort 443
-PS C:\Users\Administrator> Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique | Set-Content C:\Administration\ports.txt
+PS C:\Users\Administrator> C:\Administration\ports.ps1 | Set-Content C:\Administration\ports.txt
 PS C:\Users\Administrator> Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object | Set-Content C:\Administration\regles.txt
 PS C:\Users\Administrator> Get-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv C:\Administration\services.csv
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/13/2027 08:58:56
+Controle du 01/13/2027 08:58:08
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -462,13 +470,13 @@ Le serveur est-il en panne ? Les autres postes sont-ils touchés ? Réparez sans
 
 ```powershell
 PS C:\Users\Administrator> (Get-PfxCertificate $HOME\agenda.cer).Thumbprint
-FBE2A606448BC73045A35253C68DF0409D3F2297
+AE290A823933F84EC73BA13BE2F4068E1A1475EA
 PS C:\Users\Administrator> Import-Certificate -FilePath $HOME\agenda.cer -CertStoreLocation Cert:\LocalMachine\Root
    PSParentPath: Microsoft.PowerShell.Security\Certificate::LocalMachine\Root
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-FBE2A606448BC73045A35253C68DF0409D3F2297  CN=srv-arpege.arpeg… Server Authentication
+AE290A823933F84EC73BA13BE2F4068E1A1475EA  CN=srv-arpege.arpeg… Server Authentication
 PS C:\Users\Administrator> curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" https://srv-arpege.arpege.lan/
 401 0
 ```

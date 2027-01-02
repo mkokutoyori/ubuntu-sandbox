@@ -484,7 +484,7 @@ PS C:\Users\Administrator> Remove-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\
 PS C:\Users\Administrator> Remove-Item C:\Users\Public\assistant.exe,C:\Users\Public\qui.txt
 PS C:\Users\Administrator> Add-Content C:\Administration\controle.ps1 '"Demarrage auto        : $((Get-Item HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run,HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce).Property -join '', '')"'
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/11/2027 12:02:03
+Controle du 01/11/2027 12:01:15
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)

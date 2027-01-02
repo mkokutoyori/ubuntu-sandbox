@@ -308,10 +308,12 @@ function statistics(machine: NetstatMachine, options: NetstatOptions): string {
   return options.ethernet ? `${interfaceStatistics(machine.linkCounters()).trimEnd()}\n${protocols}` : protocols;
 }
 
+const PROTECTED_IMAGES: ReadonlySet<string> = new Set(['wininit.exe', 'services.exe']);
+
 function componentLines(machine: NetstatMachine, row: NetstatRow): string[] {
   const pid = row.entry.pid ?? 0;
   const image = pid === 0 || pid === SYSTEM_PID ? null : machine.processImage(pid);
-  if (image === null) return [' Can not obtain ownership information'];
+  if (image === null || PROTECTED_IMAGES.has(image.toLowerCase())) return [' Can not obtain ownership information'];
   const service = row.entry.serviceName;
   const hosted = image.toLowerCase() === SHARED_SERVICE_HOST && service !== undefined;
   return hosted ? [`  ${service}`, ` [${image}]`] : [` [${image}]`];

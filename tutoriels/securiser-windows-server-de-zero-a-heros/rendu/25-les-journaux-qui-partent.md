@@ -208,11 +208,11 @@ Et de l'autre côté :
 ```console
 root@srv-sauvegarde:~# ls -l /var/log/distants
 total 20
--rw-r----- 1 syslog syslog 18794 Jan 11 12:02 192.168.20.10.log
+-rw-r----- 1 syslog syslog 18794 Jan 11 12:01 192.168.20.10.log
 root@srv-sauvegarde:~# head -n 3 /var/log/distants/192.168.20.10.log | cut -c 1-110
-2027-01-11T12:02:29+00:00 SRV-ARPEGE 1301 1102 The audit log was cleared. Subject: Security ID: S-1-5-21-36238
-2027-01-11T12:02:29+00:00 SRV-ARPEGE 1302 4688 A new process has been created. Creator Subject: Security ID: S
-2027-01-11T12:02:29+00:00 SRV-ARPEGE 1303 4719 System audit policy was changed. Subject: Security ID: S-1-5-21
+2027-01-11T12:01:41+00:00 SRV-ARPEGE 1301 1102 The audit log was cleared. Subject: Security ID: S-1-5-21-36238
+2027-01-11T12:01:41+00:00 SRV-ARPEGE 1302 4688 A new process has been created. Creator Subject: Security ID: S
+2027-01-11T12:01:41+00:00 SRV-ARPEGE 1303 4719 System audit policy was changed. Subject: Security ID: S-1-5-21
 root@srv-sauvegarde:~# grep -c ' 4625 ' /var/log/distants/192.168.20.10.log
 5
 ```
@@ -278,8 +278,8 @@ active
 
 ```console
 root@srv-sauvegarde:~# grep -E ' (4720|4726) ' /var/log/distants/192.168.20.10.log | cut -c 1-95
-2027-01-11T12:04:30+00:00 SRV-ARPEGE 1325 4720 A user account was created. Subject: Security ID
-2027-01-11T12:04:30+00:00 SRV-ARPEGE 1326 4726 A user account was deleted. Subject: Security ID
+2027-01-11T12:03:41+00:00 SRV-ARPEGE 1325 4720 A user account was created. Subject: Security ID
+2027-01-11T12:03:41+00:00 SRV-ARPEGE 1326 4726 A user account was deleted. Subject: Security ID
 ```
 
 Le compte `essai`, créé **pendant** la panne, est bien arrivé. Le script a rattrapé son retard tout seul.
@@ -307,11 +307,11 @@ Localement, plus une ligne ne parle de `fantome`. L'intrus est tranquille. Sur `
 
 ```console
 root@srv-sauvegarde:~# grep -E ' (4720|4732|4726|1102) ' /var/log/distants/192.168.20.10.log | tail -n 5 | cut -c 1-95
-2027-01-11T12:04:30+00:00 SRV-ARPEGE 1325 4720 A user account was created. Subject: Security ID
-2027-01-11T12:04:30+00:00 SRV-ARPEGE 1326 4726 A user account was deleted. Subject: Security ID
-2027-01-11T12:09:30+00:00 SRV-ARPEGE 1332 4720 A user account was created. Subject: Security ID
-2027-01-11T12:09:30+00:00 SRV-ARPEGE 1333 4732 A member was added to a security-enabled local g
-2027-01-11T12:11:30+00:00 SRV-ARPEGE 1338 1102 The audit log was cleared. Subject: Security ID:
+2027-01-11T12:03:41+00:00 SRV-ARPEGE 1325 4720 A user account was created. Subject: Security ID
+2027-01-11T12:03:41+00:00 SRV-ARPEGE 1326 4726 A user account was deleted. Subject: Security ID
+2027-01-11T12:08:41+00:00 SRV-ARPEGE 1332 4720 A user account was created. Subject: Security ID
+2027-01-11T12:08:41+00:00 SRV-ARPEGE 1333 4732 A member was added to a security-enabled local g
+2027-01-11T12:10:41+00:00 SRV-ARPEGE 1338 1102 The audit log was cleared. Subject: Security ID:
 root@srv-sauvegarde:~# grep -c fantome /var/log/distants/192.168.20.10.log
 1
 ```
@@ -362,7 +362,7 @@ PS C:\Users\Administrator> @'
 >> "Dernier envoi         : il y a $([int]((Get-Date) - $envoi).TotalMinutes) minute(s)"
 >> '@ | Add-Content C:\Administration\controle.ps1
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/11/2027 12:13:30
+Controle du 01/11/2027 12:12:41
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -441,7 +441,7 @@ Arpege-Definitions Ready
 Arpege-Controle    Ready
 Arpege-Journaux    Disabled
 PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4701} -MaxEvents 1 | ForEach-Object { "$($_.TimeCreated) $($_.Properties[1].Value) $($_.Properties[4].Value)" }
-01/11/2027 12:13:30 Administrator \Arpege-Journaux
+01/11/2027 12:12:41 Administrator \Arpege-Journaux
 PS C:\Users\Administrator> Enable-ScheduledTask Arpege-Journaux | Format-Table TaskName,State
 TaskName        State
 --------        -----

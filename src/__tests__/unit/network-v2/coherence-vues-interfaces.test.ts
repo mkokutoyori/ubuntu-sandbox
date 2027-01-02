@@ -103,10 +103,10 @@ function windowsConfigure(): WindowsPC {
   return pc;
 }
 
-function windowsCable(pc: WindowsPC): void {
-  const pair = new LinuxPC('linux-pc', 'W1-PAIR', 0, 0);
+function cableToPeer(pc: WindowsPC | LinuxPC): void {
+  const pair = new LinuxPC('linux-pc', `${pc.getName()}-PAIR`, 0, 0);
   pair.powerOn();
-  new Cable('coherence-w1').connect(pc.getPorts()[0], pair.getPorts()[0]);
+  new Cable(`coherence-${pc.getName()}`).connect(pc.getPorts()[0], pair.getPorts()[0]);
 }
 
 // ───────────────────────── Cisco routeur ─────────────────────────
@@ -650,7 +650,7 @@ describe('Linux — le tableau des interfaces ne compte chaque interface qu\'une
 describe('Windows — l\'adresse est la même dans les cinq vues', () => {
   it('`ipconfig`, `ipconfig /all`, `netsh`, `Get-NetIPAddress` et `Get-NetIPConfiguration`', async () => {
     const pc = windowsConfigure();
-    windowsCable(pc);
+    cableToPeer(pc);
     const ip = await vue(pc as unknown as Cli, 'ipconfig');
     const all = await vue(pc as unknown as Cli, 'ipconfig /all');
     const netsh = await vue(pc as unknown as Cli, 'netsh interface ip show config');
@@ -1279,7 +1279,7 @@ describe('Linux — les adresses IPv6 sont les mêmes dans les vues qui les port
     const pc = linuxConfigure();
     expect(await vue(pc as unknown as Cli, 'ip -6 addr show eth0')).toBe('');
     await suite(pc as unknown as Cli, ['echo admin | sudo -S ip -6 addr add 2001:db8::10/64 dev eth0']);
-    new Cable('lien').connect(pc.getPorts()[0], new LinuxPC('linux-pc', 'pc2', 0, 0).getPorts()[0]);
+    cableToPeer(pc);
     const v6 = await vue(pc as unknown as Cli, 'ip -6 addr show eth0');
     const v4 = await vue(pc as unknown as Cli, 'ip addr show eth0');
     for (const view of [v6, v4]) {

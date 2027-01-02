@@ -31,7 +31,10 @@ import { cmdMpCmdRun } from './windows/defender/WinMpCmdRun';
 import type { WindowsDefaultShell } from '@/network/protocols/ssh/server/WindowsSshServerContext';
 import { currentBuild, installedUpdates, updateBuildRevision } from './windows/updates/InstalledUpdates';
 import { stealthModeHidesClosedPorts } from './windows/firewallStealthMode';
-import { OPENSSH_REGISTRY_KEY, type OpenSshHost } from './windows/openSshCapabilities';
+import {
+  OPENSSH_REGISTRY_KEY, OPENSSH_SERVER_CAPABILITY, openSshCapabilityNamed, openSshInstalled, removeOpenSsh, type OpenSshHost,
+} from './windows/openSshCapabilities';
+import { imageShipsOpenSshServer } from './windows/openSshServerImage';
 import { stripLocalQualifier } from './windows/LocalAccountName';
 import type { SqlPlusRun } from '@/terminal/commands/sqlPlusInvocation';
 import { windowsEchoData } from '../icmp/EchoPayload';
@@ -206,6 +209,9 @@ import {
   NETBIOS_NAME_PORT, NetbiosNameService, SUFFIX_DOMAIN_CONTROLLERS, SUFFIX_FILE_SERVER, SUFFIX_WORKSTATION, type NetbiosInterface,
 } from '@/network/netbios/NetbiosNameService';
 import type { DirectoryStore, DomainFsmoRole } from './windows/server/ad/DirectoryStore';
+import { ENDPOINT_MAPPER_PORT, serveEndpointMapper } from '../dcerpc/EndpointMapper';
+import { serveRpcInterfaces } from '../dcerpc/RpcServer';
+import { LSASS_IMAGE, LSASS_RPC_PORT, systemRpcServers, WindowsRpcServers } from './windows/WindowsRpcServers';
 import { AD_WEB_SERVICES_PORT, closeOnUnreadableRequest, greetWithRpcOverHttp, KPASSWD_PORT, RPC_OVER_HTTP_ENDPOINT_MAPPER_PORT } from './windows/server/ad/domainControllerPorts';
 import { accountNameOf, principalKeyAmong, type PrincipalKey } from './windows/PrincipalName';
 import { createAuditIdentity, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
@@ -290,7 +296,7 @@ import { KerberosTicketCache, type CachedTicket } from '@/network/kerberos/Kerbe
 import { KerberosSignalStore } from '@/network/kerberos/observables';
 import { KerberosSignalRefreshActor } from '@/network/kerberos/actors/KerberosSignalRefreshActor';
 import {
-  ReplicationServerHandler, AD_REPLICATION_PORT, pullReplication, notifySyncNow, queryRemoteReplicationStatus, triggerRemotePull, setRemoteOption,
+  ReplicationServerHandler, DIRECTORY_REPLICATION_INTERFACE, pullReplication, notifySyncNow, queryRemoteReplicationStatus, triggerRemotePull, setRemoteOption,
   type ReplicationPullResult, type ReplicationLogEntry,
 } from './windows/server/ad/replication/ReplicationSession';
 import { encodeHighWatermarkVector } from './windows/server/ad/replication/HighWatermarkVector';
@@ -426,7 +432,7 @@ import type { NetIPAddressEntry } from './windows/netIpAddress';
 import type { NetRouteEntry } from './windows/netRoute';
 import {
   type FirewallAddress, type FirewallPacketFacts, type NetFirewallDirection, type NetFirewallRuleEntry,
-  firewallRuleMatches, profileSpecMatches, addressSetIsEmpty, type FirewallAddressSets,
+  firewallRuleMatches, profileSpecMatches, addressSetIsEmpty, type FirewallKeywordSets,
   firewallRuleKey,
 } from './windows/netFirewallRule';
 import {
@@ -900,7 +906,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     });
     this.fs.attachVolumeLocks(this.bitLocker);
     this.seedVolumesFromHardware();
-    seedWindowsOpenSshFiles(this.fs);
+    if (imageShipsOpenSshServer()) seedWindowsOpenSshFiles(this.fs);
     // Materialise the event logs as .evtx files under winevt\Logs.
     this.eventLog.attachFilesystem(this.fs);
     this.eventLog.newEventLog('OpenSSH/Operational', 'OpenSSH');
@@ -934,6 +940,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.svcMgr.attachImageLocator({ locate: (commandLine) => launchedImage(commandLine, (path) => this.fs.isFile(path)) });
     this.procMgr = new WindowsProcessManager();
     this.procMgr.attachServiceManager(this.svcMgr, () => this.simulatedDate().getTime());
+    if (!imageShipsOpenSshServer()) removeOpenSsh(this.openSshHost(), openSshCapabilityNamed(OPENSSH_SERVER_CAPABILITY)!);
     // Une seule horloge pour la machine : celle que `Get-Date` lit est
     // celle qui horodate le journal, sans quoi un filtre temporel écarte
     // les événements que la machine vient d'écrire.
@@ -1722,12 +1729,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       families: DUAL_STACK,
     });
     this.servicePortProjection.declare({
-      ports: [AD_REPLICATION_PORT],
+      ports: [ENDPOINT_MAPPER_PORT.value],
       owner: { service: 'RpcSs' },
       active: () => this.svcMgr.isStarted('RpcSs'),
-      accept: () => (socket) => this.serveReplication(socket),
+      accept: () => (socket) => serveEndpointMapper(socket, (interfaceId) => this.rpcServers.endpointOf(interfaceId)),
       families: DUAL_STACK,
     });
+    for (const listener of this.rpcServers.listeners()) this.servicePortProjection.declare(listener);
     this.servicePortProjection.declare({
       ports: [DFSR_PORT],
       owner: { service: 'DFSR' },
@@ -1825,7 +1833,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     conn.client.unbind();
   }
 
-  private firewallAddressSets(): FirewallAddressSets {
+  private firewallAddressSets(): FirewallKeywordSets {
     const ports = [...this.getPorts()];
     const unique = (values: ReadonlyArray<string | null>): string[] => [...new Set(values.filter((value): value is string => value !== null && value !== ''))];
     return {
@@ -1841,6 +1849,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         }),
         ...(this.getDirectoryStore()?.listSubnets().map((subnet) => subnet.cidr) ?? this.siteSubnets),
       ]),
+      rpcPorts: () => this.rpcServers.listeningPorts(),
+      programListeningOn: (localPort) => this.getTcpStack().listListeners()
+        .find((listener) => listener.localPort === localPort)?.identity.processName ?? null,
       localSubnets: () => unique(ports.flatMap((port) => {
         const address = port.getIPAddress();
         const mask = port.getSubnetMask();
@@ -1992,7 +2003,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private initDefaultSockets(): void {
     // Persist SSH server config + host key under C:\ProgramData\ssh\ on
     // first boot so OpenSSH-for-Windows files are visible from the shell.
-    this.getSshServerContext();
+    if (openSshInstalled(this.openSshHost(), openSshCapabilityNamed(OPENSSH_SERVER_CAPABILITY)!)) this.getSshServerContext();
   }
 
   private winRmPorts(transport: WinRmTransport): number[] {
@@ -2270,6 +2281,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return this.domainPrincipals() !== null;
   }
 
+  private readonly rpcServers = new WindowsRpcServers([{
+    port: LSASS_RPC_PORT,
+    owner: { image: LSASS_IMAGE },
+    active: () => true,
+    interfaces: () => (this.isDomainController() ? [DIRECTORY_REPLICATION_INTERFACE] : []),
+    accept: (socket) => (this.isDomainController() ? this.serveReplication(socket) : serveRpcInterfaces(socket, [])),
+  }, ...systemRpcServers((service) => this.svcMgr.isStarted(service))]);
+
   private isDomainController(): boolean {
     return Boolean(this.getDirectoryStore());
   }
@@ -2309,7 +2328,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   /**
    * One AD replication pull cycle against `partnerIp` (PRD-Windows-
-   * Server-Advanced.md §5 P4) — dials the partner's TCP/135, exchanges
+   * Server-Advanced.md §5 P4) — asks the partner's endpoint mapper for its drsuapi port, exchanges
    * high-watermark vectors, and applies whatever the partner has that
    * this DC doesn't. Manually triggered (no KCC/scheduled replication
    * modeled, per PRD §2.2 scope).
@@ -2416,7 +2435,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
             topic: 'replication.pull.failed',
             payload: {
               deviceId: this.getHostname(), invocationId: store.getInvocationId(), partnerAddress: partnerIp,
-              error: result.error ?? 'unknown error', siteRelation,
+              error: result.error ?? 'unknown error', status: result.status, siteRelation,
             },
           },
     );

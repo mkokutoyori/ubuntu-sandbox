@@ -53,7 +53,7 @@ export interface RepadminContext {
   pullFrom: (partnerIp: string) => { ok: boolean; applied: number; error?: string };
   /** Push-notify `partnerIp` to pull from us right now (`/P`, push mode). */
   pushTo: (partnerIp: string) => { ok: boolean; error?: string };
-  /** PRD-Repadmin.md P1: resolve `name` (a DC hostname or FQDN) to its real replication state — a local shortcut when `name` is this DC itself, otherwise a real TCP/135 dial. `objectDn`, when given, also resolves that object's replication stamp on the target (P6). */
+  /** PRD-Repadmin.md P1: resolve `name` (a DC hostname or FQDN) to its real replication state — a local shortcut when `name` is this DC itself, otherwise a real dial of its replication port. `objectDn`, when given, also resolves that object's replication stamp on the target (P6). */
   resolveTarget: (name: string, objectDn?: string) => RepadminTarget;
   /** PRD-Repadmin.md P2: how far this (local) DC has absorbed a specific partner's changes, by that partner's invocationID. */
   usnForInvocation: (invocationId: string) => number;
@@ -101,6 +101,20 @@ function pseudoGuid(seed: string): string {
   return `${hex(h1, 8)}-${hex(h2, 4)}-${hex(h1 >>> 16, 4)}-${hex(h2 >>> 16, 4)}-${hex(h1, 6)}${hex(h2, 6)}`;
 }
 
+function lastAttemptLines(entry: ReplicationLogEntry, attempts: readonly ReplicationLogEntry[]): string[] {
+  const attempted = `        Last attempt @ ${formatTime(entry.timestamp)}`;
+  if (entry.ok) return [`${attempted} was successful (${entry.siteRelation}).`];
+  if (entry.status === undefined) return [`${attempted} was unsuccessful (${entry.error ?? 'unknown error'}) (${entry.siteRelation}).`];
+  const upToEntry = attempts.slice(0, attempts.indexOf(entry) + 1);
+  const lastSuccess = upToEntry.map((attempt) => attempt.ok).lastIndexOf(true);
+  return [
+    `${attempted} failed, result ${entry.status} (0x${entry.status.toString(16)}):`,
+    `            ${entry.error}`,
+    `        ${upToEntry.length - 1 - lastSuccess} consecutive failure(s).`,
+    ...(lastSuccess === -1 ? [] : [`        Last success @ ${formatTime(upToEntry[lastSuccess].timestamp)}`]),
+  ];
+}
+
 function optionsLine(options: ReadonlySet<NtdsOption>): string {
   return options.size > 0 ? [...options].join(' ') : '(none)';
 }
@@ -124,7 +138,7 @@ function showReplCsv(target: RepadminTarget, domainDn: string, resolveIpToName: 
       String(failures.length),
       lastFailure ? String(lastFailure.timestamp) : '0',
       lastSuccess ? new Date(lastSuccess.timestamp * 1000).toISOString().replace('T', ' ').replace(/\.\d+Z$/, '') : '',
-      lastFailure ? '1' : '0',
+      String(lastFailure ? lastFailure.status ?? 1 : 0),
     ].join(','));
   }
   return lines.join('\n');
@@ -168,7 +182,7 @@ function showRepl(ctx: RepadminContext, targetArg: string | undefined, opts: Sho
       const partnerLabel = site ? `${site}\\${ctx.resolveIpToName(addr)}` : ctx.resolveIpToName(addr);
       lines.push(`    ${partnerLabel} via RPC`, `        DC object GUID: ${pseudoGuid(addr)}`);
       for (const entry of shown) {
-        lines.push(`        Last attempt @ ${formatTime(entry.timestamp)} was ${entry.ok ? 'successful' : `unsuccessful (${entry.error ?? 'unknown error'})`} (${entry.siteRelation}).`);
+        lines.push(...lastAttemptLines(entry, attempts));
       }
       if (direction === 'inbound' && isSelf) {
         const latest = shown[shown.length - 1];

@@ -23,6 +23,7 @@ export interface ReplicationPullCompletedPayload extends ReplicationDcRef {
 export interface ReplicationPullFailedPayload extends ReplicationDcRef {
   partnerAddress: string;
   error: string;
+  status?: number;
   siteRelation: 'intra-site' | 'inter-site';
 }
 

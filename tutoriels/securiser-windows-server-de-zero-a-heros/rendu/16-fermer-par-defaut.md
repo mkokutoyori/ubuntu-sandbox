@@ -122,7 +122,7 @@ Public  True    Block                Allow
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:10 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:08 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 999 filtered tcp ports (no-response)
@@ -167,7 +167,7 @@ Le pirate revient :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:11 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:08 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 1000 scanned ports on 192.168.20.10 are in ignored states.
@@ -226,7 +226,7 @@ Quatre lignes. Voilà, en entier, qui peut entrer sur `SRV-ARPEGE`. Vous pourrie
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 22,135,445,3389,5985,5986 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:11 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:08 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -305,7 +305,7 @@ Le pirate, qui s'obstine, frappe à quelques portes :
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 21,22,23,80,445,3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:11 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:09 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -330,9 +330,9 @@ PS C:\Users\Administrator> Get-Content C:\Windows\System32\LogFiles\Firewall\pfi
 #Time Format: Local
 #Fields: date time action protocol src-ip dst-ip src-port dst-port size tcpflags tcpsyn tcpack tcpwin icmptype icmpcode info path
 
-2026-12-21 10:11:24 DROP TCP 203.0.113.66 192.168.20.10 38114 21 60 S 4106911077 0 65535 - - - RECEIVE
-2026-12-21 10:11:24 DROP TCP 203.0.113.66 192.168.20.10 34186 22 60 S 3560992416 0 65535 - - - RECEIVE
-2026-12-21 10:11:24 DROP TCP 203.0.113.66 192.168.20.10 55874 23 60 S 3518583717 0 65535 - - - RECEIVE
+2026-12-21 10:09:02 DROP TCP 203.0.113.66 192.168.20.10 49710 21 60 S 3160117955 0 65535 - - - RECEIVE
+2026-12-21 10:09:02 DROP TCP 203.0.113.66 192.168.20.10 55202 22 60 S 2941149694 0 65535 - - - RECEIVE
+2026-12-21 10:09:02 DROP TCP 203.0.113.66 192.168.20.10 33990 23 60 S 935602571 0 65535 - - - RECEIVE
 ```
 
 La ligne `#Fields` donne le sens des colonnes : la date, l'heure, l'action (`DROP`, « jeté »), le protocole, l'adresse source, l'adresse de destination, puis les ports source et destination. Tout à droite, `RECEIVE` dit que le paquet arrivait. Un fichier de plusieurs milliers de lignes ne se lit pas à l'œil : on le résume. On découpe chaque ligne en mots, on garde l'adresse source et le port visé, et on compte :
@@ -364,7 +364,8 @@ PS C:\Users\Administrator> New-Item -ItemType Directory C:\Administration | Out-
 PS C:\Users\Administrator> icacls C:\Administration /inheritance:r /grant "Administrators:(OI)(CI)F" /grant "SYSTEM:(OI)(CI)F"
 processed file: C:\Administration
 Successfully processed 1 files; Failed processing 0 files
-PS C:\Users\Administrator> Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique | Set-Content C:\Administration\ports.txt
+PS C:\Users\Administrator> Set-Content C:\Administration\ports.ps1 'Get-NetTCPConnection -State Listen | ForEach-Object { if ($_.LocalPort -lt 49152) { $_.LocalPort } else { (Get-Process -Id $_.OwningProcess).ProcessName } } | Sort-Object -Unique'
+PS C:\Users\Administrator> C:\Administration\ports.ps1 | Set-Content C:\Administration\ports.txt
 PS C:\Users\Administrator> Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object | Set-Content C:\Administration\regles.txt
 PS C:\Users\Administrator> Get-Content C:\Administration\ports.txt
 22
@@ -372,9 +373,20 @@ PS C:\Users\Administrator> Get-Content C:\Administration\ports.txt
 445
 3389
 5986
+lsass
+services
+spoolsv
+svchost
+wininit
 PS C:\Users\Administrator> (Get-Content C:\Administration\regles.txt).Count
 22
 ```
+
+La liste des ports sort d'un petit script d'une ligne, `ports.ps1`, que nous relancerons à chaque contrôle. Il écrit le **numéro** de chaque port ordinaire, celui qui est au-dessous de 49152. Pour les autres, les postes RPC du chapitre 15, il écrit le **nom du programme** : `lsass`, `spoolsv`, `wininit`…
+
+::: warning
+Pourquoi pas les numéros partout ? Parce que Windows peut redistribuer les postes RPC à chaque redémarrage. Dans notre laboratoire, `lsass` garde toujours le 49664. Sur votre serveur, il pourrait recevoir le 49670 demain : une liste de numéros crierait au loup, alors que rien n'a changé. Le programme, lui, garde son nom.
+:::
 
 Cela s'appelle un **état de référence** (*baseline*). Le jour où quelque chose vous semblera louche, il suffira de comparer. Gardez ce jour en tête : il arrive au prochain chapitre.
 
@@ -392,7 +404,7 @@ Ce matin, le pirate est tout content :
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 22,445,3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:11 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:09 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 PORT     STATE    SERVICE
@@ -429,7 +441,7 @@ L'erreur classique est de lire la bonne règle, de la trouver correcte, et de ch
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 22,445,3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:11 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:09 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE

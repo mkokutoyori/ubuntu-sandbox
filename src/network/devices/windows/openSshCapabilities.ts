@@ -8,6 +8,8 @@ import type { WindowsServiceManager } from './WindowsServiceManager';
 export const OPENSSH_REGISTRY_KEY = 'HKLM:\\SOFTWARE\\OpenSSH';
 export const OPENSSH_PROGRAM_DIRECTORY = 'C:\\Windows\\System32\\OpenSSH';
 
+export const OPENSSH_SERVER_CAPABILITY = 'OpenSSH.Server~~~~0.0.1.0';
+
 export interface OpenSshCapability {
   readonly name: string;
   readonly displayName: string;
@@ -25,7 +27,7 @@ export const OPENSSH_CAPABILITIES: readonly OpenSshCapability[] = [
     service: 'ssh-agent', firewallRule: null,
   },
   {
-    name: 'OpenSSH.Server~~~~0.0.1.0', displayName: 'OpenSSH Server',
+    name: OPENSSH_SERVER_CAPABILITY, displayName: 'OpenSSH Server',
     description: 'The OpenSSH server Feature on Demand enable the use of OpenSSH on a Windows PC.',
     programs: ['sshd.exe', 'sftp-server.exe', 'ssh-shellhost.exe'],
     service: 'sshd', firewallRule: OPENSSH_SERVER_FIREWALL_RULE,

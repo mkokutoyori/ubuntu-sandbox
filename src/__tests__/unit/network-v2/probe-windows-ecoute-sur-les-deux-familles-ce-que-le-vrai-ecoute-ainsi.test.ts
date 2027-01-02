@@ -159,7 +159,8 @@ describe('the services the real Windows holds on both families', () => {
   it('netstat -p tcpv6 lists exactly those rows', async () => {
     const { windows } = await lab();
     const rows = await rowsOf(windows, '-ano -p tcpv6');
-    expect(rows.map((row) => row.local).sort()).toEqual(['[::]:135', '[::]:22', '[::]:445', '[::]:5985']);
+    expect(rows.map((row) => row.local).sort()).toEqual(['[::]:135', '[::]:22', '[::]:445',
+      '[::]:49664', '[::]:49665', '[::]:49666', '[::]:49667', '[::]:49668', '[::]:49669', '[::]:5985']);
   });
 
   it('Get-NetTCPConnection lists them too, with the owner of the IPv4 twin', async () => {

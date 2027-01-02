@@ -3,7 +3,7 @@ import { REPLIES } from '@/labs/tutorial/pingResults';
 import { ARPEGE, HARDENED_PASSWORDS } from '../plan';
 import { attackerAs, dotted, linux, powershell, server } from './builders';
 import { fetchCompta } from './partTwo';
-import { ENABLED_RULES, INVENTORY, LISTENING_PORTS } from './baseline';
+import { ENABLED_RULES, INVENTORY, LISTENING_PORTS, LISTENING_PORTS_SCRIPT } from './baseline';
 
 const { servers: s, offices: o, internet: i } = ARPEGE;
 const OFFICES = '192.168.10.0/24';
@@ -26,10 +26,11 @@ export const PART_THREE_CHAPTER_FIFTEEN: readonly TutorialStep[] = [
   ]),
   server('ch15-programmes', "Get-NetTCPConnection -State Listen | Sort-Object LocalPort,LocalAddress | Format-Table LocalPort,LocalAddress,@{n='Programme';e={(Get-Process -Id $_.OwningProcess).ProcessName}}", [
     /^\s+22 0\.0\.0\.0\s+sshd\s*$/m, /^\s+445 0\.0\.0\.0\s+System\s*$/m, /^\s+3389 0\.0\.0\.0\s+svchost\s*$/m,
+    /^\s+49664 0\.0\.0\.0\s+lsass\s*$/m, /^\s+49665 0\.0\.0\.0\s+wininit\s*$/m, /^\s+49668 0\.0\.0\.0\s+spoolsv\s*$/m, /^\s+49669 0\.0\.0\.0\s+services\s*$/m,
   ], { forbids: [FAILURE] }),
   server('ch15-svchost', '$svchost = (Get-NetUDPEndpoint -LocalPort 5355)[0].OwningProcess\ntasklist /svc /fi "PID eq $svchost"', [/^svchost\.exe\s+\d+ .*Dnscache/m]),
   attackerAs('ch15-pirate-tout', 'user', `nmap -Pn -p- ${s.windows}`, [
-    /^Not shown: 65532 filtered/m, /^135\/tcp\s+open\s+msrpc$/m, /^139\/tcp\s+open\s+netbios-ssn$/m, /^445\/tcp\s+open\s+microsoft-ds$/m,
+    /^Not shown: 65526 filtered/m, /^49664\/tcp\s+open\s/m, /^49669\/tcp\s+open\s/m, /^135\/tcp\s+open\s+msrpc$/m, /^139\/tcp\s+open\s+netbios-ssn$/m, /^445\/tcp\s+open\s+microsoft-ds$/m,
   ]),
   server('ch15-nbtstat', 'nbtstat -n | Select-String "SRV-ARPEGE|WORKGROUP"', [/SRV-ARPEGE\s+<20>\s+UNIQUE\s+Registered/]),
   server('ch15-netbios-fermer', `${IP_ADAPTERS} | Invoke-CimMethod -MethodName SetTcpipNetbios -Arguments @{TcpipNetbiosOptions=2}\n${IP_ADAPTERS} | Format-List Description,TcpipNetbiosOptions`, [
@@ -41,7 +42,7 @@ export const PART_THREE_CHAPTER_FIFTEEN: readonly TutorialStep[] = [
   server('ch15-apres', 'netstat -an | Select-String "LISTENING|UDP"', [/0\.0\.0\.0:445\s/, /UDP\s+0\.0\.0\.0:123\s/], { forbids: [/:139\s/, /:5353\s/, /:5355\s/] }),
   linux('ch15-partage-marche', 'SRV-SAUVEGARDE', fetchCompta('sophie', HARDENED_PASSWORDS.sophie), [/^getting file \\clients\.csv/m]),
   attackerAs('ch15-pirate-apres', 'user', `nmap -Pn ${s.windows}`, [/^135\/tcp\s+open/m, /^445\/tcp\s+open/m], { forbids: [/^139\/tcp/m] }),
-  powershell('ch15-exo-compta', 'PC-COMPTA', 'netstat -an | Select-String "LISTENING|UDP"', [/0\.0\.0\.0:5985\s/, /0\.0\.0\.0:445\s/]),
+  powershell('ch15-exo-compta', 'PC-COMPTA', 'netstat -an | Select-String "LISTENING|UDP"', [/0\.0\.0\.0:5985\s/, /0\.0\.0\.0:445\s/, /0\.0\.0\.0:49664\s/]),
 ];
 
 export const PART_THREE_CHAPTER_SIXTEEN: readonly TutorialStep[] = [
@@ -81,9 +82,9 @@ export const PART_THREE_CHAPTER_SIXTEEN: readonly TutorialStep[] = [
   server('ch16-journal-compter', `Select-String -Path ${FIREWALL_LOG} -Pattern "DROP" | ForEach-Object { $champs = -split $_.Line; [pscustomobject]@{ Source = $champs[4]; Port = $champs[7] } } | Group-Object Source,Port -NoElement`, [
     new RegExp(`${dotted(i.attacker)}, 3389`),
   ], { forbids: [FAILURE] }),
-  server('ch16-inventaire', `New-Item -ItemType Directory ${INVENTORY} | Out-Null\nicacls ${INVENTORY} /inheritance:r /grant "Administrators:(OI)(CI)F" /grant "SYSTEM:(OI)(CI)F"\n${LISTENING_PORTS} | Set-Content ${INVENTORY}\\ports.txt\n${ENABLED_RULES} | Set-Content ${INVENTORY}\\regles.txt\nGet-Content ${INVENTORY}\\ports.txt\n(Get-Content ${INVENTORY}\\regles.txt).Count`, [
-    /^22$/m, /^445$/m, /^5986$/m, /^22$/m,
-  ], { forbids: [/^139$/m, FAILURE] }),
+  server('ch16-inventaire', `New-Item -ItemType Directory ${INVENTORY} | Out-Null\nicacls ${INVENTORY} /inheritance:r /grant "Administrators:(OI)(CI)F" /grant "SYSTEM:(OI)(CI)F"\nSet-Content ${LISTENING_PORTS} '${LISTENING_PORTS_SCRIPT}'\n${LISTENING_PORTS} | Set-Content ${INVENTORY}\\ports.txt\n${ENABLED_RULES} | Set-Content ${INVENTORY}\\regles.txt\nGet-Content ${INVENTORY}\\ports.txt\n(Get-Content ${INVENTORY}\\regles.txt).Count`, [
+    /^22$/m, /^445$/m, /^5986$/m, /^lsass$/m, /^spoolsv$/m, /^wininit$/m,
+  ], { forbids: [/^139$/m, /^49\d{3}$/m, FAILURE] }),
   server('ch16-exo-depannage', 'New-NetFirewallRule -Name Depannage -DisplayName "Depannage du soir" -Direction Inbound -Protocol TCP -LocalPort 3389 -Action Allow | Format-List DisplayName,Enabled', [/^Enabled\s+: True$/m]),
   attackerAs('ch16-exo-pirate', 'user', `nmap -Pn -p 22,445,3389 ${s.windows}`, [/^3389\/tcp\s+open/m]),
   server('ch16-exo-trouver', 'Get-NetFirewallPortFilter | Where-Object LocalPort -eq 3389 | Get-NetFirewallRule | Format-Table Name,Enabled,Action\nGet-NetFirewallRule -Name Depannage | Get-NetFirewallAddressFilter | Format-List RemoteAddress\nRemove-NetFirewallRule -Name Depannage', [/^Depannage\s+True\s+Allow\s*$/m, /^RemoteAddress : Any$/m], { forbids: [FAILURE] }),
@@ -104,7 +105,7 @@ export const PART_THREE_CHAPTER_SEVENTEEN: readonly TutorialStep[] = [
   attackerAs('ch17-pirate-vole', 'user', `smbclient -p 8445 //${s.windows}/Compta -U 'sophie%${HARDENED_PASSWORDS.sophie}' -c 'get clients.csv /tmp/butin.csv'\nhead -n 2 /tmp/butin.csv`, [/^getting file \\clients\.csv/m]),
   server('ch17-trace', "(Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624} -MaxEvents 1).Message -split \"`n\" | Select-String 'Account Name|Logon Type|Source Network Address'", [/Account Name:\s+sophie$/m, /Source Network Address:\s+127\.0\.0\.1/]),
   server('ch17-evenement', `Get-WinEvent -FilterHashtable @{LogName=${FIREWALL_EVENTS};Id=2004} | Where-Object Message -like "*MajPilotes*" | Format-List TimeCreated,Id,Message`, [/^\s*Rule ID:\s+MajPilotes$/m, /Modifying User:\s+S-1-5-21-[\d-]+-500/]),
-  server('ch17-retirer', `netsh interface portproxy delete v4tov4 listenport=8445 listenaddress=0.0.0.0\nRemove-NetFirewallRule -Name MajPilotes\nCompare-Object (Get-Content ${INVENTORY}\\ports.txt) (${LISTENING_PORTS})\nCompare-Object (Get-Content ${INVENTORY}\\regles.txt) (${ENABLED_RULES})\n(${LISTENING_PORTS}) -join ' '`, [/^22 135 445 3389 5986$/m], { forbids: [/=>/, /<=/, FAILURE] }),
+  server('ch17-retirer', `netsh interface portproxy delete v4tov4 listenport=8445 listenaddress=0.0.0.0\nRemove-NetFirewallRule -Name MajPilotes\nCompare-Object (Get-Content ${INVENTORY}\\ports.txt) (${LISTENING_PORTS})\nCompare-Object (Get-Content ${INVENTORY}\\regles.txt) (${ENABLED_RULES})\n(${LISTENING_PORTS}) -join ' '`, [/^22 135 445 3389 5986 lsass services spoolsv svchost wininit$/m], { forbids: [/=>/, /<=/, FAILURE] }),
   server('ch17-ping-sauvegarde', `Set-NetFirewallRule -Name FPS-ICMP4-ERQ-In -RemoteAddress ${OFFICES},${s.backup}\nGet-NetFirewallRule -Name FPS-ICMP4-ERQ-In | Get-NetFirewallAddressFilter | Format-List RemoteAddress`, [/192\.168\.20\.20/], { forbids: [FAILURE] }),
   linux('ch17-sauvegarde', 'SRV-SAUVEGARDE', `ping -c 1 ${s.windows}\nnmap -Pn -p 22,135,445,3389,5986 ${s.windows}`, [/ 0% packet loss/, /^445\/tcp\s+open/m, /^22\/tcp\s+filtered/m, /^3389\/tcp\s+filtered/m]),
   powershell('ch17-admin', 'PC-ADMIN', reach('22,135,445,3389,5986'), [reached(22, true), reached(135, false), reached(445, true), reached(3389, true), reached(5986, true)]),

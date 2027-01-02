@@ -96,6 +96,8 @@
 
 **registre** : l'armoire où Windows range ses réglages. Des ruches, des clés, des valeurs.
 
+**RPC** (*Remote Procedure Call*) : un programme demande à un autre de faire un travail pour lui. Le port 135 est le standard ; il donne le numéro du poste, au-dessus de 49152.
+
 **RPO**, **RTO** : combien de travail on accepte de perdre, combien de temps on accepte d'attendre.
 
 **SACL** : la partie d'une ACL qui ne donne aucun droit, mais dit ce qu'il faut noter au journal.

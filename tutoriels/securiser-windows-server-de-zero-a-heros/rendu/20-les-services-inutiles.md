@@ -205,19 +205,22 @@ Une liste trouvée dans un livre, celui-ci compris, n'est pas faite pour **votre
 Troisième temps : le serveur fait-il toujours son travail ? Nous avons un inventaire des ports depuis le chapitre 16, profitons-en :
 
 ```powershell
-PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\ports.txt) (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique)
+PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\ports.txt) (C:\Administration\ports.ps1)
+InputObject SideIndicator
+----------- -------------
+spoolsv     <=
 ```
 
-Silence : les mêmes portes sont ouvertes qu'avant. Et le partage de Marie ?
+Une seule ligne, et la flèche pointe vers la photo : `spoolsv` y était, et n'y est plus. C'est le programme du spouleur, celui qui tenait le 49668, l'un des six numéros étranges du chapitre 15. Un service arrêté, une porte de moins, sans toucher au pare-feu : voilà la surface d'attaque qui rétrécit. Toutes les autres portes sont à leur place. Et le partage de Marie ?
 
 ```console
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sans-sucre!' -c 'ls'
   .                                   D        0  Tue Jan  5 12:00:00 2027
   ..                                  D        0  Tue Jan  5 12:00:00 2027
-  Archives                            D        0  Mon Dec 21 11:44:50 2026
+  Archives                            D        0  Mon Dec 21 11:41:44 2026
   clients.csv                         A       94  Mon Dec 21 08:10:00 2026
 
-		26214400 blocks of size 4096. 26163391 blocks available
+		26214400 blocks of size 4096. 26163247 blocks available
 ```
 
 Tout va bien. Un peu plus tard, pourtant, le technicien se plaint : quand il branche une clé USB sur le serveur, Windows ne lui propose plus rien. C'était le travail de `ShellHWDetection`. Vous pourriez lui répondre qu'on ne branche pas de clé USB sur un serveur. Vous pouvez aussi montrer que vous avez pris une photo :
@@ -424,10 +427,11 @@ PS C:\Users\Administrator> Get-Service CopieNuit
 Get-Service: Cannot find any service with service name 'CopieNuit'.
 ```
 
-Et l'inventaire, pour finir. Comparons la photo d'avant et celle d'après :
+Et l'inventaire, pour finir. Comparons la photo d'avant et celle d'après. Une porte a disparu : nous refaisons aussi la liste des ports, sinon elle nous réclamerait `spoolsv` à chaque contrôle :
 
 ```powershell
 PS C:\Users\Administrator> Get-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv C:\Administration\services.csv
+PS C:\Users\Administrator> C:\Administration\ports.ps1 | Set-Content C:\Administration\ports.txt
 PS C:\Users\Administrator> Compare-Object (Import-Csv C:\Administration\services-avant.csv) (Import-Csv C:\Administration\services.csv) -Property Name,StartType | Where-Object SideIndicator -eq '=>' | Sort-Object Name
 Name                 StartType SideIndicator
 ----                 --------- -------------
@@ -445,7 +449,7 @@ wlidsvc              Disabled  =>
 WpnService           Disabled  =>
 ```
 
-Douze services de moins, tous choisis, et `services.csv` rejoint `ports.txt` et `regles.txt` dans `C:\Administration`. Le jour où un service apparaîtra, vous le saurez en une commande.
+Douze services de moins, tous choisis, et `services.csv` rejoint `regles.txt` et un `ports.txt` remis à jour dans `C:\Administration`. Le jour où un service apparaîtra, vous le saurez en une commande.
 
 ### À vous de jouer
 
@@ -491,7 +495,7 @@ PS C:\Users\Administrator> Get-Service LanmanServer | Format-Table Name,Status,S
 Name          Status StartType
 ----          ------ ---------
 LanmanServer Running Automatic
-PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\ports.txt) (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique)
+PS C:\Users\Administrator> Compare-Object (Get-Content C:\Administration\ports.txt) (C:\Administration\ports.ps1)
 PS C:\Users\Administrator> Get-SmbShare | Format-Table Name,Path
 Name   Path
 ----   ----

@@ -23,7 +23,7 @@ d----          12/21/2026  8:10 AM                carl
 d----          12/21/2026  8:10 AM                dave
 d----          12/21/2026  8:10 AM                Default
 d----          12/21/2026  8:10 AM                Public
-d----           1/12/2027  7:36 AM                User
+d----           1/12/2027  7:35 AM                User
 PS C:\Users\Administrator> net use \\PC-ADMIN\C$ /delete
 \\PC-ADMIN\C$ was deleted successfully.
 ```
@@ -203,9 +203,9 @@ PS C:\Users\depannage> Get-LapsADPassword PC-COMPTA -AsPlainText
 ComputerName        : PC-COMPTA
 DistinguishedName   : CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
 Account             : Administrator
-Password            : +6muTdoaI(sQ$IGUHq&h
-PasswordUpdateTime  : 1/12/2027 7:37:45 AM
-ExpirationTimestamp : 2/11/2027 7:37:45 AM
+Password            : woj9X7g{$Yzvz$}IcO+Y
+PasswordUpdateTime  : 1/12/2027 7:36:55 AM
+ExpirationTimestamp : 2/11/2027 7:36:55 AM
 Source              : EncryptedPassword
 DecryptionStatus    : Success
 AuthorizedDecryptor : ARPEGE\GG-Support
@@ -267,11 +267,11 @@ PS C:\Users\Administrator> Invoke-LapsPolicyProcessing
 PS C:\Users\Administrator> Get-WinEvent -LogName 'Microsoft-Windows-LAPS/Operational' -MaxEvents 5 | Format-Table Id,TimeCreated
    Id TimeCreated
    -- -----------
-10004 1/12/2027 7:37:45 AM
-10020 1/12/2027 7:37:45 AM
-10018 1/12/2027 7:37:45 AM
-10021 1/12/2027 7:37:45 AM
-10003 1/12/2027 7:37:45 AM
+10004 1/12/2027 7:36:55 AM
+10020 1/12/2027 7:36:55 AM
+10018 1/12/2027 7:36:55 AM
+10021 1/12/2027 7:36:55 AM
+10003 1/12/2027 7:36:55 AM
 ```
 
 Nouveau mot de passe, trente jours devant lui. Le papier du dépanneur ne vaut plus rien.
@@ -282,8 +282,8 @@ Et pour savoir si tout le parc est couvert, un tableau, **sans** aucun mot de pa
 PS C:\Users\Administrator> Get-ADComputer -Filter * -SearchBase 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan' | ForEach-Object { Get-LapsADPassword $_.Name } | Format-Table ComputerName,PasswordUpdateTime,ExpirationTimestamp
 ComputerName PasswordUpdateTime   ExpirationTimestamp
 ------------ ------------------   -------------------
-PC-COMPTA    1/12/2027 7:37:45 AM 2/11/2027 7:37:45 AM
-PC-ADMIN     1/12/2027 7:37:45 AM 2/11/2027 7:37:45 AM
+PC-COMPTA    1/12/2027 7:36:55 AM 2/11/2027 7:36:55 AM
+PC-ADMIN     1/12/2027 7:36:55 AM 2/11/2027 7:36:55 AM
 ```
 
 Une ligne sans date, dans un tel tableau, serait un poste que LAPS n'a jamais visité, donc un poste qui ouvre peut-être encore avec `Arpege2020`.
@@ -303,16 +303,16 @@ Une dernière question se pose : à quoi sert encore le compte local `Administra
 ```powershell
 PS C:\Users\Administrator> Get-LapsADPassword PC-ADMIN | Format-List ComputerName,PasswordUpdateTime,ExpirationTimestamp
 ComputerName        : PC-ADMIN
-PasswordUpdateTime  : 1/12/2027 7:37:45 AM
-ExpirationTimestamp : 2/11/2027 7:37:45 AM
+PasswordUpdateTime  : 1/12/2027 7:36:55 AM
+ExpirationTimestamp : 2/11/2027 7:36:55 AM
 PS C:\Users\Administrator> Set-LapsADPasswordExpirationTime PC-ADMIN
 DistinguishedName                                 Status
 -----------------                                 ------
 CN=PC-ADMIN,OU=Postes,OU=Cabinet,DC=arpege,DC=lan PasswordReset
 PS C:\Users\Administrator> Get-LapsADPassword PC-ADMIN | Format-List ComputerName,PasswordUpdateTime,ExpirationTimestamp
 ComputerName        : PC-ADMIN
-PasswordUpdateTime  : 1/12/2027 7:37:45 AM
-ExpirationTimestamp : 1/12/2027 7:38:45 AM
+PasswordUpdateTime  : 1/12/2027 7:36:55 AM
+ExpirationTimestamp : 1/12/2027 7:37:55 AM
 ```
 
 Quelqu'un qui a entendu l'ancien mot de passe peut-il encore entrer, à cet instant ? Comment le savez-vous ? Faites le nécessaire pour que ce soit non.
@@ -332,8 +332,8 @@ Silencieux, comme d'habitude. Le contrôleur, lui, a la réponse :
 ```powershell
 PS C:\Users\Administrator> Get-LapsADPassword PC-ADMIN | Format-List ComputerName,PasswordUpdateTime,ExpirationTimestamp
 ComputerName        : PC-ADMIN
-PasswordUpdateTime  : 1/12/2027 7:38:45 AM
-ExpirationTimestamp : 2/11/2027 7:38:45 AM
+PasswordUpdateTime  : 1/12/2027 7:37:55 AM
+ExpirationTimestamp : 2/11/2027 7:37:55 AM
 ```
 
 La date est neuve, et l'échéance repart pour trente jours. L'ancien mot de passe ne vaut plus rien.
