@@ -741,6 +741,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       getTcpStack: () => this.tcpv2,
       egressInterfaceTowards: (ip) => this.resolveRouteForHost(ip)?.iface ?? null,
       bgpNextHop: (nextHop) => this.bgpNextHop(nextHop),
+      holdsRoute: (route) => this.isRouteTrackUp(route.track),
       getBus: () => this.getBus(),
     });
     this.dynamicRouting.bgp.setVpnHost(this.vpnHost());
@@ -757,6 +758,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     // NAT debug, …) until something happens to call the internal
     // `getLoggingConfig()` accessor first, which no real CLI command does.
     this.attachLoggingBus(this.getBus());
+    this.getBus().subscribeWhere('track.state.changed', ({ deviceId }) => deviceId === this.id, () => this.routesMoved());
     this.attachSnmpStatistics();
     this.natEngine.setDeviceId(this.id, this.name);
     this.natEngine.attachVirtualReassembly(this.virtualReassembly);

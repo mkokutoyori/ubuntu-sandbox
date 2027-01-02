@@ -152,7 +152,7 @@ function addressName(address: AsaAddress): readonly string[] {
 }
 
 export function entryNames(entry: AsaAclEntry): readonly string[] {
-  if (entry.kind === 'remark' || entry.kind === 'webtype') return [];
+  if (entry.kind === 'remark' || entry.kind === 'webtype' || entry.kind === 'ethertype') return [];
   if (entry.kind === 'standard') return addressName(entry.destination);
   const ports = [entry.sourcePort, entry.destinationPort]
     .flatMap((port) => (port !== undefined && 'group' in port ? [port.group] : []));

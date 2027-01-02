@@ -184,7 +184,7 @@ export class ArpService implements INeighborResolver<string> {
   }
 
   answersFor(address: string, iface: string): boolean {
-    if (this.ownerIn(address, iface) === iface) return true;
+    if (this.ownerIn(address, iface) === this.deps.interfaces.addressHolderOf(iface)) return true;
     return this.deps.proxyOwns?.(address, iface) === true;
   }
 

@@ -1,3 +1,4 @@
+import { MACAddress } from '../../../../../core/types';
 import { PortNumber } from '../../../../../core/ports/PortNumber';
 
 export type AsaPortProtocol = 'tcp' | 'udp' | 'sctp';
@@ -82,4 +83,8 @@ export function asaIcmpType(word: string): number | undefined {
 
 export function asaIcmpName(type: number): string {
   return Object.entries(ASA_ICMP_LITERALS).find(([, value]) => value === type)?.[0] ?? String(type);
+}
+
+export function asaMacTyped(word: string): MACAddress | undefined {
+  return /^[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}$/i.test(word) ? new MACAddress(word) : undefined;
 }

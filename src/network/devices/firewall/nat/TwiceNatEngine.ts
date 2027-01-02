@@ -34,6 +34,7 @@ export interface TwiceNatTimers { readonly addressIdleSec: () => number; readonl
 
 export interface TwiceNatDeps extends FirewallNatEngineDeps {
   readonly portOf: (zone: string) => string | undefined;
+  readonly escapesAny?: (zone: string) => boolean;
   readonly now: () => number;
   readonly timers: TwiceNatTimers;
   readonly watcher?: SlotWatcher;
@@ -52,8 +53,6 @@ function tupleOf(packet: IPv4Packet): Tuple {
     sourcePort: getPacketSrcPort(packet), destinationPort: getPacketDstPort(packet), protocol: packet.protocol,
   };
 }
-
-function names(zones: readonly string[], zone: string): boolean { return zones.includes(ANY) || zones.includes(zone); }
 
 function within(range: PortRange | undefined, port: number): boolean { return range === undefined || (port >= range.from && port <= range.to); }
 
@@ -76,6 +75,10 @@ export class TwiceNatEngine extends FirewallNatEngine {
   constructor(private readonly twice: TwiceNatDeps) {
     super(twice);
     this.slots = new TranslationSlots(twice.now, twice.watcher);
+  }
+
+  private names(zones: readonly string[], zone: string): boolean {
+    return zones.includes(zone) || (zones.includes(ANY) && this.twice.escapesAny?.(zone) !== true);
   }
 
   private candidates(): readonly Candidate[] {
@@ -118,13 +121,13 @@ export class TwiceNatEngine extends FirewallNatEngine {
   ): { readonly candidate: Candidate; readonly side: Side; readonly destination: string; readonly destinationPort: number } | undefined {
     for (const candidate of this.candidates()) {
       const { rule, terms } = candidate;
-      if (terms.destination !== undefined && names(rule.fromZone, context.ingressZone)) {
+      if (terms.destination !== undefined && this.names(rule.fromZone, context.ingressZone)) {
         const destination = this.mappedDestination(terms, context.ingressInterface).counterpart(tuple.destination, terms.destination.real());
         if (destination !== undefined && terms.real().has(tuple.source) && this.serviceMatches(terms.service?.first, tuple, 'forward')) {
           return { candidate, side: 'forward', destination, destinationPort: shifted(tuple.destinationPort, terms.service?.first.destination, terms.service?.second.destination) };
         }
       }
-      if (terms.dynamic !== undefined || terms.unidirectional || !names(rule.toZone, context.ingressZone)) continue;
+      if (terms.dynamic !== undefined || terms.unidirectional || !this.names(rule.toZone, context.ingressZone)) continue;
       const destination = this.mappedSource(terms, context.ingressInterface).counterpart(tuple.destination, terms.real());
       if (destination === undefined || (terms.destination !== undefined && !terms.destination.real().has(tuple.source))) continue;
       if (!this.serviceMatches(terms.service?.second, tuple, 'reverse')) continue;
@@ -171,7 +174,7 @@ export class TwiceNatEngine extends FirewallNatEngine {
     if (settled !== undefined && arrived !== undefined && !settled.terms.standalone) return this.completeRule(packet, before, arrived, settled, context);
     for (const candidate of this.candidates()) {
       const { rule, terms } = candidate;
-      if (terms.destination !== undefined || !names(rule.fromZone, context.ingressZone) || !names(rule.toZone, context.egressZone)) continue;
+      if (terms.destination !== undefined || !this.names(rule.fromZone, context.ingressZone) || !this.names(rule.toZone, context.egressZone)) continue;
       if (!terms.real().has(before.source) || !this.serviceMatches(terms.service?.first, before, 'forward')) continue;
       return this.translateSource(packet, before, candidate, context, true);
     }
@@ -238,7 +241,7 @@ export class TwiceNatEngine extends FirewallNatEngine {
   private reversePathDiffers(after: Tuple, arrived: Tuple, context: NatContext): boolean {
     const answer: Tuple = { source: after.destination, sourcePort: after.destinationPort, destination: after.source, destinationPort: after.sourcePort, protocol: after.protocol };
     for (const { rule, terms } of this.candidates()) {
-      if (!names(rule.fromZone, context.egressZone) || !names(rule.toZone, context.ingressZone) || !terms.real().has(answer.source)) continue;
+      if (!this.names(rule.fromZone, context.egressZone) || !this.names(rule.toZone, context.ingressZone) || !terms.real().has(answer.source)) continue;
       if (terms.destination !== undefined && !this.mappedDestination(terms, context.egressInterface).has(answer.destination)) continue;
       if (!this.serviceMatches(terms.service?.first, answer, 'forward')) continue;
       if (terms.unidirectional) return false;
@@ -251,8 +254,8 @@ export class TwiceNatEngine extends FirewallNatEngine {
   override dnsAnswer(address: string, clientZone: string): string | undefined {
     for (const { rule, terms } of this.candidates()) {
       if (!terms.rewritesDns || terms.mapped === undefined) continue;
-      const clientSeesMapped = names(rule.toZone, clientZone);
-      if ((names(rule.fromZone, clientZone) || !clientSeesMapped) && terms.mapped().has(address)) return terms.mapped().counterpart(address, terms.real());
+      const clientSeesMapped = this.names(rule.toZone, clientZone);
+      if ((this.names(rule.fromZone, clientZone) || !clientSeesMapped) && terms.mapped().has(address)) return terms.mapped().counterpart(address, terms.real());
       if (clientSeesMapped && terms.real().has(address)) return terms.real().counterpart(address, terms.mapped());
     }
     return undefined;

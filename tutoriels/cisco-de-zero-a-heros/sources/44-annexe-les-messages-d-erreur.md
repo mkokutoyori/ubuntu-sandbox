@@ -30,6 +30,8 @@ Un message d'erreur est une aide, pas un reproche. Voici ceux que vous rencontre
 | `… Neighbor Down: Dead timer expired` | il a cessé de dire bonjour, sans prévenir | la liaison au-delà de votre câble, ou l'équipement d'en face | 14 |
 | `… Neighbor Down: Interface down or detached` | **votre** interface est tombée | le câble | 14 |
 | `%HSRP-5-STATECHANGE … Standby -> Active` | la doublure est entrée en scène | chercher ce qui est arrivé au titulaire | 16 |
+| `%BGP-5-ADJCHANGE: neighbor … Down` | un voisin BGP est perdu, avec toutes ses routes | la liaison, puis la liste d'accès (port 179) | 40 |
+| `%TCP-6-BADAUTH: No MD5 digest from …` | le voisin BGP se présente sans mot de passe | `neighbor … password`, le même des deux côtés | 38 |
 | `% Network not in table` | aucune route précise vers cette adresse | la route, ou le protocole qui aurait dû l'apprendre | 14 |
 
 ### Dans le journal : la sécurité

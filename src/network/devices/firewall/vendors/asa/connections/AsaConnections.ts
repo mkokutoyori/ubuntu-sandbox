@@ -103,7 +103,8 @@ export class AsaConnections {
     });
     const initiator = end(session.ingressInterface, c2s.sourceIP, c2s.sourcePort, translation?.translatedSource ?? c2s.sourceIP, translation?.translatedSourcePort ?? c2s.sourcePort);
     const responder = end(session.egressInterface, translation?.translatedDest ?? c2s.destIP, c2s.protocol === IP_PROTO_ICMP ? 0 : translation?.translatedDestPort ?? c2s.destPort, c2s.destIP, c2s.protocol === IP_PROTO_ICMP ? 0 : c2s.destPort);
-    const fromOutside = this.level(session.ingressInterface) < this.level(session.egressInterface);
+    const { from, to } = this.fw.levelsAcross(session.ingressInterface, session.egressInterface);
+    const fromOutside = from < to;
     const now = this.fw.now();
     return {
       protocol: c2s.protocol, inbound: fromOutside, initiator, responder,
@@ -131,8 +132,6 @@ export class AsaConnections {
       close: () => { socket.abort(); },
     };
   }
-
-  private level(port: string): number { return this.fw.securityLevelOf(port) ?? 0; }
 }
 
 export const connectionSocket = ({ nameif, address, port }: AsaConnectionEnd): string => `${nameif}:${address}/${port}`;

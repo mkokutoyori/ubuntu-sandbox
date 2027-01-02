@@ -198,13 +198,20 @@ export class AsaObjectCatalog {
   }
 
   groupLines(): string[] {
-    const lines: string[] = [];
-    for (const group of this.groups.values()) {
-      lines.push(`object-group ${group.kind} ${group.name}${group.ports ? ` ${group.ports}` : ''}`);
-      if (group.description) lines.push(` description ${group.description}`);
-      for (const member of group.members) lines.push(` ${renderMember(member, group)}`);
-    }
-    return lines;
+    return [...this.groups.values()].flatMap((group) => this.linesOf(group));
+  }
+
+  linesOf(group: AsaObjectGroup, hits: (addresses: AsaAddress) => string = () => ''): string[] {
+    const whole = group.kind === 'network' ? hits({ kind: 'object-group', name: group.name }) : '';
+    return [
+      `object-group ${group.kind} ${group.name}${group.ports ? ` ${group.ports}` : ''}${whole}`,
+      ...(group.description ? [` description ${group.description}`] : []),
+      ...group.members.map((member) => {
+        const addresses: AsaAddress | undefined = group.kind !== 'network' ? undefined : member.kind === 'address' ? member.address
+          : member.kind === 'object' ? { kind: 'object', name: member.name } : member.kind === 'group' ? { kind: 'object-group', name: member.name } : undefined;
+        return ` ${renderMember(member, group)}${addresses === undefined ? '' : hits(addresses)}`;
+      }),
+    ];
   }
 
   private publishInline(address: AsaAddress): string {
@@ -220,6 +227,13 @@ export class AsaObjectCatalog {
     this.store().replaceAddressGroup(group.name, [...new Set(members)]);
     for (const outer of this.groupsUsing(group.name)) this.publishGroup(this.groups.get(outer)!);
   }
+
+  includes(outer: string, inner: string): boolean {
+    const group = this.groups.get(outer);
+    return group !== undefined && this.reaches(group, inner);
+  }
+
+  storedAs(address: AsaAddress): ReadonlySet<string> { return new Set(this.expandAddress(address, () => undefined).map(({ storeName }) => storeName)); }
 
   private reaches(from: AsaObjectGroup, target: string): boolean {
     if (from.name === target) return true;

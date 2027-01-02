@@ -76,7 +76,7 @@ describe('ASA BGP settings decide', () => {
       ['no neighbor 10.0.0.2', 'neighbor 10.0.0.2 remote-as 65002']]) {
       await play(fw, ...family(off === 'no neighbor 10.0.0.2' ? 'no neighbor 10.0.0.2 remote-as 65002' : off));
       expect(await learnt(fw)).toBe('');
-      if (off.endsWith('shutdown')) expect(await play(fw, 'show bgp summary')).toMatch(/never {2}Idle \(Admin\)$/m);
+      if (off.endsWith('shutdown')) expect(await play(fw, 'show bgp summary')).toMatch(/ 00:00:\d\d {2}Idle \(Admin\)$/m);
       await play(fw, ...family(on));
       await lab.pass(150);
       expect(await learnt(fw)).toContain('172.16.0.0');

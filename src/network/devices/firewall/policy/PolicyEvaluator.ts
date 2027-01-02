@@ -5,7 +5,7 @@ import {
   IMPLICIT_RULE_ID, isDenyAction, makeRule,
   type RuleAction, type SecurityRule,
 } from '../model/SecurityRule';
-import type { PolicyProbe } from './PolicyProbe';
+import type { PolicyEndpoint, PolicyProbe } from './PolicyProbe';
 import type { ServiceObject, ServiceProbe } from '../model/ServiceObject';
 import { familyOf } from '../model/AddressObject';
 
@@ -139,16 +139,17 @@ export class PolicyEvaluator {
   }
 
   private intraZoneAllows(probe: PolicyProbe): boolean {
-    if (probe.ingressZone.length === 0 || probe.ingressZone !== probe.egressZone) return false;
-    return this.deps.intraZoneAllowed?.(probe.ingressZone) ?? false;
+    const from = probe.ingressGateway?.zone ?? probe.ingressZone;
+    if (from.length === 0 || from !== (probe.egressGateway?.zone ?? probe.egressZone)) return false;
+    return this.deps.intraZoneAllowed?.(from) ?? false;
   }
 
   private securityLevelAllows(probe: PolicyProbe): boolean {
-    if (this.implicitMode !== 'security-level') return false;
-    if (this.deps.interfaceHasBoundPolicy?.(probe.ingressInterface)) return false;
+    if (this.implicitMode !== 'security-level' || probe.groupAddressed === true) return false;
+    if ([probe.ingressInterface, probe.ingressGateway?.iface].some((iface) => iface !== undefined && this.deps.interfaceHasBoundPolicy?.(iface) === true)) return false;
 
-    const from = this.deps.securityLevelOf?.(probe.ingressZone);
-    const to = this.deps.securityLevelOf?.(probe.egressZone);
+    const from = this.deps.securityLevelOf?.(probe.ingressGateway?.zone ?? probe.ingressZone);
+    const to = this.deps.securityLevelOf?.(probe.egressGateway?.zone ?? probe.egressZone);
     if (from === undefined || to === undefined) return false;
     if (from === to) return this.deps.sameSecurityInterAllowed?.() ?? false;
     return from > to;
@@ -190,8 +191,13 @@ export class PolicyEvaluator {
       return listMatches(rule.from, probe.ingressZone)
         && listMatches(rule.to, probe.egressZone);
     }
-    return this.namesEndpoint(rule.from, probe.ingressInterface, probe.ingressZone)
-      && this.namesEndpoint(rule.to, probe.egressInterface, probe.egressZone);
+    return this.namesSide(rule.from, probe.ingressInterface, probe.ingressZone, probe.ingressGateway)
+      && this.namesSide(rule.to, probe.egressInterface, probe.egressZone, probe.egressGateway);
+  }
+
+  private namesSide(declared: readonly string[], iface: string, zone: string, gateway: PolicyEndpoint | undefined): boolean {
+    return this.namesEndpoint(declared, iface, zone)
+      || (gateway !== undefined && this.namesEndpoint(declared, gateway.iface, gateway.zone));
   }
 
   private namesEndpoint(

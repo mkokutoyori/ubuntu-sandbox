@@ -3,6 +3,7 @@ import type { ObjectStore } from '../../../model/ObjectStore';
 import { PolicyStore } from '../../../model/PolicyStore';
 import type { PolicyLogSetting, SecurityRule } from '../../../model/SecurityRule';
 import { LOGGING_SEVERITIES } from '../../../../inspection/config/LoggingConfig';
+import { bridgeGroupOfInterface } from '../../../l2/BridgeGroups';
 import { harvestHits, type AccessBinding, type AsaAccessLists, type AsaAccessList, type StoredEntry } from './AsaAccessLists';
 import type { AsaExtendedEntry, AsaLogSetting, AsaStandardEntry } from './AsaAccessEntry';
 
@@ -36,7 +37,7 @@ export class AsaPolicyCompiler {
     const stores = this.target.stores();
     for (const store of Object.values(stores)) for (const rule of store.ordered()) if (rule.id.includes(ID_SEPARATOR)) store.remove(rule.id);
 
-    const ordered = [...this.lists.bindings].sort((left, right) => Number(left.nameif === undefined) - Number(right.nameif === undefined));
+    const ordered = [...this.lists.packetBindings()].sort((left, right) => this.turnOf(left) - this.turnOf(right));
     const ingress: string[] = [];
     const egress: string[] = [];
     let everywhere = false;
@@ -51,6 +52,12 @@ export class AsaPolicyCompiler {
     this.target.applyBindings({ ingress, egress, everywhere });
     this.classRules.clear();
     for (const name of this.target.classLists()) this.classRules.set(name, { exact: this.detached(name, false), addresses: this.detached(name, true) });
+  }
+
+  private turnOf({ nameif, direction }: AccessBinding): number {
+    if (nameif === undefined) return 2;
+    const virtual = bridgeGroupOfInterface(this.target.portOf(nameif) ?? '') !== undefined;
+    return virtual === (direction === 'out') ? 0 : 1;
   }
 
   rulesOfClassList(name: string, addressesOnly: boolean): readonly SecurityRule[] {
@@ -83,7 +90,7 @@ export class AsaPolicyCompiler {
   private detachedRules(list: AsaAccessList, addressesOnly: boolean): readonly SecurityRule[] {
     const store = new PolicyStore();
     for (const stored of list.entries) {
-      if (stored.entry.kind === 'remark' || stored.entry.kind === 'webtype' || (stored.entry.kind === 'extended' && stored.entry.inactive)) continue;
+      if (stored.entry.kind === 'remark' || stored.entry.kind === 'webtype' || stored.entry.kind === 'ethertype' || (stored.entry.kind === 'extended' && stored.entry.inactive)) continue;
       const entry = stored.entry.kind === 'standard' ? asExtended(stored.entry) : stored.entry;
       this.installEntry(list, stored, entry, { acl: list.name, direction: 'in', perUserOverride: false }, undefined, store, 0, { addressesOnly });
     }

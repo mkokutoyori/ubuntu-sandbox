@@ -11,6 +11,7 @@ import { bgpEntryLines } from '../cli/bgpPathDetail';
 import { BGP_TABLE_LEGEND, bgpPathColumns, bgpPathTail } from '../cli/bgpPathColumns';
 import { decryptType7 } from '@/crypto/passwords/ciscoType7';
 import { formatIosElapsed } from './iosElapsed';
+import { BGP_SUMMARY_HEADING, bgpSummaryHead, bgpSummaryRow } from '../cli/bgpSummaryRows';
 import { IPAddress, SubnetMask } from '../../../core/types';
 import { isValidIPv4, isValidSubnetMask } from '../../../core/ip';
 import { CliInvalidInput, CliIncomplete } from '../cli/CliDiagnostic';
@@ -83,20 +84,15 @@ export function bgpSummaryText(
 ): string {
   const c = e.getConfig();
   const byId = new Map(e.getNeighbors().map((n) => [n.id, n]));
-  const rows = [
-    `BGP router identifier ${e.getRouterId()}, local AS number ${c.asn}`,
-    '',
-    'Neighbor        V    AS  MsgRcvd  MsgSent  TblVer  InQ OutQ Up/Down  State/PfxRcd',
-  ];
+  const rows = [...bgpSummaryHead(e.getRouterId(), c.asn, e.bgpTableCounts().version), BGP_SUMMARY_HEADING];
   for (const [ip, cfg] of c.neighbors) {
     if (!include(cfg)) continue;
     const v = byId.get(ip);
-    const upDown = v && v.isUp ? `${formatIosElapsed(v.uptimeSec * 1_000)}` : 'never';
     const prefixes = v && v.isUp ? prefixesReceived(ip) : null;
     const state = cfg.shutdown === true ? 'Idle (Admin)' : prefixes !== null ? String(prefixes) : v ? v.state : 'Idle';
-    const counts = e.messageCountsFor(ip);
-    rows.push(`${padToWidth(ip, 16)}4 ${String(cfg.remoteAs ?? 0).padStart(5)} ${String(counts.received).padStart(8)} ` +
-      `${String(counts.sent).padStart(8)} ${'0'.padStart(7)} ${'0'.padStart(4)} ${'0'.padStart(4)} ${upDown.padStart(8)} ${state}`);
+    rows.push(bgpSummaryRow({
+      address: ip, remoteAs: cfg.remoteAs ?? 0, messages: e.messageCountsFor(ip), tableVersionSent: e.tableVersionSentTo(ip), stateForSec: e.secondsInState(ip), state,
+    }, 'right').trimEnd());
   }
   return rows.join('\n');
 }
@@ -1390,7 +1386,7 @@ export function registerRoutingProtoShow(
       const prefix = `${path.network}/${path.prefixLength}`;
       const previous = paths[position - 1];
       const internal = path.relation === 'internal';
-      const cells = { ...path, internal, med: path.med ?? 0, localPref: path.source === 'ibgp' ? path.localPref : undefined };
+      const cells = { ...path, internal, med: path.source === 'originated' ? path.med ?? 0 : path.med, localPref: path.source === 'ibgp' || path.localPrefSet ? path.localPref : undefined };
       return `${bgpPathColumns(previous !== undefined && `${previous.network}/${previous.prefixLength}` === prefix ? '' : prefix, cells)} ${bgpPathTail(cells)}`;
     });
 
@@ -1415,7 +1411,7 @@ export function registerRoutingProtoShow(
         : e.pathsFrom(wanted, 'accepted');
       const head = `Total number of prefixes ${rows.length}`;
       return rows.length
-        ? [...BGP_TABLE_LEGEND, ...bgpPathRows(rows), head].join('\n')
+        ? [`BGP table version is ${e.bgpTableCounts().version}, local router ID is ${e.getRouterId()}`, ...BGP_TABLE_LEGEND, ...bgpPathRows(rows), '', head].join('\n')
         : head;
     }
     const out: string[] = [];

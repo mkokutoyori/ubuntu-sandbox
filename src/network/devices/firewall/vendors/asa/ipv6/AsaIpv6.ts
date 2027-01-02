@@ -62,6 +62,7 @@ export class AsaIpv6 {
   readonly routes: AsaIpv6Route[] = [];
   readonly neighbors: AsaIpv6Neighbor[] = [];
   readonly icmp: AsaIcmp6Rule[] = [];
+  enabledEverywhere = false;
 
   constructor(private readonly fw: AsaFirewall) {}
 
@@ -91,7 +92,7 @@ export class AsaIpv6 {
   }
 
   linkLocalOf(port: string): string | undefined {
-    return this.interfaces.get(port)?.active() === true ? this.fw.getPort(port)?.getLinkLocalIPv6()?.withScopeId(null).toString() : undefined;
+    return this.runsOn(port) ? this.fw.getPort(port)?.getLinkLocalIPv6()?.withScopeId(null).toString() : undefined;
   }
 
   linkLocalPair(port: string, macOf: (active: boolean) => MACAddress | undefined): { readonly active: string; readonly standby: string } | undefined {
@@ -100,6 +101,33 @@ export class AsaIpv6 {
     const active = settings?.linkLocal ?? derived(true);
     const standby = settings?.linkLocalStandby ?? derived(false);
     return settings?.active() !== true || active === undefined || standby === undefined ? undefined : { active, standby };
+  }
+
+  speakerFor(name: string): AsaIpv6Interface {
+    return this.interfaces.get(this.fw.bridgeOver(name) ?? name) ?? new AsaIpv6Interface();
+  }
+
+  private runsOn(name: string): boolean {
+    const bridge = this.fw.bridgeOver(name);
+    return this.interfaces.get(name)?.active() === true || (bridge !== undefined && this.speakerFor(name).addresses.length > 0) || (this.enabledEverywhere && !this.fw.isBridgeInterface(name));
+  }
+
+  detectsDuplicates(): boolean { return this.fw.interfaceNames().some((name) => this.runsOn(name) && this.speakerFor(name).dadAttempts > 0); }
+
+  holdsNetwork(name: string): boolean {
+    const settings = this.interfaces.get(name);
+    return settings !== undefined && (settings.addresses.length > 0 || settings.autoconfig !== undefined || this.fw.dhcp6Service().engaged(name));
+  }
+
+  enableEverywhere(on: boolean): void {
+    this.enabledEverywhere = on;
+    for (const name of this.fw.interfaceNames()) this.settle(name);
+  }
+
+  forget(name: string): void {
+    const members = this.fw.membersOfBridge(name);
+    this.interfaces.delete(name);
+    for (const member of members) this.settle(member);
   }
 
   setAutoconfig(name: string, mode: AsaIpv6Interface['autoconfig']): void {
@@ -178,29 +206,37 @@ export class AsaIpv6 {
   }
 
   apply(name: string): void {
+    this.settle(name);
+    for (const member of this.fw.membersOfBridge(name)) this.settle(member);
+  }
+
+  settle(name: string): void {
     const port = this.fw.getPort(name);
-    const settings = this.interfaces.get(name);
+    const own = this.interfaces.get(name);
     if (port === undefined) return;
     const engine = this.fw.getIpv6().dataPlane();
     port.disableIPv6();
     engine.setRoutingTable(engine.getRoutingTableInternal().filter((route) => route.type !== 'connected' || route.iface !== name));
-    if (settings === undefined || !(settings.active() || this.fw.dhcp6Service().engaged(name))) {
+    if (!this.runsOn(name) && !(own !== undefined && this.fw.dhcp6Service().engaged(name))) {
       engine.configureRA(name, { enabled: false, suppressAll: true });
       this.fw.setIpv6AllowAccess(name, []);
       return;
     }
     port.enableIPv6();
     const carrying = this.fw.failover().isActive();
-    const linkLocal = carrying ? settings.linkLocal : settings.linkLocalStandby;
+    const settings = this.speakerFor(name);
+    const bridge = this.fw.bridgeOver(name);
+    const linkLocal = carrying ? own?.linkLocal : own?.linkLocalStandby;
     if (linkLocal !== undefined) port.configureIPv6(new IPv6Address(linkLocal), 64);
-    const resolved = this.addressesOf(name).flatMap((typed) => {
-      const address = this.heldOn(name, typed);
+    const resolved = this.addressesOf(bridge ?? name).flatMap((typed) => {
+      const address = this.heldOn(bridge ?? name, typed);
       const lease = typed.prefixName === undefined ? undefined : this.fw.dhcp6Service().delegatedPrefix(typed.prefixName)?.lease;
       return address === undefined ? [] : [{ address, length: typed.length, learned: settings.learned.has(typed.address) && !settings.addresses.includes(typed), valid: lease?.validLifetime ?? IPV6_ND_DEFAULTS.validSec, preferred: lease?.preferredLifetime ?? IPV6_ND_DEFAULTS.preferredSec }];
     });
-    for (const { address, length } of resolved) this.fw.configureIpv6Interface(name, address.toString(), length);
+    if (bridge === undefined) for (const { address, length } of resolved) this.fw.configureIpv6Interface(name, address.toString(), length);
+    if (this.fw.isBridgeInterface(name)) for (const { address, origin } of port.getIPv6Addresses()) if (origin === 'link-local') port.removeIPv6Address(address);
     this.fw.setIpv6AllowAccess(name, ['ping']);
-    const advertises = carrying && !settings.suppressesRa;
+    const advertises = carrying && !settings.suppressesRa && this.fw.advertisesOn(name);
     const advertised = resolved.filter(({ learned }) => !learned).map(({ address, length, valid, preferred }) => ({ prefix: address.getNetworkPrefix(length), prefixLength: length, validLifetime: valid, preferredLifetime: preferred }))
       .filter(({ prefix, prefixLength }) => !settings.prefixes.some((held) => held.length === prefixLength && sameNetwork6(held.prefix, prefix.toString(), prefixLength)));
     engine.configureRA(name, {
@@ -223,7 +259,7 @@ export class AsaIpv6 {
     if (iface === undefined) return false;
     this.dropRoute(route);
     this.routes.push(route);
-    this.fw.applyIpv6StaticRoute({ id: routeId(route), destination: route.prefix, prefixLength: route.length, gateway: route.gateway, iface, distance: route.distance, priority: 0, enabled: true });
+    this.fw.applyIpv6StaticRoute({ id: routeId(route), destination: route.prefix, prefixLength: route.length, gateway: route.gateway, iface: this.fw.getInterfaceTable().addressHolderOf(iface), distance: route.distance, priority: 0, enabled: true });
     return true;
   }
 
@@ -243,6 +279,7 @@ export class AsaIpv6 {
   }
 
   clear(): void {
+    this.enableEverywhere(false);
     for (const route of [...this.routes]) this.dropRoute(route);
     this.neighbors.length = 0;
     this.icmp.length = 0;

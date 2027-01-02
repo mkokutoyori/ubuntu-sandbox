@@ -115,7 +115,7 @@ export class AsaInterfaceViews {
       `\tReceived ${count.broadcastIn} broadcasts, 0 runts, 0 giants`,
       `\t${count.errorsIn} input errors, ${count.crcErrorsIn} CRC, 0 frame, 0 overrun, 0 ignored, 0 abort`,
       '\t0 pause input, 0 resume input',
-      '\t0 L2 decode drops',
+      `\t${this.fw.decodeDrops(port.getName())} L2 decode drops`,
       `\t${count.framesOut} packets output, ${count.bytesOut} bytes, 0 underruns`,
       '\t0 pause output, 0 resume output',
       `\t${count.errorsOut} output errors, 0 collisions, 0 interface resets`,

@@ -6,15 +6,18 @@ export interface AsaDropReason { readonly code: string; readonly text: string }
 const reason = (code: string, text: string): AsaDropReason => Object.freeze({ code, text });
 
 export const ASA_NO_ADJACENCY = reason('no-v4-adjacency', 'No valid V4 adjacency. Check ARP table (show arp) has entry for nexthop.');
-const DENIED = reason('acl-drop', 'Flow is denied by configured rule');
+export const ASA_DENIED = reason('acl-drop', 'Flow is denied by configured rule');
 const NO_ROUTE = reason('no-route', 'No route to host');
 const NAT_FAILED = reason('nat-xlate-failed', 'NAT failed');
+export const ASA_L2_RULE = reason('l2_acl', 'FP L2 rule drop');
+export const ASA_L2_LOOKUP_FAILED = reason('dst-l2_lookup-fail', 'Dst MAC L2 Lookup Failed');
+export const ASA_SAME_LAN_PORT = reason('l2_same-lan-port', 'L2 Src/Dst same LAN port');
 export const ASA_SHUNNED = reason('shunned', 'Packet shunned');
 export const ASA_SPOOFED = reason('rpf-violated', 'Reverse-path verify failed');
 const INSPECTION = reason('inspect-fail', 'Inspection failure');
 
 const BY_VERDICT: Partial<Readonly<Record<VerdictReason, AsaDropReason>>> = Object.freeze({
-  'policy-deny': DENIED, 'implicit-deny': DENIED, 'management-only-interface': DENIED, 'security-level': DENIED,
+  'policy-deny': ASA_DENIED, 'implicit-deny': ASA_DENIED, 'management-only-interface': ASA_DENIED, 'security-level': ASA_DENIED,
   'no-route': NO_ROUTE, 'blackhole-route': NO_ROUTE,
   'no-session-non-syn': reason('tcp-not-syn', 'First TCP packet not SYN'),
   'invalid-tcp-flags': reason('bad-tcp-flags', 'Bad TCP flags'),
@@ -27,6 +30,9 @@ const BY_VERDICT: Partial<Readonly<Record<VerdictReason, AsaDropReason>>> = Obje
   'interface-down': reason('interface-down', 'Interface is down'),
   'ttl-expired': reason('ttl-exceeded', 'ttl exceeded'),
   'reverse-path-failed': ASA_SPOOFED,
+  'mac-unknown': ASA_L2_LOOKUP_FAILED,
+  'frame-type-denied': ASA_L2_RULE,
+  'bridge-same-port': ASA_SAME_LAN_PORT,
   'ha-subordinate': reason('fo-standby', 'Dropped by standby unit'),
 });
 

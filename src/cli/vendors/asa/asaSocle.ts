@@ -9,6 +9,8 @@ import { asaConfigurationFamily, type AsaConfigurationHost } from './asaConfigur
 import { asaAdministrationFamily, type AsaAdministrationHost } from './asaAdministrationFamily';
 import { isArgumentSpec } from '../../ArgumentTypes';
 import { asaInterfaceFamily, type AsaInterfaceHost } from './asaInterfaceFamily';
+import { asaBridgeFamily, type AsaBridgeHost } from './asaBridgeFamily';
+import { needsItsOwnNetwork, needsRoutedMode, needsTransparentMode } from './asaFirewallModes';
 import { asaRoutingFamily, type AsaRoutingHosts } from './asaRoutingFamily';
 import { asaServicePolicyFamily, type AsaServicePolicyHost } from './asaServicePolicyFamily';
 import { asaInspectPolicyFamily, type AsaInspectPolicyHost } from './asaInspectPolicyFamily';
@@ -31,6 +33,7 @@ import { asaThreatFamily, type AsaThreatHost } from './asaThreatFamily';
 import { asaBgpListFamily, type AsaBgpListHost } from './asaBgpListFamily';
 import { asaKeyChainFamily, type AsaKeyChainHost } from './asaKeyChainFamily';
 import { asaMaintenanceFamily, type AsaMaintenanceHost } from './asaMaintenanceFamily';
+import { asaNeighbourFamily, type AsaNeighbourHost } from './asaNeighbourFamily';
 import { asaGuardFamily, type AsaGuardHost } from './asaGuardFamily';
 import { asaBfdFamily, type AsaBfdHost } from './asaBfdFamily';
 import { asaOspf6Family, type AsaOspf6Host } from './asaOspf6Family';
@@ -91,6 +94,7 @@ export interface AsaSocleHosts {
   readonly ospf6: () => AsaOspf6Host;
   readonly bfd: () => AsaBfdHost;
   readonly guards: () => AsaGuardHost;
+  readonly neighbours: () => AsaNeighbourHost;
   readonly maintenance: () => AsaMaintenanceHost;
   readonly keyChains: () => AsaKeyChainHost;
   readonly bgpLists: () => AsaBgpListHost;
@@ -106,6 +110,7 @@ export interface AsaSocleHosts {
   readonly logging: () => AsaLoggingHostCommands;
   readonly terminal: () => AsaTerminalHost;
   readonly siteToSite: () => AsaVpnHost;
+  readonly bridge: () => AsaBridgeHost;
 }
 
 export type AsaRunResult =
@@ -131,49 +136,60 @@ export class AsaSocle {
     private readonly device: unknown,
     hosts: AsaSocleHosts,
     private readonly enter: (mode: string) => void = () => undefined,
+    private readonly transparent: () => boolean = () => false,
+    private readonly onBridge: () => boolean = () => false,
   ) {
     this.table.settleAbbreviations(SETTLED_ABBREVIATIONS);
-    for (const spec of asaShowFamily(hosts.show)) this.table.declare(spec);
-    for (const spec of asaNetworkFamily(hosts.show)) this.table.declare(spec);
-    for (const spec of asaAccessFamily(hosts.access)) this.table.declare(spec);
-    for (const spec of asaAdministrationFamily(hosts.administration)) this.table.declare(spec);
-    for (const spec of asaInterfaceFamily(hosts.interfaces)) this.table.declare(spec);
-    for (const spec of asaServicePolicyFamily(hosts.servicePolicies)) this.table.declare(spec);
-    for (const spec of asaInspectPolicyFamily(hosts.inspectPolicies)) this.table.declare(spec);
-    for (const spec of asaNatFamily(hosts.translations)) this.table.declare(spec);
-    for (const spec of asaConnectionFamily(hosts.connections)) this.table.declare(spec);
-    for (const spec of asaTroubleshootingFamily(hosts.troubleshooting)) this.table.declare(spec);
-    for (const spec of asaDhcpFamily(hosts.dhcp)) this.table.declare(spec);
-    for (const spec of asaDynamicDnsFamily(hosts.ddns)) this.table.declare(spec);
-    for (const spec of asaFailoverFamily(hosts.failover)) this.table.declare(spec);
-    for (const spec of asaAaaFamily(hosts.aaa)) this.table.declare(spec);
-    for (const spec of asaTimeFamily(hosts.time, hosts.banners)) this.table.declare(spec);
-    for (const spec of asaSnmpFamily(hosts.snmp)) this.table.declare(spec);
-    for (const spec of asaFlowExportFamily(hosts.flowExport)) this.table.declare(spec);
-    for (const spec of asaMulticastFamily(hosts.multicast)) this.table.declare(spec);
-    for (const spec of asaPkiFamily(hosts.pki)) this.table.declare(spec);
-    for (const spec of asaUtilityFamily(hosts.utilities)) this.table.declare(spec);
-    for (const spec of asaWebvpnFamily(hosts.webvpn)) this.table.declare(spec);
-    for (const spec of asaDebugFamily(hosts.debugging)) this.table.declare(spec);
+    for (const spec of asaShowFamily(hosts.show)) this.declare(spec);
+    for (const spec of asaNetworkFamily(hosts.show)) this.declare(spec);
+    for (const spec of asaAccessFamily(hosts.access)) this.declare(spec);
+    for (const spec of asaAdministrationFamily(hosts.administration)) this.declare(spec);
+    for (const spec of asaInterfaceFamily(hosts.interfaces)) this.declare(spec);
+    for (const spec of asaServicePolicyFamily(hosts.servicePolicies)) this.declare(spec);
+    for (const spec of asaInspectPolicyFamily(hosts.inspectPolicies)) this.declare(spec);
+    for (const spec of asaNatFamily(hosts.translations)) this.declare(spec);
+    for (const spec of asaConnectionFamily(hosts.connections)) this.declare(spec);
+    for (const spec of asaTroubleshootingFamily(hosts.troubleshooting)) this.declare(spec);
+    for (const spec of asaDhcpFamily(hosts.dhcp)) this.declare(spec);
+    for (const spec of asaDynamicDnsFamily(hosts.ddns)) this.declare(spec);
+    for (const spec of asaFailoverFamily(hosts.failover)) this.declare(spec);
+    for (const spec of asaAaaFamily(hosts.aaa)) this.declare(spec);
+    for (const spec of asaTimeFamily(hosts.time, hosts.banners)) this.declare(spec);
+    for (const spec of asaSnmpFamily(hosts.snmp)) this.declare(spec);
+    for (const spec of asaFlowExportFamily(hosts.flowExport)) this.declare(spec);
+    for (const spec of asaMulticastFamily(hosts.multicast)) this.declare(spec);
+    for (const spec of asaPkiFamily(hosts.pki)) this.declare(spec);
+    for (const spec of asaUtilityFamily(hosts.utilities)) this.declare(spec);
+    for (const spec of asaWebvpnFamily(hosts.webvpn)) this.declare(spec);
+    for (const spec of asaDebugFamily(hosts.debugging)) this.declare(spec);
     for (const [path, legend] of ASA_DEBUG_LEGENDS) this.table.describePath(path, legend);
-    for (const spec of asaThreatFamily(hosts.threat)) this.table.declare(spec);
-    for (const spec of asaBfdFamily(hosts.bfd)) this.table.declare(spec);
-    for (const spec of asaGuardFamily(hosts.guards)) this.table.declare(spec);
-    for (const spec of asaMaintenanceFamily(hosts.maintenance)) this.table.declare(spec);
-    for (const spec of asaKeyChainFamily(hosts.keyChains)) this.table.declare(spec);
-    for (const spec of asaBgpListFamily(hosts.bgpLists)) this.table.declare(spec);
-    for (const spec of asaOspf6Family(hosts.ospf6)) this.table.declare(spec);
-    for (const spec of asaIpv6Family(hosts.ipv6)) this.table.declare(spec);
-    for (const spec of asaDhcp6Family(hosts.dhcp6)) this.table.declare(spec);
-    for (const spec of asaFileFamily(hosts.files)) this.table.declare(spec);
-    for (const spec of asaEventFamily(hosts.events)) this.table.declare(spec);
-    for (const spec of asaRouteMapFamily(hosts.routeMaps)) this.table.declare(spec);
-    for (const spec of asaReachabilityFamily(hosts.reachability)) this.table.declare(spec);
-    for (const spec of asaSystemFamily(hosts.system, hosts.pager)) this.table.declare(spec);
-    for (const spec of asaLoggingFamily(hosts.logging, hosts.terminal)) this.table.declare(spec);
-    for (const spec of asaVpnFamily(hosts.siteToSite)) this.table.declare(spec);
-    for (const spec of asaConfigurationFamily(hosts.configuration)) this.table.declare(spec);
-    for (const spec of asaRoutingFamily(hosts.routing)) this.table.declare(spec);
+    for (const spec of asaThreatFamily(hosts.threat)) this.declare(spec);
+    for (const spec of asaBfdFamily(hosts.bfd)) this.declare(spec);
+    for (const spec of asaGuardFamily(hosts.guards)) this.declare(spec);
+    for (const spec of asaNeighbourFamily(hosts.neighbours)) this.declare(spec);
+    for (const spec of asaMaintenanceFamily(hosts.maintenance)) this.declare(spec);
+    for (const spec of asaKeyChainFamily(hosts.keyChains)) this.declare(spec);
+    for (const spec of asaBgpListFamily(hosts.bgpLists)) this.declare(spec);
+    for (const spec of asaOspf6Family(hosts.ospf6)) this.declare(spec);
+    for (const spec of asaIpv6Family(hosts.ipv6)) this.declare(spec);
+    for (const spec of asaDhcp6Family(hosts.dhcp6)) this.declare(spec);
+    for (const spec of asaFileFamily(hosts.files)) this.declare(spec);
+    for (const spec of asaEventFamily(hosts.events)) this.declare(spec);
+    for (const spec of asaRouteMapFamily(hosts.routeMaps)) this.declare(spec);
+    for (const spec of asaReachabilityFamily(hosts.reachability)) this.declare(spec);
+    for (const spec of asaSystemFamily(hosts.system, hosts.pager)) this.declare(spec);
+    for (const spec of asaLoggingFamily(hosts.logging, hosts.terminal)) this.declare(spec);
+    for (const spec of asaVpnFamily(hosts.siteToSite)) this.declare(spec);
+    for (const spec of asaConfigurationFamily(hosts.configuration)) this.declare(spec);
+    for (const spec of asaRoutingFamily(hosts.routing)) this.declare(spec);
+    for (const spec of asaBridgeFamily(hosts.bridge)) this.declare(spec);
+  }
+
+  private declare(spec: CommandSpec): void {
+    const [routedOnly, transparentOnly, unbridged] = [needsRoutedMode(spec), needsTransparentMode(spec), needsItsOwnNetwork(spec)];
+    this.table.declare(!routedOnly && !transparentOnly && !unbridged ? spec : {
+      ...spec, reachableWhen: (session) => !(this.transparent() ? routedOnly : transparentOnly) && !(unbridged && this.onBridge()) && spec.reachableWhen?.(session) !== false,
+    });
   }
 
   private session(mode: string): CliSession {

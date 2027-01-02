@@ -219,6 +219,13 @@ export class FirewallDnsClient {
     this.cache.flushName(fqdn);
   }
 
+  cachedAddresses(): readonly { readonly fqdn: string; readonly address: string; readonly ttl: number }[] {
+    return this.cache.entries().filter(({ negative, typeNumber }) => !negative && (typeNumber === RRType.A || typeNumber === RRType.AAAA))
+      .map(({ entry, data, ttl }) => ({ fqdn: entry, address: data, ttl }));
+  }
+
+  forgetEverything(): void { this.asked.clear(); this.cache.flush(); }
+
   entries(): readonly ResolvedFqdn[] {
     const byName = new Map<string, { addresses: string[]; ttl: number }>();
     for (const view of this.cache.entries()) {

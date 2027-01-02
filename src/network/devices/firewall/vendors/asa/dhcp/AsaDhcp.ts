@@ -89,6 +89,8 @@ export class AsaDhcp {
     });
   }
 
+  servesSomewhere(): boolean { return [...this.pools.values()].some(({ enabled }) => enabled); }
+
   settingsFor(nameif: string | undefined): AsaDhcpSettings {
     if (nameif === undefined) return this.everywhere;
     const known = this.specific.get(nameif) ?? settings();
@@ -98,7 +100,7 @@ export class AsaDhcp {
 
   setPool(nameif: string, first: string, last: string): boolean {
     const local = this.localAddress(nameif);
-    if (local === undefined || ipToUint32(last) < ipToUint32(first) || addressesIn({ first, last }) > LARGEST_POOL) return false;
+    if (local === undefined || !this.fw.leadsOut(nameif) || ipToUint32(last) < ipToUint32(first) || addressesIn({ first, last }) > LARGEST_POOL) return false;
     if (![first, last].every((address) => inSameSubnet(address, local.ip, local.mask))) return false;
     this.pool(nameif).range = { first, last };
     this.apply();

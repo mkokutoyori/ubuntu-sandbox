@@ -7,6 +7,7 @@ import { ALL_LOST, ENABLE_SECRET, IOS_PINGED, NO_LOSS } from './steps/shared';
 const { admin, direction, flat, operator, reserve, servers, tickets, transit, visitors } = MUSEUM;
 const RESERVE_SWITCH = '10.2.0.3';
 const SETTLE_MS = 60_000;
+const BGP_SETTLES_MS = 260_000;
 
 const health = (lab: string, steps: readonly TutorialStep[]): readonly TutorialStep[] =>
   steps.map((step) => ({ ...step, id: `${lab}:${step.id}` }));
@@ -82,6 +83,24 @@ const theGalleryIsLocked = (lab: string): readonly TutorialStep[] => health(lab,
   ios('imposteur-vu', 'SW-ACCUEIL', 'show logging', [/%SW_DAI-4-DHCP_SNOOPING_DENY: 1 Invalid ARPs \(Req\) on Fa0\/3/]),
 ]);
 
+const theWorldSpeaksBgp = (lab: string, museumKnown: boolean): readonly TutorialStep[] => health(lab, [
+  ios('monde', 'R-MONDE', 'enable\nshow ip bgp', [/^\*> 203\.0\.113\.0\/24 +198\.18\.0\.1 /m, /^\*> 198\.18\.2\.0\/24 +198\.18\.0\.2 /m, ...(museumKnown ? [/^\*> 192\.0\.2\.0\/24 +198\.18\.0\.1 .* 64501 64500 i$/m] : [])], { advanceMs: BGP_SETTLES_MS }),
+]);
+
+const theMuseumHasTwoOperators = (lab: string): readonly TutorialStep[] => health(lab, [
+  ios('sessions', 'R-ORVALLE', 'enable\nshow ip bgp summary', [/^203\.0\.113\.1 .* \d+$/m, /^10\.1\.100\.3 .* \d+$/m], { typed: ENABLE_SECRET }),
+  ios('annonces', 'R-SECOURS', 'enable\nshow ip bgp neighbors 198.19.2.1 advertised-routes', [/^\*> 192\.0\.2\.0\/24/m, /^Total number of prefixes 1$/m], { typed: ENABLE_SECRET }),
+  linux('sortie', 'PC-RESEAU', `curl -s -m 5 http://${operator.web}/`, [/Gazette des Musees/]),
+  linux('sous-notre-nom', 'SRV-INTERNET', 'tail -1 /var/log/nginx/access.log', [/^192\.0\.2\.1 /m]),
+  ios('operateur-perdu', 'R-FAI', 'enable\nconfigure terminal\ninterface GigabitEthernet0/2\nshutdown\nend', [/^Enter configuration commands/m]),
+  linux('autre-operateur', 'PC-RESEAU', `curl -s -m 5 http://${operator.web}/`, [/Gazette des Musees/], { advanceMs: 185_000 }),
+  ios('operateur-retrouve', 'R-FAI', 'configure terminal\ninterface GigabitEthernet0/2\nno shutdown\nend', [/^Enter configuration commands/m]),
+  ios('cable-interieur', 'R-ORVALLE', 'configure terminal\ninterface GigabitEthernet0/1\nshutdown\nend', [/^Enter configuration commands/m], { advanceMs: BGP_SETTLES_MS }),
+  linux('plus-de-fausse-promesse', 'PC-RESEAU', `curl -s -m 5 http://${operator.web}/`, [/Gazette des Musees/], { advanceMs: 45_000 }),
+  ios('cable-rebranche', 'R-ORVALLE', 'configure terminal\ninterface GigabitEthernet0/1\nno shutdown\nend', [/^Enter configuration commands/m]),
+  linux('tout-revient', 'PC-RESEAU', `curl -s -m 5 http://${operator.web}/`, [/Gazette des Musees/], { advanceMs: BGP_SETTLES_MS }),
+]);
+
 const LOCKED = ['R-ORVALLE', 'R-SECOURS', 'R-RESERVES', 'SW-COEUR', 'SW-ACCUEIL', 'SW-ATELIER', 'SW-RESERVES'];
 
 export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
@@ -90,4 +109,6 @@ export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '02-fin-partie-2.json': [...theOperatorAnswers('02'), ...theZonesWork('02'), ...theFibreCarriesTheInventory('02'), ...nothingHangsByASingleThread('02'), ...everyDeviceIsLocked('02', LOCKED)],
   '03-fin-partie-3.json': [...theOperatorAnswers('03'), ...theZonesWork('03'), ...theFibreCarriesTheInventory('03'), ...nothingHangsByASingleThread('03'), ...everyDeviceIsLocked('03', LOCKED), ...everyDeviceIsAdministered('03')],
   '04-fin-partie-4.json': [...theOperatorAnswers('04'), ...theZonesWork('04'), ...theFibreCarriesTheInventory('04'), ...nothingHangsByASingleThread('04'), ...everyDeviceIsLocked('04', LOCKED), ...everyDeviceIsAdministered('04'), ...theGalleryIsLocked('04')],
+  '05-deux-operateurs.json': [...theWorldSpeaksBgp('05', false), ...theZonesWork('05'), ...theFibreCarriesTheInventory('05'), ...everyDeviceIsLocked('05', LOCKED), ...everyDeviceIsAdministered('05'), ...theGalleryIsLocked('05')],
+  '06-fin-partie-5.json': [...theWorldSpeaksBgp('06', true), ...theMuseumHasTwoOperators('06'), ...theFibreCarriesTheInventory('06'), ...everyDeviceIsLocked('06', LOCKED), ...everyDeviceIsAdministered('06'), ...theGalleryIsLocked('06')],
 };

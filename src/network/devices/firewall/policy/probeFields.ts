@@ -1,4 +1,4 @@
-import type { ICMPType, IPv4Packet } from '../../../core/types';
+import type { ICMPType, IPv4Packet, IPv6Packet } from '../../../core/types';
 import { icmpTypeNumber } from '../session/FlowKey';
 
 export interface TransportProbeFields {
@@ -8,7 +8,7 @@ export interface TransportProbeFields {
   icmpCode?: number;
 }
 
-export function transportPorts(packet: IPv4Packet): TransportProbeFields {
+export function transportPorts(packet: Pick<IPv4Packet | IPv6Packet, 'payload'>): TransportProbeFields {
   const payload = packet.payload as {
     type?: string; sourcePort?: number; destinationPort?: number;
     icmpType?: ICMPType; code?: number;

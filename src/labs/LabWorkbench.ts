@@ -28,6 +28,15 @@ export class LabWorkbench {
     }
   }
 
+  unplug(device: Equipment, portName: string): void {
+    const { connections, removeConnection } = useNetworkStore.getState();
+    const cabled = connections.find((connection) =>
+      (connection.sourceDeviceId === device.getId() && connection.sourceInterfaceId === portName)
+      || (connection.targetDeviceId === device.getId() && connection.targetInterfaceId === portName));
+    if (cabled === undefined) throw new Error(`no cable on ${device.getName()} ${portName}`);
+    removeConnection(cabled.id);
+  }
+
   async shell(device: Equipment, ...lines: string[]): Promise<string> {
     const outputs: string[] = [];
     for (const line of lines) {

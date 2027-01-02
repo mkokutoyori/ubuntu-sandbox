@@ -15,6 +15,7 @@ export interface Ipv4SendRequest {
   readonly payloadBytes: number;
   readonly source?: IPAddress;
   readonly iface?: string;
+  readonly sourceMac?: MACAddress;
   readonly ttl?: number;
   readonly tos?: number;
   readonly flags?: number;
@@ -87,7 +88,7 @@ export function sendOnNamedInterface(
   if (!linkDestination) return false;
 
   return host.sendFrame(request.iface, wrapIpv4InEthernet(
-    buildIpv4Packet(source, request), port.getMAC(), linkDestination)) !== false;
+    buildIpv4Packet(source, request), request.sourceMac ?? port.getMAC(), linkDestination)) !== false;
 }
 
 export function buildIpv4Packet(source: IPAddress, request: Ipv4SendRequest): IPv4Packet {

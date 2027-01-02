@@ -23,6 +23,7 @@ export type IngressDecision =
 export interface Ipv4IngressHost {
   readonly l3: L3Services;
   readonly captivePortal: CaptivePortalRedirect;
+  servicePortOf(iface: string): string;
   ownsAddress(vdom: VdomContext, address: string): boolean;
   decapsulate(vdom: VdomContext, packet: IPv4Packet): Decapsulation | null;
   hasSession(vdom: VdomContext, packet: IPv4Packet): boolean;
@@ -34,6 +35,7 @@ export interface IngressWiring {
   readonly l3: L3Services;
   readonly captivePortal: CaptivePortalRedirect;
   readonly interfaces: { owningInterface(address: string, among?: (iface: string) => boolean): string | undefined };
+  servicePortOf(iface: string): string;
   vdomOf(iface: string): VdomContext;
   decapsulate(vdom: VdomContext, packet: IPv4Packet): Decapsulation | null;
 }
@@ -42,6 +44,7 @@ export function ingressHostOf(wiring: IngressWiring): Ipv4IngressHost {
   return {
     l3: wiring.l3,
     captivePortal: wiring.captivePortal,
+    servicePortOf: (iface) => wiring.servicePortOf(iface),
     ownsAddress: (vdom, a) => ownedIn(wiring, vdom, a),
     decapsulate: (vdom, p) => wiring.decapsulate(vdom, p),
     hasSession: (vdom, p) => {
@@ -82,7 +85,7 @@ export function classifyIpv4(
   host: Ipv4IngressHost, iface: string, vdom: VdomContext,
   packet: IPv4Packet, frame?: EthernetFrame,
 ): IngressDecision {
-  if (claimedByControlPlane(host.l3, iface, packet, frame?.srcMAC.toString() ?? '')) {
+  if (claimedByControlPlane(host.l3, host.servicePortOf(iface), packet, frame?.srcMAC.toString() ?? '')) {
     return { kind: 'consumed' };
   }
 

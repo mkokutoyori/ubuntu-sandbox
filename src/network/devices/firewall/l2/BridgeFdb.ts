@@ -4,6 +4,7 @@ export interface FdbEntry {
   readonly mac: string;
   readonly port: string;
   readonly ttlSeconds: number;
+  readonly seenAt: number;
 }
 
 export interface BridgeFdbOptions {
@@ -28,10 +29,10 @@ export class BridgeFdb {
     this.agingSeconds = options.agingSeconds ?? DEFAULT_FDB_AGING_SEC;
   }
 
-  learn(mac: string, port: string): LearnOutcome {
+  learn(mac: string, port: string, seenAt = this.now()): LearnOutcome {
     const key = mac.toLowerCase();
     const known = this.living(key);
-    this.macs.set(key, { port, seenAt: this.now() });
+    this.macs.set(key, { port, seenAt: Math.max(seenAt, known?.port === port ? known.seenAt : 0) });
     if (known === undefined) return 'new';
     return known.port === port ? 'refreshed' : 'moved';
   }
@@ -46,6 +47,7 @@ export class BridgeFdb {
       mac,
       port: learned.port,
       ttlSeconds: this.remaining(learned),
+      seenAt: learned.seenAt,
     })));
   }
 

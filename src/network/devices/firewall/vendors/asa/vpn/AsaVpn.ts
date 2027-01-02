@@ -200,7 +200,7 @@ export class AsaVpn implements CryptoMapPolicy {
     const { lists } = this.host.accessPolicy();
     return (lists.get(name)?.entries ?? []).flatMap(({ entry }) => {
       if (entry.kind === 'remark' || entry.action !== 'permit') return [];
-      if (entry.kind === 'webtype') return [];
+      if (entry.kind === 'webtype' || entry.kind === 'ethertype') return [];
       return entry.kind === 'standard' ? [entry.destination] : lists.elementsOf(entry).map(({ source }) => source.address);
     });
   }

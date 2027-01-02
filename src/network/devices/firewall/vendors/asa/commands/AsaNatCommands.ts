@@ -2,6 +2,7 @@ import type { AsaNatHost } from '@/cli/vendors/asa/asaNatFamily';
 import { IP_PROTO_ICMP } from '@/network/core/types';
 import { parseIpv6Prefix } from '@/network/core/Ipv6Arithmetic';
 import { isValidIPv4, isValidIPv6, isValidSubnetMask } from '@/network/core/ip';
+import { bridgeGroupOfInterface } from '../../../l2/BridgeGroups';
 import { AddressSet } from '../../../nat/AddressSpan';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_NAT_SECTIONS } from '../AsaProfile';
@@ -81,11 +82,15 @@ export class AsaNatCommands implements AsaNatHost {
   private lineOf(rule: AsaNatRule): number { return this.sectionRules(rule.section).indexOf(rule) + 1; }
 
   private interfaces(words: WordCursor): Interfaces {
-    if (words.peek()?.startsWith('(') !== true) return { from: ANY_NAME, to: ANY_NAME };
+    const anywhere = this.fw.bridging().mode === 'routed';
+    if (words.peek()?.startsWith('(') !== true) return anywhere ? { from: ANY_NAME, to: ANY_NAME } : words.require(() => undefined);
     let typed = words.take();
     while (!typed.endsWith(')')) typed += words.take();
     const [from, to, ...extra] = typed.slice(1, -1).split(',');
-    const known = (name: string | undefined): boolean => name === ANY_NAME || (name !== undefined && this.fw.portNamed(name) !== undefined);
+    const known = (name: string | undefined): boolean => {
+      const port = name === undefined || name === ANY_NAME ? undefined : this.fw.portNamed(name);
+      return name === ANY_NAME ? anywhere : port !== undefined && bridgeGroupOfInterface(port) === undefined;
+    };
     if (extra.length > 0 || !known(from) || !known(to)) words.refuse();
     return { from, to };
   }
@@ -120,7 +125,7 @@ export class AsaNatCommands implements AsaNatHost {
 
   private interfaceKeyword(words: WordCursor, nameif: string, admitsIpv6 = false): boolean {
     if (!words.accept('interface')) return false;
-    if (nameif === ANY_NAME || (words.peek() === 'ipv6' && !admitsIpv6)) { words.accept('ipv6'); words.refuse(); }
+    if (nameif === ANY_NAME || this.fw.bridgesNamed(nameif) || (words.peek() === 'ipv6' && !admitsIpv6)) { words.accept('ipv6'); words.refuse(); }
     return true;
   }
 

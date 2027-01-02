@@ -1008,7 +1008,7 @@ export function showRunningConfig(router: Router): string {
       passiveDefault: ospfCfg.passiveInterfaceDefault === true,
       passiveInterfaces: [...ospfCfg.passiveInterfaces],
       activeInterfaces: router.getPortNames().filter((name) => !ospfCfg.passiveInterfaces.has(name)),
-    } : null);
+    } : null, router.getServiceFlags().get('password-encryption') === true);
     if (routingLines.length > 0) { lines.push('!'); lines.push(...routingLines); }
   }
   const policyRepo = configShell?.getPolicyRepo?.();

@@ -40,7 +40,6 @@ export function asaSystemFamily(host: () => AsaSystemHost, pager: () => AsaPager
     asaSpec('show-hostname', ['show', 'hostname', flag('fqdn', 'Display the fully-qualified domain name')], 'Display the host name', ASA_ENABLED_MODES, ({ fqdn }) => host().hostname(fqdn !== undefined)),
     asaSpec('show-checksum', ['show', 'checksum'], 'Display the configuration checksum', ASA_ALL_MODES, () => host().checksum()),
     asaSpec('show-history', ['show', 'history'], 'Display the session command history', ASA_ALL_MODES, () => host().commandHistory()),
-    asaSpec('show-firewall', ['show', 'firewall'], 'Display the firewall mode', ASA_ENABLED_MODES, () => 'Firewall mode: Router'),
     asaSpec('show-mode', ['show', 'mode'], 'Display the security context mode', ASA_ENABLED_MODES, () => 'Security context mode: single'),
     asaSpec('who', ['who', word('address', 'IP address of the client', true)], 'Display the active Telnet sessions', ASA_ENABLED_MODES, ({ address }) => host().telnetSessions(address)),
     asaSpec('kill', ['kill', number('id', 'Telnet session ID', [0, 65535])], 'Terminate a Telnet session', ASA_ENABLED_MODES, ({ id }) => host().kill(id ?? '')),

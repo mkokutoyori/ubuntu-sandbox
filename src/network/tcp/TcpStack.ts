@@ -1922,7 +1922,7 @@ export class TcpStack {
 
     const refusal = md5Refusal(seg, senderIp, dstIp, this.md5Keys.secretFor(senderIp, seg.sourcePort, seg.destinationPort));
     if (refusal !== null) {
-      this.dropped(senderIp, seg.sourcePort, refusal);
+      this.dropped(senderIp, seg.sourcePort, refusal, { ip: dstIp, port: seg.destinationPort });
       return true;
     }
 
@@ -3794,13 +3794,13 @@ export class TcpStack {
     return inUse.size < size;
   }
 
-  private dropped(remoteIp: string, remotePort: number, reason: TcpDropReason): void {
+  private dropped(remoteIp: string, remotePort: number, reason: TcpDropReason, local: { readonly ip: string; readonly port: number } = { ip: '0.0.0.0', port: 0 }): void {
     this.getBus().publish({
       topic: 'tcp.segment.dropped',
       payload: {
         deviceId: this.host.id, hostname: this.host.getHostname(),
-        sourceIp: '0.0.0.0', destinationIp: remoteIp,
-        sourcePort: 0, destinationPort: remotePort,
+        sourceIp: local.ip, destinationIp: remoteIp,
+        sourcePort: local.port, destinationPort: remotePort,
         reason,
       },
     });

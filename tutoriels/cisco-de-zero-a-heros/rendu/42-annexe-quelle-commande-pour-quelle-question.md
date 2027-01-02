@@ -41,6 +41,9 @@ On ne retient pas des commandes, on retient des **questions**. En voici la liste
 | Qu'ai-je appris ? | `show ip route ospf` | les réseaux d'en face | 14 |
 | Lequel des deux routeurs est en scène ? | `show standby brief` | `Active` chez le titulaire | 16 |
 | Par où passe-t-on ? | `traceroute` | les étapes, dans l'ordre | 12 |
+| Mon voisin BGP est-il là ? | `show ip bgp summary` | un **nombre** dans la dernière colonne, pas un mot | 38 |
+| Quels chemins BGP connaît-il, et lequel a-t-il choisi ? | `show ip bgp` | le `>` là où vous le voulez | 38 |
+| Qu'est-ce que j'annonce au dehors ? | `show ip bgp neighbors … advertised-routes` | mes adresses, et elles seules | 39 |
 | Qui a quelle adresse ? | `show ip dhcp binding` | une ligne par poste | 13 |
 | Qui sort, et sous quel nom ? | `show ip nat translations` | l'adresse de dedans, et celle de dehors | 15 |
 

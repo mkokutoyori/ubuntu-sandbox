@@ -1,3 +1,4 @@
+import { escapesImplicitDeny, etherTypeMatches, passesUnfiltered } from './AsaEtherType';
 import { md5 } from '@/crypto/hash';
 import type { SecurityRule } from '../../../model/SecurityRule';
 import { portRangesOf, renderIcmp, renderPortMatch, serviceEntryOf, type AsaService, type PortMatch } from './AsaService';
@@ -119,10 +120,25 @@ export class AsaAccessLists {
   get(name: string): AsaAccessList | undefined { return this.lists.get(name); }
 
   isUsable(name: string): boolean {
-    return this.lists.get(name)?.entries.some(({ entry }) => entry.kind !== 'remark' && entry.kind !== 'webtype') ?? false;
+    return this.lists.get(name)?.entries.some(({ entry }) => entry.kind !== 'remark' && entry.kind !== 'webtype' && entry.kind !== 'ethertype') ?? false;
   }
 
   filtersWeb(name: string): boolean { return this.lists.get(name)?.entries.some(({ entry }) => entry.kind === 'webtype') ?? false; }
+
+  filtersFrames(name: string): boolean { return this.lists.get(name)?.entries.some(({ entry }) => entry.kind === 'ethertype') ?? false; }
+
+  packetBindings(): readonly AccessBinding[] { return this.bindings.filter(({ acl }) => !this.filtersFrames(acl)); }
+
+  admitsFrame(nameif: string, direction: 'in' | 'out', etherType: number): boolean {
+    const bound = this.bindings.find((binding) => binding.nameif === nameif && binding.direction === direction && this.filtersFrames(binding.acl));
+    const list = bound === undefined ? undefined : this.lists.get(bound.acl);
+    for (const { id, entry } of list?.entries ?? []) {
+      if (entry.kind !== 'ethertype' || !etherTypeMatches(entry.match, etherType)) continue;
+      list!.retainedHits.set(String(id), (list!.retainedHits.get(String(id)) ?? 0) + 1);
+      return entry.action === 'permit';
+    }
+    return list === undefined ? direction === 'out' || passesUnfiltered(etherType) : escapesImplicitDeny(etherType);
+  }
 
   add(name: string, entry: AsaAclEntry, line?: number): boolean {
     const list = this.lists.get(name) ?? { name, entries: [], retainedHits: new Map<string, number>() };
@@ -176,8 +192,9 @@ export class AsaAccessLists {
     this.bindings.push(binding);
   }
 
-  unbind(binding: Pick<AccessBinding, 'direction' | 'nameif'> & { readonly acl?: string }): boolean {
-    const at = this.bindings.findIndex((known) => known.direction === binding.direction && known.nameif === binding.nameif);
+  unbind(binding: Pick<AccessBinding, 'direction' | 'nameif' | 'acl'>): boolean {
+    const onFrames = this.filtersFrames(binding.acl);
+    const at = this.bindings.findIndex((known) => known.direction === binding.direction && known.nameif === binding.nameif && this.filtersFrames(known.acl) === onFrames);
     if (at < 0) return false;
     this.bindings.splice(at, 1);
     return true;
@@ -228,6 +245,7 @@ export class AsaAccessLists {
   }
 
   private heading(list: AsaAccessList): string {
+    if (this.filtersFrames(list.name)) return `access-list ${list.name}; ${this.elementCount(list.name)} elements`;
     return `access-list ${list.name}; ${this.elementCount(list.name)} elements; name hash: ${aclHash(list.name)}`;
   }
 
@@ -242,12 +260,34 @@ export class AsaAccessLists {
     return list !== undefined;
   }
 
+  groupHits(group: string, liveHits: (key: string) => number): ReadonlyMap<string, number> {
+    const counted = new Map<string, number>();
+    for (const list of this.lists.values()) {
+      for (const stored of list.entries) {
+        const { entry } = stored;
+        if (entry.kind !== 'extended') continue;
+        const sides = (['source', 'destination'] as const).filter((side) => { const written = entry[side]; return written.kind === 'object-group' && this.catalog.includes(written.name, group); });
+        if (sides.length === 0) continue;
+        for (const element of this.elementsOf(entry)) {
+          const key = this.hitKey(stored, element);
+          const hits = (list.retainedHits.get(key) ?? 0) + liveHits(key);
+          for (const side of sides) counted.set(element[side].storeName, (counted.get(element[side].storeName) ?? 0) + hits);
+        }
+      }
+    }
+    return counted;
+  }
+
   private showOne(list: AsaAccessList, liveHits: (key: string) => number, resolved: (fqdn: string) => readonly string[]): string {
     const body: string[] = [];
     list.entries.forEach((stored, index) => {
       const prefix = `access-list ${list.name} line ${index + 1} `;
       const { entry } = stored;
       if (entry.kind === 'remark') { body.push(`${prefix}${renderEntry(entry)}`); return; }
+      if (entry.kind === 'ethertype') {
+        body.push(`access-list ${list.name} ${renderEntry(entry)}${entry.match.kind === 'dsap' ? '' : ' '}(hitcount=${list.retainedHits.get(String(stored.id)) ?? 0})`);
+        return;
+      }
       if (entry.kind === 'webtype') { body.push(`${prefix}${renderEntry(entry)} (hitcnt=${list.retainedHits.get(String(stored.id)) ?? 0})${entry.inactive ? ' (inactive)' : ''} ${aclHash(`${list.name} ${digestedEntry(entry)}`)}`); return; }
       if (entry.kind === 'standard') {
         body.push(`${prefix}${renderEntry(entry)} (hitcnt=0) ${aclHash(`${list.name} ${digestedEntry(entry)}`)}`);
