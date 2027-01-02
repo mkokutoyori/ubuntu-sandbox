@@ -5033,6 +5033,98 @@ index 000000000..738727cb6
 +    expect(parseDhcpServersValue('i999.1.1.1$srogue$')).toBeNull();
 +  });
 +});
+diff --git a/src/__tests__/unit/network-v2/probe-windows-dhcp-client-switch-and-static-adapters.test.ts b/src/__tests__/unit/network-v2/probe-windows-dhcp-client-switch-and-static-adapters.test.ts
+new file mode 100644
+index 000000000..e9eeb0e97
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-windows-dhcp-client-switch-and-static-adapters.test.ts
+@@ -0,0 +1,86 @@
++/**
++ * A Windows adapter addressed by hand and the DHCP client, measured while
++ * writing chapter 38 of the Windows Server book.
++ *
++ * Measured on 3249a9072, 4 of the 5 cases fall: Set-NetIPInterface did not
++ * exist, `ipconfig /renew` turned a static adapter into a DHCP one,
++ * Get-NetIPInterface contradicted `ipconfig /all` on an adapter that has no
++ * address yet, and a server reached through a relay entered the ARP table of
++ * its client with the MAC address of the router. "a server of the same
++ * network still enters the ARP table" passes either way: it is the witness.
++ *
++ * Authority: learn.microsoft.com, NetTCPIP module, Set-NetIPInterface.
++ */
++import { beforeEach, describe, expect, it } from 'vitest';
++import { IPAddress, SubnetMask, resetCounters } from '@/network/core/types';
++import { CiscoRouter } from '@/network/devices/CiscoRouter';
++import { LinuxServer } from '@/network/devices/LinuxServer';
++import { WindowsPC } from '@/network/devices/WindowsPC';
++import { Cable } from '@/network/hardware/Cable';
++import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
++import type { LabDevice } from '../new_firewall/userLab';
++import { shell } from '../new_firewall/userLabDomain';
++
++const MASK = new SubnetMask('255.255.255.0');
++const RANGE = '--interface=eth0 --dhcp-range=10.1.1.100,10.1.1.120,255.255.255.0 --dhcp-option=3,10.1.1.1';
++const run = (device: unknown, line: string): Promise<string> => shell(device as LabDevice, line);
++
++beforeEach(() => { resetCounters(); resetDeviceCounters(); });
++
++async function neighbours() {
++  const server = new LinuxServer('linux-server', 'SRV');
++  const client = new WindowsPC('windows-pc', 'PC1');
++  client.setCurrentUser('Administrator');
++  new Cable('c').connect(server.getPorts()[0], client.getPorts()[0]);
++  server.getPorts()[0].configureIP(new IPAddress('10.1.1.2'), MASK);
++  await server.executeCommand(`sudo dnsmasq ${RANGE}`);
++  return { server, client };
++}
++
++describe('a static adapter and the DHCP client', () => {
++  it('ipconfig /renew leaves an adapter addressed by hand alone', async () => {
++    const { client } = await neighbours();
++    await run(client, 'New-NetIPAddress -InterfaceAlias "Ethernet 0" -IPAddress 10.1.1.9 -PrefixLength 24');
++    expect(await run(client, 'ipconfig /renew')).toContain('The operation failed as no adapter is in the state permissible for');
++    expect(await run(client, 'ipconfig /all')).toMatch(/DHCP Enabled[ .]+: No[^]*10\.1\.1\.9\(Preferred\)/);
++  });
++
++  it('Set-NetIPInterface -Dhcp hands the adapter to DHCP and takes it back', async () => {
++    const { client } = await neighbours();
++    await run(client, 'New-NetIPAddress -InterfaceAlias "Ethernet 0" -IPAddress 10.1.1.9 -PrefixLength 24');
++    expect(await run(client, 'Set-NetIPInterface -InterfaceAlias "Ethernet 0" -Dhcp Enabled')).toBe('');
++    expect(await run(client, 'ipconfig /all')).toMatch(/DHCP Enabled[ .]+: Yes[^]*10\.1\.1\.1[012]\d\(Preferred\)/);
++    await run(client, 'Set-NetIPInterface -InterfaceAlias "Ethernet 0" -Dhcp Disabled');
++    expect(await run(client, '(Get-NetIPInterface -InterfaceAlias "Ethernet 0" -AddressFamily IPv4).Dhcp')).toContain('Disabled');
++    expect(await run(client, 'Set-NetIPInterface -InterfaceAlias "Ethernet 0" -Dhcp Perhaps')).toContain('"Enabled,Disabled"');
++  });
++
++  it('Get-NetIPInterface and ipconfig agree on an adapter that waits for its first lease', async () => {
++    const { client } = await neighbours();
++    expect(await run(client, 'ipconfig /all')).toMatch(/Ethernet adapter Ethernet 0:[^]*?DHCP Enabled[ .]+: Yes/);
++    expect(await run(client, '(Get-NetIPInterface -InterfaceAlias "Ethernet 0" -AddressFamily IPv4).Dhcp')).toContain('Enabled');
++  });
++
++  it('a server of the same network still enters the ARP table', async () => {
++    const { client } = await neighbours();
++    await run(client, 'ipconfig /renew');
++    expect(await run(client, 'arp -a')).toContain('10.1.1.2');
++  });
++
++  it('a server behind a relay does not', async () => {
++    const router = new CiscoRouter('R1');
++    const server = new LinuxServer('linux-server', 'SRV');
++    const client = new WindowsPC('windows-pc', 'PC1');
++    client.setCurrentUser('Administrator');
++    const [inside, outside] = router.getPorts();
++    new Cable('c1').connect(inside, client.getPorts()[0]);
++    new Cable('c2').connect(outside, server.getPorts()[0]);
++    for (const line of ['enable', 'configure terminal', `interface ${inside.getName()}`, 'ip address 10.1.1.1 255.255.255.0', 'ip helper-address 10.1.2.2', 'no shutdown',
++      `interface ${outside.getName()}`, 'ip address 10.1.2.1 255.255.255.0', 'no shutdown', 'end']) await router.executeCommand(line);
++    server.getPorts()[0].configureIP(new IPAddress('10.1.2.2'), MASK);
++    await server.executeCommand('sudo ip route add default via 10.1.2.1');
++    await server.executeCommand(`sudo dnsmasq ${RANGE}`);
++    expect(await run(client, 'ipconfig /renew')).toMatch(/IPv4 Address[ .]+: 10\.1\.1\.1[012]\d/);
++    expect(await run(client, 'arp -a')).not.toContain('10.1.2.2');
++  });
++});
 diff --git a/src/__tests__/unit/network-v2/probe-windows-domain-controller-ports-and-firewall-groups.test.ts b/src/__tests__/unit/network-v2/probe-windows-domain-controller-ports-and-firewall-groups.test.ts
 index 624c93078..49cbc22ff 100644
 --- a/src/__tests__/unit/network-v2/probe-windows-domain-controller-ports-and-firewall-groups.test.ts
@@ -6500,8 +6592,21 @@ index 000000000..907c70dcf
 +    }
 +  });
 +}
+diff --git a/src/network/devices/EndHost.ts b/src/network/devices/EndHost.ts
+index a03195ee9..efa63551b 100644
+--- a/src/network/devices/EndHost.ts
++++ b/src/network/devices/EndHost.ts
+@@ -1487,6 +1487,8 @@ export abstract class EndHost extends Equipment {
+     this.dhcpClient.setWireChannelFactory((iface) => this.getDhcpWireChannel(iface));
+     this.dhcpClient.setServerObservationRecorder((iface, serverIp, serverMac) => {
+       if (!serverMac || serverIp === '0.0.0.0') return;
++      const lease = this.dhcpClient.getState(iface).lease;
++      if (lease === null || !new IPAddress(serverIp).isInSameSubnet(new IPAddress(lease.ipAddress), new SubnetMask(lease.subnetMask))) return;
+       try {
+         this.arpTable.set(serverIp, {
+           mac: new MACAddress(serverMac),
 diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
-index b44ebc52c..31b7f4132 100644
+index b44ebc52c..be512a997 100644
 --- a/src/network/devices/WindowsPC.ts
 +++ b/src/network/devices/WindowsPC.ts
 @@ -29,7 +29,10 @@ import { cmdMpCmdRun } from './windows/defender/WinMpCmdRun';
@@ -6669,7 +6774,7 @@ index b44ebc52c..31b7f4132 100644
     * high-watermark vectors, and applies whatever the partner has that
     * this DC doesn't. Manually triggered (no KCC/scheduled replication
     * modeled, per PRD §2.2 scope).
-@@ -2317,13 +2344,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2317,13 +2344,25 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      return { located: clientSite === null ? anyDc : (locateDomainController(dns, domainName, clientSite, onLink) ?? anyDc), clientSite };
    }
  
@@ -6677,6 +6782,20 @@ index b44ebc52c..31b7f4132 100644
 -    const membership = this.domainMembership;
 -    if (!membership) return null;
 -    const { located, clientSite } = this.locateDomainControllerFor(membership.dnsName);
++  obtainAddressByDhcp(ifName: string): void {
++    this.unconfigureInterface(ifName);
++    this.clearDefaultGateway();
++    this.dhcpInterfaces.add(ifName);
++    if (!this.getPort(ifName)?.isOperationallyUp()) return;
++    this.autoDiscoverDHCPServers();
++    this.dhcpClient.requestLease(ifName, { verbose: false });
++  }
++
++  keepAddressWithoutDhcp(ifName: string): void {
++    this.dhcpClient.stopProcess(ifName);
++    this.disableDhcpOnInterface(ifName);
++  }
++
 +  private locateDomainControllerBySite(domainName: string): { hostname: string; address: string; site: string | null; clientSite: string | null } | null {
 +    const { located, clientSite } = this.locateDomainControllerFor(domainName);
      if (!located) return null;
@@ -6686,7 +6805,7 @@ index b44ebc52c..31b7f4132 100644
      return { hostname: known?.hostname ?? located.hostname.split('.')[0], address, site: known?.site ?? null, clientSite };
    }
  
-@@ -2376,7 +2401,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2376,7 +2415,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
              topic: 'replication.pull.failed',
              payload: {
                deviceId: this.getHostname(), invocationId: store.getInvocationId(), partnerAddress: partnerIp,
@@ -6695,7 +6814,7 @@ index b44ebc52c..31b7f4132 100644
              },
            },
      );
-@@ -5847,7 +5872,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -5847,7 +5886,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          domainMembership: this.domainMembership,
          probeDc: (address) => this.probeTcpReachable(address, 389),
          discoverDc: (address, dnsName) => discoverDc(this.getTcpStack(), address, dnsName),
@@ -6704,6 +6823,27 @@ index b44ebc52c..31b7f4132 100644
          listDomainControllers: () => this.listDomainControllersForNltest(),
        }, args);
        case 'dcdiag': {
+@@ -6454,19 +6493,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+         this.unconfigureInterface(ifName);
+       },
+ 
+-      // Switch interface to DHCP address mode
+-      setAddressDhcp: (ifName: string) => {
+-        // Drop the static address AND its connected route before handing
+-        // the interface to DHCP, so a stale static network route doesn't
+-        // linger until the lease reconfigures it.
+-        this.unconfigureInterface(ifName);
+-        this.clearDefaultGateway();
+-        this.dhcpInterfaces.add(ifName);
+-        const port = this.getPort(ifName);
+-        if (!port?.isOperationallyUp()) return;
+-        this.autoDiscoverDHCPServers();
+-        this.dhcpClient.requestLease(ifName, { verbose: false });
+-      },
++      setAddressDhcp: (ifName: string) => this.obtainAddressByDhcp(ifName),
+ 
+       // DHCP tracing
+       getDhcpTraceEnabled: () => this.dhcpTraceEnabled,
 diff --git a/src/network/devices/WindowsServer.ts b/src/network/devices/WindowsServer.ts
 index 12b1f14b8..bdccff007 100644
 --- a/src/network/devices/WindowsServer.ts
@@ -7412,6 +7552,22 @@ index 124025276..fafa6695f 100644
      ...(discovered?.site ? [` Dc Site Name: ${discovered.site}`] : []),
      ...(located?.clientSite ? [`Our Site Name: ${located.clientSite}`] : []),
      `The command completed successfully`,
+diff --git a/src/network/devices/windows/WinIpconfig.ts b/src/network/devices/windows/WinIpconfig.ts
+index 40de881bd..8ee23371b 100644
+--- a/src/network/devices/windows/WinIpconfig.ts
++++ b/src/network/devices/windows/WinIpconfig.ts
+@@ -370,6 +370,11 @@ function ipconfigRenew(ctx: WinCommandContext, args: string[]): string {
+     return `\nWindows IP Configuration\n\nNo adapter matched "${adapterFilter}".`;
+   }
+ 
++  const addressedByHand = (name: string): boolean => !dhcpEnabledFor(ctx.ports.get(name), ctx.isDHCPConfigured(name));
++  if (targets.length > 0 && targets.every(addressedByHand)) {
++    return '\nWindows IP Configuration\n\nThe operation failed as no adapter is in the state permissible for\nthis operation.';
++  }
++
+   ctx.autoDiscoverDHCPServers();
+ 
+   const lines: string[] = ['', 'Windows IP Configuration', ''];
 diff --git a/src/network/devices/windows/WinNetstat.ts b/src/network/devices/windows/WinNetstat.ts
 index 4b0affd43..cb3d33912 100644
 --- a/src/network/devices/windows/WinNetstat.ts
@@ -8477,6 +8633,79 @@ index 5f6bfaa22..b93f757af 100644
      if (!res.ok) { ctx.emitError(`Remove-DhcpServerInDC : ${res.message}`); return null; }
      return null;
    }
+diff --git a/src/powershell/cmdlets/core/NetworkCmdlets.ts b/src/powershell/cmdlets/core/NetworkCmdlets.ts
+index 9eb0904c2..93373f441 100644
+--- a/src/powershell/cmdlets/core/NetworkCmdlets.ts
++++ b/src/powershell/cmdlets/core/NetworkCmdlets.ts
+@@ -400,6 +400,47 @@ export class GetNetIPInterfaceCmdlet implements ICmdlet {
+   }
+ }
+ 
++const DHCP_SWITCH = ['Enabled', 'Disabled'] as const;
++
++export class SetNetIPInterfaceCmdlet implements ICmdlet {
++  readonly name = 'set-netipinterface';
++  readonly displayName = 'Set-NetIPInterface';
++  readonly aliases = [] as const;
++  readonly description = 'Modifies the configuration of an IP interface.';
++  readonly parameters = ['InterfaceAlias', 'InterfaceIndex', 'AddressFamily', 'Dhcp', 'CimSession', 'PassThru', 'WhatIf', 'Confirm',
++    ...NET_IP_INTERFACE_UNSUPPORTED.map(([, name]) => name)] as const;
++  readonly parameterValues = { InterfaceAlias: 'interfaceAlias', InterfaceIndex: 'interfaceIndex', AddressFamily: 'addressFamily' } as const;
++
++  execute(ctx: CmdletContext): PSValue {
++    const net = requireNetwork(ctx);
++    const unsupported = NET_IP_INTERFACE_UNSUPPORTED.find(([key]) => ctx.named[key] !== undefined);
++    if (unsupported !== undefined) {
++      ctx.emitError(`${this.displayName} : The -${unsupported[1]} parameter is not implemented in this simulator: ${unsupported[2]}.`);
++      return null;
++    }
++    const list = cimFilterReader(ctx, this.parameters);
++    const aliases = list('interfacealias') ?? (ctx.positional[0] === undefined ? undefined : [psValueToString(ctx.positional[0])]);
++    const selection = { interfaceAlias: resolvedAliases(net, aliases), interfaceIndex: list('interfaceindex') };
++    const matched = applyCimCriteria(net.getAdapters(), [
++      [selection.interfaceAlias, a => a.name],
++      [selection.interfaceIndex, a => String(a.ifIndex)],
++    ]);
++    if (matched.length === 0) {
++      return fail(ctx, this.displayName, cimNotFound('MSFT_NetIPInterface', [
++        ['InterfaceAlias', selection.interfaceAlias], ['InterfaceIndex', selection.interfaceIndex],
++      ]));
++    }
++    if (ctx.named['dhcp'] === undefined) return null;
++    const wanted = matchEnumValue(DHCP_SWITCH, psValueToString(ctx.named['dhcp']));
++    if (wanted === null) {
++      ctx.emitError(`${this.displayName} : Cannot validate argument on parameter 'Dhcp'. The argument does not belong to the set "${DHCP_SWITCH.join(',')}".`);
++      return null;
++    }
++    for (const adapter of matched) net.setDhcp(adapter.name, wanted === 'Enabled');
++    return null;
++  }
++}
++
+ // ── Test-Connection (basic) ───────────────────────────────────────────────
+ 
+ export class TestConnectionCmdlet implements ICmdlet {
+diff --git a/src/powershell/cmdlets/core/index.ts b/src/powershell/cmdlets/core/index.ts
+index 8d6489b30..431d8b2ee 100644
+--- a/src/powershell/cmdlets/core/index.ts
++++ b/src/powershell/cmdlets/core/index.ts
+@@ -83,7 +83,7 @@ import {
+   GetLocalGroupMemberCmdlet, RenameLocalGroupCmdlet, SetLocalGroupCmdlet,
+ } from './UserCmdlets';
+ import {
+-  GetNetAdapterCmdlet, GetNetIPAddressCmdlet, GetNetIPInterfaceCmdlet, GetNetNeighborCmdlet,
++  GetNetAdapterCmdlet, GetNetIPAddressCmdlet, GetNetIPInterfaceCmdlet, SetNetIPInterfaceCmdlet, GetNetNeighborCmdlet,
+   NewNetNeighborCmdlet, RemoveNetNeighborCmdlet, SetNetNeighborCmdlet,
+   TestConnectionCmdlet, ResolveDnsNameCmdlet, InvokeWebRequestCmdlet,
+   GetNetIPConfigurationCmdlet, GetNetRouteCmdlet, GetNetPrefixPolicyCmdlet,
+@@ -509,6 +509,7 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
+   registry.register(new RemoveNetLbfoTeamMemberCmdlet());
+   registry.register(new GetNetIPAddressCmdlet());
+   registry.register(new GetNetIPInterfaceCmdlet());
++  registry.register(new SetNetIPInterfaceCmdlet());
+   registry.register(new TestConnectionCmdlet());
+   registry.register(new ResolveDnsNameCmdlet());
+   registry.register(new InvokeWebRequestCmdlet());
 diff --git a/src/powershell/commandNotFound.ts b/src/powershell/commandNotFound.ts
 index 11b2e2aa5..460f7ec6d 100644
 --- a/src/powershell/commandNotFound.ts
@@ -8488,7 +8717,7 @@ index 11b2e2aa5..460f7ec6d 100644
 +
 +export class ModuleNotInstalled extends Error {}
 diff --git a/src/powershell/providers/PSProviders.ts b/src/powershell/providers/PSProviders.ts
-index 5eec00137..37977f4a5 100644
+index 5eec00137..1dab125e1 100644
 --- a/src/powershell/providers/PSProviders.ts
 +++ b/src/powershell/providers/PSProviders.ts
 @@ -1367,12 +1367,13 @@ export interface IDnsServerProvider {
@@ -8529,19 +8758,28 @@ index 5eec00137..37977f4a5 100644
  
    addFailover(request: DhcpFailoverRequest): DhcpOpResult;
    getFailover(name: string): DhcpFailoverView | null;
+@@ -1823,6 +1822,7 @@ export interface INetworkProvider {
+   resetDnsServers(ifAlias: string): void;
+   getDefaultGateway(): string | null;
+   isDHCPConfigured(ifAlias: string): boolean;
++  setDhcp(ifAlias: string, enabled: boolean): void;
+   getDhcpServer?(ifAlias: string): string | null;
+   /** Test-Connection (ping) */
+   testConnection(target: string): boolean;
 diff --git a/src/powershell/providers/WindowsPSProviders.ts b/src/powershell/providers/WindowsPSProviders.ts
-index e11fefa52..c06b5c0f4 100644
+index e11fefa52..681c91fa5 100644
 --- a/src/powershell/providers/WindowsPSProviders.ts
 +++ b/src/powershell/providers/WindowsPSProviders.ts
-@@ -128,6 +128,7 @@ import type { AdComputer, AdGroup, AdUser, Gpo } from '@/network/devices/windows
+@@ -128,6 +128,8 @@ import type { AdComputer, AdGroup, AdUser, Gpo } from '@/network/devices/windows
  import { DEFAULT_LOCKOUT_POLICY, DEFAULT_PASSWORD_AGE_DAYS } from '@/network/devices/windows/server/ad/AdTypes';
  import { UNREACHABLE, withRemoteDirectory, type DirectoryIdentity, type DirectoryServer, type DirectoryTarget } from './adRemoteDirectory';
  import { reportingRefusals, type RemoteDirectoryStore } from '@/network/devices/windows/server/ad/RemoteDirectoryStore';
++import { dhcpEnabledFor } from '@/network/devices/windows/WinAdapterFacts';
 +import { NO_DIRECTORY_SERVICE, type DirectoryDhcpServer } from '@/network/devices/windows/server/dhcp/DhcpAuthorization';
  import { DirectoryRefusal } from '@/network/devices/windows/server/ad/ldap/RemoteDirectoryTree';
  import { getForestForDomain } from '@/network/devices/windows/server/ad/forest/Forest';
  import { LDAP_PORT } from '@/network/ldap/openldap/ldapUrl';
-@@ -144,7 +145,7 @@ import {
+@@ -144,7 +146,7 @@ import {
  import type {
    FirewallProfileName, NetFirewallProfileRow,
  } from '@/network/devices/windows/netFirewallProfile';
@@ -8550,7 +8788,7 @@ index e11fefa52..c06b5c0f4 100644
  import { expandHomePath } from './homePath';
  import { probeTlsPeer } from '@/network/tls/tlsPeerProbe';
  import type { ContinueRequest } from '@/powershell/credential/ChoicePrompt';
-@@ -606,26 +607,19 @@ const NO_DEFAULT_SERVER = 'Unable to find a default server with Active Directory
+@@ -606,26 +608,19 @@ const NO_DEFAULT_SERVER = 'Unable to find a default server with Active Directory
  
  // ── AD DS adapter (Server Manager — WindowsServer only, gated on AD-Domain-Services) ──
  
@@ -8582,7 +8820,7 @@ index e11fefa52..c06b5c0f4 100644
      return withRemoteDirectory(
        { tcpStack: this.pc.getTcpStack(), now: () => this.pc.simulatedDate() },
        server, target.credential ?? this.sessionIdentity(), target.authType, work,
-@@ -639,16 +633,6 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -639,16 +634,6 @@ class WindowsAdAdapter implements IAdProvider {
      return { username: account, password: secret, ...(domain === undefined || ticket === null ? {} : { ticketGranting: { domain, ticket: ticket.ticket, sessionKey: ticket.sessionKey } }) };
    }
  
@@ -8599,7 +8837,7 @@ index e11fefa52..c06b5c0f4 100644
    private namesThisController(server: string | undefined, store: DirectoryStore): boolean {
      if (server === undefined) return true;
      const host = this.pc.getHostname().toLowerCase();
-@@ -658,7 +642,7 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -658,7 +643,7 @@ class WindowsAdAdapter implements IAdProvider {
      return this.pc.getInterfaces().some((port) => port.getIPAddress()?.toString() === named);
    }
  
@@ -8608,7 +8846,7 @@ index e11fefa52..c06b5c0f4 100644
      if (named === undefined) {
        const membership = this.pc.getDomainMembership();
        return membership === null ? null : this.controllerOf(membership.dnsName) ?? { address: membership.dcAddress, port: LDAP_PORT };
-@@ -673,6 +657,33 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -673,6 +658,33 @@ class WindowsAdAdapter implements IAdProvider {
      const { located } = this.pc.locateDomainControllerFor(domain);
      return located === null ? null : { address: located.address.toString(), port: LDAP_PORT };
    }
@@ -8642,7 +8880,7 @@ index e11fefa52..c06b5c0f4 100644
  
    private requireTools(cmdletName: string): void {
      const roles = this.pc.getRoleManager();
-@@ -1318,9 +1329,9 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1318,9 +1330,9 @@ class WindowsAdAdapter implements IAdProvider {
      const wanted = roles.map((role) => ({ role, named: fsmoRoleNamed(role) }));
      const unknown = wanted.find(({ named }) => named === null);
      if (unknown !== undefined) return { ok: false, message: `"${unknown.role}" is not a valid operation master role.` };
@@ -8654,7 +8892,7 @@ index e11fefa52..c06b5c0f4 100644
        for (const { named } of wanted) if (named !== null) remote.takeRole(named, force);
        return { ok: true, message: '' };
      });
-@@ -1355,16 +1366,15 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1355,16 +1367,15 @@ class WindowsAdAdapter implements IAdProvider {
  class WindowsDnsServerAdapter implements IDnsServerProvider {
    constructor(private readonly pc: WindowsPC) {}
  
@@ -8676,7 +8914,7 @@ index e11fefa52..c06b5c0f4 100644
      return role;
    }
  
-@@ -1491,18 +1501,19 @@ class WindowsDnsServerAdapter implements IDnsServerProvider {
+@@ -1491,18 +1502,19 @@ class WindowsDnsServerAdapter implements IDnsServerProvider {
  // ── DHCP Server adapter (PRD-Windows-Server.md §5 P8) ────────────────────
  
  class WindowsDhcpServerAdapter implements IDhcpServerProvider {
@@ -8703,7 +8941,7 @@ index e11fefa52..c06b5c0f4 100644
      return role;
    }
  
-@@ -1540,22 +1551,58 @@ class WindowsDhcpServerAdapter implements IDhcpServerProvider {
+@@ -1540,22 +1552,58 @@ class WindowsDhcpServerAdapter implements IDhcpServerProvider {
    scopeStatistics(scopeName: string) { return this.role().scopeStatistics(scopeName); }
    serverStatistics() { return this.role().serverStatistics(); }
  
@@ -8768,7 +9006,7 @@ index e11fefa52..c06b5c0f4 100644
  
    addFailover(request: DhcpFailoverRequest): DhcpOpResult { return this.role().addFailover(request); }
    getFailover(name: string) { return this.role().getFailover(name); }
-@@ -1572,16 +1619,15 @@ class WindowsDhcpServerAdapter implements IDhcpServerProvider {
+@@ -1572,16 +1620,15 @@ class WindowsDhcpServerAdapter implements IDhcpServerProvider {
  class WindowsNpsAdapter implements INpsProvider {
    constructor(private readonly pc: WindowsPC) {}
  
@@ -8790,6 +9028,23 @@ index e11fefa52..c06b5c0f4 100644
      return role;
    }
  
+@@ -2563,8 +2610,14 @@ class WindowsNetworkAdapter implements INetworkProvider {
+     return m.getDhcpServer ? m.getDhcpServer(toPortName(ifAlias) ?? ifAlias) : null;
+   }
+   isDHCPConfigured(ifAlias: string): boolean {
+-    return (this.pc as unknown as { isDHCPConfigured: (n: string) => boolean })
+-      .isDHCPConfigured(this.portNameFor(ifAlias));
++    const port = this.portNameFor(ifAlias);
++    return dhcpEnabledFor(this.pc.getPort(port), this.pc.isDHCPConfigured(port));
++  }
++  setDhcp(ifAlias: string, enabled: boolean): void {
++    const port = this.portNameFor(ifAlias);
++    if (enabled === this.isDHCPConfigured(ifAlias)) return;
++    if (enabled) this.pc.obtainAddressByDhcp(port);
++    else this.pc.keepAddressWithoutDhcp(port);
+   }
+   testConnection(target: string): boolean {
+     const probe = this.testPingProbe(target);
 diff --git a/src/powershell/runtime/PSRuntime.ts b/src/powershell/runtime/PSRuntime.ts
 index 7d4645de4..a84a9c433 100644
 --- a/src/powershell/runtime/PSRuntime.ts
