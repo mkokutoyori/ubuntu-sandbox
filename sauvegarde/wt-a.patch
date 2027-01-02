@@ -4767,6 +4767,45 @@ index 000000000..3ea11daf6
 +    expect(matches('ECHO6', { protocol: 58, icmpType: 129 })).toBe(false);
 +  });
 +});
+diff --git a/src/__tests__/unit/network-v2/probe-dnsmasq-dhcp-ping-pattern-and-single-ssh-dial.test.ts b/src/__tests__/unit/network-v2/probe-dnsmasq-dhcp-ping-pattern-and-single-ssh-dial.test.ts
+index bb0c697dd..91921185d 100644
+--- a/src/__tests__/unit/network-v2/probe-dnsmasq-dhcp-ping-pattern-and-single-ssh-dial.test.ts
++++ b/src/__tests__/unit/network-v2/probe-dnsmasq-dhcp-ping-pattern-and-single-ssh-dial.test.ts
+@@ -7,6 +7,8 @@
+  *  - `ping -p` printed its pattern and sent the default filling;
+  *  - `ssh` dialled a second connection when the server closed the first one before speaking, so an `access-class` marked `log` wrote two lines.
+  *
++ *  - `dnsmasq` ignored every option of its command line but -C, and demanded /etc/dnsmasq.conf (added later, falls on 3249a9072).
++ *
+  * Measured on 07a1ad716: 9 of 11 cases fall. The two witnesses pass either way: a configuration without a range leaves port 67 alone, and a
+  * bare TCP connection already wrote a single line, which is what cleared the access list and pointed at the ssh client.
+  */
+@@ -55,6 +57,12 @@ describe('dnsmasq hands out addresses', () => {
+     expect(await ask()).toContain('bound to 10.1.40.111');
+   });
+ 
++  it('the same settings are accepted on the command line, without any configuration file', async () => {
++    expect(await type(server, `sudo dnsmasq ${RANGE.map((line) => `--${line}`).join(' ')}; echo "rc=$?"`)).toBe('rc=0');
++    expect(await ask()).toContain('default via 10.1.40.66 dev eth0');
++    expect(await type(client, 'sudo dnsmasq -i eth0 -F nothing; echo "rc=$?"')).toContain('dnsmasq: bad command line options: bad dhcp-range\nrc=1');
++  });
++
+   it('without dhcp-option the server names itself as the router', async () => {
+     await serve('dhcp-range=10.1.40.100,10.1.40.150');
+     expect(await ask()).toContain('default via 10.1.40.60 dev eth0');
+diff --git a/src/__tests__/unit/network-v2/probe-install-windowsfeature-objets.test.ts b/src/__tests__/unit/network-v2/probe-install-windowsfeature-objets.test.ts
+index 9a5623693..7a6351a98 100644
+--- a/src/__tests__/unit/network-v2/probe-install-windowsfeature-objets.test.ts
++++ b/src/__tests__/unit/network-v2/probe-install-windowsfeature-objets.test.ts
+@@ -147,7 +147,7 @@ describe('ce sont des OBJETS, donc les pipelines fonctionnent', () => {
+       .trim().split('\n').map(l => l.trim()).filter(Boolean);
+     const byDefault = await installed();
+     await run(TUTORIEL);
+-    expect((await installed()).filter(name => !byDefault.includes(name)).sort()).toEqual(['AD-Domain-Services', 'DNS', 'RSAT-AD-PowerShell']);
++    expect((await installed()).filter(name => !byDefault.includes(name)).sort()).toEqual(['AD-Domain-Services', 'DNS', 'RSAT-AD-PowerShell', 'RSAT-DNS-Server']);
+   });
+ 
+   it('l\'objet de retour porte `Success` et `FeatureResult`', async () => {
 diff --git a/src/__tests__/unit/network-v2/probe-netstat-windows-nomme-trie-et-refuse-comme-windows.test.ts b/src/__tests__/unit/network-v2/probe-netstat-windows-nomme-trie-et-refuse-comme-windows.test.ts
 index 101766f49..e1bec699e 100644
 --- a/src/__tests__/unit/network-v2/probe-netstat-windows-nomme-trie-et-refuse-comme-windows.test.ts
@@ -4803,10 +4842,10 @@ index 101766f49..e1bec699e 100644
    it('-p udp without -a lists no endpoint: UDP has no connection', async () => {
 diff --git a/src/__tests__/unit/network-v2/probe-windows-dhcp-authorization-in-directory.test.ts b/src/__tests__/unit/network-v2/probe-windows-dhcp-authorization-in-directory.test.ts
 new file mode 100644
-index 000000000..9f6715cc4
+index 000000000..738727cb6
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-windows-dhcp-authorization-in-directory.test.ts
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,187 @@
 +/**
 + * The authorization of a Windows DHCP server is an object of the directory:
 + * CN=<server>,CN=NetServices,CN=Services,CN=Configuration, class dHCPClass,
@@ -4814,7 +4853,7 @@ index 000000000..9f6715cc4
 + * a local flag of the DHCP role, invisible to the other servers of the domain
 + * and lost by a save, after which the server kept silent.
 + *
-+ * Against 3249a9072, 7 of the 10 cases fail. Three pass either way: the codec
++ * Against 3249a9072, 9 of the 12 cases fail. Three pass either way: the codec
 + * case reads only the new module (structural), and two are
 + * witnesses, "a workgroup server serves without any directory" and "a member
 + * that nobody authorized leases nothing".
@@ -4954,6 +4993,25 @@ index 000000000..9f6715cc4
 +    const controller = devices.find((device) => device.getHostname() === 'DC1') as unknown as WindowsServer;
 +    expect(await run(controller, 'Get-DhcpServerInDC')).toContain('dc1.google.com');
 +    expect(leased(devices.find((device) => device.getHostname() === 'PC1') as unknown as WindowsPC)).toBe(true);
++  });
++
++  it('a controller without the role authorizes a server with the DHCP Server Tools', async () => {
++    const { dc, client } = await domain();
++    expect(await run(dc, 'Get-DhcpServerInDC')).toContain("The term 'Get-DhcpServerInDC' is not recognized");
++    await run(dc, 'Install-WindowsFeature RSAT-DHCP');
++    expect(await run(dc, 'Get-Service DHCPServer')).toContain('Cannot find any service');
++    expect(await run(dc, 'Add-DhcpServerInDC -DnsName dhcp1.google.com -IPAddress 10.0.0.11')).toBe('');
++    expect(leased(client)).toBe(true);
++  });
++
++  it('a machine outside the domain finds the controller with the DNS server of its lease', async () => {
++    const { dc, member, client } = await domain();
++    await run(member, 'Set-DhcpServerv4OptionValue -ScopeId 10.0.0.0 -DnsServer 10.0.0.10');
++    await run(dc, 'Install-WindowsFeature RSAT-DHCP');
++    await run(dc, 'Add-DhcpServerInDC -DnsName dhcp1.google.com -IPAddress 10.0.0.11');
++    expect(await run(client, 'nltest /dsgetdc:google.com')).toContain('ERROR_NO_SUCH_DOMAIN');
++    expect(leased(client)).toBe(true);
++    expect(await run(client, 'nltest /dsgetdc:google.com')).toMatch(/DC: \\\\DC1\.google\.com\s+Address: \\\\10\.0\.0\.10/i);
 +  });
 +
 +  it('the views name a scope by its network and tell a waiting reservation from a used one', async () => {
@@ -5679,6 +5737,19 @@ index cc8260b21..09f0aaa2f 100644
      expect(dc2).toBeDefined();
    });
  
+diff --git a/src/__tests__/unit/network-v2/windows-role-manager.test.ts b/src/__tests__/unit/network-v2/windows-role-manager.test.ts
+index cf4ff8ae4..c8dd99c7d 100644
+--- a/src/__tests__/unit/network-v2/windows-role-manager.test.ts
++++ b/src/__tests__/unit/network-v2/windows-role-manager.test.ts
+@@ -111,7 +111,7 @@ describe('RoleManager — real feature catalog', () => {
+     const names = WINDOWS_FEATURE_CATALOG.filter(f => !f.installedByDefault).map(f => f.name).sort();
+     expect(names).toEqual([
+       'AD-Domain-Services', 'DHCP', 'DNS', 'FS-FileServer',
+-      'NPAS', 'Print-Services', 'RSAT-AD-PowerShell', 'Web-Server',
++      'NPAS', 'Print-Services', 'RSAT-AD-PowerShell', 'RSAT-DHCP', 'RSAT-DNS-Server', 'Web-Server',
+       'AD-Certificate', 'FS-DFS-Namespace', 'FS-DFS-Replication', 'Failover-Clustering', 'UpdateServices',
+       'SNMP-Service', 'BitLocker', 'Windows-Server-Backup',
+     ].sort());
 diff --git a/src/__tests__/unit/powershell/script-invocation.test.ts b/src/__tests__/unit/powershell/script-invocation.test.ts
 index 6b6d87e39..ed49c78ce 100644
 --- a/src/__tests__/unit/powershell/script-invocation.test.ts
@@ -6430,7 +6501,7 @@ index 000000000..907c70dcf
 +  });
 +}
 diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
-index b44ebc52c..4be836720 100644
+index b44ebc52c..31b7f4132 100644
 --- a/src/network/devices/WindowsPC.ts
 +++ b/src/network/devices/WindowsPC.ts
 @@ -29,7 +29,10 @@ import { cmdMpCmdRun } from './windows/defender/WinMpCmdRun';
@@ -6598,7 +6669,24 @@ index b44ebc52c..4be836720 100644
     * high-watermark vectors, and applies whatever the partner has that
     * this DC doesn't. Manually triggered (no KCC/scheduled replication
     * modeled, per PRD §2.2 scope).
-@@ -2376,7 +2403,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2317,13 +2344,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+     return { located: clientSite === null ? anyDc : (locateDomainController(dns, domainName, clientSite, onLink) ?? anyDc), clientSite };
+   }
+ 
+-  private locateDomainControllerBySite(): { hostname: string; address: string; site: string | null; clientSite: string | null } | null {
+-    const membership = this.domainMembership;
+-    if (!membership) return null;
+-    const { located, clientSite } = this.locateDomainControllerFor(membership.dnsName);
++  private locateDomainControllerBySite(domainName: string): { hostname: string; address: string; site: string | null; clientSite: string | null } | null {
++    const { located, clientSite } = this.locateDomainControllerFor(domainName);
+     if (!located) return null;
+     const address = located.address.toString();
+-    const known = discoverDc(this.getTcpStack(), address, membership.dnsName);
++    const known = discoverDc(this.getTcpStack(), address, domainName);
+     return { hostname: known?.hostname ?? located.hostname.split('.')[0], address, site: known?.site ?? null, clientSite };
+   }
+ 
+@@ -2376,7 +2401,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
              topic: 'replication.pull.failed',
              payload: {
                deviceId: this.getHostname(), invocationId: store.getInvocationId(), partnerAddress: partnerIp,
@@ -6607,6 +6695,15 @@ index b44ebc52c..4be836720 100644
              },
            },
      );
+@@ -5847,7 +5872,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+         domainMembership: this.domainMembership,
+         probeDc: (address) => this.probeTcpReachable(address, 389),
+         discoverDc: (address, dnsName) => discoverDc(this.getTcpStack(), address, dnsName),
+-        locateDc: () => this.locateDomainControllerBySite(),
++        locateDc: (domainName) => this.locateDomainControllerBySite(domainName),
+         listDomainControllers: () => this.listDomainControllersForNltest(),
+       }, args);
+       case 'dcdiag': {
 diff --git a/src/network/devices/WindowsServer.ts b/src/network/devices/WindowsServer.ts
 index 12b1f14b8..bdccff007 100644
 --- a/src/network/devices/WindowsServer.ts
@@ -7130,6 +7227,191 @@ index 69752cfed..e4e2928d8 100644
    { path: 'firewall service custom', names: ['protocol-number'], when: equals('protocol', 'IP') },
    { path: 'firewall service custom', names: ['tcp-portrange', 'udp-portrange', 'udplite-portrange', 'sctp-portrange'], when: equals('protocol', 'TCP/UDP/UDP-Lite/SCTP') },
    { path: 'firewall address', names: ['allow-routing'], when: (object) => value(object, 'type') !== 'iprange' },
+diff --git a/src/network/devices/linux/commands/dns/Dnsmasq.ts b/src/network/devices/linux/commands/dns/Dnsmasq.ts
+index cd5d6c5f2..4cbf4a9e9 100644
+--- a/src/network/devices/linux/commands/dns/Dnsmasq.ts
++++ b/src/network/devices/linux/commands/dns/Dnsmasq.ts
+@@ -15,12 +15,36 @@ import type { LinuxCommand } from '../LinuxCommand';
+ import type { LinuxCommandContext } from '../LinuxCommandContext';
+ import { DNSMASQ_VERSION, type DnsmasqOutcome } from '../../dnsmasq/DnsmasqDaemon';
+ 
++const VALUED_LETTERS: Readonly<Record<string, string>> = {
++  C: 'conf-file', F: 'dhcp-range', O: 'dhcp-option', G: 'dhcp-host', l: 'dhcp-leasefile', i: 'interface', I: 'except-interface',
++  p: 'port', s: 'domain', a: 'listen-address', S: 'server', A: 'address', H: 'addn-hosts',
++};
++const FLAG_LETTERS: Readonly<Record<string, string>> = {
++  d: 'no-daemon', k: 'keep-in-foreground', h: 'no-hosts', R: 'no-resolv', z: 'bind-interfaces', K: 'dhcp-authoritative', q: 'log-queries',
++};
++
++function configurationLines(args: readonly string[]): string[] | null {
++  const lines: string[] = [];
++  for (let at = 0; at < args.length; at++) {
++    const word = args[at];
++    if (word.startsWith('--')) lines.push(word.slice(2));
++    else if (VALUED_LETTERS[word[1]] !== undefined && word.startsWith('-')) lines.push(`${VALUED_LETTERS[word[1]]}=${word.length > 2 ? word.slice(2) : args[++at] ?? ''}`);
++    else if (word.startsWith('-') && [...word.slice(1)].every((letter) => FLAG_LETTERS[letter] !== undefined)) lines.push(...[...word.slice(1)].map((letter) => FLAG_LETTERS[letter]));
++    else return null;
++  }
++  return lines;
++}
++
+ function runDnsmasq(ctx: LinuxCommandContext, args: string[]): DnsmasqOutcome {
+   if (args.includes('--version') || args.includes('-v')) return { output: `Dnsmasq version ${DNSMASQ_VERSION}  Copyright (c) 2000-2021 Simon Kelley`, exitCode: 0 };
+-  const at = args.findIndex((word) => word === '-C');
+-  const long = args.find((word) => word.startsWith('--conf-file='));
+-  const configFile = long?.slice('--conf-file='.length) ?? (at >= 0 ? args[at + 1] : undefined) ?? '/etc/dnsmasq.conf';
+-  return ctx.dnsmasq?.run(configFile, ['dnsmasq', ...args].join(' ')) ?? { output: 'dnsmasq: not available on this machine', exitCode: 1 };
++  const lines = configurationLines(args);
++  if (lines === null) return { output: '\ndnsmasq: junk found in command line', exitCode: 1 };
++  const isFile = (line: string): boolean => line.startsWith('conf-file=');
++  return ctx.dnsmasq?.run({
++    configFile: lines.find(isFile)?.slice('conf-file='.length) ?? null,
++    options: lines.filter((line) => !isFile(line)),
++    command: ['dnsmasq', ...args].join(' '),
++  }) ?? { output: 'dnsmasq: not available on this machine', exitCode: 1 };
+ }
+ 
+ export const dnsmasqCommand: LinuxCommand = {
+@@ -28,14 +52,16 @@ export const dnsmasqCommand: LinuxCommand = {
+   package: 'dnsmasq',
+   needsNetworkContext: true,
+   manSection: 8,
+-  usage: 'dnsmasq [-C config-file]',
++  usage: 'dnsmasq [-C config-file] [--option[=value]...]',
+   help:
+     'A lightweight DHCP and caching DNS server.\n\n' +
+     'Reads configuration from /etc/dnsmasq.conf (or the file specified\n' +
+     'with -C) and starts the DNS and DHCP services.\n\n' +
+     'OPTIONS\n' +
+     '  -C config-file  Read configuration from the specified file\n' +
+-    '                  instead of /etc/dnsmasq.conf.',
++    '                  instead of /etc/dnsmasq.conf.\n' +
++    '  --option=value  Any line of the configuration file, for example\n' +
++    '                  --dhcp-range=192.168.1.50,192.168.1.150.',
+ 
+   run(ctx: LinuxCommandContext, args: string[]): string {
+     return runDnsmasq(ctx, args).output;
+diff --git a/src/network/devices/linux/dnsmasq/DnsmasqConfig.ts b/src/network/devices/linux/dnsmasq/DnsmasqConfig.ts
+index 8401649fb..9bab7f484 100644
+--- a/src/network/devices/linux/dnsmasq/DnsmasqConfig.ts
++++ b/src/network/devices/linux/dnsmasq/DnsmasqConfig.ts
+@@ -118,7 +118,7 @@ function parseHost(value: string): DnsmasqHost {
+   return { hardware, address, name };
+ }
+ 
+-export function parseDnsmasqConfig(text: string, path: string): DnsmasqConfig {
++export function parseDnsmasqConfig(text: string, path: string, commandLine: readonly string[] = []): DnsmasqConfig {
+   const interfaces: string[] = [];
+   const excluded: string[] = [];
+   const ranges: DnsmasqRange[] = [];
+@@ -140,7 +140,7 @@ export function parseDnsmasqConfig(text: string, path: string): DnsmasqConfig {
+     'dhcp-leasefile': (value) => { leaseFile = value; },
+   };
+ 
+-  text.split('\n').forEach((raw, index) => {
++  [...commandLine, ...text.split('\n')].forEach((raw, index) => {
+     const line = raw.replace(/(^|\s)#.*$/, '').trim();
+     if (line === '' || error !== null) return;
+     const separator = line.indexOf('=');
+@@ -153,7 +153,9 @@ export function parseDnsmasqConfig(text: string, path: string): DnsmasqConfig {
+         read[keyword](value);
+       } catch (problem) {
+         if (!(problem instanceof ConfigError)) throw problem;
+-        error = `${problem.message} at line ${index + 1} of ${path}`;
++        error = index < commandLine.length
++          ? `bad command line options: ${problem.message}`
++          : `${problem.message} at line ${index - commandLine.length + 1} of ${path}`;
+       }
+     }
+   });
+diff --git a/src/network/devices/linux/dnsmasq/DnsmasqDaemon.ts b/src/network/devices/linux/dnsmasq/DnsmasqDaemon.ts
+index 43ecd0379..dde6bc5db 100644
+--- a/src/network/devices/linux/dnsmasq/DnsmasqDaemon.ts
++++ b/src/network/devices/linux/dnsmasq/DnsmasqDaemon.ts
+@@ -4,6 +4,7 @@ import { DnsmasqDhcpService, prettyLeaseTime } from './DnsmasqDhcpService';
+ import { parseDnsmasqConfig } from './DnsmasqConfig';
+ 
+ export const DNSMASQ_VERSION = '2.86';
++const DEFAULT_CONFIG_FILE = '/etc/dnsmasq.conf';
+ const CACHE_SIZE = 150;
+ const BAD_CONFIGURATION = 1;
+ const BAD_NETWORK = 2;
+@@ -17,6 +18,12 @@ export interface DnsmasqMachine {
+   isAlive(pid: number): boolean;
+ }
+ 
++export interface DnsmasqInvocation {
++  readonly configFile: string | null;
++  readonly options: readonly string[];
++  readonly command: string;
++}
++
+ export interface DnsmasqOutcome { readonly output: string; readonly exitCode: number }
+ 
+ const STARTED: DnsmasqOutcome = { output: '', exitCode: 0 };
+@@ -33,10 +40,12 @@ export class DnsmasqDaemon {
+     });
+   }
+ 
+-  run(configFile: string, command: string): DnsmasqOutcome {
+-    const text = this.machine.read(configFile);
+-    if (text === null) return this.die(`cannot read ${configFile}: No such file or directory`, BAD_FILE);
+-    const config = parseDnsmasqConfig(text, configFile);
++  run({ configFile, options, command }: DnsmasqInvocation): DnsmasqOutcome {
++    const path = configFile ?? DEFAULT_CONFIG_FILE;
++    const content = this.machine.read(path);
++    if (content === null && configFile !== null) return this.die(`cannot read ${path}: No such file or directory`, BAD_FILE);
++    const config = parseDnsmasqConfig(content ?? '', path, options);
++    const text = [...options, content ?? ''].join('\n');
+     if (config.error !== null) return this.die(config.error, BAD_CONFIGURATION);
+     const missing = config.interfaces.find((name) => !this.host.getPorts().some((port) => port.getName() === name) && name !== 'lo');
+     if (missing !== undefined && config.bindsInterfaces) return this.die(`unknown interface ${missing}`, BAD_NETWORK);
+diff --git a/src/network/devices/windows/WinDomainDiag.ts b/src/network/devices/windows/WinDomainDiag.ts
+index 124025276..fafa6695f 100644
+--- a/src/network/devices/windows/WinDomainDiag.ts
++++ b/src/network/devices/windows/WinDomainDiag.ts
+@@ -22,7 +22,7 @@ export interface NltestContext {
+   /** The DC's own name and site, read from its computer object over a real LDAP round trip. */
+   discoverDc: (address: string, dnsName: string) => { hostname: string; site: string | null } | null;
+   /** The DC this machine would use now (the one of its own site when there is one) and the site its address belongs to. */
+-  locateDc: () => { hostname: string; address: string; site: string | null; clientSite: string | null } | null;
++  locateDc: (domainName: string) => { hostname: string; address: string; site: string | null; clientSite: string | null } | null;
+   /** Every domain controller of the domain with its site and whether it holds the PDC emulator role, from the directory itself (a DC) or over a real LDAP round trip (a member). */
+   listDomainControllers: () => { dnsName: string; source: string; controllers: Array<{ hostname: string; site: string | null; pdc: boolean }> } | null;
+ }
+@@ -61,21 +61,20 @@ export function cmdNltest(ctx: NltestContext, args: string[]): string {
+     return 'NLTEST usage: NLTEST [/DSGETDC:domain [/FORCE]] [/DCLIST:domain] [/SC_QUERY:domain]';
+   }
+   const domain = dsgetdc.slice('/dsgetdc:'.length);
+-  if (!ctx.domainMembership || ctx.domainMembership.dnsName.toLowerCase() !== domain.toLowerCase()) {
+-    return `Getting DC name failed: ${NO_SUCH_DOMAIN}`;
+-  }
+-  const rediscover = args.some(a => a.toLowerCase() === '/force');
+-  if (!rediscover && !ctx.probeDc(ctx.domainMembership.dcAddress)) {
++  const membership = ctx.domainMembership?.dnsName.toLowerCase() === domain.toLowerCase() ? ctx.domainMembership : null;
++  const rediscover = membership === null || args.some(a => a.toLowerCase() === '/force');
++  if (!rediscover && !ctx.probeDc(membership.dcAddress)) {
+     return `Getting DC name failed: Status = 1722 0x6ba RPC_S_SERVER_UNAVAILABLE`;
+   }
+-  const located = ctx.locateDc();
+-  if (rediscover && located === null) return `Getting DC name failed: ${NO_SUCH_DOMAIN}`;
+-  const discovered = located ?? ctx.discoverDc(ctx.domainMembership.dcAddress, ctx.domainMembership.dnsName);
+-  const dcName = discovered ? `${discovered.hostname}.${ctx.domainMembership.dnsName}` : ctx.domainMembership.dcAddress;
++  const located = ctx.locateDc(domain);
++  if (located === null && (rediscover || membership === null)) return `Getting DC name failed: ${NO_SUCH_DOMAIN}`;
++  const dnsName = membership?.dnsName ?? domain;
++  const discovered = located ?? (membership === null ? null : ctx.discoverDc(membership.dcAddress, dnsName));
++  const address = located?.address ?? membership?.dcAddress ?? '';
+   return [
+-    `           DC: \\\\${dcName}`,
+-    `      Address: \\\\${located?.address ?? ctx.domainMembership.dcAddress}`,
+-    `     Dom Name: ${ctx.domainMembership.dnsName}`,
++    `           DC: \\\\${discovered ? `${discovered.hostname}.${dnsName}` : address}`,
++    `      Address: \\\\${address}`,
++    `     Dom Name: ${dnsName}`,
+     ...(discovered?.site ? [` Dc Site Name: ${discovered.site}`] : []),
+     ...(located?.clientSite ? [`Our Site Name: ${located.clientSite}`] : []),
+     `The command completed successfully`,
 diff --git a/src/network/devices/windows/WinNetstat.ts b/src/network/devices/windows/WinNetstat.ts
 index 4b0affd43..cb3d33912 100644
 --- a/src/network/devices/windows/WinNetstat.ts
@@ -8039,17 +8321,34 @@ index 571a1c4ac..ef1e712b3 100644
    adminApReqFor: () => null,
    verifyAdministrator: () => false,
 diff --git a/src/network/devices/windows/server/featureCatalog.ts b/src/network/devices/windows/server/featureCatalog.ts
-index 63e2abfac..3e95390bd 100644
+index 63e2abfac..1fcfe51f3 100644
 --- a/src/network/devices/windows/server/featureCatalog.ts
 +++ b/src/network/devices/windows/server/featureCatalog.ts
-@@ -85,6 +85,7 @@ export const WINDOWS_FEATURE_CATALOG: readonly WindowsFeatureDef[] = [
+@@ -77,14 +77,15 @@ export const WINDOWS_FEATURE_CATALOG: readonly WindowsFeatureDef[] = [
+   {
+     name: 'DNS', displayName: 'DNS Server',
+     featureType: 'Role',
+-    services: ['DNS'], psModule: 'DnsServer',
++    services: ['DNS'], psModule: 'DnsServer', managementToolsFeature: 'RSAT-DNS-Server',
+     images: { DNS: 'C:\\Windows\\System32\\dns.exe' },
+     serviceDisplayNames: { DNS: 'DNS Server' },
+   },
+   {
      name: 'DHCP', displayName: 'DHCP Server',
      featureType: 'Role',
-     services: ['DHCPServer'], psModule: 'DhcpServer',
+-    services: ['DHCPServer'], psModule: 'DhcpServer',
++    services: ['DHCPServer'], psModule: 'DhcpServer', managementToolsFeature: 'RSAT-DHCP',
 +    serviceDisplayNames: { DHCPServer: 'DHCP Server' },
    },
    {
      name: 'NPAS', displayName: 'Network Policy and Access Services',
+@@ -155,4 +156,6 @@ export const WINDOWS_FEATURE_CATALOG: readonly WindowsFeatureDef[] = [
+     featureType: 'Feature',
+     services: [], psModule: 'ActiveDirectory',
+   },
++  { name: 'RSAT-DHCP', displayName: 'DHCP Server Tools', featureType: 'Feature', services: [], psModule: 'DhcpServer' },
++  { name: 'RSAT-DNS-Server', displayName: 'DNS Server Tools', featureType: 'Feature', services: [], psModule: 'DnsServer' },
+ ] as const;
 diff --git a/src/powershell/cmdlets/core/DhcpServerCmdlets.ts b/src/powershell/cmdlets/core/DhcpServerCmdlets.ts
 index 5f6bfaa22..b93f757af 100644
 --- a/src/powershell/cmdlets/core/DhcpServerCmdlets.ts
@@ -8178,6 +8477,16 @@ index 5f6bfaa22..b93f757af 100644
      if (!res.ok) { ctx.emitError(`Remove-DhcpServerInDC : ${res.message}`); return null; }
      return null;
    }
+diff --git a/src/powershell/commandNotFound.ts b/src/powershell/commandNotFound.ts
+index 11b2e2aa5..460f7ec6d 100644
+--- a/src/powershell/commandNotFound.ts
++++ b/src/powershell/commandNotFound.ts
+@@ -2,3 +2,5 @@ export function commandNotFoundMessage(name: string): string {
+   return `The term '${name}' is not recognized as a name of a cmdlet, function, script file, or executable program.\n`
+     + 'Check the spelling of the name, or if a path was included, verify that the path is correct and try again.';
+ }
++
++export class ModuleNotInstalled extends Error {}
 diff --git a/src/powershell/providers/PSProviders.ts b/src/powershell/providers/PSProviders.ts
 index 5eec00137..37977f4a5 100644
 --- a/src/powershell/providers/PSProviders.ts
@@ -8221,7 +8530,7 @@ index 5eec00137..37977f4a5 100644
    addFailover(request: DhcpFailoverRequest): DhcpOpResult;
    getFailover(name: string): DhcpFailoverView | null;
 diff --git a/src/powershell/providers/WindowsPSProviders.ts b/src/powershell/providers/WindowsPSProviders.ts
-index e11fefa52..8ca540e18 100644
+index e11fefa52..c06b5c0f4 100644
 --- a/src/powershell/providers/WindowsPSProviders.ts
 +++ b/src/powershell/providers/WindowsPSProviders.ts
 @@ -128,6 +128,7 @@ import type { AdComputer, AdGroup, AdUser, Gpo } from '@/network/devices/windows
@@ -8232,6 +8541,15 @@ index e11fefa52..8ca540e18 100644
  import { DirectoryRefusal } from '@/network/devices/windows/server/ad/ldap/RemoteDirectoryTree';
  import { getForestForDomain } from '@/network/devices/windows/server/ad/forest/Forest';
  import { LDAP_PORT } from '@/network/ldap/openldap/ldapUrl';
+@@ -144,7 +145,7 @@ import {
+ import type {
+   FirewallProfileName, NetFirewallProfileRow,
+ } from '@/network/devices/windows/netFirewallProfile';
+-import { commandNotFoundMessage } from '@/powershell/commandNotFound';
++import { ModuleNotInstalled, commandNotFoundMessage } from '@/powershell/commandNotFound';
+ import { expandHomePath } from './homePath';
+ import { probeTlsPeer } from '@/network/tls/tlsPeerProbe';
+ import type { ContinueRequest } from '@/powershell/credential/ChoicePrompt';
 @@ -606,26 +607,19 @@ const NO_DEFAULT_SERVER = 'Unable to find a default server with Active Directory
  
  // ── AD DS adapter (Server Manager — WindowsServer only, gated on AD-Domain-Services) ──
@@ -8336,18 +8654,56 @@ index e11fefa52..8ca540e18 100644
        for (const { named } of wanted) if (named !== null) remote.takeRole(named, force);
        return { ok: true, message: '' };
      });
-@@ -1491,7 +1502,9 @@ class WindowsDnsServerAdapter implements IDnsServerProvider {
+@@ -1355,16 +1366,15 @@ class WindowsAdAdapter implements IAdProvider {
+ class WindowsDnsServerAdapter implements IDnsServerProvider {
+   constructor(private readonly pc: WindowsPC) {}
+ 
+-  private requireRole(cmdletName: string): void {
+-    if (!this.pc.getRoleManager()?.isInstalled('DNS')) {
+-      throw new Error(commandNotFoundMessage(cmdletName));
+-    }
++  private requireModule(): void {
++    const roles = this.pc.getRoleManager();
++    if (!roles?.isInstalled('DNS') && !roles?.isInstalled('RSAT-DNS-Server')) throw new ModuleNotInstalled();
+   }
+ 
+   private role() {
+-    this.requireRole('DnsServer cmdlet');
++    this.requireModule();
+     const role = this.pc.getDnsServerRole();
+-    if (!role) throw new Error('DnsServer cmdlet : The DNS Server service is not available on this computer.');
++    if (!role) throw new Error('The DNS Server service is not available on this computer.');
+     return role;
+   }
+ 
+@@ -1491,18 +1501,19 @@ class WindowsDnsServerAdapter implements IDnsServerProvider {
  // ── DHCP Server adapter (PRD-Windows-Server.md §5 P8) ────────────────────
  
  class WindowsDhcpServerAdapter implements IDhcpServerProvider {
 -  constructor(private readonly pc: WindowsPC) {}
 +  private readonly access: DirectoryAccess;
-+
-+  constructor(private readonly pc: WindowsPC) { this.access = new DirectoryAccess(pc); }
  
-   private requireRole(cmdletName: string): void {
-     if (!this.pc.getRoleManager()?.isInstalled('DHCP')) {
-@@ -1540,22 +1553,54 @@ class WindowsDhcpServerAdapter implements IDhcpServerProvider {
+-  private requireRole(cmdletName: string): void {
+-    if (!this.pc.getRoleManager()?.isInstalled('DHCP')) {
+-      throw new Error(commandNotFoundMessage(cmdletName));
+-    }
++  constructor(private readonly pc: WindowsPC) { this.access = new DirectoryAccess(pc); }
++
++  private requireModule(): void {
++    const roles = this.pc.getRoleManager();
++    if (!roles?.isInstalled('DHCP') && !roles?.isInstalled('RSAT-DHCP')) throw new ModuleNotInstalled();
+   }
+ 
+   private role() {
+-    this.requireRole('DhcpServer cmdlet');
++    this.requireModule();
+     const role = this.pc.getDhcpServerRole();
+-    if (!role) throw new Error('DhcpServer cmdlet : The DHCP Server service is not available on this computer.');
++    if (!role) throw new Error('The DHCP Server service is not available on this computer.');
+     return role;
+   }
+ 
+@@ -1540,22 +1551,58 @@ class WindowsDhcpServerAdapter implements IDhcpServerProvider {
    scopeStatistics(scopeName: string) { return this.role().scopeStatistics(scopeName); }
    serverStatistics() { return this.role().serverStatistics(); }
  
@@ -8363,16 +8719,20 @@ index e11fefa52..8ca540e18 100644
 +    return address === null ? null : { dnsName: name, address };
 +  }
 +
++  private requireDomain(): void {
++    this.requireModule();
++    if (this.pc.getDirectoryStore() === null && this.pc.getDomainMembership() === null) throw new DirectoryRefusal(NO_DIRECTORY_SERVICE);
++  }
++
 +  private changeDirectory(change: (store: DirectoryStore, server: DirectoryDhcpServer) => DhcpOpResult, dnsName?: string, ipAddress?: string): DhcpOpResult {
-+    const role = this.role();
-+    if (!role.isDomainJoined()) return { ok: false, message: NO_DIRECTORY_SERVICE };
-+    const server = this.namedServer(dnsName, ipAddress);
-+    if (server === null) return { ok: false, message: `The server name '${dnsName}' could not be resolved.` };
 +    try {
++      this.requireDomain();
++      const server = this.namedServer(dnsName, ipAddress);
++      if (server === null) return { ok: false, message: `The server name '${dnsName}' could not be resolved.` };
 +      const outcome = this.access.open({}, (store, remote) => (
 +        remote === null && !this.pc.getUserManager().isCurrentUserAdmin() ? { ok: false, message: 'Access is denied.' } : change(store, server)
 +      ));
-+      if (outcome.ok) role.redoAuthorization();
++      if (outcome.ok) this.pc.getDhcpServerRole()?.redoAuthorization();
 +      return outcome;
 +    } catch (refusal) {
 +      if (refusal instanceof DirectoryRefusal) return { ok: false, message: refusal.message };
@@ -8384,7 +8744,7 @@ index e11fefa52..8ca540e18 100644
 +    return this.changeDirectory((store, server) => store.authorizeDhcpServer(server), dnsName, ipAddress);
 +  }
 +  authorizedInDC(): readonly DirectoryDhcpServer[] {
-+    if (!this.role().isDomainJoined()) throw new Error(`Get-DhcpServerInDC : ${NO_DIRECTORY_SERVICE}`);
++    this.requireDomain();
 +    return this.access.open({}, (store) => store.authorizedDhcpServers());
 +  }
    listBindings() { return this.role().listBindings(); }
@@ -8408,10 +8768,41 @@ index e11fefa52..8ca540e18 100644
  
    addFailover(request: DhcpFailoverRequest): DhcpOpResult { return this.role().addFailover(request); }
    getFailover(name: string) { return this.role().getFailover(name); }
+@@ -1572,16 +1619,15 @@ class WindowsDhcpServerAdapter implements IDhcpServerProvider {
+ class WindowsNpsAdapter implements INpsProvider {
+   constructor(private readonly pc: WindowsPC) {}
+ 
+-  private requireRole(cmdletName: string): void {
+-    if (!this.pc.getRoleManager()?.isInstalled('NPAS')) {
+-      throw new Error(commandNotFoundMessage(cmdletName));
+-    }
++  private requireModule(): void {
++    const roles = this.pc.getRoleManager();
++    if (!roles?.isInstalled('NPAS')) throw new ModuleNotInstalled();
+   }
+ 
+   private role() {
+-    this.requireRole('NPS cmdlet');
++    this.requireModule();
+     const role = this.pc.getNpsRole();
+-    if (!role) throw new Error('NPS cmdlet : The Network Policy Server service is not available on this computer.');
++    if (!role) throw new Error('The Network Policy Server service is not available on this computer.');
+     return role;
+   }
+ 
 diff --git a/src/powershell/runtime/PSRuntime.ts b/src/powershell/runtime/PSRuntime.ts
-index 7d4645de4..46435d573 100644
+index 7d4645de4..a84a9c433 100644
 --- a/src/powershell/runtime/PSRuntime.ts
 +++ b/src/powershell/runtime/PSRuntime.ts
+@@ -67,7 +67,7 @@ import { psParserStatics } from './PSParserApi';
+ import { classifiedError } from './semantics/PSErrorClasses';
+ import { makeTypeObject } from './semantics/PSTypeObject';
+ import { ARRAY_ELEMENT_TYPE, describeScalarType, elementTypeOf, isScalarInstance, parseTypeName, specEquals, stripTypeBrackets, tagArray, typeSpecName, type TypeSpec } from './semantics/PSTypes';
+-import { commandNotFoundMessage } from '@/powershell/commandNotFound';
++import { ModuleNotInstalled, commandNotFoundMessage } from '@/powershell/commandNotFound';
+ import { newGuid } from '@/powershell/runtime/newGuid';
+ import { AwaitedWork, NativeCommandNeedsAsync, PendingHostStep, nativeArgv, isNativeProgramName, nativeOutputValue, type NativeResult, type StartedWork, type ReplayAwait } from '@/powershell/nativeAsync';
+ import { formatDefault, type PSObject } from '@/network/devices/windows/PSPipeline';
 @@ -1920,6 +1920,21 @@ export class PSRuntime {
      return this.scriptPaths[this.scriptPaths.length - 1] ?? null;
    }
@@ -8506,6 +8897,18 @@ index 7d4645de4..46435d573 100644
  
      // Registry dispatch
      return this.dispatchCmdlet(lname, positional, named, pipeInput, env, this.rawArguments(node, parameterValues, positional, argumentSpans), invocationName, this.parameterSlots(node, argumentSpans));
+@@ -4456,8 +4432,9 @@ export class PSRuntime {
+       declareOutputType(cmdlet.name, result);
+       declareOutputType(cmdlet.name, emittedValues);
+       for (let i = 0; i < emittedValues.length; i++) emittedValues[i] = adoptMachineDates(emittedValues[i], this.providers);
+-    } catch (err) {
+-      if (err instanceof AwaitedWork) throw err;
++    } catch (caught) {
++      if (caught instanceof AwaitedWork) throw caught;
++      const err = caught instanceof ModuleNotInstalled ? this.notFound(cmdlet.name) : caught;
+       this.setStatus(false);
+       if (err instanceof PSRuntimeError && err.commandName === undefined && !err.thrownFromThrowStatement) { err.commandName = cmdletDisplayName; err.commandKind = 'cmdlet'; }
+       if (silentlyCont) { failedWith(err); return null; }
 diff --git a/src/store/factoryTwin.ts b/src/store/factoryTwin.ts
 index bc38b8af4..21e474d64 100644
 --- a/src/store/factoryTwin.ts
