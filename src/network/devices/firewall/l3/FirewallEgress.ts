@@ -29,6 +29,7 @@ export interface EgressDeps {
   readonly resolvedMac: (ip: string, iface: string) => MACAddress | undefined;
   readonly buildRequest: (ip: string, iface: string) => ARPPacket | undefined;
   readonly emitArp: (request: ARPPacket, iface: string) => void;
+  readonly awaited?: (resolved: boolean) => void;
   readonly portMac: (iface: string) => MACAddress;
 }
 
@@ -38,6 +39,7 @@ export interface EgressHost {
   buildRequest(ip: string, iface: string): ARPPacket | undefined;
   portMac(iface: string): MACAddress;
   sendFrame(iface: string, frame: EthernetFrame): void;
+  awaited?(resolved: boolean): void;
 }
 
 export function egressDepsOf(host: EgressHost): EgressDeps {
@@ -48,6 +50,7 @@ export function egressDepsOf(host: EgressHost): EgressDeps {
     emitArp: (request, iface) =>
       { host.sendFrame(iface, arpFrame(host.portMac(iface), request)); },
     portMac: (iface) => host.portMac(iface),
+    awaited: (resolved) => { host.awaited?.(resolved); },
   };
 }
 
@@ -78,7 +81,9 @@ export function resolveNextHopMac(
   if (!request) return undefined;
 
   deps.emitArp(request, egressPort);
-  return deps.resolvedMac(nextHop, egressPort);
+  const answered = deps.resolvedMac(nextHop, egressPort);
+  deps.awaited?.(answered !== undefined);
+  return answered;
 }
 
 export function arpFrame(source: MACAddress, packet: ARPPacket): EthernetFrame {

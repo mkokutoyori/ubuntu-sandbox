@@ -833,7 +833,7 @@ export class Firewall extends Equipment {
       scopeOf: (iface) => this.vdoms.vdomOfInterface(iface),
       now,
       onRequestNeeded: (request, iface) => this.emitArp(request, iface),
-      onDuplicateAddress: (report) => { this.ipConflicts.report(report); },
+      onDuplicateAddress: (report) => { this.ipConflicts.report(report); this.addressContested(report.iface); },
       proxyOwns: (address, iface) => this.proxyArpAnswers(address, iface),
       onCacheChanged: () => { this.liveState.refresh(); },
     });
@@ -848,6 +848,7 @@ export class Firewall extends Equipment {
       policyKeyedBy: profile.policyKeyedBy,
       isManagementOnly: (iface) => this.managementOnlyInterfaces.has(iface),
       refusesHairpin: () => profile.implicitPolicy === 'security-level' && !this.sameSecurityIntra,
+      admitsReturn: (context, packet) => this.admitsReturn(context, packet),
       hasEgressPolicy: (iface) => this.egressPolicyInterfaces.has(iface),
       sessionTimeouts: this.sessionTimers,
       discardTimeoutSec: profile.deniedSessionSec,
@@ -1668,9 +1669,13 @@ export class Firewall extends Equipment {
   announceAddresses(): void {
     for (const { name, ip } of this.interfaces.all()) {
       if (ip === undefined || this.belongsToTheMember(name) || this.getPort(name)?.isOperationallyUp() !== true) continue;
-      const packet = this.arp.buildGratuitous(name);
-      if (packet !== undefined) this.emitArp(packet, name);
+      this.announceAddress(name);
     }
+  }
+
+  protected announceAddress(iface: string): void {
+    const packet = this.arp.buildGratuitous(iface);
+    if (packet !== undefined) this.emitArp(packet, iface);
   }
 
   askWhoHas(address: string, iface: string): void {
@@ -4150,6 +4155,14 @@ export class Firewall extends Equipment {
 
   protected policyMatched(_rule: SecurityRule): void { return; }
 
+  protected refusesArp(_iface: string, _packet: ARPPacket): boolean { return false; }
+
+  protected neighbourAwaited(_resolved: boolean): void { return; }
+
+  protected addressContested(_iface: string): void { return; }
+
+  protected admitsReturn(_context: PacketContext, _packet: IPv4Packet): boolean { return false; }
+
   protected capturedAnswer(_client: { ip: string; port: number }, _request: HttpMessage): Promise<HttpMessage> | null { return null; }
 
   reinject(iface: string, packet: IPv4Packet, arrival?: TunnelArrival): void { this.handleIpv4Frame(iface, packet, undefined, arrival); }
@@ -4582,7 +4595,7 @@ export class Firewall extends Equipment {
   }
 
   private handleArpFrame(portName: string, packet: ARPPacket): void {
-    if (!packet || packet.type !== 'arp') return;
+    if (!packet || packet.type !== 'arp' || this.refusesArp(portName, packet)) return;
     if (packet.operation === 'reply') { this.arp.handleReply(packet, portName); return; }
     if (this.subordinateIsSilentOn(portName)) return;
     const answer = this.arp.handleRequest(packet, portName);
@@ -5254,6 +5267,7 @@ export class Firewall extends Equipment {
       buildRequest: (ip, i) => this.arp.buildRequest(ip, i),
       portMac: (i) => this.portMac(i),
       sendFrame: (i, frame) => { this.sendFrame(i, frame); },
+      awaited: (resolved) => { this.neighbourAwaited(resolved); },
     });
   }
 
