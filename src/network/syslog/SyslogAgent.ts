@@ -39,6 +39,7 @@ export interface SyslogHost {
   sendIpv4FrameArpAware?(outPortName: string, ipPkt: IPv4Packet, nextHopIP: IPAddress): void;
   /** Transport-layer egress (BRD-Modele-TCP-IP.md phase 5) — the agent hands over a datagram and knows nothing of MAC, TTL or checksum. */
   sendUdpDatagram?(request: UdpSendRequest): boolean;
+  syslogSourceToward?(server: string): IPAddress | undefined;
   sendUdpDatagram6?(destination: IPv6Address, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes?: number): boolean;
   /** `logging server-arp` : resoudre le collecteur des sa configuration. */
   sendArpRequestFor?(ifaceName: string, targetIP: IPAddress): boolean;
@@ -337,7 +338,7 @@ export class SyslogAgent {
     if (egress && (!egress.port.getIsUp() || !egress.port.isConnected())) {
       this.dropped(s.ip, 'link-down'); return;
     }
-    const srcIp = egress ? this.sourceIpFor(egress.port) : this.configuredSourceIp();
+    const srcIp = this.host.syslogSourceToward?.(s.ip) ?? (egress ? this.sourceIpFor(egress.port) : this.configuredSourceIp());
     if (!egress && !this.host.sendUdpDatagram) { this.dropped(s.ip, 'no-route'); return; }
     if (egress && !srcIp) { this.dropped(s.ip, 'no-source-ip'); return; }
     const request: UdpSendRequest = {

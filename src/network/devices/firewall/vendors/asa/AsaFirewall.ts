@@ -33,10 +33,13 @@ import { AsaNatCompiler, namesUsedBy, type AsaNatRule } from './nat/AsaNatRules'
 import type { InterfaceConfig } from '../../l3/InterfaceTable';
 import { AsaAccessPolicy } from './acl/AsaAccessPolicy';
 import { AsaServicePolicies } from './mpf/AsaServicePolicies';
+import { AsaFarInterface } from './AsaFarInterface';
 import { transportPorts } from '../../policy/probeFields';
 import { AsaVpn } from './vpn/AsaVpn';
 import { peerAddress } from '@/network/ipsec/IPSecEngine';
 import { AsaVpnSessions } from './vpn/AsaVpnSessions';
+import { buildSimulatedPacket } from '../../pipeline/SimulatedPacket';
+import type { TunnelArrival } from '../../vpn/IpsecDataPlane';
 import { ASA_PROFILE } from './AsaProfile';
 import { matchesAsaPassword } from './accounts/AsaSecrets';
 import type { ManagementDialect } from '../../mgmt/FirewallCliServer';
@@ -713,7 +716,7 @@ export class AsaFirewall extends Firewall {
   }
 
   override openTcpStream(ip: string, port: number, options: SyslogStreamOptions): SyslogStream | null {
-    const socket = this.getTcpStack().connect(ip, port, { onOpen: options.onOpen, onClose: options.onClose });
+    const socket = this.getTcpStack().connect(ip, port, { onOpen: options.onOpen, onClose: options.onClose, localIp: this.syslogSourceToward(ip)?.toString() });
     if (socket === null || options.secure !== true) return socket;
     const peers = this.pki().peerVerifier();
     const session = new TlsClientSession({ verifier: peers.verifier, allowUntrustedPeer: true });
@@ -747,7 +750,7 @@ export class AsaFirewall extends Firewall {
   }
 
   private sendSyslog(host: AsaLogHost, severity: Severity, line: string): boolean {
-    if (this.egressInterfaceOf(host.address) !== this.portNamed(host.nameif)) return false;
+    if (this.egressInterfaceOf(host.address) !== this.portNamed(host.nameif) && this.syslogSourceToward(host.address) === undefined) return false;
     if (host.transport === 'tcp' && !this.failover().isActive()) return false;
     const agent = this.getSyslogAgent();
     const sent = (): number => agent.listServers().find(({ ip }) => ip === host.address)?.count ?? 0;
@@ -1300,7 +1303,35 @@ export class AsaFirewall extends Firewall {
     return 'deny';
   }
 
+  private readonly farInterface = new AsaFarInterface({
+    ownerOf: (address) => (isValidIPv4(address) ? this.getInterfaceTable().owningInterface(address) : this.portHolding6(address)),
+    managementAccessPort: () => (this.state.managementAccess === null ? undefined : this.portNamed(this.state.managementAccess)),
+    holdsConnection: ({ sourceIP, sourcePort, destIP, destPort }) => this.getTcpStack().holdsConnection(destIP, destPort ?? 0, sourceIP, sourcePort ?? 0),
+    snmpPort: () => this.snmpServer.listenPort,
+  });
+
+  private portHolding6(address: string): string | undefined {
+    const held = new IPv6Address(address);
+    return held.isLinkLocal() ? undefined : this.getPortNames().find((name) => this.getPort(name)?.hasIPv6Address(held) === true);
+  }
+
+  protected override reachesTheBox(iface: string, traffic: LocalInTraffic, arrival?: TunnelArrival): boolean {
+    return this.farInterface.admits(iface, traffic, arrival);
+  }
+
+  syslogSourceToward(server: string): IPAddress | undefined {
+    const host = this.getLoggingConfig().settings.hosts.find(({ address }) => address === server);
+    const egress = this.egressInterfaceOf(server);
+    const port = host === undefined ? undefined : this.portNamed(host.nameif);
+    if (host === undefined || port === undefined || egress === undefined || host.nameif !== this.state.managementAccess) return undefined;
+    const source = this.getInterfaceTable().get(port)?.ip;
+    if (source === undefined) return undefined;
+    const line = buildSimulatedPacket({ sourceIP: source, destinationIP: server, protocol: host.transport, sourcePort: 0, destinationPort: host.port });
+    return this.tunnelPeerTowards(egress, line) === undefined ? undefined : new IPAddress(source);
+  }
+
   override localInVerdict6(iface: string, traffic: LocalInTraffic): LocalInVerdict {
+    if (!this.reachesTheBox(iface, traffic, this.arriving6)) return 'deny';
     return this.ipv6State?.admits(this.getZoneTable().zoneOf(iface), traffic) === false ? 'deny' : super.localInVerdict6(iface, traffic);
   }
 

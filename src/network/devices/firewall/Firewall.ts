@@ -2757,7 +2757,10 @@ export class Firewall extends Equipment {
     void frame;
   }
 
+  protected reachesTheBox(_iface: string, _traffic: LocalInTraffic, _arrival?: TunnelArrival): boolean { return true; }
+
   admitsToTheBox(iface: string, packet: IPv4Packet): boolean {
+    if (!this.reachesTheBox(iface, localInTrafficOfIpv4(packet))) return false;
     if (this.localInVerdict(iface, packet) === 'deny') return false;
     const serving = this.servingInterface(iface, packet);
     if (packet.protocol === IP_PROTO_ICMP) return this.allowsAccess(serving, 'ping');
@@ -2797,7 +2800,7 @@ export class Firewall extends Equipment {
     };
   }
 
-  private tunnelPeerTowards(egressPort: string | undefined, packet: PacketContext['packet']): string | undefined {
+  protected tunnelPeerTowards(egressPort: string | undefined, packet: PacketContext['packet']): string | undefined {
     if (egressPort === undefined || packet.type !== 'ipv4') return undefined;
     return this.clientPeerTowards(packet) ?? this.vdoms.contextOfInterface(egressPort).tunnels.getPhase1(egressPort)?.remoteGateway
       ?? peerProtecting(this.ipsec, egressPort, packet);
@@ -4158,7 +4161,7 @@ export class Firewall extends Equipment {
 
   reinject(iface: string, packet: IPv4Packet, arrival?: TunnelArrival): void { this.handleIpv4Frame(iface, packet, undefined, arrival); }
 
-  private arriving6?: TunnelArrival;
+  protected arriving6?: TunnelArrival;
 
   reinject6(iface: string, packet: IPv6Packet, arrival: TunnelArrival): void {
     this.arriving6 = arrival;
@@ -4628,6 +4631,7 @@ export class Firewall extends Equipment {
     }
     this.monitorOnInterface(portName, packet);
     if (decision.kind === 'local') {
+      if (!this.reachesTheBox(portName, localInTrafficOfIpv4(packet), arrival)) return;
       if (frame === undefined || !this.refusesLocally(portName, packet)) this.deliverLocally(portName, packet);
       return;
     }
