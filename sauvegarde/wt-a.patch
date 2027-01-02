@@ -6008,7 +6008,7 @@ index 5c5903d17..2475bc4b6 100644
 -}
 +export const placeDomainServer = plugging({ type: 'windows-server', name: DOMAIN_SERVER, x: 900, y: 420, outlet: ['SW-SERVEURS', 'FastEthernet0/4'] });
 diff --git a/src/labs/windowsServerSecurityZeroToHero/labHealth.ts b/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
-index c2deba8aa..b58b9f89c 100644
+index c2deba8aa..f7325e28c 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
 +++ b/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
 @@ -73,9 +73,9 @@ const closedServer = (lab: string, ports: string, ruleCount: number, sophie: str
@@ -6023,6 +6023,24 @@ index c2deba8aa..b58b9f89c 100644
    server('controle', 'pwsh -File C:\\Administration\\controle.ps1', [
      /^Dernier correctif\s+: KB5073457$/m, /^Protection active\s+: True$/m, /^Age des signatures\s+: [01] jour/m, /^Exclusions\s+:\s*$/m,
      /^Services modifies\s+:\s*$/m, /^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m,
+@@ -117,6 +117,11 @@ const endOfPartEight = (lab: string): readonly TutorialStep[] => [...endOfPartSe
+   powershell('agenda', 'PC-COMPTA', 'curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" https://srv-arpege.arpege.lan/', [/^401 0$/m]),
+ ])];
+ 
++const endOfPartNine = (lab: string): readonly TutorialStep[] => [...endOfPartEight(lab), ...health(lab, [
++  server('copie-locale', 'wbadmin get versions -backupTarget:D: | Select-String "Version identifier"\nvssadmin list shadows | Select-String "Shadow Copy Volume"', [/Version identifier: \d\d\/\d\d\/\d{4}-\d\d:\d\d/, /Shadow Copy Volume: /]),
++  linux('coffre', 'SRV-SAUVEGARDE', 'cd "$(ls -d /srv/copies/* | tail -n 1)" && sha256sum --quiet -c empreintes.txt && echo COPIE INTACTE', [/^COPIE INTACTE$/m]),
++])];
++
+ export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
+   '00-cabinet.json': departure('00-cabinet'),
+   '10-fin-de-la-partie-2.json': endOfPartTwo('10-fin-de-la-partie-2'),
+@@ -125,4 +130,5 @@ export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
+   '26-fin-de-la-partie-6.json': endOfPartSix('26-fin-de-la-partie-6'),
+   '31-fin-de-la-partie-7.json': endOfPartSeven('31-fin-de-la-partie-7'),
+   '34-fin-de-la-partie-8.json': endOfPartEight('34-fin-de-la-partie-8'),
++  '37-fin-de-la-partie-9.json': endOfPartNine('37-fin-de-la-partie-9'),
+ };
 diff --git a/src/labs/windowsServerSecurityZeroToHero/newHardware.ts b/src/labs/windowsServerSecurityZeroToHero/newHardware.ts
 new file mode 100644
 index 000000000..3500ac337
@@ -9396,6 +9414,18 @@ index a8101713f..be9194bb8 100644
  :::
  
  ### En résumé
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/book.json b/tutoriels/securiser-windows-server-de-zero-a-heros/book.json
+index 0fb316df3..c71f70a12 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/book.json
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/book.json
+@@ -45,6 +45,7 @@
+     "rendu/35-sauvegarder.md",
+     "rendu/36-restaurer.md",
+     "rendu/37-tp-le-jour-ou-tout-brule.md",
++    "rendu/38-les-adresses-et-les-noms.md",
+     "rendu/90-annexe-les-commandes.md",
+     "rendu/91-annexe-la-check-list.md",
+     "rendu/92-annexe-glossaire.md"
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/04-tp-le-premier-etat-des-lieux.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/04-tp-le-premier-etat-des-lieux.md
 index fede9263f..63f855d87 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/04-tp-le-premier-etat-des-lieux.md
@@ -9618,16 +9648,445 @@ index 256f501ae..38df55e18 100644
  
  Appliquons la méthode du chapitre 16 : on autorise d'abord ce qui est nécessaire, depuis les deux réseaux du cabinet, et on bloque ensuite tout le reste.
  
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/37-tp-le-jour-ou-tout-brule.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/37-tp-le-jour-ou-tout-brule.md
+index 9f2f9e654..4729ed96e 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/37-tp-le-jour-ou-tout-brule.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/37-tp-le-jour-ou-tout-brule.md
+@@ -176,6 +176,8 @@ Le dernier point est celui qui permet de dormir. La sécurité n'est pas l'art d
+ 
+ Marie vous a apporté un café. Avec trois sucres, cette fois : elle a changé de mot de passe.
+ 
++Le cabinet va si bien, d'ailleurs, qu'il s'agrandit. C'est l'histoire de la dernière partie. L'état du laboratoire à cet instant est enregistré dans `labs/37-fin-de-la-partie-9.json`.
++
+ ::: summary
+ - Constater, **isoler sans éteindre**, contrôler le coffre, comprendre, restaurer, vérifier, rouvrir : dans cet ordre.
+ - Un rançongiciel détruit d'abord les copies qu'il peut atteindre. Celle qui sauve est celle qu'il **ne peut pas** atteindre.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/38-les-adresses-et-les-noms.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/38-les-adresses-et-les-noms.md
+new file mode 100644
+index 000000000..98e09db60
+--- /dev/null
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/38-les-adresses-et-les-noms.md
+@@ -0,0 +1,319 @@
++# Partie 10 : Le cabinet grandit {.part}
++
++::: part-intro
++Le serveur est fermé, le domaine tient debout, les copies dorment dans un coffre qui a fait ses preuves. Et maintenant, ce que toute entreprise finit par connaître : il faut de la place. De nouveaux postes, de nouvelles têtes, et un serveur unique que tout le monde regarde avec inquiétude dès qu'il tousse. Dans cette partie, rien ne brûle. Nous allons distribuer les adresses sans carnet, doubler ce qui n'existe qu'en un exemplaire, fabriquer nos propres certificats et apprendre à prendre le pouls d'un serveur **avant** qu'il ne tombe.
++
++Laboratoire de départ : `labs/37-fin-de-la-partie-9.json`.
++:::
++
++## Les adresses et les noms
++
++Il y a, collée à l'intérieur de la porte du placard, une feuille de papier. Elle dit quelle machine porte quelle adresse. Elle a été tenue à jour par trois personnes différentes, avec trois stylos différents, et la ligne `.20` a été raturée deux fois.
++
++Ce matin, un poste neuf arrive pour l'accueil. Lundi, un autre pour Hugo. « Tu leur donnes un numéro qui n'est pas pris », dit le patron. Oui. Lequel ?
++
++### Un poste sans adresse
++
++Dans le simulateur, posez un **PC Windows**, appelez-le `PC-ACCUEIL`, et câblez son `eth0` sur le port `FastEthernet0/4` de `SW-POSTES`. Un peu de ménage, comme toujours, puis demandons-lui de se débrouiller :
++
++{{step:ch38-sans-adresse}}
++
++`ipconfig /renew` veut dire « redemande une adresse ». À qui ? À personne en particulier : le poste crie sur le réseau, et nul ne lui répond. Alors, au bout d'un moment, il s'en invente une, en `169.254`.
++
++::: remember
++Une adresse en `169.254.quelque chose` n'est **pas** une adresse. C'est un aveu : « j'ai demandé, et personne ne m'a répondu. » Quand vous la voyez, ne cherchez plus sur le poste, cherchez qui aurait dû répondre.
++:::
++
++### Le vestiaire
++
++Celui qui répond s'appelle un serveur **DHCP** (*Dynamic Host Configuration Protocol*). Voyez-le comme un vestiaire de théâtre. Vous arrivez sans rien, on vous tend un jeton numéroté, et on note dans un registre à qui on l'a donné. La conversation tient en quatre phrases :
++
++1. le poste, à la cantonade : « Il y a un vestiaire ici ? »
++2. le serveur : « Oui. Je vous propose le 100. »
++3. le poste, toujours à voix haute : « D'accord, je prends le 100. »
++4. le serveur : « C'est noté. Il est à vous pour huit jours. »
++
++Ce « pour huit jours » est le **bail**. Le poste ne possède pas son adresse, il la loue. À la moitié du bail, il demande discrètement à prolonger, et il l'obtient presque toujours : en pratique, il garde la même pendant des mois. S'il disparaît pour de bon, le numéro retourne au vestiaire sans que personne n'ait à raturer une feuille.
++
++Et pendant qu'il y est, le serveur donne aussi le reste : la passerelle, le serveur DNS, le nom du domaine. Tout ce que nous tapions à la main au chapitre 27.
++
++::: question
++On l'installe sur `SRV-DOMAINE` ? Il donne déjà les noms.
++:::
++
++Beaucoup de petites entreprises le font, et cela marche. Mais nous avons posé une règle au chapitre 27 : un contrôleur de domaine ne fait **que** cela. Le DNS fait exception parce que le domaine ne vit pas sans lui. Un distributeur d'adresses, qui écoute par définition des machines inconnues, n'a rien à faire à côté des clés de la maison. Il ira sur `SRV-ARPEGE`.
++
++{{step:ch38-role}}
++
++### L'étendue
++
++Un vestiaire vide ne sert à personne. Il faut lui dire quels jetons il possède. C'est une **étendue** (*scope*) :
++
++{{step:ch38-etendue}}
++
++La première commande donne au serveur cent adresses, de `.100` à `.199`. Nos machines installées à la main vivent en dessous : le routeur est en `.1`, les deux anciens postes en `.10` et `.20`. En laissant de l'espace entre les deux familles, on s'évite la rature.
++
++Une étendue porte le nom de son **réseau**, `192.168.10.0` : c'est ce qu'il faut donner à `-ScopeId`. Et la réponse de `Get-DhcpServerv4OptionValue` montre ce que chaque poste recevra avec son adresse :
++
++| Option | Ce qu'elle dit au poste |
++|--------|-------------------------|
++| 3, `Router` | par où sortir : le routeur |
++| 6, `DNS Servers` | à qui demander les noms : le contrôleur, et **lui seul** |
++| 15, `DNS Domain Name` | ce qu'il faut ajouter derrière un nom court |
++
++Vous vous souvenez du cousin du chapitre 27, qui avait mis « la box » comme serveur DNS ? Désormais ce réglage ne se tape plus à la main. Une erreur de moins à faire, et cent postes corrigés d'un coup le jour où il change.
++
++### Faire passer la demande
++
++Il reste un obstacle, et même deux. Les postes sont dans le réseau `192.168.10.0`, le serveur dans le réseau `192.168.20.0`. Or un poste sans adresse ne peut que **crier**, et un cri s'arrête au routeur. C'est voulu, sinon un seul bavard fatiguerait tout l'immeuble.
++
++D'abord, notre propre porte. Le pare-feu de `SRV-ARPEGE` refuse tout ce qui n'est pas prévu, et le port 67, celui des demandes d'adresse, ne l'est pas :
++
++{{step:ch38-porte}}
++
++`192.168.20.1`, c'est le routeur côté serveurs. Car c'est lui qui va transmettre. Sur `R-ARPEGE` :
++
++{{step:ch38-relais}}
++
++`ip helper-address` fait du routeur un **relais** : quand il entend un cri sur l'interface des bureaux, il le recopie dans une lettre, adressée au serveur. Il y ajoute d'où il l'a entendu, et c'est ainsi que le serveur sait dans quelle étendue puiser.
++
++Les deux autres lignes ouvrent le passage dans les listes du chapitre 23 :
++
++- `5` laisse entrer les demandes. `any` à gauche, et non `192.168.10.0` : une machine sans adresse écrit de la part de `0.0.0.0`. Le routeur appelle `bootpc` le port du client, 68, et `bootps` celui du serveur, 67 ;
++- `36` laisse revenir les réponses, et seulement celles de ce serveur-là.
++
++Cette fois, tout y est. À l'accueil :
++
++{{step:ch38-toujours-rien}}
++
++Rien.
++
++### Le serveur qui n'ose pas répondre
++
++Le service tourne. L'étendue existe. Le routeur relaie. Avant de tout défaire au hasard, faites ce que le chapitre 24 vous a appris : demandez au journal.
++
++{{step:ch38-evenement}}
++
++Événement 1046 : « ce serveur a constaté qu'il n'est pas **autorisé** à démarrer. Il ne sert plus de clients. »
++
++Ce n'est pas une panne, c'est une politesse. Imaginez qu'un stagiaire installe un Windows Server sur un coin de bureau, pour essayer, et coche « DHCP ». Il distribuerait ses propres jetons à tout l'étage. Alors un serveur DHCP Windows membre d'un domaine demande la permission à l'annuaire avant d'ouvrir la bouche. Sans elle, il se tait.
++
++La permission se donne depuis le contrôleur, par un administrateur de l'entreprise, le groupe `Enterprise Admins`. On y installe la **télécommande** du service, pas le service :
++
++{{step:ch38-autoriser}}
++
++`RSAT` (*Remote Server Administration Tools*) désigne cette famille de télécommandes. Et la liste rendue par `Get-DhcpServerInDC` ne se trouve pas sur `SRV-ARPEGE` : elle est écrite dans l'annuaire, où tous les serveurs du domaine peuvent la lire.
++
++Le nôtre ne la relit qu'une fois par heure. Nous sommes pressés :
++
++{{step:ch38-demarrer}}
++
++{{step:ch38-bail}}
++
++Premier jeton, le 100. Avec lui sont venus la passerelle, le DNS, et la date de fin du bail. Nous n'avons rien tapé sur ce poste.
++
++### Le registre du vestiaire
++
++{{step:ch38-baux}}
++
++L'événement 1044 a remplacé le 1046 : le serveur est autorisé. Et voici la feuille du placard, celle qui se tient à jour toute seule. `ClientId` est l'**adresse MAC** du poste, le numéro gravé dans sa carte réseau. C'est elle qui fait foi : le nom peut changer, la carte non.
++
++Gardez cette commande en tête. Le jour où un journal vous dira « `192.168.10.134`, à 3 heures du matin », c'est elle qui vous dira **qui** c'était.
++
++### Une place à son nom
++
++Pourtant, certaines machines ne doivent jamais changer d'adresse. Regardez la ligne 10 du routeur : `permit ip host 192.168.10.10`. C'est le poste d'administration, le seul autorisé à parler aux serveurs librement. Si une autre machine prenait le `.10`, elle prendrait le droit qui va avec.
++
++On pourrait le laisser réglé à la main, à part. Mais alors il y a deux registres, et le deuxième finira sur une feuille de papier. Mieux vaut une **réservation** : un jeton gravé au nom de quelqu'un.
++
++Il nous faut le numéro de sa carte. Sur `PC-ADMIN` :
++
++{{step:ch38-carte}}
++
++Sur `SRV-ARPEGE`, recopiez-le :
++
++{{step:ch38-reserver}}
++
++`InactiveReservation` : la place est gardée, son propriétaire n'est pas encore venu. Il vient. De retour sur `PC-ADMIN`, nous oublions ce qui avait été tapé à la main, puis nous rendons la carte au DHCP :
++
++{{step:ch38-confier}}
++
++Toujours `.10`, et pourtant plus rien n'est écrit sur le poste. Le routeur n'a pas vu la différence, ce qui était exactement le but.
++
++::: warning
++Les **serveurs** et le routeur, eux, gardent une adresse fixe, tapée sur la machine. Le vestiaire lui-même ne peut pas aller au vestiaire. Et le matin où le DHCP est en panne, on est content que le contrôleur de domaine sache encore comment il s'appelle.
++:::
++
++### Entrer dans la maison
++
++Ce poste a son adresse et le bon DNS. Il peut donc trouver le domaine, et y entrer :
++
++{{step:ch38-entrer}}
++
++Une minute plus tard :
++
++{{step:ch38-habille}}
++
++`Postes - protections` et `Postes - LAPS`, sans que nous y ayons pensé. L'écran se verrouille, la bannière s'affiche, les crieurs du chapitre 15 se taisent, et le mot de passe de l'administrateur local est déjà au coffre. Le tiroir `Postes` a fait tout le travail. Souvenez-vous du temps qu'avait pris `PC-COMPTA`.
++
++### L'annuaire des noms
++
++Un poste neuf s'appelle `PC-ACCUEIL`, et on peut déjà le joindre par ce nom. Qui l'a inscrit ? Lui-même, ou le serveur DHCP pour lui. Ouvrons le carnet, sur `SRV-DOMAINE` :
++
++{{step:ch38-zone}}
++
++Un DNS range ses réponses par **zones**. Une zone, c'est un carnet : celui-ci couvre tout ce qui finit par `arpege.lan`. Chaque ligne est un **enregistrement**, et le type `A` est le plus simple : un nom, une adresse. `TimeToLive` est le temps, en secondes, pendant lequel celui qui a demandé peut garder la réponse sans reposer la question.
++
++Notre serveur de sauvegarde n'y figure pas : c'est un Linux, il n'est pas du domaine, il ne s'est jamais présenté. Faisons-le à sa place, et profitons-en pour lui donner un surnom :
++
++{{step:ch38-ecrire}}
++
++Trois mots nouveaux en deux commandes :
++
++- un **alias** (`CNAME`) ne mène pas à une adresse, mais à un autre nom. `journaux` renvoie vers `srv-sauvegarde`. Le jour où les journaux déménagent, on change **cette ligne**, et aucune des machines qui les envoient ;
++- la **zone inversée** est le carnet qui se lit dans l'autre sens : on donne une adresse, elle rend un nom. Son nom semble écrit par un plaisantin, `20.168.192.in-addr.arpa`, mais c'est bien le réseau `192.168.20`, à l'envers ;
++- `-CreatePtr` a écrit dans ce second carnet la ligne correspondante, un **PTR** (*pointer*). À quoi bon ? À lire les journaux. Une adresse ne dit rien à personne, un nom si.
++
++Vérifions depuis un poste :
++
++{{step:ch38-demander}}
++
++### Qui a le droit d'écrire ?
++
++Relisez la colonne `DynamicUpdate` de tout à l'heure : `NonsecureAndSecure`. Les machines s'inscrivent elles-mêmes, c'est commode. Mais « non sécurisé » veut dire **n'importe qui**. Un intrus branché dans la salle d'attente pourrait écrire « `srv-arpege`, c'est moi », et Marie enverrait son travail chez lui, en toute confiance.
++
++{{step:ch38-signer}}
++
++`Secure` : seule une machine du domaine, reconnue par Kerberos, peut écrire son nom, et elle ne peut écrire que le **sien**. Le carnet a désormais un gardien.
++
++### La box de Paul
++
++Nous sommes lundi. Hugo est arrivé, et Paul, plein d'attentions, a eu une idée : « Les clients réclament du Wi-Fi dans la salle d'attente. J'ai apporté ma vieille box, je l'ai branchée sur une prise libre. Ça marche très bien ! »
++
++Jouons la box. Posez un **serveur Linux**, appelez-le `BOX-PAUL`, et câblez son `eth0` sur `FastEthernet0/5` de `SW-POSTES`. Une box domestique n'est rien d'autre qu'un petit Linux, et elle fait ce que font toutes les box en s'allumant :
++
++{{step:ch38-box}}
++
++`dnsmasq` est un serveur DHCP et DNS miniature. Ces options lui disent : distribue les adresses de `.210` à `.220`, et annonce que la sortie, c'est **moi**, `.66`.
++
++Puis posez un **PC Windows**, `PC-HUGO`, sur `FastEthernet0/6` :
++
++{{step:ch38-hugo}}
++
++Il a une adresse. Elle a même l'air normale. Mais lisez la fin : passerelle `.66`, serveur DHCP `.66`, serveur DNS `.66`. Hugo a crié « il y a un vestiaire ? », et deux voix ont répondu. Celle de la box est dans la même pièce ; celle de `SRV-ARPEGE` passe par le routeur. La plus proche a gagné.
++
++{{step:ch38-hugo-perdu}}
++
++Le domaine n'existe plus. Pour l'utilisateur, « le nouveau poste ne marche pas ». Et c'est la version **gentille** de l'histoire. Tout ce que Hugo envoie vers l'extérieur passe maintenant par la box de Paul, et tous les noms qu'il demande, c'est elle qui les donne. Remplacez Paul par quelqu'un de mal intentionné, et vous obtenez un attaquant assis au milieu de la conversation, sans avoir percé quoi que ce soit.
++
++::: question
++Mais l'autorisation dans l'annuaire devait justement l'empêcher !
++:::
++
++Elle retient les serveurs **Windows** du domaine, ceux qui ont la politesse de demander. La box ne connaît pas notre annuaire, et s'en moque. C'est un garde-fou contre la maladresse, pas contre l'intrus. Pour lui, il faut quelqu'un qui voie passer **tout** le monde.
++
++### Le commutateur ouvre l'œil
++
++Retrouvons d'abord la coupable. Le poste de Hugo lui a parlé, il connaît donc sa carte :
++
++{{step:ch38-piste}}
++
++Le commutateur, lui, sait derrière quelle prise se trouve chaque carte. Sur `SW-POSTES` :
++
++{{step:ch38-prise}}
++
++Cherchez la même adresse MAC, écrite à la façon de Cisco, par groupes de quatre : elle est sur `Fa0/5`. On suit le câble, et on trouve la box. Cette petite enquête vous servira souvent, et pas seulement pour du DHCP.
++
++Mais l'année prochaine, quelqu'un d'autre aura une autre box. Le commutateur peut régler la question une fois pour toutes :
++
++{{step:ch38-surveiller}}
++
++`ip dhcp snooping` (en anglais, « fouiner ») lui fait lire les conversations DHCP. La règle est simple : n'importe qui peut **demander** une adresse, mais seule une prise de confiance peut en **donner**. Et la seule prise de confiance, `trust`, est `FastEthernet0/1`, celle qui mène au routeur. Une offre qui arrive par une autre prise est jetée.
++
++La ligne `no … information option` lui évite d'ajouter aux demandes une note sur leur origine, que notre routeur prendrait pour une anomalie.
++
++La box est toujours branchée, toujours allumée, toujours serviable. Hugo redemande :
++
++{{step:ch38-hugo-retour}}
++
++C'est `SRV-ARPEGE` qui a répondu. Et le commutateur a tenu les comptes :
++
++{{step:ch38-compter}}
++
++Le premier tableau associe une carte, une adresse, une prise : impossible désormais de mentir sur sa place. Dans le second, `Received on untrusted ports` compte les offres jetées. Surveillez ce nombre : s'il monte, c'est que quelqu'un a apporté quelque chose.
++
++Il reste à rendre sa box à Paul, avec un merci et une explication. Et à fermer les prises qui ne servent pas, puisque c'est par là que tout a commencé :
++
++{{step:ch38-debrancher}}
++
++Seules les prises utilisées sont encore vivantes. La prochaine machine demandera dix secondes de votre temps, et c'est exactement ce que nous voulions : que personne n'entre sans que vous le sachiez.
++
++::: info
++Et le Wi-Fi des clients ? C'est une vraie demande, et elle mérite une vraie réponse : une borne à elle, sur un réseau **à part**, qui mène à Internet et nulle part ailleurs. Un visiteur n'a aucune raison de croiser le poste de Marie.
++:::
++
++Hugo peut enfin commencer :
++
++{{step:ch38-hugo-entrer}}
++
++Et puisque `SRV-ARPEGE` a un service, un port et une règle de plus, il est temps de refaire la photographie du chapitre 21 :
++
++{{step:ch38-photo}}
++
++Le contrôle du matin avait tout vu : le service, la règle, et même le port 647, par lequel deux serveurs DHCP se parlent quand ils se relaient. Nous n'en avons qu'un, et le pare-feu garde ce port fermé. Chaque écart porte un nom que **nous** connaissons : on peut reprendre la photo.
++
++### À vous de jouer
++
++**1. La feuille du placard.** Il reste un poste réglé à la main : `PC-COMPTA`, en `.20`, celui de la rature. Donnez-lui une réservation et confiez-le au DHCP. Son adresse ne doit pas changer, et il doit rester membre du domaine.
++
++**2. Le mardi matin.** Quelqu'un a « nettoyé » la configuration du routeur. Jouez-le :
++
++{{step:ch38-exo-panne}}
++
++Et Hugo appelle :
++
++{{step:ch38-exo-symptome}}
++
++Pourtant, à l'accueil, juste à côté, tout va bien :
++
++{{step:ch38-exo-voisin}}
++
++Pourquoi l'un et pas l'autre ? Où est la panne ? Cherchez dans l'ordre, sans rien changer avant d'avoir trouvé.
++
++### Correction
++
++**1. La feuille du placard.** Les mêmes trois gestes que pour `PC-ADMIN` : lire la carte, réserver, confier.
++
++{{step:ch38-exo-carte}}
++
++{{step:ch38-exo-reserver}}
++
++{{step:ch38-exo-confier}}
++
++L'erreur classique est de faire la troisième étape avant la deuxième : le poste prendrait alors un jeton au hasard, le `.102`, et garderait ce bail. Réservez d'abord. Et maintenant, vous pouvez aller décoller la feuille.
++
++**2. Le mardi matin.** `PC-ACCUEIL` ne va pas bien : il vit sur son **bail**, qui court encore plusieurs jours. Il n'a rien demandé ce matin. Hugo, lui, a demandé, et n'a pas eu de réponse : `169.254`. Une panne de DHCP ne se voit jamais d'un coup. Elle gagne les postes un par un, à mesure que les baux s'éteignent, et c'est ce qui la rend si déroutante.
++
++On remonte alors le chemin de la demande, en commençant par celui qui devrait répondre :
++
++{{step:ch38-exo-serveur}}
++
++Le service tourne, il reste des adresses, le serveur est autorisé, la porte est ouverte. Il n'a donc rien **entendu**. Entre lui et Hugo, il n'y a que le routeur :
++
++{{step:ch38-exo-routeur}}
++
++La ligne `ip helper-address` avait disparu. Sans relais, le cri de Hugo s'arrêtait à la porte du couloir. Une ligne, un enregistrement :
++
++{{step:ch38-exo-gueri}}
++
++Une mauvaise réponse très répandue : taper une adresse à la main sur le poste de Hugo, « pour qu'il puisse travailler ». Il travaillerait, oui. Et la feuille du placard serait de retour.
++
++::: summary
++- Une adresse en `169.254` veut dire « personne ne m'a répondu ». On cherche le serveur, pas le poste.
++- Un serveur **DHCP** loue des adresses prises dans une **étendue**, pour la durée d'un **bail**, avec la passerelle et le DNS. Une **réservation** garde une adresse pour une carte précise.
++- Un cri ne traverse pas un routeur : `ip helper-address` le relaie.
++- Dans un domaine, un serveur DHCP Windows doit être **autorisé** dans l'annuaire. L'événement 1046 dit qu'il ne l'est pas.
++- `Get-DhcpServerv4Lease` est la mémoire du réseau : quelle adresse, à quelle machine.
++- Une **zone** DNS contient des enregistrements : `A` (nom vers adresse), `CNAME` (alias), `PTR` (adresse vers nom). On y exige des mises à jour **sécurisées**.
++- L'autorisation n'arrête pas une box apportée de la maison. `ip dhcp snooping` sur le commutateur, si. Et une prise inutilisée se ferme.
++:::
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/90-annexe-les-commandes.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/90-annexe-les-commandes.md
+index d66f871f9..f43e0c28a 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/90-annexe-les-commandes.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/90-annexe-les-commandes.md
+@@ -179,6 +179,20 @@ Toutes les commandes du livre, rangées par sujet, avec le chapitre où elles so
+ | lire un mot de passe LAPS, le périmer | `Get-LapsADPassword -AsPlainText`, `Set-LapsADPasswordExpirationTime` | 30 |
+ | savoir qui peut lire ces mots de passe | `Find-LapsADExtendedRights` | 30 |
+ 
++### Les adresses et les noms
++
++| Je veux… | Commande | Ch. |
++|----------|----------|-----|
++| redemander une adresse, rendre la sienne | `ipconfig /renew`, `ipconfig /release` | 38 |
++| confier une carte au DHCP | `Set-NetIPInterface -Dhcp Enabled`, `Set-DnsClientServerAddress -ResetServerAddresses` | 38 |
++| créer une étendue, ses réglages | `Add-DhcpServerv4Scope`, `Set-DhcpServerv4OptionValue` | 38 |
++| savoir qui a quelle adresse, en garder une | `Get-DhcpServerv4Lease`, `Add-DhcpServerv4Reservation` | 38 |
++| autoriser un serveur DHCP dans le domaine | `Add-DhcpServerInDC`, `Get-DhcpServerInDC` | 38 |
++| lire une zone DNS, y écrire | `Get-DnsServerResourceRecord`, `Add-DnsServerResourceRecordA`, `Add-DnsServerResourceRecordCName` | 38 |
++| retrouver la prise d'une machine | `arp -a`, puis `show mac address-table` sur le commutateur | 38 |
++| ignorer les serveurs DHCP inconnus | `ip dhcp snooping`, `ip dhcp snooping trust` | 38 |
++| relayer les demandes d'adresse | `ip helper-address` | 38 |
++
+ ### Chiffrement et certificats
+ 
+ | Je veux… | Commande | Ch. |
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/91-annexe-la-check-list.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/91-annexe-la-check-list.md
+index 52456f188..ec806f923 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/91-annexe-la-check-list.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/91-annexe-la-check-list.md
+@@ -73,6 +73,16 @@ Une demi-heure par serveur, une fois par trimestre, et après chaque grand chang
+ | ☐ | Aucun trou dans la numérotation | la ligne `awk` du chapitre 25 | 25 |
+ | ☐ | Quelqu'un lit le contrôle du matin | demandez-lui ce qu'il disait hier | 21, 25 |
+ 
++### Les adresses et les noms
++
++| ✓ | À vérifier | Comment | Ch. |
++|---|------------|---------|-----|
++| ☐ | Seuls nos serveurs DHCP sont autorisés | `Get-DhcpServerInDC` | 38 |
++| ☐ | Il reste des adresses à donner | `Get-DhcpServerv4ScopeStatistics` | 38 |
++| ☐ | Seules les machines du domaine écrivent leur nom | `Get-DnsServerZone` : `DynamicUpdate` vaut `Secure` | 38 |
++| ☐ | Le commutateur surveille le DHCP | `show ip dhcp snooping` | 38 |
++| ☐ | Les prises inutilisées sont fermées | `show interfaces status` | 38 |
++
+ ### Le domaine
+ 
+ | ✓ | À vérifier | Comment | Ch. |
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/92-annexe-glossaire.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/92-annexe-glossaire.md
-index 45c145f56..05452a188 100644
+index 45c145f56..c584609f1 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/92-annexe-glossaire.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/92-annexe-glossaire.md
-@@ -96,6 +96,8 @@
+@@ -4,8 +4,12 @@
+ 
+ **Active Directory** : l'annuaire de Microsoft. Une base de comptes, de groupes et de machines, communs à l'entreprise.
+ 
++**alias** (`CNAME`) : dans un DNS, un nom qui renvoie vers un autre nom.
++
+ **auto-signé** : se dit d'un certificat que son propriétaire a tamponné lui-même.
+ 
++**bail** : la durée pendant laquelle un serveur DHCP prête une adresse à une machine.
++
+ **base64** : une façon d'écrire des octets avec des lettres. Ce n'est pas un chiffrement.
+ 
+ **BitLocker** : le chiffrement de disque de Windows. Il protège un disque éteint ou emporté.
+@@ -26,6 +30,8 @@
+ 
+ **défense en profondeur** : plusieurs protections indépendantes, pour que la chute de l'une ne suffise pas.
+ 
++**DHCP** (*Dynamic Host Configuration Protocol*) : le service qui distribue les adresses, la passerelle et le DNS aux machines qui arrivent.
++
+ **DNS** (*Domain Name System*) : l'annuaire des noms du réseau. On lui donne un nom de machine, il rend une adresse.
+ 
+ **domaine** : l'ensemble des machines et des comptes décrits par un même annuaire.
+@@ -36,6 +42,8 @@
+ 
+ **état du système** (*system state*) : le registre, les comptes, les services. Tout ce qu'on ne saurait pas refaire de mémoire.
+ 
++**étendue** (*scope*) : la réserve d'adresses qu'un serveur DHCP peut distribuer.
++
+ **événement** : une ligne du journal de Windows, reconnaissable à son numéro.
+ 
+ **force brute** : essayer tous les mots de passe jusqu'au bon.
+@@ -92,10 +100,16 @@
+ 
+ **rançongiciel** (*ransomware*) : un programme qui chiffre vos fichiers et réclame de l'argent.
+ 
++**PTR** : l'enregistrement DNS qui donne le nom d'une machine à partir de son adresse.
++
+ **RDP** (*Remote Desktop Protocol*) : le protocole du Bureau à distance, port 3389.
  
  **registre** : l'armoire où Windows range ses réglages. Des ruches, des clés, des valeurs.
  
++**réservation** : une adresse DHCP gardée pour une carte réseau précise.
++
 +**RPC** (*Remote Procedure Call*) : un programme demande à un autre de faire un travail pour lui. Le port 135 est le standard ; il donne le numéro du poste, au-dessus de 49152.
 +
  **RPO**, **RTO** : combien de travail on accepte de perdre, combien de temps on accepte d'attendre.
  
  **SACL** : la partie d'une ACL qui ne donne aucun droit, mais dit ce qu'il faut noter au journal.
+@@ -131,3 +145,5 @@
+ **WinRM** : la porte de PowerShell à distance. Port 5985 en HTTP, 5986 en HTTPS.
+ 
+ **WSUS** (*Windows Server Update Services*) : le guichet de l'entreprise pour les mises à jour. On approuve, puis les machines se servent.
++
++**zone** : le carnet d'un serveur DNS. Elle contient tous les noms qui finissent par le même domaine.
