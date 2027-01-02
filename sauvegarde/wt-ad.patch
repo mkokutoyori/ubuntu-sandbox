@@ -1,8 +1,8 @@
 diff --git a/TODO.md b/TODO.md
-index a320303fa..666e00f16 100644
+index 8f4def437..6c5f6a108 100644
 --- a/TODO.md
 +++ b/TODO.md
-@@ -221,17 +221,29 @@ En `mode udp`, quitter l'objet avec un port autre que 514 pose la question captu
+@@ -252,17 +252,29 @@ En `mode udp`, quitter l'objet avec un port autre que 514 pose la question captu
  port 514. », « Port set to 514 » sur refus). En `legacy-reliable` et `reliable`, aucune capture ne dit si la question existe ni
  quel port par defaut elle cite (514 ? 601 de la RFC 6587 ?) : le simulateur ne demande rien. A capturer avant d'etendre.
  
@@ -36,7 +36,7 @@ index a320303fa..666e00f16 100644
  
  ## Pile TCP/IP
  
-@@ -7039,6 +7051,16 @@ The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-sh
+@@ -7094,6 +7106,16 @@ The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-sh
  
  ## Windows Server (mesures du livre « Administrer et sécuriser un serveur Windows »)
  
@@ -450,7 +450,7 @@ index b548f5b9a..c9a44029c 100644
    __setOpenNoarchivelogBackupAllowed(false);
  }
 diff --git a/src/__tests__/unit/network-v2/coherence-vues-interfaces.test.ts b/src/__tests__/unit/network-v2/coherence-vues-interfaces.test.ts
-index 6a0468ab8..831b48f6a 100644
+index b45429712..9c3400c70 100644
 --- a/src/__tests__/unit/network-v2/coherence-vues-interfaces.test.ts
 +++ b/src/__tests__/unit/network-v2/coherence-vues-interfaces.test.ts
 @@ -103,10 +103,10 @@ function windowsConfigure(): WindowsPC {
@@ -476,15 +476,15 @@ index 6a0468ab8..831b48f6a 100644
      const ip = await vue(pc as unknown as Cli, 'ipconfig');
      const all = await vue(pc as unknown as Cli, 'ipconfig /all');
      const netsh = await vue(pc as unknown as Cli, 'netsh interface ip show config');
-@@ -1277,6 +1277,8 @@ describe('Cisco — les vues IPv6 s\'accordent avec les vues IPv4 sur l\'état',
- describe('Linux — les adresses IPv6 sont les mêmes dans les vues qui les portent', () => {
-   it('`ip -6 addr` et `ip addr` décrivent la même interface', async () => {
+@@ -1279,7 +1279,7 @@ describe('Linux — les adresses IPv6 sont les mêmes dans les vues qui les port
      const pc = linuxConfigure();
-+    expect(await vue(pc as unknown as Cli, 'ip -6 addr show eth0')).toBe('');
+     expect(await vue(pc as unknown as Cli, 'ip -6 addr show eth0')).toBe('');
+     await suite(pc as unknown as Cli, ['echo admin | sudo -S ip -6 addr add 2001:db8::10/64 dev eth0']);
+-    new Cable('lien').connect(pc.getPorts()[0], new LinuxPC('linux-pc', 'pc2', 0, 0).getPorts()[0]);
 +    cableToPeer(pc);
      const v6 = await vue(pc as unknown as Cli, 'ip -6 addr show eth0');
      const v4 = await vue(pc as unknown as Cli, 'ip addr show eth0');
-     expect(v6).toContain('eth0');
+     for (const view of [v6, v4]) {
 diff --git a/src/__tests__/unit/network-v2/firewall/fortigate-dcerpc-session-helper.test.ts b/src/__tests__/unit/network-v2/firewall/fortigate-dcerpc-session-helper.test.ts
 new file mode 100644
 index 000000000..5130acf06
@@ -790,10 +790,10 @@ index 624c93078..49cbc22ff 100644
      await promote();
      expect(await onDc('(Get-NetFirewallRule -Name ADDS-RPCEPMAP-TCP-In | Get-NetFirewallPortFilter).LocalPort')).toBe('RPCEPMap');
 diff --git a/src/__tests__/unit/network-v2/probe-windows-ecoute-sur-les-deux-familles-ce-que-le-vrai-ecoute-ainsi.test.ts b/src/__tests__/unit/network-v2/probe-windows-ecoute-sur-les-deux-familles-ce-que-le-vrai-ecoute-ainsi.test.ts
-index baf911f7b..db87c241b 100644
+index f2d97ab83..297e80179 100644
 --- a/src/__tests__/unit/network-v2/probe-windows-ecoute-sur-les-deux-familles-ce-que-le-vrai-ecoute-ainsi.test.ts
 +++ b/src/__tests__/unit/network-v2/probe-windows-ecoute-sur-les-deux-familles-ce-que-le-vrai-ecoute-ainsi.test.ts
-@@ -158,7 +158,8 @@ describe('the services the real Windows holds on both families', () => {
+@@ -159,7 +159,8 @@ describe('the services the real Windows holds on both families', () => {
    it('netstat -p tcpv6 lists exactly those rows', async () => {
      const { windows } = await lab();
      const rows = await rowsOf(windows, '-ano -p tcpv6');
@@ -1179,7 +1179,7 @@ index 000000000..4fc99e7fa
 +});
 diff --git a/src/__tests__/unit/network-v2/probe-windows-rpc-service-listeners.test.ts b/src/__tests__/unit/network-v2/probe-windows-rpc-service-listeners.test.ts
 new file mode 100644
-index 000000000..ab77113a1
+index 000000000..39889d6f4
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-windows-rpc-service-listeners.test.ts
 @@ -0,0 +1,123 @@
@@ -1196,7 +1196,7 @@ index 000000000..ab77113a1
 + *
 + * Measured before the change: a workstation listened on 22, 135, 139 and 445 only.
 + *
-+ * Discrimination: against the commit of the endpoint mapper, 6 of 7 cases fall. The WITNESS passes either way: sshd and the mapper answer.
++ * Discrimination: against the commit of the endpoint mapper, 6 of 7 cases fall. The WITNESS passes either way: SMB and the mapper answer.
 + */
 +import { describe, it, expect, beforeEach } from 'vitest';
 +import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -1240,8 +1240,8 @@ index 000000000..ab77113a1
 +};
 +
 +describe('the RPC listeners of a Windows machine', () => {
-+  it('WITNESS: the machine is reachable, sshd and the mapper answer, a port nobody holds does not', () => {
-+    expect([22, 135, 49700].map(answers)).toEqual([true, true, false]);
++  it('WITNESS: the machine is reachable, SMB and the mapper answer, a port nobody holds does not', () => {
++    expect([445, 135, 49700].map(answers)).toEqual([true, true, false]);
 +  });
 +
 +  it('six ports are open, on both families', async () => {
@@ -1411,21 +1411,23 @@ index 000000000..01ec66d91
 +  machine.setCurrentUser(usual);
 +}
 diff --git a/src/labs/syslogZeroToHero/brulerie.ts b/src/labs/syslogZeroToHero/brulerie.ts
-index ab7db2637..27edff503 100644
+index 6227dae21..c7d500ef0 100644
 --- a/src/labs/syslogZeroToHero/brulerie.ts
 +++ b/src/labs/syslogZeroToHero/brulerie.ts
-@@ -5,6 +5,7 @@ import { useNetworkStore } from '@/store/networkStore';
+@@ -5,7 +5,9 @@ import { useNetworkStore } from '@/store/networkStore';
  import { LabWorkbench } from '../LabWorkbench';
  import { configureCiscoSwitchManagement, configureLinuxAddressing, configureWindowsAddressing, staticAddressing } from '../hostAddressing';
  import { asShippedByUbuntu } from '../ubuntuImage';
 +import { installOpenSshServer } from '../openSshServer';
  import { publishWebSite } from '../ecommerceLumiere/services';
- import { WindowsPC } from '@/network/devices/WindowsPC';
- import { BRULERIE, DOMAIN, POSH_SYSLOG, WEBMASTER } from './plan';
-@@ -78,6 +79,7 @@ export async function buildBrulerie(): Promise<BrulerieLab> {
++import type { WindowsPC } from '@/network/devices/WindowsPC';
+ import { BRULERIE, DOMAIN, WEBMASTER } from './plan';
+ 
+ export interface BrulerieLab {
+@@ -62,6 +64,7 @@ export async function buildBrulerie(): Promise<BrulerieLab> {
+   for (const server of [logs, web]) await asShippedByUbuntu(bench, server, true);
    await asShippedByUbuntu(bench, admin, false);
    await publishWebSite(bench, web, 'Brulerie Mirabelle - la boutique en ligne');
-   stagePoshSyslogPackage(files);
 +  await installOpenSshServer(bench, files as WindowsPC);
    await bench.shell(web,
      `sudo useradd -m -s /bin/bash -c '${WEBMASTER.fullName}' ${WEBMASTER.login}`,
@@ -2066,10 +2068,10 @@ index 000000000..907c70dcf
 +  });
 +}
 diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
-index b44ebc52c..ee9d83b20 100644
+index 090d3043e..0e8d8beb0 100644
 --- a/src/network/devices/WindowsPC.ts
 +++ b/src/network/devices/WindowsPC.ts
-@@ -29,7 +29,10 @@ import { cmdMpCmdRun } from './windows/defender/WinMpCmdRun';
+@@ -31,7 +31,10 @@ import { cmdMpCmdRun } from './windows/defender/WinMpCmdRun';
  import type { WindowsDefaultShell } from '@/network/protocols/ssh/server/WindowsSshServerContext';
  import { currentBuild, installedUpdates, updateBuildRevision } from './windows/updates/InstalledUpdates';
  import { stealthModeHidesClosedPorts } from './windows/firewallStealthMode';
@@ -2081,7 +2083,7 @@ index b44ebc52c..ee9d83b20 100644
  import { stripLocalQualifier } from './windows/LocalAccountName';
  import type { SqlPlusRun } from '@/terminal/commands/sqlPlusInvocation';
  import { windowsEchoData } from '../icmp/EchoPayload';
-@@ -201,6 +204,9 @@ import {
+@@ -206,6 +209,9 @@ import {
    NETBIOS_NAME_PORT, NetbiosNameService, SUFFIX_DOMAIN_CONTROLLERS, SUFFIX_FILE_SERVER, SUFFIX_WORKSTATION, type NetbiosInterface,
  } from '@/network/netbios/NetbiosNameService';
  import type { DirectoryStore, DomainFsmoRole } from './windows/server/ad/DirectoryStore';
@@ -2091,7 +2093,7 @@ index b44ebc52c..ee9d83b20 100644
  import { AD_WEB_SERVICES_PORT, closeOnUnreadableRequest, greetWithRpcOverHttp, KPASSWD_PORT, RPC_OVER_HTTP_ENDPOINT_MAPPER_PORT } from './windows/server/ad/domainControllerPorts';
  import { accountNameOf, principalKeyAmong, type PrincipalKey } from './windows/PrincipalName';
  import { createAuditIdentity, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
-@@ -285,7 +291,7 @@ import { KerberosTicketCache, type CachedTicket } from '@/network/kerberos/Kerbe
+@@ -290,7 +296,7 @@ import { KerberosTicketCache, type CachedTicket } from '@/network/kerberos/Kerbe
  import { KerberosSignalStore } from '@/network/kerberos/observables';
  import { KerberosSignalRefreshActor } from '@/network/kerberos/actors/KerberosSignalRefreshActor';
  import {
@@ -2100,7 +2102,7 @@ index b44ebc52c..ee9d83b20 100644
    type ReplicationPullResult, type ReplicationLogEntry,
  } from './windows/server/ad/replication/ReplicationSession';
  import { encodeHighWatermarkVector } from './windows/server/ad/replication/HighWatermarkVector';
-@@ -419,7 +425,7 @@ import type { NetIPAddressEntry } from './windows/netIpAddress';
+@@ -426,7 +432,7 @@ import type { NetIPAddressEntry } from './windows/netIpAddress';
  import type { NetRouteEntry } from './windows/netRoute';
  import {
    type FirewallAddress, type FirewallPacketFacts, type NetFirewallDirection, type NetFirewallRuleEntry,
@@ -2109,7 +2111,7 @@ index b44ebc52c..ee9d83b20 100644
    firewallRuleKey,
  } from './windows/netFirewallRule';
  import {
-@@ -864,7 +870,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -900,7 +906,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      });
      this.fs.attachVolumeLocks(this.bitLocker);
      this.seedVolumesFromHardware();
@@ -2118,7 +2120,7 @@ index b44ebc52c..ee9d83b20 100644
      // Materialise the event logs as .evtx files under winevt\Logs.
      this.eventLog.attachFilesystem(this.fs);
      this.eventLog.newEventLog('OpenSSH/Operational', 'OpenSSH');
-@@ -898,6 +904,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -934,6 +940,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      this.svcMgr.attachImageLocator({ locate: (commandLine) => launchedImage(commandLine, (path) => this.fs.isFile(path)) });
      this.procMgr = new WindowsProcessManager();
      this.procMgr.attachServiceManager(this.svcMgr, () => this.simulatedDate().getTime());
@@ -2126,7 +2128,7 @@ index b44ebc52c..ee9d83b20 100644
      // Une seule horloge pour la machine : celle que `Get-Date` lit est
      // celle qui horodate le journal, sans quoi un filtre temporel écarte
      // les événements que la machine vient d'écrire.
-@@ -1686,12 +1693,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1722,12 +1729,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        families: DUAL_STACK,
      });
      this.servicePortProjection.declare({
@@ -2142,7 +2144,7 @@ index b44ebc52c..ee9d83b20 100644
      this.servicePortProjection.declare({
        ports: [DFSR_PORT],
        owner: { service: 'DFSR' },
-@@ -1789,7 +1797,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1825,7 +1833,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      conn.client.unbind();
    }
  
@@ -2151,7 +2153,7 @@ index b44ebc52c..ee9d83b20 100644
      const ports = [...this.getPorts()];
      const unique = (values: ReadonlyArray<string | null>): string[] => [...new Set(values.filter((value): value is string => value !== null && value !== ''))];
      return {
-@@ -1805,6 +1813,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1841,6 +1849,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          }),
          ...(this.getDirectoryStore()?.listSubnets().map((subnet) => subnet.cidr) ?? this.siteSubnets),
        ]),
@@ -2161,7 +2163,7 @@ index b44ebc52c..ee9d83b20 100644
        localSubnets: () => unique(ports.flatMap((port) => {
          const address = port.getIPAddress();
          const mask = port.getSubnetMask();
-@@ -1956,7 +1967,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1992,7 +2003,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    private initDefaultSockets(): void {
      // Persist SSH server config + host key under C:\ProgramData\ssh\ on
      // first boot so OpenSSH-for-Windows files are visible from the shell.
@@ -2170,8 +2172,8 @@ index b44ebc52c..ee9d83b20 100644
    }
  
    private winRmPorts(transport: WinRmTransport): number[] {
-@@ -2230,6 +2241,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
-     return this.getDirectoryStore()?.getUser(sam) != null;
+@@ -2270,6 +2281,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+     return this.domainPrincipals() !== null;
    }
  
 +  private readonly rpcServers = new WindowsRpcServers([{
@@ -2185,7 +2187,7 @@ index b44ebc52c..ee9d83b20 100644
    private isDomainController(): boolean {
      return Boolean(this.getDirectoryStore());
    }
-@@ -2269,7 +2288,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2309,7 +2328,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
  
    /**
     * One AD replication pull cycle against `partnerIp` (PRD-Windows-
@@ -2194,7 +2196,7 @@ index b44ebc52c..ee9d83b20 100644
     * high-watermark vectors, and applies whatever the partner has that
     * this DC doesn't. Manually triggered (no KCC/scheduled replication
     * modeled, per PRD §2.2 scope).
-@@ -2376,7 +2395,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2416,7 +2435,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
              topic: 'replication.pull.failed',
              payload: {
                deviceId: this.getHostname(), invocationId: store.getInvocationId(), partnerAddress: partnerIp,
@@ -2229,104 +2231,38 @@ index f5b5c1b0a..e38a5634a 100644
    icmp: IP_PROTO_ICMP,
    icmp6: IP_PROTO_ICMPV6,
 diff --git a/src/network/devices/firewall/pipeline/stages/coreStages.ts b/src/network/devices/firewall/pipeline/stages/coreStages.ts
-index 7908d8300..489cc4a4c 100644
+index 488cd37ce..3e17ac139 100644
 --- a/src/network/devices/firewall/pipeline/stages/coreStages.ts
 +++ b/src/network/devices/firewall/pipeline/stages/coreStages.ts
-@@ -41,8 +41,9 @@ import type { FirewallSession, SessionTable, SessionTranslation } from '../../se
+@@ -42,6 +42,7 @@ import type { FirewallSession, SessionTable, SessionTranslation } from '../../se
  import type { PolicyProbe } from '../../policy/PolicyProbe';
  import type { FlowDirection } from '../../session/TcpStateMachine';
  import { segmentPayloadSize } from '../../../../tcp/TcpStack';
 +import { dceRpcExpectedFlow } from '../../session/DceRpcSessionHelper';
- import { ftpExpectedDataFlow } from '../../session/FtpSessionHelper';
--import type { ExpectedFlowTable } from '../../session/ExpectedFlowTable';
-+import type { ExpectedFlow, ExpectedFlowTable } from '../../session/ExpectedFlowTable';
- import {
-   TcpStateMachine,
-   type ObservedTcpFlags, type TcpTimeouts,
-@@ -200,7 +201,7 @@ function acceptsSessionWithoutSyn(context: PacketContext): boolean {
- }
- 
- const pendingTranslations = new WeakMap<object, SessionTranslation>();
--const expectedParents = new WeakMap<object, number>();
-+const expectedParents = new WeakMap<object, ExpectedFlow>();
- const crossingToIpv6 = new WeakMap<object, Nat46Destination>();
- 
- function deny(
-@@ -627,21 +628,29 @@ function translateForSession(
-   context.packet = nat.reapply(packet, session.translation, direction);
- }
- 
-+function expectedByHelper(
-+  helper: string | undefined, session: FirewallSession, direction: FlowDirection, payload: unknown,
-+): ExpectedFlow | null {
-+  if (helper === 'ftp' && typeof payload === 'string') return ftpExpectedDataFlow(session, direction, payload);
-+  if (helper === 'dcerpc' && payload instanceof Uint8Array) return dceRpcExpectedFlow(session, direction, payload);
-+  return null;
-+}
-+
- function observeSessionHelpers(
-   services: FirewallServices, context: PacketContext,
-   session: FirewallSession, direction: FlowDirection, packet: IPv4Packet,
- ): void {
-   if (packet.protocol !== IP_PROTO_TCP) return;
+ import { ftpDataAnnouncement } from '../../session/FtpSessionHelper';
+ import { StreamShift } from '../../../../nat/StreamShift';
+ import { translateDnsAddresses } from '../../inspection/DnsInspection';
+@@ -664,11 +665,16 @@ function observeSessionHelpers(
+   }
+   if (packet.protocol !== IP_PROTO_TCP) return undefined;
    const tcp = packet.payload as TcpSegment | null | undefined;
--  if (tcp?.type !== 'tcp' || typeof tcp.payload !== 'string') return;
--  if (services.sessionHelperFor?.(session.c2s.protocol, session.c2s.destPort) !== 'ftp') return;
--  const expected = ftpExpectedDataFlow(session, direction, tcp.payload);
-+  if (tcp?.type !== 'tcp') return;
-+  const helper = services.sessionHelperFor?.(session.c2s.protocol, session.c2s.destPort);
-+  const expected = expectedByHelper(helper, session, direction, tcp.payload);
-   if (expected) vdom(services, context).expectedFlows?.expect(expected);
- }
- 
- function takeExpectedFlow(
-   services: FirewallServices, context: PacketContext, packet: IPv4Packet,
--): { rule: SecurityRule; parentSessionId: number } | undefined {
-+): { rule: SecurityRule; flow: ExpectedFlow } | undefined {
-   if (!context.isFirstPacket || packet.protocol !== IP_PROTO_TCP) return undefined;
-   const arrived = originalIpv4(context) ?? packet;
-   const tcp = arrived.payload as TcpSegment | null | undefined;
-@@ -650,7 +659,7 @@ function takeExpectedFlow(
-     IP_PROTO_TCP, arrived.sourceIP.toString(), arrived.destinationIP.toString(), tcp.destinationPort);
-   if (!expected || vdom(services, context).sessions.byId(expected.parentSessionId) === undefined) return undefined;
-   const rule = vdom(services, context).policy.ordered().find((r) => r.id === expected.policyId);
--  return rule ? { rule, parentSessionId: expected.parentSessionId } : undefined;
-+  return rule ? { rule, flow: expected } : undefined;
- }
- 
- function relatedIcmpError(
-@@ -1135,7 +1144,7 @@ function policyLookupStage(services: FirewallServices): PipelineStage {
-       const expected = takeExpectedFlow(services, context, packet);
-       if (expected) {
-         context.matchedPolicy = expected.rule;
--        expectedParents.set(context, expected.parentSessionId);
-+        expectedParents.set(context, expected.flow);
-         context.trace.push({
-           stage: 'policy-lookup', verdict: 'match', matchedRuleId: expected.rule.id,
-         });
-@@ -1325,7 +1334,7 @@ function sessionInstallStage(services: FirewallServices): PipelineStage {
-       }
- 
-       const arrived = originalIpv4(context) ?? packet;
--      const parentSessionId = expectedParents.get(context);
-+      const expected = expectedParents.get(context);
-       const installOptions = {
-         ingressZone: context.ingressZone ?? '',
-         egressZone: context.egressZone ?? '',
-@@ -1342,10 +1351,10 @@ function sessionInstallStage(services: FirewallServices): PipelineStage {
-       };
-       const sessions = vdom(services, context).sessions;
-       const key = flowKeyFromPacket(arrived);
--      const session = parentSessionId === undefined
-+      const session = expected === undefined
-         ? sessions.install(key, installOptions)
--        : sessions.installPinhole(key, installOptions, parentSessionId, 'ftp');
--      if (parentSessionId !== undefined) sessions.consumePinhole(session);
-+        : sessions.installPinhole(key, installOptions, expected.parentSessionId, expected.helper);
-+      if (expected !== undefined) sessions.consumePinhole(session);
-       session.tcpMachine = tcpMachines.get(context);
-       session.originalTos = arrived.tos;
- 
+-  if (tcp?.type !== 'tcp' || typeof tcp.payload !== 'string') return undefined;
+-  const helped = session.treatment === undefined
+-    ? services.sessionHelperFor?.(session.c2s.protocol, session.c2s.destPort) === 'ftp' : inspects(session, 'ftp');
+-  if (!helped) return undefined;
++  if (tcp?.type !== 'tcp') return undefined;
++  const helper = session.treatment === undefined
++    ? services.sessionHelperFor?.(session.c2s.protocol, session.c2s.destPort) : inspects(session, 'ftp') ? 'ftp' : undefined;
+   const flows = vdom(services, context).expectedFlows;
++  if (helper === 'dcerpc' && tcp.payload instanceof Uint8Array) {
++    const endpoint = dceRpcExpectedFlow(session, direction, tcp.payload);
++    if (endpoint) flows?.expect(endpoint);
++    return undefined;
++  }
++  if (helper !== 'ftp' || typeof tcp.payload !== 'string') return undefined;
+   const announced = ftpDataAnnouncement(session, direction, tcp.payload,
+     ({ protocol, sourceIP, destIP, destPort }) => flows?.peek(protocol, sourceIP, destIP, destPort) !== undefined);
+   if (announced) flows?.expect(announced.flow);
 diff --git a/src/network/devices/firewall/session/DceRpcSessionHelper.ts b/src/network/devices/firewall/session/DceRpcSessionHelper.ts
 new file mode 100644
 index 000000000..3355722f8
@@ -2361,10 +2297,10 @@ index 000000000..3355722f8
 +  };
 +}
 diff --git a/src/network/devices/firewall/vendors/fortios/diag/FortiDiagCommands.ts b/src/network/devices/firewall/vendors/fortios/diag/FortiDiagCommands.ts
-index 544e26ad0..42ce5aa72 100644
+index 66745298b..3dc28b9bc 100644
 --- a/src/network/devices/firewall/vendors/fortios/diag/FortiDiagCommands.ts
 +++ b/src/network/devices/firewall/vendors/fortios/diag/FortiDiagCommands.ts
-@@ -788,6 +788,7 @@ function diagnoseSession(rest: readonly string[], deps: FortiDiagDeps): string {
+@@ -789,6 +789,7 @@ function diagnoseSession(rest: readonly string[], deps: FortiDiagDeps): string {
      family,
      nextHop6: (destination) => nextHopIpv6(deps, destination),
      interfaceIp6: (iface) => deps.fw.getPort(iface)?.getGlobalIPv6()?.toString() ?? null,
@@ -2667,10 +2603,10 @@ index eb800c574..8dca6b5e9 100644
      if (icmp.icmpCode !== undefined) settings.push(['icmpcode', [String(icmp.icmpCode)]]);
      return settings;
 diff --git a/src/network/devices/firewall/vendors/fortios/schema/visibility.ts b/src/network/devices/firewall/vendors/fortios/schema/visibility.ts
-index 69752cfed..e4e2928d8 100644
+index 93533ca87..b9f2da931 100644
 --- a/src/network/devices/firewall/vendors/fortios/schema/visibility.ts
 +++ b/src/network/devices/firewall/vendors/fortios/schema/visibility.ts
-@@ -86,7 +86,7 @@ const GATES: readonly Gate[] = [
+@@ -98,7 +98,7 @@ const GATES: readonly Gate[] = [
    { path: 'web-proxy explicit', names: ['http-incoming-port', 'sec-default-action'], when: equals('status', 'enable') },
    { path: 'system vxlan', names: ['multicast-ttl'], when: oneOf('ip-version', ['ipv4-multicast', 'ipv6-multicast']) },
    { path: 'webfilter search-engine', names: ['safesearch-str'], when: oneOf('safesearch', ['translate', 'url']) },
@@ -3203,7 +3139,7 @@ index f697fb90a..a62f3ef01 100644
  }
  
 diff --git a/src/powershell/runtime/PSRuntime.ts b/src/powershell/runtime/PSRuntime.ts
-index 7d4645de4..46435d573 100644
+index cad42a725..770d4eadd 100644
 --- a/src/powershell/runtime/PSRuntime.ts
 +++ b/src/powershell/runtime/PSRuntime.ts
 @@ -1920,6 +1920,21 @@ export class PSRuntime {
@@ -3301,7 +3237,7 @@ index 7d4645de4..46435d573 100644
      // Registry dispatch
      return this.dispatchCmdlet(lname, positional, named, pipeInput, env, this.rawArguments(node, parameterValues, positional, argumentSpans), invocationName, this.parameterSlots(node, argumentSpans));
 diff --git a/src/store/factoryTwin.ts b/src/store/factoryTwin.ts
-index bc38b8af4..21e474d64 100644
+index 59cb4b9f9..536615c22 100644
 --- a/src/store/factoryTwin.ts
 +++ b/src/store/factoryTwin.ts
 @@ -2,6 +2,7 @@ import type { Equipment, HostCapableDevice } from '@/network';
@@ -3312,12 +3248,12 @@ index bc38b8af4..21e474d64 100644
  import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
  import { loadedOraclePlatform } from '@/adapters/oracle/OraclePlatform';
  
-@@ -17,11 +18,11 @@ function withUnlistedDevice<T>(type: DeviceType, name: string, inspect: (device:
+@@ -17,11 +18,11 @@ export function withUnlistedDevice<T, D extends Equipment>(build: () => D, inspe
  }
  
  export function withFactoryTwin<T>(device: Equipment, inspect: (twin: Equipment) => T): T {
--  return withUnlistedDevice(device.getType(), device.getName(), (twin) => {
-+  return withOpenSshServerInImage(true, () => withUnlistedDevice(device.getType(), device.getName(), (twin) => {
+-  return withUnlistedDevice(() => createDevice(device.getType(), 0, 0, device.getName()), (twin) => {
++  return withOpenSshServerInImage(true, () => withUnlistedDevice(() => createDevice(device.getType(), 0, 0, device.getName()), (twin) => {
      const oracle = loadedOraclePlatform();
      if (oracle?.getRegisteredOracleDatabase(device.getId())) oracle.initOracleFilesystem(twin as HostCapableDevice);
      return inspect(twin);
@@ -3325,14 +3261,14 @@ index bc38b8af4..21e474d64 100644
 +  }));
  }
  
- export function rehearseDevice(type: DeviceType): void {
+ export function rehearseDevice<T>(type: DeviceType, exercise: (device: Equipment) => T): T {
 diff --git a/src/store/topologySerializer.ts b/src/store/topologySerializer.ts
-index 49b695464..17a14f40e 100644
+index ce1efce56..6a1939e5c 100644
 --- a/src/store/topologySerializer.ts
 +++ b/src/store/topologySerializer.ts
-@@ -71,7 +71,10 @@ import { followSavedAccountNumbers } from './linuxAccountNumbers';
+@@ -76,7 +76,10 @@ import type { DHCPClientLease } from '@/network/dhcp/types';
+ import { followSavedAccountNumbers } from './linuxAccountNumbers';
  import { bondOptionLines } from '@/network/devices/linux/net/LinuxBonding';
- import { serialNumberOf } from '@/network/devices/firewall/ha/FirewallHa';
  import { USERSPACE_READY_MS } from '@/network/devices/linux/power/BootImage';
 -import { OPENSSH_CAPABILITIES, installOpenSsh, openSshInstalled, removeOpenSsh } from '@/network/devices/windows/openSshCapabilities';
 +import {
@@ -3342,16 +3278,17 @@ index 49b695464..17a14f40e 100644
  import {
    type NetFirewallRuleEntry, firewallRuleKey,
  } from '@/network/devices/windows/netFirewallRule';
-@@ -1876,7 +1879,8 @@ function installationInstant(devices: Iterable<Equipment>): string | undefined {
+@@ -1922,8 +1925,9 @@ function installationInstant(devices: Iterable<Equipment>): string | undefined {
  }
  
  function installedDevice(saved: TopologyDeviceExport): Equipment {
--  const device = createDevice(saved.type, saved.x, saved.y, saved.name);
 +  const hasOpenSshServer = !(saved.windowsCapabilities?.removed ?? []).includes(OPENSSH_SERVER_CAPABILITY);
-+  const device = withOpenSshServerInImage(hasOpenSshServer, () => createDevice(saved.type, saved.x, saved.y, saved.name));
+   const running = factoryUnitsOf(saved.type);
+-  const build = (): Equipment => createDevice(saved.type, saved.x, saved.y, saved.name);
++  const build = (): Equipment => withOpenSshServerInImage(hasOpenSshServer, () => createDevice(saved.type, saved.x, saved.y, saved.name));
+   const device = running === undefined ? build() : withUnitsLeftToTheRestoredDisk(running, build);
    device.setName(saved.name);
    device.setHostname(saved.hostname ?? saved.name);
-   if (saved.isPoweredOn) device.powerOn();
 diff --git a/tutoriels/cisco-de-zero-a-heros/sources/01-tout-le-monde-dans-la-meme-piece.md b/tutoriels/cisco-de-zero-a-heros/sources/01-tout-le-monde-dans-la-meme-piece.md
 index a8101713f..be9194bb8 100644
 --- a/tutoriels/cisco-de-zero-a-heros/sources/01-tout-le-monde-dans-la-meme-piece.md
