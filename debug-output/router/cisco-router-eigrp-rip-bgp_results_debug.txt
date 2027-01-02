@@ -1,6 +1,6 @@
 ============================================================
 Router (L3) debug transcript — cisco-router-eigrp-rip-bgp
-Generated: 2027-01-02T13:14:04.155Z
+Generated: 2027-01-02T13:16:12.021Z
 Topology: R1(Cisco) Gi0/0=L1 LAN 192.168.1.0/24, Gi0/1=WAN 10.0.0.0/30; R2(Cisco) Gi0/0=W1 LAN 192.168.2.0/24, Gi0/1=WAN
 focus=RIP/EIGRP(classic+named)/BGP: peers, redist, policy, show
 Total steps: 355
@@ -1150,7 +1150,7 @@ Total steps: 355
   data          None          None           None
   
   Cisco CISCO2911/K9 (revision 1.0) with 491520K/32768K bytes of memory.
-  Processor board ID FTX6040YH1C
+  Processor board ID FTX5803GCU0
   4 Gigabit Ethernet interfaces
   DRAM configuration is 64 bits wide with parity enabled.
   255K bytes of non-volatile configuration memory.
@@ -1162,7 +1162,7 @@ Total steps: 355
   
   Current configuration : 4830 bytes
   !
-  ! Last configuration change at 13:14:04 UTC Sat Jan 2 2027 by console
+  ! Last configuration change at 13:16:12 UTC Sat Jan 2 2027 by console
   !
   service timestamps debug datetime msec
   service timestamps log datetime msec
@@ -1686,17 +1686,17 @@ Total steps: 355
   
   Log Buffer (4096 bytes):
   
-  *Jan  2 13:14:04.124: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
-  *Jan  2 13:14:04.125: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
-  *Jan  2 13:14:04.132: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-  *Jan  2 13:14:04.132: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
-  *Jan  2 13:14:04.190: %SYS-5-CONFIG_I: Configured from console by console
-  *Jan  2 13:14:04.205: %SYS-5-CONFIG_I: Configured from console by console
-  *Jan  2 13:14:04.243: %SYS-5-CONFIG_I: Configured from console by console
-  *Jan  2 13:14:04.280: %SYS-5-CONFIG_I: Configured from console by console
-  *Jan  2 13:14:04.358: %BGP-5-ADJCHANGE: neighbor 10.0.0.1 Up
-  *Jan  2 13:14:04.418: %SYS-5-CONFIG_I: Configured from console by console
-  *Jan  2 13:14:04.476: %BGP-5-ADJCHANGE: neighbor 10.0.0.1 Down
+  *Jan  2 13:16:12.011: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
+  *Jan  2 13:16:12.012: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
+  *Jan  2 13:16:12.013: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+  *Jan  2 13:16:12.013: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+  *Jan  2 13:16:12.082: %SYS-5-CONFIG_I: Configured from console by console
+  *Jan  2 13:16:12.119: %SYS-5-CONFIG_I: Configured from console by console
+  *Jan  2 13:16:12.199: %SYS-5-CONFIG_I: Configured from console by console
+  *Jan  2 13:16:12.233: %SYS-5-CONFIG_I: Configured from console by console
+  *Jan  2 13:16:12.419: %BGP-5-ADJCHANGE: neighbor 10.0.0.1 Up
+  *Jan  2 13:16:12.488: %SYS-5-CONFIG_I: Configured from console by console
+  *Jan  2 13:16:12.561: %BGP-5-ADJCHANGE: neighbor 10.0.0.1 Down
 
 [282/355] r1 R1# show snmp
   Chassis: FTX1234567A
@@ -1707,8 +1707,8 @@ Total steps: 355
 [283/355] r1 R1# show ntp status
   Clock is unsynchronized, stratum 16, no reference clock
   nominal freq is 250.0000 Hz, actual freq is 250.0000 Hz, precision is 2**18
-  ntp uptime is 200 (1/100 of seconds), resolution is 4001
-  reference time is EEE3769C.8A86E147 (13:14:04.541 UTC Sat Jan 2 2027)
+  ntp uptime is 300 (1/100 of seconds), resolution is 4001
+  reference time is EEE3771C.A6F16041 (13:16:12.652 UTC Sat Jan 2 2027)
   clock offset is 0.0000 msec, root delay is 0.00 msec
   root dispersion is 16000.00 msec, peer dispersion is 16000.00 msec
   loopfilter state is 'FSET' (Drift set from file), drift is 0.000000000 s/s
@@ -1719,7 +1719,7 @@ Total steps: 355
    * sys.peer, # selected, + candidate, - outlyer, x falseticker, ~ configured
 
 [285/355] r1 R1# show clock
-  *13:14:04.541 UTC Sat Jan 2 2027
+  *13:16:12.653 UTC Sat Jan 2 2027
 
 [286/355] r1 R1# show cdp neighbors
   Capability Codes: R - Router, T - Trans Bridge, B - Source Route Bridge
@@ -1903,7 +1903,7 @@ Total steps: 355
   data          None          None           None
   
   Cisco CISCO2911/K9 (revision 1.0) with 491520K/32768K bytes of memory.
-  Processor board ID FTX6040YH1C
+  Processor board ID FTX5803GCU0
   4 Gigabit Ethernet interfaces
   DRAM configuration is 64 bits wide with parity enabled.
   255K bytes of non-volatile configuration memory.
@@ -1915,7 +1915,7 @@ Total steps: 355
   
   Current configuration : 4830 bytes
   !
-  ! Last configuration change at 13:14:04 UTC Sat Jan 2 2027 by console
+  ! Last configuration change at 13:16:12 UTC Sat Jan 2 2027 by console
   !
   service timestamps debug datetime msec
   service timestamps log datetime msec
@@ -2281,21 +2281,21 @@ Total steps: 355
   
   Log Buffer (4096 bytes):
   
-  *Jan  2 13:14:04.124: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
-  *Jan  2 13:14:04.125: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
-  *Jan  2 13:14:04.132: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-  *Jan  2 13:14:04.132: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
-  *Jan  2 13:14:04.190: %SYS-5-CONFIG_I: Configured from console by console
-  *Jan  2 13:14:04.205: %SYS-5-CONFIG_I: Configured from console by console
-  *Jan  2 13:14:04.243: %SYS-5-CONFIG_I: Configured from console by console
-  *Jan  2 13:14:04.280: %SYS-5-CONFIG_I: Configured from console by console
-  *Jan  2 13:14:04.358: %BGP-5-ADJCHANGE: neighbor 10.0.0.1 Up
-  *Jan  2 13:14:04.418: %SYS-5-CONFIG_I: Configured from console by console
-  *Jan  2 13:14:04.476: %BGP-5-ADJCHANGE: neighbor 10.0.0.1 Down
+  *Jan  2 13:16:12.011: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
+  *Jan  2 13:16:12.012: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
+  *Jan  2 13:16:12.013: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+  *Jan  2 13:16:12.013: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+  *Jan  2 13:16:12.082: %SYS-5-CONFIG_I: Configured from console by console
+  *Jan  2 13:16:12.119: %SYS-5-CONFIG_I: Configured from console by console
+  *Jan  2 13:16:12.199: %SYS-5-CONFIG_I: Configured from console by console
+  *Jan  2 13:16:12.233: %SYS-5-CONFIG_I: Configured from console by console
+  *Jan  2 13:16:12.419: %BGP-5-ADJCHANGE: neighbor 10.0.0.1 Up
+  *Jan  2 13:16:12.488: %SYS-5-CONFIG_I: Configured from console by console
+  *Jan  2 13:16:12.561: %BGP-5-ADJCHANGE: neighbor 10.0.0.1 Down
 
 [299/355] r1 R1# show inventory
   NAME: "CISCO2911/K9 chassis", DESCR: "Cisco ISR 2911 Integrated Services Router"
-  PID: CISCO2911/K9        , VID: V01  , SN: FTX6040YH1C
+  PID: CISCO2911/K9        , VID: V01  , SN: FTX5803GCU0
 
 [300/355] r1 R1# show environment
   Number of Critical alarms:  0
