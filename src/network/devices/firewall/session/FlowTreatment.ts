@@ -3,6 +3,7 @@ import type { TcpSegment } from '../../../tcp/types';
 import { dnsMessageFault, dnsMessageId, type DnsInspectionSettings } from '../inspection/DnsInspection';
 import type { FirewallSession, SessionTable } from './SessionTable';
 import { InspectedStream, type SegmentRuling, type StreamInspection } from './StreamInspection';
+import { acknowledgedBySender } from './FlowProgress';
 import type { FlowDirection } from './TcpStateMachine';
 
 export interface TreatedFlow {
@@ -43,6 +44,7 @@ export interface FlowTreatment {
   readonly resetsIdle: boolean;
   readonly ignoresTcpState: boolean;
   readonly decrementsTtl: boolean;
+  readonly initialSequence?: (packet: IPv4Packet, segment: TcpSegment) => number;
   readonly limits?: ConnectionLimits;
   readonly admits?: (direction: FlowDirection, bytes: number) => boolean;
 }
@@ -139,8 +141,7 @@ export function examineStream(session: FirewallSession, direction: FlowDirection
   const segment = packet.payload as TcpSegment | null | undefined;
   if (streams.length === 0 || packet.protocol !== IP_PROTO_TCP || segment?.type !== 'tcp') return undefined;
   session.inspectedStream ??= new InspectedStream(streams, session);
-  const acknowledged = session.streamShift?.original(direction === 'c2s' ? 's2c' : 'c2s', segment.acknowledgement) ?? segment.acknowledgement;
-  return session.inspectedStream.examine(direction, segment, acknowledged);
+  return session.inspectedStream.examine(direction, segment, acknowledgedBySender(segment, direction, session.streamShift));
 }
 
 export function settleExchange(sessions: SessionTable, session: FirewallSession, direction: FlowDirection, packet: IPv4Packet): void {

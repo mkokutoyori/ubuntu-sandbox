@@ -75,7 +75,7 @@ export class AsaFailover {
   private skipped = false;
   private exchanges = 0;
   private readonly answers = new Map<number, { readonly output: string; readonly mode: string }>();
-  private readonly announced = new Map<string, number>();
+  private readonly announced = new Map<string, { readonly at: number; readonly numbering: string }>();
   private readonly announcedSlots = new Set<string>();
   readonly counts: Readonly<Record<StatefulObject, StatefulCount>> = {
     'sys cmd': { sent: 0, received: 0 }, 'TCP conn': { sent: 0, received: 0 }, 'UDP conn': { sent: 0, received: 0 },
@@ -682,7 +682,11 @@ export class AsaFailover {
     const sessions = this.syncedSessions();
     const present = new Set(sessions.map(({ key }) => key));
     const now = this.fw.now();
-    const due = sessions.filter(({ key, timeoutSec }) => now - (this.announced.get(key) ?? Number.NEGATIVE_INFINITY) >= timeoutSec * REFRESH_SHARE_MS);
+    const numberingOf = ({ numbering }: HaSyncedSession): string => JSON.stringify(numbering ?? {});
+    const due = sessions.filter((session) => {
+      const last = this.announced.get(session.key);
+      return last === undefined || last.numbering !== numberingOf(session) || now - last.at >= session.timeoutSec * REFRESH_SHARE_MS;
+    });
     const opened = due.slice(0, this.pace.grant(due.length, this.settings.replicationRate, now));
     const closed = [...this.announced.keys()].filter((key) => !present.has(key));
     for (const protocol of ['6', '17'] as const) {
@@ -690,7 +694,7 @@ export class AsaFailover {
       const body = { kind: 'connections', opened: opened.filter(({ key }) => mine(key)), closed: closed.filter(mine) } as const;
       this.sendState(body, protocol === '6' ? 'TCP conn' : 'UDP conn', body.opened.length + body.closed.length);
     }
-    for (const { key } of opened) this.announced.set(key, now);
+    for (const session of opened) this.announced.set(session.key, { at: now, numbering: numberingOf(session) });
     for (const key of closed) this.announced.delete(key);
     this.routes.primaryTick(ROUTE_TIMERS);
   }

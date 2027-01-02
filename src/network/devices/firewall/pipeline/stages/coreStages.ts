@@ -38,7 +38,7 @@ import type { DosFinding, DosSensor } from '../../dos/DosSensor';
 import { icmpErrorFlowKey, flowKeyFromPacket, reverseFlowKey, type FlowKey } from '../../session/FlowKey';
 import type { AssembledStream } from '../../inspection/StreamAssembler';
 import { datagramOfIpv4 } from '../../session/FlowProgress';
-import type { FirewallSession, SessionTable, SessionTranslation } from '../../session/SessionTable';
+import type { FirewallSession, SessionLookup, SessionTable, SessionTranslation } from '../../session/SessionTable';
 import type { PolicyProbe } from '../../policy/PolicyProbe';
 import type { FlowDirection } from '../../session/TcpStateMachine';
 import { segmentPayloadSize } from '../../../../tcp/TcpStack';
@@ -687,15 +687,18 @@ function carryRewrittenPayload(
   const packet = ipv4(context);
   if (!packet) return;
   if (packet.protocol === IP_PROTO_TCP) {
-    if (rewritten === undefined && session.streamShift === undefined) return;
     const segment = packet.payload as TcpSegment;
+    const chooses = segment.flags.syn ? session.treatment?.initialSequence : undefined;
+    if (rewritten === undefined && session.streamShift === undefined && chooses === undefined) return;
     const before = segmentPayloadSize(segment);
     const carried = rewritten === undefined ? segment : { ...segment, payload: rewritten };
     const growth = segmentPayloadSize(carried) - before;
     session.streamShift ??= new StreamShift();
+    if (chooses !== undefined) session.streamShift.renumbered(direction, segment.sequence, () => chooses(packet, segment));
     const shifted = session.streamShift.carry(carried, direction);
     if (rewritten !== undefined) session.streamShift.resized(direction, segment.sequence, before, before + growth);
-    if (shifted !== segment) context.packet = replaceL4Payload(packet, shifted, growth);
+    if (rewritten !== undefined) context.packet = replaceL4Payload(packet, shifted, growth);
+    else if (shifted !== segment) context.packet = { ...packet, payload: shifted };
   }
 }
 
@@ -772,6 +775,15 @@ function intermediateHopAddress(
   return vdom(services, context).nat?.translateOutbound(packet, { ...natContextOf(context), simulated: true }).packet.sourceIP.toString();
 }
 
+function quotingOriginalNumbers(error: IPv4Packet, { session, direction }: SessionLookup): IPv4Packet {
+  const icmp = error.payload as ICMPPacket;
+  const quoted = icmp.originalPacket;
+  const segment = quoted?.payload as TcpSegment | undefined;
+  if (session.streamShift === undefined || quoted === undefined || segment?.type !== 'tcp') return error;
+  const payload = session.streamShift.restored(segment, direction === 'c2s' ? 's2c' : 'c2s');
+  return { ...error, payload: { ...icmp, originalPacket: { ...quoted, payload } } };
+}
+
 function relatedIcmpError(
   services: FirewallServices, context: PacketContext, packet: IPv4Packet,
 ): FilterVerdict<PacketContext> | undefined {
@@ -792,6 +804,7 @@ function relatedIcmpError(
     const hop = intermediateHopAddress(services, context, found.session, packet);
     context.packet = nat.reapplyToIcmpError(packet, found.session.translation, embeddedDirection, hop);
   }
+  context.packet = quotingOriginalNumbers(context.packet as IPv4Packet, found);
   const expired = transitTtl(services, context, 'session-lookup');
   if (expired) return expired;
 
@@ -860,7 +873,7 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
           carryRewrittenPayload(context, found.session, found.direction, undefined);
           const expiredOnClose = transitTtl(services, context, 'session-lookup');
           if (expiredOnClose) return expiredOnClose;
-          found.session.progress.observe(found.direction, datagramOfIpv4(packet));
+          found.session.progress.observe(found.direction, datagramOfIpv4(packet), found.session.streamShift);
           vdom(services, context).sessions.close(found.session, flags.rst ? 'tcp-rst' : 'tcp-fin');
           context.trace.push({ stage: 'session-lookup', verdict: 'closed' });
           context.verdict = Object.freeze({
@@ -1406,7 +1419,7 @@ function egressPolicyStage(services: FirewallServices): PipelineStage {
 function trackProgress(
   sessions: SessionTable, session: FirewallSession, direction: FlowDirection, packet: IPv4Packet,
 ): void {
-  session.progress.observe(direction, datagramOfIpv4(packet));
+  session.progress.observe(direction, datagramOfIpv4(packet), session.streamShift);
   const segment = packet.payload as TcpSegment | undefined;
   if (packet.protocol !== IP_PROTO_TCP || segment?.type !== 'tcp') return;
   const consumed = segmentPayloadSize(segment) + (segment.flags.syn ? 1 : 0) + (segment.flags.fin ? 1 : 0);
@@ -1604,6 +1617,7 @@ function sessionInstallStage(services: FirewallServices): PipelineStage {
         return deny(context, 'session-install', 'inspection-failed');
       }
       if (!context.simulated) examineStream(session, 'c2s', originalIpv4(context) ?? packet);
+      carryRewrittenPayload(context, session, 'c2s', undefined);
       settleExchange(vdom(services, context).sessions, session, 'c2s', packet);
       return proceed(context, 'session-install', String(session.id));
     },

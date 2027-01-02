@@ -13,6 +13,9 @@ import { AsaInspectPolicies, INSPECTED_APPLICATIONS } from './inspection/AsaInsp
 import { InspectTally } from './inspection/InspectPolicy';
 import type { InspectedEnds } from './inspection/InspectorContext';
 import type { CarDirection } from '@/network/qos/CarPolicer';
+import type { IPv4Packet } from '@/network/core/types';
+import { IsnGenerator } from '@/network/tcp/IsnGenerator';
+import type { TcpSegment } from '@/network/tcp/types';
 
 const TCP = 6;
 const UDP = 17;
@@ -135,6 +138,9 @@ export class AsaServicePolicies {
   readonly timeouts = new AsaTimeouts();
   readonly applications = new AsaInspectPolicies();
   private readonly classNames = new Set<string>();
+  private readonly sequences = new IsnGenerator();
+  private readonly initialSequence = (packet: IPv4Packet, { sourcePort, destinationPort }: TcpSegment): number =>
+    this.sequences.next(this.now(), packet.sourceIP.toString(), sourcePort, packet.destinationIP.toString(), destinationPort);
 
   constructor(
     private readonly classify: TrafficClassifier,
@@ -240,6 +246,7 @@ export class AsaServicePolicies {
       admits: this.policeOf(flow),
       ignoresTcpState: bypass,
       decrementsTtl: connection?.decrementsTtl === true,
+      initialSequence: bypass || flow.protocol !== TCP || connection?.randomizesSequence === false ? undefined : this.initialSequence,
       limits: connection === undefined || connection.counts.size === 0 ? undefined : {
         owner: connection, counters: countersOf(connection, 'connection'),
         sessions: connection.counts.get('conn-max') ?? 0,
