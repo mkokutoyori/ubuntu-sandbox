@@ -94,6 +94,10 @@ Rappelez-vous OSPF : chaque routeur y connaît la carte complète et calcule le 
 
 Dans ce tableau de `R-MONDE`, `>` marque le chemin choisi. Entre deux chemins équivalents par ailleurs, BGP garde celui qui traverse **le moins d'AS**. Et pour éviter de tourner en rond, un AS qui lit son propre numéro dans un chemin le jette.
 
+::: info
+Sur la deuxième ligne, le chemin passe par l'AS 64501, mais le *prochain saut* reste `198.18.0.2`, le routeur du second opérateur. Tous trois sont branchés sur le même commutateur : le premier opérateur indique donc directement la bonne porte au lieu de s'interposer.
+:::
+
 ### Le premier voisin
 
 Notre bloc d'adresses, d'abord. BGP n'annonce que ce que le routeur a vraiment dans sa table de routage, et aucune de nos interfaces n'est en `192.0.2.0`. On écrit donc une route :
@@ -140,8 +144,8 @@ Neighbor        V           AS MsgRcvd MsgSent   TblVer  InQ OutQ Up/Down  State
 
 ```ios
 R-ORVALLE#show logging | include \(179\)
-*Jan  4 10:08:24.809 CET: %SEC-6-IPACCESSLOGP: list ENTREE-INTERNET denied tcp 203.0.113.1(49152) -> 203.0.113.2(179), 1 packet
-*Jan  4 10:08:24.809 CET: %SEC-6-IPACCESSLOGP: list ENTREE-INTERNET denied tcp 203.0.113.1(49153) -> 203.0.113.2(179), 1 packet
+*Jan  4 10:08:26.509 CET: %SEC-6-IPACCESSLOGP: list ENTREE-INTERNET denied tcp 203.0.113.1(49152) -> 203.0.113.2(179), 1 packet
+*Jan  4 10:08:26.509 CET: %SEC-6-IPACCESSLOGP: list ENTREE-INTERNET denied tcp 203.0.113.1(49153) -> 203.0.113.2(179), 1 packet
 ```
 
 BGP n'a pas de paquets à lui comme OSPF : il ouvre une connexion TCP ordinaire, sur le port **179**. Et notre liste `ENTREE-INTERNET`, celle du chapitre 31, a fait son travail : un inconnu venu d'Internet frappe à une porte du routeur, elle refuse et elle note. Seulement, cet inconnu-là est notre opérateur.
@@ -151,7 +155,7 @@ Et chez lui ?
 ```ios
 R-FAI>enable
 R-FAI#show logging | include BADAUTH
-*Jan  4 09:08:24.815: %TCP-6-BADAUTH: No MD5 digest from 203.0.113.2:49152 to 203.0.113.1:179
+*Jan  4 09:08:26.515: %TCP-6-BADAUTH: No MD5 digest from 203.0.113.2:49152 to 203.0.113.1:179
 ```
 
 `No MD5 digest` : il attend une empreinte calculée avec le mot de passe, et nos paquets n'en portent pas. **Deux** causes pour un symptôme, comme pour Adèle au chapitre 17. On ouvre la porte, à lui seul et pour ce seul port, puis on donne le mot de passe :
@@ -203,7 +207,7 @@ Origin codes: i - IGP, e - EGP, ? - incomplete
 *> 203.0.113.0/24   203.0.113.1              0             0 64501 i
 ```
 
-Nous savons aller partout. Mais le monde, lui, ne sait pas encore que nous existons. On le lui dit :
+Nous savons aller partout. Mais le monde, lui, ne sait pas encore que nous existons. On le lui dit, et une minute plus tard, sur `R-MONDE` :
 
 ```ios
 R-ORVALLE#configure terminal
@@ -312,7 +316,7 @@ R-ORVALLE(config-router)#neighbor 10.1.100.3 description R-SECOURS
 R-ORVALLE(config-router)#end
 ```
 
-`R-SECOURS` est relié directement à l'AS 64502. `R-ORVALLE` devrait donc préférer passer par lui pour y aller :
+`R-SECOURS` est relié directement à l'AS 64502. `R-ORVALLE` devrait donc préférer passer par lui pour y aller. Laissons deux minutes à la session, et vérifions :
 
 ```ios
 R-ORVALLE#show ip bgp 198.18.2.0
@@ -404,7 +408,7 @@ Et dans le journal de la *Gazette des Musées* :
 
 ```console
 root@srv-internet:~# tail -1 /var/log/nginx/access.log
-192.0.2.1 - - [04/Jan/2027:09:15:14 +0000] "GET / HTTP/1.1" 200 72 "-" "curl/8.5.0"
+192.0.2.1 - - [04/Jan/2027:09:15:16 +0000] "GET / HTTP/1.1" 200 72 "-" "curl/8.5.0"
 ```
 
 `192.0.2.1`. C'est nous, et ce sera encore nous le jour où nous changerons d'opérateur.

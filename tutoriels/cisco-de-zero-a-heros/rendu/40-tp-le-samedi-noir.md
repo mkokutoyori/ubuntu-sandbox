@@ -26,12 +26,12 @@ R-FAI#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-FAI(config)#interface GigabitEthernet0/2
 R-FAI(config-if)#shutdown
-*Jan  4 09:19:14.869: %BGP-5-ADJCHANGE: neighbor 198.18.0.2 Down
-*Jan  4 09:19:14.869: %BGP-5-ADJCHANGE: neighbor 198.18.0.3 Down
-*Jan  4 09:19:14.869: %LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to administratively down
-*Jan  4 09:19:14.869: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/2, changed state to down
+*Jan  4 09:19:16.569: %BGP-5-ADJCHANGE: neighbor 198.18.0.2 Down
+*Jan  4 09:19:16.569: %BGP-5-ADJCHANGE: neighbor 198.18.0.3 Down
+*Jan  4 09:19:16.569: %LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to administratively down
+*Jan  4 09:19:16.569: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/2, changed state to down
 R-FAI(config-if)#end
-*Jan  4 09:19:14.869: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 09:19:16.569: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Chez nous, cinq secondes plus tard :
@@ -105,10 +105,10 @@ R-FAI#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-FAI(config)#interface GigabitEthernet0/2
 R-FAI(config-if)#no shutdown
-*Jan  4 09:22:49.886: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to up
-*Jan  4 09:22:49.886: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/2, changed state to up
+*Jan  4 09:22:51.586: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to up
+*Jan  4 09:22:51.586: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/2, changed state to up
 R-FAI(config-if)#end
-*Jan  4 09:22:49.886: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 09:22:51.586: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ::: remember
@@ -146,6 +146,8 @@ R-ORVALLE#clear ip bgp *
 ```ios
 R-SECOURS#clear ip bgp *
 ```
+
+Quelques minutes plus tard, deux nombres dans la dernière colonne, les deux voisins sont revenus :
 
 ```ios
 R-ORVALLE#show ip bgp summary
@@ -194,7 +196,7 @@ R-ORVALLE#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#interface GigabitEthernet0/0
 R-ORVALLE(config-if)#no shutdown
-Jan  4 10:27:54.912 CET: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
+Jan  4 10:27:56.612 CET: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
 R-ORVALLE(config-if)#end
 ```
 
@@ -243,7 +245,7 @@ Routing entry for 198.51.100.0/24
       Route tag 64502
 R-SECOURS#show ip nat translations
 Pro  Inside global          Inside local           Outside local          Outside global
-tcp  192.0.2.2:59196        10.1.99.10:59196       198.51.100.10:80       198.51.100.10:80
+tcp  192.0.2.2:45168        10.1.99.10:45168       198.51.100.10:80       198.51.100.10:80
 ```
 
 La doublure est en scène, elle a une route vers la *Gazette* par son opérateur, et son carnet de NAT montre bien notre demande, sortie sous le nom de `192.0.2.2`. L'aller est parfait. Suivons la réponse :
@@ -311,14 +313,14 @@ traceroute to 198.51.100.10 (198.51.100.10), 2 hops max, 60 byte packets
  2  10.1.100.3  0.029 ms  0.029 ms  0.029 ms
 ```
 
-On rebranche, et on vérifie que tout reprend sa place :
+On rebranche, on laisse quatre minutes aux routeurs pour se retrouver (un voisin perdu n'est rappelé que toutes les deux minutes), et on vérifie que tout reprend sa place :
 
 ```ios
 R-ORVALLE#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#interface GigabitEthernet0/1
 R-ORVALLE(config-if)#no shutdown
-Jan  4 10:34:04.942 CET: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+Jan  4 10:34:06.643 CET: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
 R-ORVALLE(config-if)#end
 ```
 

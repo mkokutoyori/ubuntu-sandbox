@@ -93,7 +93,7 @@ Sent Access-Request Id 1 from 0.0.0.0:49999 to 127.0.0.1:1812 length 123
 	NAS-Port = 0
 	Cleartext-Password = "Oiseau-Chanteur-1"
 Received Access-Accept Id 1 from 127.0.0.1:1812 to 10.1.50.20:49999 length 68
-	Message-Authenticator = 0x99cde341b6b35499e41c9001a30cc57b
+	Message-Authenticator = 0x2593e32d783d1e2e791eaaab49bcd3dd
 	Service-Type = NAS-Prompt-User
 	Cisco-AVPair = "shell:priv-lvl=1"
 ```
@@ -119,7 +119,7 @@ R-ORVALLE(config)#aaa authentication login default group MUSEE local
 R-ORVALLE(config)#aaa authorization exec default group MUSEE local
 R-ORVALLE(config)#aaa accounting exec default start-stop group MUSEE
 R-ORVALLE(config)#end
-*Jan  4 07:44:06.625: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:44:08.976: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 C'est plus long, mais tout se lit :
@@ -243,7 +243,7 @@ Vous êtes entré, avec cette fois le mot de passe **local**. Le routeur a posé
 
 ```ios
 R-ORVALLE#show logging | include RADIUS
-*Jan  4 07:44:21.632: %RADIUS-4-RADIUS_DEAD: RADIUS server 10.1.50.20:1812,1813 is not responding.
+*Jan  4 07:44:23.982: %RADIUS-4-RADIUS_DEAD: RADIUS server 10.1.50.20:1812,1813 is not responding.
 R-ORVALLE#show aaa servers | include State
      State: current DEAD, duration 0s, previous duration 0s
 ```
@@ -290,7 +290,7 @@ R-SECOURS(config)#aaa authentication login default group MUSEE local
 R-SECOURS(config)#aaa authorization exec default group MUSEE local
 R-SECOURS(config)#aaa accounting exec default start-stop group MUSEE
 R-SECOURS(config)#end
-*Jan  4 07:44:21.632: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:44:23.982: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```console

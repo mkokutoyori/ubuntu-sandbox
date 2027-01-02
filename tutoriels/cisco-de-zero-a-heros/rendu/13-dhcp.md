@@ -29,7 +29,7 @@ SW-COEUR(config)#ip dhcp excluded-address 10.1.10.1 10.1.10.10
 SW-COEUR(config)#ip dhcp excluded-address 10.1.20.1 10.1.20.10
 SW-COEUR(config)#ip dhcp excluded-address 10.1.40.1 10.1.40.10
 SW-COEUR(config)#end
-*Jan  4 07:34:46.151: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:34:46.551: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Les dix premières adresses de chaque réseau sont réservées : la passerelle, et de la marge pour une imprimante ou une borne à adresse fixe. Puis un carnet d'adresses par pièce :
@@ -47,7 +47,7 @@ SW-COEUR(dhcp-config)#ip dhcp pool VISITEURS
 SW-COEUR(dhcp-config)#network 10.1.40.0 255.255.255.0
 SW-COEUR(dhcp-config)#default-router 10.1.40.1
 SW-COEUR(dhcp-config)#end
-*Jan  4 07:34:46.151: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:34:46.551: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 - `ip dhcp pool` ouvre un carnet, dont le nom n'est là que pour vous ;
@@ -106,10 +106,10 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:78
 Sending on   LPF/eth0/02:00:00:00:00:78
 Sending on   Socket/fallback
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xa7ece53a)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x6092293c)
 DHCPOFFER of 10.1.40.11 from 10.1.40.1
-DHCPREQUEST for 10.1.40.11 on eth0 to 255.255.255.255 port 67 (xid=0xa7ece53a)
-DHCPACK of 10.1.40.11 from 10.1.40.1 (xid=0xa7ece53a)
+DHCPREQUEST for 10.1.40.11 on eth0 to 255.255.255.255 port 67 (xid=0x6092293c)
+DHCPACK of 10.1.40.11 from 10.1.40.1 (xid=0x6092293c)
 bound to 10.1.40.11 -- renewal in 43200 seconds.
 ```
 
@@ -214,7 +214,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-COEUR(config)#ip dhcp pool VISITEURS
 SW-COEUR(dhcp-config)#lease 0 2
 SW-COEUR(dhcp-config)#end
-*Jan  4 07:34:46.153: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:34:46.553: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
