@@ -15,6 +15,10 @@ export interface BgpEvpnHost {
   closeEvpnFamily(): string;
   activateNeighbor(address: string, active: boolean): string;
   setRetainRouteTargetAll(on: boolean): string;
+  setRouteReflectorClient(address: string, client: boolean): string;
+  setNextHopUnchanged(address: string, paths: 'internal' | 'all' | undefined): string;
+  setRewriteTargetAsn(on: boolean): string;
+  setClusterId(id: string | undefined): string;
   showEvpnSummary(): string;
   showEvpnRoutes(routeType: number | null): string;
   showEvpnNeighbors(address: string | null): string;
@@ -42,6 +46,11 @@ export function bgpEvpnFamily(host: () => BgpEvpnHost): CommandSpec[] {
     id: 'bgp-router-id', path: ['bgp', 'router-id', { name: 'id', type: 'IP_ADDR', description: 'Manually configured router identifier' }],
     modes: ['config-router'], minPrivilege: 15, description: 'Override configured router identifier',
     run: (_session, args) => host().setRouterId(args.id),
+  }, {
+    id: 'bgp-cluster-id', path: ['bgp', 'cluster-id', { name: 'id', type: 'IP_ADDR', description: 'Route-Reflector Cluster-id in IP address format' }],
+    modes: ['config-router'], minPrivilege: 15, description: 'Configure Route-Reflector Cluster-id', undoDescription: 'Configure Route-Reflector Cluster-id',
+    undoOmitsArguments: true,
+    run: (_session, args) => host().setClusterId(args.id), undo: () => host().setClusterId(undefined),
   }, {
     id: 'bgp-neighbor-remote-as', path: ['neighbor', neighbor, 'remote-as', asn],
     modes: ['config-router'], minPrivilege: 15, description: 'Specify a BGP neighbor',
@@ -76,6 +85,23 @@ export function bgpEvpnFamily(host: () => BgpEvpnHost): CommandSpec[] {
     undoDescription: 'Disable the Address Family for this Neighbor',
     run: (_session, args) => host().activateNeighbor(args.neighbor, true),
     undo: (_session, args) => host().activateNeighbor(args.neighbor, false),
+  }, {
+    id: 'bgp-evpn-neighbor-route-reflector-client', path: ['neighbor', neighbor, 'route-reflector-client'],
+    modes: ['config-router-af'], minPrivilege: 15, description: 'Configure a neighbor as Route Reflector client',
+    undoDescription: 'Configure a neighbor as Route Reflector client',
+    run: (_session, args) => host().setRouteReflectorClient(args.neighbor, true),
+    undo: (_session, args) => host().setRouteReflectorClient(args.neighbor, false),
+  }, {
+    id: 'bgp-evpn-neighbor-next-hop-unchanged', path: ['neighbor', neighbor, 'next-hop-unchanged', { name: 'paths', type: 'ENUM', optional: true, description: 'Paths whose next hop is kept', values: [{ keyword: 'allpaths', description: 'Propagate next hop unchanged for all paths (iBGP and eBGP) to this neighbor' }] }],
+    modes: ['config-router-af'], minPrivilege: 15, description: 'Propagate next hop unchanged for iBGP paths to this neighbor',
+    undoDescription: 'Propagate next hop unchanged for iBGP paths to this neighbor',
+    run: (_session, args) => host().setNextHopUnchanged(args.neighbor, args.paths === undefined ? 'internal' : 'all'),
+    undo: (_session, args) => host().setNextHopUnchanged(args.neighbor, undefined),
+  }, {
+    id: 'bgp-rewrite-evpn-rt-asn', path: ['rewrite-evpn-rt-asn'],
+    modes: ['config-router-af'], minPrivilege: 15, description: 'Rewrite the ASN portion of the EVPN route target extended community',
+    undoDescription: 'Stop rewriting the ASN portion of the EVPN route target extended community',
+    run: () => host().setRewriteTargetAsn(true), undo: () => host().setRewriteTargetAsn(false),
   }, {
     id: 'bgp-evpn-retain-route-target-all', path: ['retain', 'route-target', 'all'],
     modes: ['config-router-af'], minPrivilege: 15, description: 'Retain all route-targets',

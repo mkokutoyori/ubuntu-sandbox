@@ -1,3 +1,4 @@
+import type { BgpPeerRelation, BgpRelayHost } from '../BGPEngine';
 import { IPAddress, SubnetMask } from '@/network/core/types';
 import { MplsLabel } from '@/network/mpls/MplsLabel';
 import type { VrfRoute } from '@/network/vrf/VrfForwarding';
@@ -32,7 +33,7 @@ export interface VpnPeer {
   send(update: BgpUpdateMessage): void;
 }
 
-export interface VpnV4Host {
+export interface VpnV4Host extends BgpRelayHost {
   localAsn(): number;
   localRouterId(): string;
   vrfs(): readonly VpnVrfConfig[];
@@ -40,12 +41,9 @@ export interface VpnV4Host {
   installImported(vrf: string, routes: VrfRoute[]): void;
   allocateLabel(vrf: string): MplsLabel;
   releaseLabel(label: MplsLabel): void;
-  accepts(attributes: BgpVpnv4Attributes): boolean;
-  reflects(fromPeer: string, toPeer: string): boolean;
-  clusterId(): string;
 }
 
-export type VpnV4DeviceHost = Omit<VpnV4Host, 'vpnPeers' | 'localAsn' | 'accepts' | 'reflects' | 'clusterId'>;
+export type VpnV4DeviceHost = Omit<VpnV4Host, 'vpnPeers' | 'localAsn' | keyof BgpRelayHost>;
 
 export interface VpnPath extends BgpReflectionTrace {
   readonly key: string;
@@ -60,6 +58,7 @@ export interface VpnPath extends BgpReflectionTrace {
   readonly med: number;
   readonly routeTargets: readonly string[];
   readonly source: 'local' | 'ebgp' | 'ibgp';
+  readonly relation?: BgpPeerRelation;
   readonly peerIp: string;
   readonly peerRouterId: string;
   readonly vrf: string | null;
@@ -90,8 +89,8 @@ function candidateOf(path: VpnPath): BgpPathCandidate {
   };
 }
 
-function serialOf(path: VpnPath, nextHop: string, asPath: readonly number[]): string {
-  return `${path.label.value}|${nextHop}|${asPath.join(',')}|${path.localPref}|${path.med}|${path.clusterList?.join(',') ?? ''}|${[...path.routeTargets].sort().join(',')}`;
+function serialOf(path: VpnPath, nextHop: string, { asPath, confederationPath = [] }: ReturnType<BgpRelayHost['pathTowards']>): string {
+  return `${path.label.value}|${nextHop}|${confederationPath.join(',')}|${asPath.join(',')}|${path.localPref}|${path.med}|${path.clusterList?.join(',') ?? ''}|${[...path.routeTargets].sort().join(',')}`;
 }
 
 export class VpnV4Speaker {
@@ -136,15 +135,16 @@ export class VpnV4Speaker {
       table.delete(pathKey(withdrawal.rd, new IPAddress(withdrawal.network), withdrawal.prefixLength));
     }
     const reach = update.mpReach;
-    if (reach && reach.afi === AFI_IPV4 && reach.safi === SAFI_MPLS_VPN && !reach.attributes.asPath.includes(this.host.localAsn()) && this.host.accepts(reach.attributes)) {
-      const source = peer.remoteAsn === this.host.localAsn() ? 'ibgp' : 'ebgp';
+    if (reach && reach.afi === AFI_IPV4 && reach.safi === SAFI_MPLS_VPN && this.host.accepts(peer.ip, reach.attributes)) {
+      const relation = this.host.relationOf(peer.ip);
+      const source = relation === 'external' ? 'ebgp' : 'ibgp';
       for (const nlri of reach.nlri) {
         const network = new IPAddress(nlri.network);
         const key = pathKey(nlri.rd, network, nlri.prefixLength);
         table.set(key, {
           key, rd: nlri.rd, network, prefixLength: nlri.prefixLength, label: MplsLabel.of(nlri.label), nextHop: reach.nextHop,
           origin: reach.attributes.origin, asPath: [...reach.attributes.asPath], localPref: reach.attributes.localPref ?? BGP_DEFAULT_LOCAL_PREF,
-          med: reach.attributes.med ?? 0, originatorId: reach.attributes.originatorId, clusterList: reach.attributes.clusterList,
+          med: reach.attributes.med ?? 0, originatorId: reach.attributes.originatorId, clusterList: reach.attributes.clusterList, confederationPath: reach.attributes.confederationPath, relation,
           routeTargets: reach.attributes.extendedCommunities.filter(c => c.startsWith(ROUTE_TARGET_PREFIX)).map(c => c.slice(ROUTE_TARGET_PREFIX.length)),
           source, peerIp: peer.ip, peerRouterId: peer.remoteRouterId, vrf: null,
         });
@@ -203,20 +203,20 @@ export class VpnV4Speaker {
     for (const peer of this.host.vpnPeers()) {
       const sent = this.advertised.get(peer.ip);
       if (!sent) continue;
-      const ibgp = peer.remoteAsn === this.host.localAsn();
+      const relation = this.host.relationOf(peer.ip);
       const groups = new Map<string, { nextHop: string; attributes: BgpVpnv4Attributes; nlri: BgpVpnv4Nlri[] }>();
       const desired = new Map<string, string>();
       for (const path of best.values()) {
         if (path.peerIp === peer.ip) continue;
-        const reflected = ibgp && path.source === 'ibgp';
+        const reflected = relation === 'internal' && path.relation === 'internal';
         if (reflected && !this.host.reflects(path.peerIp, peer.ip)) continue;
         const nextHop = reflected ? path.nextHop : peer.localIp;
-        const asPath = ibgp ? path.asPath : [this.host.localAsn(), ...path.asPath];
-        const serial = serialOf(path, nextHop, asPath);
+        const towards = this.host.pathTowards(peer.ip, path);
+        const serial = serialOf(path, nextHop, towards);
         desired.set(path.key, serial);
         if (sent.get(path.key) === serial) continue;
         const attributes: BgpVpnv4Attributes = {
-          origin: path.origin, asPath, ...(ibgp ? { localPref: path.localPref } : {}), med: path.med,
+          origin: path.origin, ...towards, ...(relation === 'external' ? {} : { localPref: path.localPref }), med: path.med,
           ...(reflected ? { originatorId: path.originatorId ?? path.peerRouterId, clusterList: [this.host.clusterId(), ...path.clusterList ?? []] } : {}),
           extendedCommunities: path.routeTargets.map(rt => `${ROUTE_TARGET_PREFIX}${rt}`),
         };

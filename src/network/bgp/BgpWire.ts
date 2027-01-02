@@ -302,7 +302,7 @@ function updateAttributes(update: BgpUpdateMessage): Array<[number, number[]]> {
   if (update.vplsUnreach !== undefined) entries.push(mpUnreach(AFI_L2VPN, SAFI_VPLS, update.vplsUnreach.nlri.flatMap(vplsNlri)));
   const evpn = update.evpnReach;
   if (evpn !== undefined) {
-    entries.push(...commonAttributes(evpn.attributes.origin, evpn.attributes.asPath, undefined, evpn.attributes.localPref));
+    entries.push(...commonAttributes(evpn.attributes.origin, evpn.attributes.asPath, undefined, evpn.attributes.localPref, undefined, evpn.attributes.confederationPath), ...reflectionAttributes(evpn.attributes));
     entries.push(attribute(FLAGS_OPTIONAL_TRANSITIVE, ATTR_EXTENDED_COMMUNITIES, evpnExtendedCommunities(evpn.attributes.routeTargets, evpn.attributes.routerMac, evpn.attributes.macMobilitySequence)));
     entries.push(mpReach(AFI_L2VPN, SAFI_EVPN, ipv4ToBytes(evpn.nextHop), evpn.routes.flatMap(evpnRoute)));
   }
@@ -600,7 +600,7 @@ function decodeUpdate(body: readonly number[]): BgpUpdateMessage {
     update.evpnReach = {
       nextHop: uint32ToIp(read32(reach.nextHop, 0)), routes: decodeEvpn(reach.nlri),
       attributes: {
-        ...common,
+        ...common, ...trace,
         routeTargets: attrs.extended.map((entry) => extendedCommunityText(entry, 0)).filter((text): text is string => text !== null).map((text) => text.slice(3)),
         ...(routerMac === undefined ? {} : { routerMac: hexText(routerMac, 2, MAC_BYTES) }),
         ...(mobility === undefined ? {} : { macMobilitySequence: read32(mobility, 4) }),

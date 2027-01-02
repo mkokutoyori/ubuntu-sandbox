@@ -156,7 +156,7 @@ export interface BgpEvpnReach {
     readonly routeTargets: readonly string[];
     readonly routerMac?: string;
     readonly macMobilitySequence?: number;
-  };
+  } & BgpReflectionTrace;
 }
 
 export interface BgpEvpnUnreach {

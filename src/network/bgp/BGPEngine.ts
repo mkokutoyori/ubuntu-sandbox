@@ -37,7 +37,7 @@ import {
 import { TimerSet } from '@/events/TimerSet';
 import { VpnV4Speaker, type VpnPeer, type VpnV4DeviceHost } from './vpn/VpnV4Speaker';
 import { AFI_IPV4, AFI_IPV6, SAFI_UNICAST, SAFI_MPLS_VPN, AFI_L2VPN, SAFI_VPLS, SAFI_EVPN, type BgpAddressFamily } from './messages';
-import { EvpnBgpSpeaker, type EvpnPeer, type EvpnBgpHost } from './evpn/EvpnBgpSpeaker';
+import { EvpnBgpSpeaker, type EvpnPeer, type EvpnDeviceHost } from './evpn/EvpnBgpSpeaker';
 import { Ipv6UnicastSpeaker, type Ipv6UnicastHost, type Ipv6UnicastPeer } from './ipv6/Ipv6UnicastSpeaker';
 import { VplsBgpSpeaker, type VplsPeer, type VplsBgpHost } from './vpls/VplsBgpSpeaker';
 import { withAsPath, withCommunities } from './attributes';
@@ -95,6 +95,7 @@ export interface BgpNeighborCfg {
   mayBeOffLink?: boolean;
   nextHopSelf?: boolean;
   reflectsNextHopSelf?: boolean;
+  nextHopUnchanged?: 'internal' | 'all';
   sendsCommunities?: boolean;
   prefixLimit?: BgpPrefixLimit;
   originatesDefault?: () => BgpRouteDecision | null;
@@ -174,6 +175,16 @@ export interface BGPConfig {
   clusterId?: string;
   isolatesClients?: boolean;
   confederation?: BgpConfederation;
+}
+
+export type BgpReceivedPath = Pick<BgpPathAttributes, 'asPath' | 'asSet' | 'originatorId' | 'clusterList' | 'confederationPath'>;
+
+export interface BgpRelayHost {
+  accepts(peerIp: string, attributes: BgpReceivedPath): boolean;
+  relationOf(peerIp: string): BgpPeerRelation;
+  pathTowards(peerIp: string, held: Pick<BgpReceivedPath, 'asPath' | 'confederationPath'>): Pick<BgpReceivedPath, 'asPath' | 'confederationPath'>;
+  reflects(fromPeer: string, toPeer: string): boolean;
+  clusterId(): string;
 }
 
 export interface BgpConfederation {
@@ -422,10 +433,19 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       ...host,
       localAsn: () => this.config.asn,
       vpnPeers: () => this.vpnPeers(),
-      accepts: (attributes) => this.returnsHere(attributes) === false,
+      ...this.relaying(),
+    });
+  }
+
+  private relaying(): BgpRelayHost {
+    return {
+      accepts: (ip, attributes) => this.acceptsPath(ip, attributes),
+      relationOf: (ip) => this.relationOf(ip),
+      pathTowards: (ip, held) => (this.relationOf(ip) === 'external'
+        ? { asPath: [...this.ownAsPath(ip), ...held.asPath] } : { asPath: held.asPath, ...this.confederationPathTo(this.relationOf(ip), held.confederationPath) }),
       reflects: (from, to) => this.reflects(from, to),
       clusterId: () => this.clusterId(),
-    });
+    };
   }
 
   vpnSpeaker(): VpnV4Speaker | null { return this.vpn; }
@@ -440,11 +460,13 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
 
   vplsBgpSpeaker(): VplsBgpSpeaker | null { return this.vplsSpeaker; }
 
-  setEvpnHost(host: Omit<EvpnBgpHost, 'peers' | 'localAsn'>): void {
+  setEvpnHost(host: EvpnDeviceHost): void {
     this.evpnSpeaker = new EvpnBgpSpeaker({
       ...host,
       localAsn: () => this.config.asn,
       peers: () => this.evpnPeers(),
+      ...this.relaying(),
+      servesClients: () => [...this.config.neighbors.values()].some(({ reflectorClient, evpn }) => reflectorClient === true && evpn === true),
     });
   }
 
@@ -491,7 +513,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     if (!ps || !ps.session.isEstablished() || !this.config.neighbors.get(ip)?.evpn) return null;
     if (!ps.session.negotiatedFamily(AFI_L2VPN, SAFI_EVPN)) return null;
     return {
-      ip, remoteAsn: ps.session.remoteAsn ?? 0, localIp: ps.link.localIp,
+      ip, remoteRouterId: ps.session.remoteRouterId ?? ip, localIp: ps.link.localIp, keepsNextHop: this.config.neighbors.get(ip)?.nextHopUnchanged,
       send: (update) => ps.session.sendUpdate(update),
     };
   }
@@ -1060,7 +1082,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
 
   private clusterId(): string { return this.config.clusterId ?? this.routerId(); }
 
-  private acceptsPath(ip: string, { asPath, asSet, originatorId, clusterList, confederationPath = [] }: BgpPathAttributes): boolean {
+  private acceptsPath(ip: string, { asPath, asSet, originatorId, clusterList, confederationPath = [] }: BgpReceivedPath): boolean {
     const { confederation } = this.config;
     const relation = this.relationOf(ip);
     if (confederationPath.includes(this.config.asn) || (relation === 'external' && confederationPath.length > 0) || (relation === 'confederation' && confederationPath.length === 0)) return false;
