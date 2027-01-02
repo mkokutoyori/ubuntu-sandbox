@@ -17,6 +17,7 @@ le commit qui le termine. Une ligne de plus de deux jours sans commit correspond
 
 | Commence le | Session | Chantier | Fichiers | Ne pas y toucher |
 |---|---|---|---|---|
+| 2027-01-02 | 01TnzDfJKduQwPf9QooLzNh5 | ASA : le terminal (une session par fenetre, debug et annonces en direct, ping et traceroute en flux avec Ctrl-C, repere `^`, `Logoff`, confirmation de `write erase`) | `terminal/sessions/AsaTerminalSession.ts`, `firewall/vendors/asa/AsaShell.ts`, `AsaFirewall.ts` (ouverture des shells) | oui |
 | 2027-01-02 | 01AiX61p | ASA : `show object-group`, `show arp statistics`, `arp permit-nonconnected`, `arp rate-limit`, `show dns-hosts`, `established`, puis `tcp-map` | `firewall/vendors/asa/`, `firewall/l3/ArpService.ts` | ces commandes de l'ASA |
 | 2027-01-02 | 016AevJe | ASA : ce qui est accepte sans effet (traps SNMP, `management-access`, `icmp unreachable rate-limit`, `dcd`, `random-sequence-number`), puis le mode transparent (`firewall transparent`, `bridge-group`, BVI, `mac-address-table`, ACL `ethertype`, `arp-inspection`) | `firewall/vendors/asa/`, `firewall/l2/` | ces commandes de l'ASA |
 

@@ -403,7 +403,7 @@ import { LinuxJobTable } from './jobs/LinuxJobTable';
 import type { CompletionSource } from '@/bash/runtime/CompletionBuiltins';
 import { parseServicesRecord } from '@/network/core/ports/IanaServiceRegistry';
 import { producesFileNames } from '@/bash/runtime/CompletionBuiltins';
-import { specFor, typedCommand, type TypedCompletion } from '@/bash/runtime/TypedCompletion';
+import { keptBefore, ordinaryCommand, specFor, typedCommand, type TypedCommand, type TypedCompletion } from '@/bash/runtime/TypedCompletion';
 import { runUlimit, type ShellLimitsPort } from './limits/Ulimit';
 import { builtinCall } from '@/bash/runtime/BuiltinOptions';
 import { cmdJobs, cmdFg, cmdBg, cmdDisown, formatJob } from './jobs/JobCommands';
@@ -13705,8 +13705,7 @@ export class LinuxCommandExecutor {
     this.lastExitCode = status;
     const { options } = found.spec;
     if (request.matches.length === 0) return options.has('default') || options.has('bashdefault') ? null : [];
-    const whole = partial.slice(partial.search(/\S*$/));
-    const kept = whole.slice(0, whole.length - typed.word.length);
+    const kept = keptBefore(partial, typed.word) ?? '';
     const names = [...new Set(request.matches)];
     const spelled = producesFileNames(found.spec)
       ? names.map((name) => (this.vfs.getType(this.vfs.normalizePath(this.expandTilde(name), this.cwd)) === 'directory' && !name.endsWith('/') ? `${name}/` : name))
@@ -13716,38 +13715,20 @@ export class LinuxCommandExecutor {
   }
 
   private ordinaryCompletions(partial: string): string[] {
-    const trimmed = partial.trimStart();
-    if (!trimmed) return [];
+    if (!partial.trimStart()) return [];
+    const typed = ordinaryCommand(partial);
+    const kept = keptBefore(partial, typed.word);
+    return kept === null ? [] : this.wordCompletions(typed).map((name) => `${kept}${name}`);
+  }
 
-    // Split into words — complete the last word
-    const parts = trimmed.split(/\s+/);
-    const word = parts[parts.length - 1] || '';
-
-    // Environment variable completion: $VAR or ${VAR
-    const dollarMatch = word.match(/^(\$\{?)([A-Za-z_][A-Za-z0-9_]*)?$/);
-    if (dollarMatch) {
-      const sigil = dollarMatch[1];
-      const varPrefix = dollarMatch[2] || '';
-      const closeBrace = sigil === '${' ? '}' : '';
-      const names = this.getEnvVarNames(varPrefix);
-      return names.map(n => sigil + n + closeBrace).sort();
+  private wordCompletions({ words, word, inCommandPosition }: TypedCommand): string[] {
+    const variable = /^(\$\{?)([A-Za-z_][A-Za-z0-9_]*)?$/.exec(word);
+    if (variable !== null) {
+      const [, sigil, prefix = ''] = variable;
+      return this.getEnvVarNames(prefix).map((name) => `${sigil}${name}${sigil === '${' ? '}' : ''}`).sort();
     }
-
-    const isFirstWord = parts.length <= 1;
-    // After `sudo`, complete commands for the next word
-    const afterSudo = parts.length === 2 && parts[0] === 'sudo';
-
-    if (isFirstWord || afterSudo) {
-      const prefix = isFirstWord ? word : parts[1];
-      // For script execution ./foo, or absolute/home paths, complete as path
-      if (prefix.startsWith('./') || prefix.startsWith('/') || prefix.startsWith('~')) {
-        return this.getPathCompletions(prefix);
-      }
-      return this.getCommandCompletions(prefix);
-    }
-
-    // Complete file/directory paths
-    return this.getPathCompletions(word);
+    const namesCommand = inCommandPosition || (words.length === 2 && words[0] === 'sudo');
+    return namesCommand && !/^(?:\.\/|\/|~)/.test(word) ? this.getCommandCompletions(word) : this.getPathCompletions(word);
   }
 
   cmdLogrotate(args: string[]): { output: string; exitCode: number } {

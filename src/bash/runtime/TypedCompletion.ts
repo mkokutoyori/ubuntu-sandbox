@@ -1,7 +1,9 @@
 import type { CompletionSpec, CompletionSpecs } from './CompletionBuiltins';
 
 const WORD_BREAKS = '"\'@><=;|&(:';
+const ORDINARY_WORD_BREAKS = WORD_BREAKS.replace('@', '');
 const COMMAND_ENDS = ';|&(\n';
+const REDIRECTION_OPERATOR = /(?:[<>]&|>\|)\s*$/;
 export const COMPLETION_KEY = 9;
 
 export interface TypedCompletion {
@@ -27,7 +29,7 @@ interface Scan {
   readonly start: number;
 }
 
-function scan(line: string): Scan {
+function scan(line: string, breaks: string): Scan {
   let start = 0;
   let words: string[] = [];
   let current: string | null = null;
@@ -49,7 +51,7 @@ function scan(line: string): Scan {
       start = at + 1;
     } else if (/\s/.test(character)) {
       close();
-    } else if (WORD_BREAKS.includes(character)) {
+    } else if (breaks.includes(character)) {
       const previous = current === null ? words[words.length - 1] : undefined;
       if (previous !== undefined && line[at - 1] === character) words[words.length - 1] = previous + character;
       else { close(); words.push(character); }
@@ -62,14 +64,22 @@ function scan(line: string): Scan {
   return { words, spaced, start };
 }
 
-export function typedCommand(typed: string): TypedCommand {
-  const { words, spaced, start } = scan(typed);
+export const ordinaryCommand = (typed: string): TypedCommand => typedCommand(typed, ORDINARY_WORD_BREAKS);
+
+export function keptBefore(typed: string, word: string): string | null {
+  const whole = typed.slice(typed.search(/\S*$/));
+  return whole.endsWith(word) ? whole.slice(0, whole.length - word.length) : null;
+}
+
+export function typedCommand(typed: string, breaks = WORD_BREAKS): TypedCommand {
+  const { words, spaced, start } = scan(typed, breaks);
   const all = spaced ? [...words, ''] : words;
+  const word = all[all.length - 1] ?? '';
   return {
     line: typed.slice(start).trimStart(),
     words: all,
-    word: all[all.length - 1] ?? '',
-    inCommandPosition: all.length <= 1,
+    word,
+    inCommandPosition: all.length <= 1 && !REDIRECTION_OPERATOR.test(typed.slice(0, typed.length - word.length)),
   };
 }
 
