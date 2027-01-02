@@ -762,6 +762,180 @@ index 101766f49..e1bec699e 100644
    });
  
    it('-p udp without -a lists no endpoint: UDP has no connection', async () => {
+diff --git a/src/__tests__/unit/network-v2/probe-windows-dhcp-authorization-in-directory.test.ts b/src/__tests__/unit/network-v2/probe-windows-dhcp-authorization-in-directory.test.ts
+new file mode 100644
+index 000000000..9f6715cc4
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-windows-dhcp-authorization-in-directory.test.ts
+@@ -0,0 +1,168 @@
++/**
++ * The authorization of a Windows DHCP server is an object of the directory:
++ * CN=<server>,CN=NetServices,CN=Services,CN=Configuration, class dHCPClass,
++ * attribute dhcpServers ([MS-DHCPE] 7.2 to 7.6). Measured before the change:
++ * a local flag of the DHCP role, invisible to the other servers of the domain
++ * and lost by a save, after which the server kept silent.
++ *
++ * Against 3249a9072, 7 of the 10 cases fail. Three pass either way: the codec
++ * case reads only the new module (structural), and two are
++ * witnesses, "a workgroup server serves without any directory" and "a member
++ * that nobody authorized leases nothing".
++ */
++import { beforeEach, describe, expect, it } from 'vitest';
++import { IPAddress, SubnetMask, resetCounters } from '@/network/core/types';
++import { WindowsServer } from '@/network/devices/WindowsServer';
++import { WindowsPC } from '@/network/devices/WindowsPC';
++import { GenericSwitch } from '@/network/devices/GenericSwitch';
++import { Cable } from '@/network/hardware/Cable';
++import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
++import { Logger } from '@/network/core/Logger';
++import { exportTopology, importTopology } from '@/store/topologySerializer';
++import { dhcpServersValue, parseDhcpServersValue } from '@/network/devices/windows/server/dhcp/DhcpAuthorization';
++import type { LabDevice } from '../new_firewall/userLab';
++import { ADMIN_CREDENTIAL, DSRM, promoteDomainController, shell } from '../new_firewall/userLabDomain';
++
++const MASK = new SubnetMask('255.255.255.0');
++const SCOPE = 'Add-DhcpServerv4Scope -Name Lan -StartRange 10.0.0.100 -EndRange 10.0.0.119 -SubnetMask 255.255.255.0';
++const HOUR_MS = 3_600_000;
++
++beforeEach(() => { resetCounters(); resetDeviceCounters(); Logger.clear(); });
++
++const run = (device: unknown, line: string): Promise<string> => shell(device as LabDevice, line);
++const leased = (client: WindowsPC): boolean => {
++  client.getDHCPClient().releaseLease('eth0');
++  client.getDHCPClient().requestLease('eth0', { timeout: 1 });
++  return client.getDHCPClient().getState('eth0').lease?.ipAddress.startsWith('10.0.0.') ?? false;
++};
++const journal = (server: WindowsServer): Promise<string> =>
++  run(server, "Get-WinEvent -LogName System | Where-Object ProviderName -eq 'Microsoft-Windows-DHCP-Server' | ForEach-Object { \"$($_.Id) $($_.Message)\" }");
++
++function workgroup() {
++  const sw = new GenericSwitch('switch-generic', 'SW', 8, 0, 0);
++  const dc = new WindowsServer('DC1');
++  const member = new WindowsServer('DHCP1');
++  const client = new WindowsPC('windows-pc', 'PC1');
++  const cables = [dc, member, client].map((device, i) => {
++    const cable = new Cable(`c${i}`);
++    cable.connect(device.getPorts()[0], sw.getPorts()[i]);
++    return cable;
++  });
++  dc.getPorts()[0].configureIP(new IPAddress('10.0.0.10'), MASK);
++  member.getPorts()[0].configureIP(new IPAddress('10.0.0.11'), MASK);
++  member.setCurrentUser('Administrator');
++  return { sw, dc, member, client, cables };
++}
++
++async function domain() {
++  const lab = workgroup();
++  await promoteDomainController(lab.dc as unknown as LabDevice);
++  await run(lab.member, 'Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 10.0.0.10');
++  await run(lab.member, `Add-Computer -DomainName "google.com" -Credential "${ADMIN_CREDENTIAL}"`);
++  await run(lab.member, 'Install-WindowsFeature DHCP');
++  await run(lab.member, SCOPE);
++  return lab;
++}
++
++const signedOn = (server: WindowsServer): void => { expect(server.logonDomain('GOOGLE\\Administrator', DSRM).ok).toBe(true); };
++
++describe('authorization of a Windows DHCP server', () => {
++  it('a workgroup server serves without any directory', async () => {
++    const { member, client } = workgroup();
++    await run(member, 'Install-WindowsFeature DHCP');
++    await run(member, SCOPE);
++    expect(leased(client)).toBe(true);
++  });
++
++  it('a workgroup server has no directory to be registered in', async () => {
++    const { member } = workgroup();
++    await run(member, 'Install-WindowsFeature DHCP');
++    expect(await run(member, 'Add-DhcpServerInDC')).toContain('The DHCP service could not contact Active Directory.');
++  });
++
++  it('a member that nobody authorized leases nothing', async () => {
++    const { client } = await domain();
++    expect(leased(client)).toBe(false);
++  });
++
++  it('a refused member says so in the System log', async () => {
++    const { member, client } = await domain();
++    leased(client);
++    expect(await journal(member)).toMatch(/^1046 The DHCP\/BINL service on the local machine, belonging to the Windows Administrative domain google\.com, has determined that it is not authorized to start\./m);
++  });
++
++  it('authorizing a member writes the object of [MS-DHCPE] in the directory and it starts to serve', async () => {
++    const { dc, member, client } = await domain();
++    signedOn(member);
++    expect(await run(member, 'Add-DhcpServerInDC')).toBe('');
++    const stored = await run(dc, 'Get-ADObject -Identity "CN=dhcp1.google.com,CN=NetServices,CN=Services,CN=Configuration,DC=google,DC=com" -Properties dhcpServers | Format-List ObjectClass,dhcpServers');
++    expect(stored).toContain('dHCPClass');
++    expect(stored).toContain('i10.0.0.11$rcn=dhcp1.google.com$f0x00000000$sdhcp1.google.com$');
++    expect(leased(client)).toBe(true);
++    expect(await journal(member)).toMatch(/^1044 .*has determined that it is authorized to start\. It is servicing clients now\./m);
++  });
++
++  it('every server of the domain reads the same list', async () => {
++    const { dc, member } = await domain();
++    signedOn(member);
++    await run(member, 'Add-DhcpServerInDC');
++    await run(dc, 'Install-WindowsFeature DHCP');
++    await run(dc, 'Add-DhcpServerInDC -DnsName dc1.google.com -IPAddress 10.0.0.10');
++    for (const reader of [dc, member]) {
++      const listed = await run(reader, 'Get-DhcpServerInDC');
++      expect(listed).toMatch(/10\.0\.0\.11\s+dhcp1\.google\.com/);
++      expect(listed).toMatch(/10\.0\.0\.10\s+dc1\.google\.com/);
++    }
++  });
++
++  it('a removal typed on the controller reaches the member at its hourly check', async () => {
++    const { dc, member, client } = await domain();
++    signedOn(member);
++    await run(member, 'Add-DhcpServerInDC');
++    expect(leased(client)).toBe(true);
++    await run(dc, 'Install-WindowsFeature DHCP');
++    expect(await run(dc, 'Remove-DhcpServerInDC -DnsName dhcp1.google.com -IPAddress 10.0.0.11')).toBe('');
++    member.advanceTime(HOUR_MS / 2);
++    expect(leased(client)).toBe(true);
++    member.advanceTime(HOUR_MS);
++    expect(leased(client)).toBe(false);
++  });
++
++  it('the authorization survives a save', async () => {
++    const { sw, dc, client, cables } = workgroup();
++    await promoteDomainController(dc as unknown as LabDevice);
++    await run(dc, 'Install-WindowsFeature DHCP');
++    await run(dc, SCOPE);
++    await run(dc, 'Add-DhcpServerInDC');
++    const ends = (cable: Cable) => ({ id: cable.getId(), cable, type: 'ethernet' as const, isActive: true });
++    const connections = cables.map((cable, i) => ({
++      ...ends(cable), sourceDeviceId: [dc, null, client][i]?.getId() ?? '', targetDeviceId: sw.getId(),
++      sourceInterfaceId: 'eth0', targetInterfaceId: sw.getPorts()[i].getName(),
++    })).filter((connection) => connection.sourceDeviceId !== '');
++    const saved = exportTopology('dhcp', new Map([sw, dc, client].map((device) => [device.getId(), device])) as never, connections as never);
++    const reopened = await importTopology(JSON.parse(JSON.stringify(saved)));
++    const devices = [...reopened.deviceInstances.values()];
++    const controller = devices.find((device) => device.getHostname() === 'DC1') as unknown as WindowsServer;
++    expect(await run(controller, 'Get-DhcpServerInDC')).toContain('dc1.google.com');
++    expect(leased(devices.find((device) => device.getHostname() === 'PC1') as unknown as WindowsPC)).toBe(true);
++  });
++
++  it('the views name a scope by its network and tell a waiting reservation from a used one', async () => {
++    const { member, client } = workgroup();
++    await run(member, 'Install-WindowsFeature DHCP');
++    await run(member, SCOPE);
++    await run(member, 'Add-DhcpServerv4ExclusionRange -ScopeId 10.0.0.0 -StartRange 10.0.0.100 -EndRange 10.0.0.104');
++    await run(member, `Add-DhcpServerv4Reservation -ScopeId 10.0.0.0 -IPAddress 10.0.0.110 -ClientId ${client.getPorts()[0].getMAC().toString().replace(/:/g, '-')}`);
++    expect(await run(member, 'Get-DhcpServerv4Reservation')).toMatch(/10\.0\.0\.0\s+10\.0\.0\.110\s+\S+\s+InactiveReservation/);
++    expect(leased(client)).toBe(true);
++    expect(await run(member, 'Get-DhcpServerv4Reservation')).toMatch(/10\.0\.0\.110\s+\S+\s+ActiveReservation/);
++    expect(await run(member, 'Get-DhcpServerv4ScopeStatistics | Format-Table ScopeId,Free,InUse,Reserved')).toMatch(/10\.0\.0\.0\s+14\s+1\s+1/);
++  });
++
++  it('the dhcpServers value is written and read by one codec', () => {
++    const server = { dnsName: 'dhcpserver.contoso.com', address: new IPAddress('57.60.41.211') };
++    expect(dhcpServersValue(server)).toBe('i57.60.41.211$rcn=dhcpserver.contoso.com$f0x00000000$sdhcpserver.contoso.com$');
++    expect(parseDhcpServersValue(dhcpServersValue(server))).toEqual(server);
++    expect(parseDhcpServersValue('i999.1.1.1$srogue$')).toBeNull();
++  });
++});
 diff --git a/src/__tests__/unit/network-v2/probe-windows-domain-controller-ports-and-firewall-groups.test.ts b/src/__tests__/unit/network-v2/probe-windows-domain-controller-ports-and-firewall-groups.test.ts
 index 624c93078..49cbc22ff 100644
 --- a/src/__tests__/unit/network-v2/probe-windows-domain-controller-ports-and-firewall-groups.test.ts
@@ -1306,6 +1480,144 @@ index 000000000..ab77113a1
 +    ]);
 +  });
 +});
+diff --git a/src/__tests__/unit/network-v2/tuto-dhcp-windows-server.test.ts b/src/__tests__/unit/network-v2/tuto-dhcp-windows-server.test.ts
+index 03269ecaa..5b3af1d9e 100644
+--- a/src/__tests__/unit/network-v2/tuto-dhcp-windows-server.test.ts
++++ b/src/__tests__/unit/network-v2/tuto-dhcp-windows-server.test.ts
+@@ -42,6 +42,11 @@ function buildLab() {
+   return { srv, winClient, linuxClient, sw };
+ }
+ 
++async function promote(srv: WindowsServer) {
++  await run(ps(srv), 'Install-WindowsFeature AD-Domain-Services');
++  await run(ps(srv), 'Install-ADDSForest -DomainName domain.local -SafeModeAdministratorPassword (ConvertTo-SecureString "P@ssw0rd" -AsPlainText -Force)');
++}
++
+ async function installAndScope(srv: WindowsServer) {
+   const sh = ps(srv);
+   await run(sh, 'Install-WindowsFeature -Name DHCP -IncludeManagementTools');
+@@ -78,6 +83,7 @@ describe('tuto DHCP §1 — installer le role', () => {
+ describe('tuto DHCP §2 — autorisation dans l annuaire', () => {
+   it('Get-DhcpServerInDC rend le nom et l adresse DECLARES a Add-DhcpServerInDC', async () => {
+     const { srv } = buildLab();
++    await promote(srv);
+     const sh = ps(srv);
+     await run(sh, 'Install-WindowsFeature -Name DHCP -IncludeManagementTools');
+     await run(sh, 'Add-DhcpServerInDC -DnsName "SRV-DHCP.domain.local" -IpAddress 192.168.40.5');
+@@ -88,6 +94,7 @@ describe('tuto DHCP §2 — autorisation dans l annuaire', () => {
+ 
+   it('Get-DhcpServerInDC ne rend rien avant tout enregistrement', async () => {
+     const { srv } = buildLab();
++    await promote(srv);
+     const sh = ps(srv);
+     await run(sh, 'Install-WindowsFeature -Name DHCP -IncludeManagementTools');
+     const out = await run(sh, 'Get-DhcpServerInDC');
+diff --git a/src/__tests__/unit/network-v2/windows-dhcp-administration.test.ts b/src/__tests__/unit/network-v2/windows-dhcp-administration.test.ts
+index 9120839d8..bb2249008 100644
+--- a/src/__tests__/unit/network-v2/windows-dhcp-administration.test.ts
++++ b/src/__tests__/unit/network-v2/windows-dhcp-administration.test.ts
+@@ -69,7 +69,7 @@ describe('le cycle de vie d\'une etendue', () => {
+     await run(sh, 'Set-DhcpServerv4Scope -ScopeId LAN -Name LAN-BUREAU -LeaseDuration 3600');
+     const out = await run(sh, 'Get-DhcpServerv4Scope');
+     expect(out).toContain('LAN-BUREAU');
+-    expect(out).toContain('3600');
++    expect(out).toContain('01:00:00');
+   });
+ 
+   it('une etendue INACTIVE ne sert plus aucune adresse', async () => {
+@@ -187,16 +187,23 @@ describe('les baux se revoquent, et se comptent', () => {
+ });
+ 
+ describe('l\'autorisation dans le domaine se lit et se retire', () => {
++  async function controller() {
++    const lab = await labo();
++    await run(lab.sh, 'Install-WindowsFeature AD-Domain-Services');
++    await run(lab.sh, 'Install-ADDSForest -DomainName lab.local -SafeModeAdministratorPassword (ConvertTo-SecureString "P@ssw0rd" -AsPlainText -Force)');
++    return { ...lab, sh: ps(lab.dhcp) };
++  }
++
+   it('`Get-DhcpServerInDC` liste le serveur autorise', async () => {
+-    const { dhcp, sh } = await labo();
++    const { dhcp, sh } = await controller();
+     await run(sh, 'Add-DhcpServerInDC');
+     const out = await run(sh, 'Get-DhcpServerInDC');
+     expect(out).toContain('192.168.80.10');
+-    expect(out).toContain(dhcp.getHostname());
++    expect(out).toContain(dhcp.getHostname().toLowerCase());
+   });
+ 
+   it('`Remove-DhcpServerInDC` retire l\'autorisation', async () => {
+-    const { sh } = await labo();
++    const { sh } = await controller();
+     await run(sh, 'Add-DhcpServerInDC');
+     await run(sh, 'Remove-DhcpServerInDC');
+     expect(await run(sh, 'Get-DhcpServerInDC')).not.toContain('192.168.80.10');
+diff --git a/src/__tests__/unit/network-v2/windows-dhcp-failover.test.ts b/src/__tests__/unit/network-v2/windows-dhcp-failover.test.ts
+index 8b9d353eb..996941f56 100644
+--- a/src/__tests__/unit/network-v2/windows-dhcp-failover.test.ts
++++ b/src/__tests__/unit/network-v2/windows-dhcp-failover.test.ts
+@@ -72,13 +72,13 @@ async function lab(options: { failover?: string } = {}): Promise<Lab> {
+     await run(server, `Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses ${DC1}`);
+     await run(server, `Add-Computer -DomainName "google.com" -Credential "${ADMIN_CREDENTIAL}"`);
+     await run(server, 'Install-WindowsFeature DHCP');
++    expect(server.logonDomain('GOOGLE\\Administrator', DSRM).ok).toBe(true);
+     await run(server, 'Add-DhcpServerInDC');
+   }
+   await run(dc1, 'Add-DnsServerResourceRecordA -ZoneName google.com -Name DHCP1 -IPv4Address 10.0.0.11');
+   await run(dc1, 'Add-DnsServerResourceRecordA -ZoneName google.com -Name DHCP2 -IPv4Address 10.0.0.12');
+   await run(dhcp1, 'Add-DhcpServerv4Scope -Name Lan -StartRange 10.0.0.100 -EndRange 10.0.0.199 -SubnetMask 255.255.255.0 -LeaseDuration 8.00:00:00');
+   await run(dhcp1, 'Set-DhcpServerv4OptionValue -ScopeId Lan -OptionId 3 -Value 10.0.0.1');
+-  expect(dhcp1.logonDomain('GOOGLE\\Administrator', DSRM).ok).toBe(true);
+   if (options.failover !== undefined) {
+     const out = await run(dhcp1, `Add-DhcpServerv4Failover -Name F1 -PartnerServer DHCP2 -ScopeId Lan ${options.failover}`);
+     expect(out).toBe('');
+diff --git a/src/__tests__/unit/network-v2/windows-dhcp-server-role.test.ts b/src/__tests__/unit/network-v2/windows-dhcp-server-role.test.ts
+index 475ede8c5..40504524a 100644
+--- a/src/__tests__/unit/network-v2/windows-dhcp-server-role.test.ts
++++ b/src/__tests__/unit/network-v2/windows-dhcp-server-role.test.ts
+@@ -12,7 +12,8 @@ import { GenericSwitch } from '@/network/devices/GenericSwitch';
+ import { Cable } from '@/network/hardware/Cable';
+ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
+ import { Logger } from '@/network/core/Logger';
+-import { WindowsDhcpServerRole } from '@/network/devices/windows/server/dhcp/WindowsDhcpServerRole';
++import { STANDALONE_ENVIRONMENT, WindowsDhcpServerRole, type DhcpRoleEnvironment } from '@/network/devices/windows/server/dhcp/WindowsDhcpServerRole';
++import type { DirectoryDhcpServer } from '@/network/devices/windows/server/dhcp/DhcpAuthorization';
+ import type { EndHost } from '@/network/devices/EndHost';
+ 
+ beforeEach(() => {
+@@ -129,11 +130,15 @@ describe('WindowsDhcpServerRole — real UDP 67/68 leasing', () => {
+   });
+ });
+ 
+-describe('WindowsDhcpServerRole — simulated AD authorization', () => {
++const inDomain = (authorized: readonly DirectoryDhcpServer[]): DhcpRoleEnvironment => ({
++  ...STANDALONE_ENVIRONMENT,
++  directory: { domainName: () => 'lab.local', servedHere: true, authorizedServers: () => authorized },
++});
++
++describe('WindowsDhcpServerRole — authorization in the directory', () => {
+   it('an unauthorized server in a domain context serves no leases', () => {
+     const { server, client } = topology();
+-    const role = new WindowsDhcpServerRole(server);
+-    role.setDomainContext(true);
++    const role = new WindowsDhcpServerRole(server, inDomain([]));
+     role.start();
+     role.addScope('LAN', '192.168.70.100', '192.168.70.200', '255.255.255.0');
+ 
+@@ -142,11 +147,9 @@ describe('WindowsDhcpServerRole — simulated AD authorization', () => {
+     expect(state.state).not.toBe('BOUND');
+   });
+ 
+-  it('Add-DhcpServerInDC (authorizeInDC) lets a domain-context server start leasing', () => {
++  it('a server listed by the directory serves its leases', () => {
+     const { server, client } = topology();
+-    const role = new WindowsDhcpServerRole(server);
+-    role.setDomainContext(true);
+-    role.authorizeInDC();
++    const role = new WindowsDhcpServerRole(server, inDomain([{ dnsName: `${server.getHostname()}.lab.local`, address: new IPAddress('192.168.70.1') }]));
+     role.start();
+     role.addScope('LAN', '192.168.70.100', '192.168.70.200', '255.255.255.0');
+ 
 diff --git a/src/__tests__/unit/network-v2/windows-repadmin-extended.test.ts b/src/__tests__/unit/network-v2/windows-repadmin-extended.test.ts
 index cc8260b21..09f0aaa2f 100644
 --- a/src/__tests__/unit/network-v2/windows-repadmin-extended.test.ts
@@ -2079,7 +2391,7 @@ index 000000000..907c70dcf
 +  });
 +}
 diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
-index b44ebc52c..ee9d83b20 100644
+index b44ebc52c..4be836720 100644
 --- a/src/network/devices/WindowsPC.ts
 +++ b/src/network/devices/WindowsPC.ts
 @@ -29,7 +29,10 @@ import { cmdMpCmdRun } from './windows/defender/WinMpCmdRun';
@@ -2104,6 +2416,15 @@ index b44ebc52c..ee9d83b20 100644
  import { AD_WEB_SERVICES_PORT, closeOnUnreadableRequest, greetWithRpcOverHttp, KPASSWD_PORT, RPC_OVER_HTTP_ENDPOINT_MAPPER_PORT } from './windows/server/ad/domainControllerPorts';
  import { accountNameOf, principalKeyAmong, type PrincipalKey } from './windows/PrincipalName';
  import { createAuditIdentity, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
+@@ -271,7 +277,7 @@ import { LdapServerHandler } from './windows/server/ad/ldap/LdapServer';
+ import { DirectoryWriteAccess } from './windows/server/ad/ldap/DirectoryWriteAccess';
+ import { DirectoryWriteAudit } from './windows/server/ad/ldap/DirectoryWriteAudit';
+ import { selfSignedLdapCert } from './windows/server/ad/ldap/ldapStartTls';
+-import { dialLdap } from './windows/server/ad/ldap/LdapClient';
++import { dialLdap, type LdapClient } from './windows/server/ad/ldap/LdapClient';
+ import { parseFilter as parseLdapFilter } from './windows/server/ad/ldap/LdapFilterString';
+ import { getForestForDomain } from './windows/server/ad/forest/Forest';
+ import { rankOfDomainMode, rankOfForestMode } from './windows/server/ad/adFunctionalLevels';
 @@ -285,7 +291,7 @@ import { KerberosTicketCache, type CachedTicket } from '@/network/kerberos/Kerbe
  import { KerberosSignalStore } from '@/network/kerberos/observables';
  import { KerberosSignalRefreshActor } from '@/network/kerberos/actors/KerberosSignalRefreshActor';
@@ -2155,8 +2476,39 @@ index b44ebc52c..ee9d83b20 100644
      this.servicePortProjection.declare({
        ports: [DFSR_PORT],
        owner: { service: 'DFSR' },
-@@ -1789,7 +1797,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
-     conn.client.unbind();
+@@ -1775,21 +1783,29 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+   private siteSubnets: string[] = [];
+ 
+   private refreshSiteSubnets(): void {
++    if (this.getDirectoryStore()) return;
++    const found = this.readDirectoryAsMachine((client, { dnsName }) => {
++      const root = dnsName.split('.').map((label) => `DC=${label}`).join(',');
++      return client.search(`CN=Subnets,CN=Sites,CN=Configuration,${root}`, 'one', parseLdapFilter('(objectClass=subnet)'), ['cn']);
++    });
++    if (found?.ok) {
++      this.siteSubnets = found.entries.flatMap((entry) => entry.attributes.filter((attribute) => attribute.type.toLowerCase() === 'cn').flatMap((attribute) => attribute.values));
++    }
++  }
++
++  protected readDirectoryAsMachine<T>(read: (client: LdapClient, membership: DomainMembership) => T): T | null {
+     const membership = this.domainMembership;
+-    if (membership === null || this.getDirectoryStore()) return;
++    if (membership === null) return null;
+     const conn = dialLdap(this.getTcpStack(), membership.dcAddress);
+-    if (!conn.ok || !conn.client) return;
+-    if (conn.client.bind(`${this.getHostname()}$`, membership.machineSecret).ok) {
+-      const root = membership.dnsName.split('.').map((label) => `DC=${label}`).join(',');
+-      const found = conn.client.search(`CN=Subnets,CN=Sites,CN=Configuration,${root}`, 'one', parseLdapFilter('(objectClass=subnet)'), ['cn']);
+-      if (found.ok) {
+-        this.siteSubnets = found.entries.flatMap((entry) => entry.attributes.filter((attribute) => attribute.type.toLowerCase() === 'cn').flatMap((attribute) => attribute.values));
+-      }
++    if (!conn.ok || !conn.client) return null;
++    try {
++      return conn.client.bind(`${this.getHostname()}$`, membership.machineSecret).ok ? read(conn.client, membership) : null;
++    } finally {
++      conn.client.unbind();
+     }
+-    conn.client.unbind();
    }
  
 -  private firewallAddressSets(): FirewallAddressSets {
@@ -2164,7 +2516,7 @@ index b44ebc52c..ee9d83b20 100644
      const ports = [...this.getPorts()];
      const unique = (values: ReadonlyArray<string | null>): string[] => [...new Set(values.filter((value): value is string => value !== null && value !== ''))];
      return {
-@@ -1805,6 +1813,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1805,6 +1821,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          }),
          ...(this.getDirectoryStore()?.listSubnets().map((subnet) => subnet.cidr) ?? this.siteSubnets),
        ]),
@@ -2174,7 +2526,7 @@ index b44ebc52c..ee9d83b20 100644
        localSubnets: () => unique(ports.flatMap((port) => {
          const address = port.getIPAddress();
          const mask = port.getSubnetMask();
-@@ -1956,7 +1967,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1956,7 +1975,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    private initDefaultSockets(): void {
      // Persist SSH server config + host key under C:\ProgramData\ssh\ on
      // first boot so OpenSSH-for-Windows files are visible from the shell.
@@ -2183,7 +2535,7 @@ index b44ebc52c..ee9d83b20 100644
    }
  
    private winRmPorts(transport: WinRmTransport): number[] {
-@@ -2230,6 +2241,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2230,6 +2249,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      return this.getDirectoryStore()?.getUser(sam) != null;
    }
  
@@ -2198,7 +2550,7 @@ index b44ebc52c..ee9d83b20 100644
    private isDomainController(): boolean {
      return Boolean(this.getDirectoryStore());
    }
-@@ -2269,7 +2288,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2269,7 +2296,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
  
    /**
     * One AD replication pull cycle against `partnerIp` (PRD-Windows-
@@ -2207,7 +2559,7 @@ index b44ebc52c..ee9d83b20 100644
     * high-watermark vectors, and applies whatever the partner has that
     * this DC doesn't. Manually triggered (no KCC/scheduled replication
     * modeled, per PRD §2.2 scope).
-@@ -2376,7 +2395,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2376,7 +2403,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
              topic: 'replication.pull.failed',
              payload: {
                deviceId: this.getHostname(), invocationId: store.getInvocationId(), partnerAddress: partnerIp,
@@ -2216,6 +2568,53 @@ index b44ebc52c..ee9d83b20 100644
              },
            },
      );
+diff --git a/src/network/devices/WindowsServer.ts b/src/network/devices/WindowsServer.ts
+index 12b1f14b8..bdccff007 100644
+--- a/src/network/devices/WindowsServer.ts
++++ b/src/network/devices/WindowsServer.ts
+@@ -25,6 +25,7 @@ import type { IEventBus } from '@/events/EventBus';
+ import { WindowsPC } from './WindowsPC';
+ import { RoleManager } from './windows/server/RoleManager';
+ import { DirectoryStore } from './windows/server/ad/DirectoryStore';
++import { RemoteDirectoryStore } from './windows/server/ad/RemoteDirectoryStore';
+ import { DEFAULT_DOMAIN_CONTROLLERS_POLICY } from './windows/server/ad/adGpo';
+ import { AD_NULL_GUID } from './windows/server/ad/AdTypes';
+ import type { SharePermission } from './windows/server/smb/SmbTypes';
+@@ -34,6 +35,7 @@ import type { DnsServerIdentity } from './windows/server/dns/DnsServerSettings';
+ import { RegistryDnsParameterStore } from './windows/server/dns/DnsServerParameters';
+ import { DNS_ANALYTICAL_LOG, DNS_SERVER_EVENT_SOURCE } from './windows/server/dns/DnsAnalyticLog';
+ import { WindowsDhcpServerRole } from './windows/server/dhcp/WindowsDhcpServerRole';
++import { DHCP_SERVER_EVENT_SOURCE, type DhcpDirectory, type DirectoryDhcpServer } from './windows/server/dhcp/DhcpAuthorization';
+ import { WindowsNpsRole } from './windows/server/nps/WindowsNpsRole';
+ import { schannelServerPolicy } from './windows/SchannelProtocols';
+ import { WindowsIisRole } from './windows/server/iis/WindowsIisRole';
+@@ -360,16 +362,23 @@ export class WindowsServer extends WindowsPC {
+         verifyAdministrator: (apReq) => this.authenticateAdministrator(apReq),
+         resolve: (name) => (IPAddress.isValid(name) ? name : this.resolveHostnameSync(name)?.toString() ?? null),
+         localAddressToward: (address) => this.sourceAddressFor(new IPAddress(address))?.toString() ?? null,
++        directory: this.dhcpDirectory(),
++        journal: (eventId, type, message) => { this.eventLog.writeEventLog('System', DHCP_SERVER_EVENT_SOURCE, eventId, type, message); },
+       });
+       this.reconcileListeners();
+     }
+-    this.dhcpServerRoleInstance.setDomainContext(
+-      this.getDirectoryStore() !== null || this.getDomainMembership() !== null,
+-    );
+     this.dhcpServerRoleInstance.attachDnsRegistrar(this.getDnsServerRole());
+     return this.dhcpServerRoleInstance;
+   }
+ 
++  private dhcpDirectory(): DhcpDirectory {
++    const held = (): DirectoryStore | null => this.getDirectoryStore();
++    const domainName = (): string | null => held()?.dnsName ?? this.getDomainMembership()?.dnsName ?? null;
++    const authorizedServers = (): readonly DirectoryDhcpServer[] | null => held()?.authorizedDhcpServers()
++      ?? this.readDirectoryAsMachine((client, membership) => new RemoteDirectoryStore(client, membership, () => this.simulatedDate()).authorizedDhcpServers());
++    return { domainName, get servedHere() { return held() !== null; }, authorizedServers };
++  }
++
+   /**
+    * PRD Phase 9 (§5 P9): the NPS (RADIUS) role, hosting the real RADIUS
+    * engine over UDP 1812/1813 — null while the `NPAS` role isn't
 diff --git a/src/network/devices/firewall/model/ServiceObject.ts b/src/network/devices/firewall/model/ServiceObject.ts
 index f5b5c1b0a..e38a5634a 100644
 --- a/src/network/devices/firewall/model/ServiceObject.ts
@@ -2986,6 +3385,65 @@ index 000000000..17dbed979
 +    imageCarriesOpenSshServer = usual;
 +  }
 +}
+diff --git a/src/network/devices/windows/server/ad/DirectoryStore.ts b/src/network/devices/windows/server/ad/DirectoryStore.ts
+index f4679eb55..42bfb0f65 100644
+--- a/src/network/devices/windows/server/ad/DirectoryStore.ts
++++ b/src/network/devices/windows/server/ad/DirectoryStore.ts
+@@ -15,6 +15,9 @@
+  * genuine LDAP client.
+  */
+ 
++import {
++  DHCP_SERVER_OBJECT, dhcpServersValue, parseDhcpServersValue, type DirectoryDhcpServer,
++} from '../dhcp/DhcpAuthorization';
+ import type { DirectoryAccountView } from '@/network/devices/windows/domain/DomainLogonClient';
+ import { decodeGpoVersion, gpoIdOf, nextGpoVersion, withPoliciesNamedByGuid } from './adGpo';
+ import { simulationDate } from '@/network/core/SystemClock';
+@@ -1892,11 +1895,42 @@ export class DirectoryStore {
+     return this.tree.search(this.configurationDn, 'sub', { kind: 'equalityMatch', attr: 'objectClass', value: 'msKds-ProvRootKey' });
+   }
+ 
+-  private storeKdsRootKey(key: { keyId: string; effectiveTime: string }): void {
+-    for (const container of [this.rootKeysDn.slice(1), this.rootKeysDn]) {
++  private ensureContainers(...containers: DistinguishedName[]): void {
++    for (const container of containers) {
+       if (this.tree.getByDn(container)) continue;
+       this.tree.addEntry(container, { objectClass: ['top', 'container'], cn: [leafValue(container) ?? ''], objectGUID: [this.guidFrom(formatDN(container))] });
+     }
++  }
++
++  private get netServicesDn(): DistinguishedName {
++    return [...parseDN('CN=NetServices,CN=Services'), ...this.configurationDn];
++  }
++
++  private dhcpServerEntries(): Array<{ entry: DirectoryEntry; server: DirectoryDhcpServer }> {
++    return this.tree.search(this.netServicesDn, 'one', { kind: 'equalityMatch', attr: 'objectClass', value: 'dHCPClass' })
++      .flatMap((entry) => (entry.attributes.get('dhcpservers') ?? []).flatMap((value) => {
++        const server = parseDhcpServersValue(value);
++        return server === null ? [] : [{ entry, server }];
++      }));
++  }
++
++  authorizedDhcpServers(): DirectoryDhcpServer[] { return this.dhcpServerEntries().map(({ server }) => server); }
++
++  authorizeDhcpServer(server: DirectoryDhcpServer): DirOpResult {
++    this.ensureContainers(this.netServicesDn);
++    const res = this.tree.addEntry(this.cnDn(server.dnsName, this.netServicesDn), {
++      ...DHCP_SERVER_OBJECT, cn: [server.dnsName], dhcpServers: [dhcpServersValue(server)],
++    });
++    return res.ok ? { ok: true, message: '' } : { ok: false, message: NAME_ALREADY_EXISTS };
++  }
++
++  unauthorizeDhcpServer({ dnsName, address }: DirectoryDhcpServer): DirOpResult {
++    const found = this.dhcpServerEntries().find(({ server }) => server.address.equals(address) && server.dnsName.toLowerCase() === dnsName.toLowerCase());
++    return found === undefined ? { ok: false, message: `Cannot find an object with identity: '${dnsName}'.` } : this.deleteEntry(found.entry);
++  }
++
++  private storeKdsRootKey(key: { keyId: string; effectiveTime: string }): void {
++    this.ensureContainers(this.rootKeysDn.slice(1), this.rootKeysDn);
+     const instant = fileTimeValue(new Date(key.effectiveTime));
+     this.tree.addEntry(this.cnDn(key.keyId, this.rootKeysDn), {
+       objectClass: ['top', 'msKds-ProvRootKey'], cn: [key.keyId], objectGUID: [key.keyId],
 diff --git a/src/network/devices/windows/server/ad/replication/ReplicationSession.ts b/src/network/devices/windows/server/ad/replication/ReplicationSession.ts
 index 368cff7e8..4491040de 100644
 --- a/src/network/devices/windows/server/ad/replication/ReplicationSession.ts
@@ -3314,13 +3772,15 @@ index 000000000..3300ef548
 +  forget(): void { this.verdict = null; }
 +}
 diff --git a/src/network/devices/windows/server/dhcp/WindowsDhcpServerRole.ts b/src/network/devices/windows/server/dhcp/WindowsDhcpServerRole.ts
-index 571a1c4ac..9a615c10c 100644
+index 571a1c4ac..ef1e712b3 100644
 --- a/src/network/devices/windows/server/dhcp/WindowsDhcpServerRole.ts
 +++ b/src/network/devices/windows/server/dhcp/WindowsDhcpServerRole.ts
-@@ -42,6 +42,7 @@ import {
+@@ -41,7 +41,8 @@ import {
+   DEFAULT_LOAD_BALANCE_PERCENT, DEFAULT_MCLT_SECONDS, DEFAULT_RESERVE_PERCENT, DEFAULT_STATE_SWITCH_SECONDS,
    type FailoverBinding, type FailoverConfig, type FailoverInfo, type FailoverRole, type FailoverScopeData,
  } from '@/network/dhcp/failover/types';
- import { IPAddress, SubnetMask, type UDPPacket } from '@/network/core/types';
+-import { IPAddress, SubnetMask, type UDPPacket } from '@/network/core/types';
++import { IPAddress, MACAddress, SubnetMask, type UDPPacket } from '@/network/core/types';
 +import { DhcpAuthorization, NO_DIRECTORY, type DhcpDirectory, type DhcpJournal } from './DhcpAuthorization';
  
  const WIRED_SCOPE_LEASE_SECONDS = 8 * 86400;
@@ -3334,7 +3794,7 @@ index 571a1c4ac..9a615c10c 100644
  }
  
  export interface DhcpFailoverRequest {
-@@ -137,6 +140,14 @@ export interface DhcpDnsRegistrar {
+@@ -137,11 +140,20 @@ export interface DhcpDnsRegistrar {
    writeDhcid(zoneName: string, fqdnName: string, data: DhcidRecordData, ttl?: number): { ok: boolean; message: string };
  }
  
@@ -3349,7 +3809,22 @@ index 571a1c4ac..9a615c10c 100644
  export interface DhcpLeaseInfo {
    ipAddress: string;
    clientId: string;
-@@ -163,9 +174,7 @@ export class WindowsDhcpServerRole {
+   scopeName: string;
+   scopeId: string;
++  hostName: string;
+   leaseExpiration: number;
+   type: 'automatic' | 'manual';
+ }
+@@ -151,7 +163,7 @@ export interface DhcpLeaseInfo {
+ function bindingToLease(binding: DHCPBinding, scopeId: string): DhcpLeaseInfo {
+   return {
+     ipAddress: binding.ipAddress, clientId: binding.clientId,
+-    scopeName: binding.poolName, scopeId, leaseExpiration: binding.leaseExpiration,
++    scopeName: binding.poolName, scopeId, hostName: binding.hostName ?? '', leaseExpiration: binding.leaseExpiration,
+     type: binding.type,
+   };
+ }
+@@ -163,9 +175,7 @@ export class WindowsDhcpServerRole {
    private readonly serverOptions = new Map<number, string[]>();
    private readonly scopeOptions = new Map<string, Map<number, string[]>>();
    private running = false;
@@ -3360,7 +3835,7 @@ index 571a1c4ac..9a615c10c 100644
    private dnsRegistrar: DhcpDnsRegistrar | null = null;
    private dnsSettings: DhcpDnsSettings = {
      dynamicUpdates: 'OnClientRequest',
-@@ -174,7 +183,6 @@ export class WindowsDhcpServerRole {
+@@ -174,7 +184,6 @@ export class WindowsDhcpServerRole {
      nameProtection: false,
    };
    private readonly registeredRecords = new Map<string, { zone: string; fqdn: string; forward: boolean; reverse: boolean }>();
@@ -3368,7 +3843,7 @@ index 571a1c4ac..9a615c10c 100644
    private readonly outsideExclusions = new Map<string, Array<{ start: string; end: string }>>();
    readonly failover: DhcpFailoverService;
    readonly v6: WindowsDhcpv6;
-@@ -182,6 +190,12 @@ export class WindowsDhcpServerRole {
+@@ -182,6 +191,12 @@ export class WindowsDhcpServerRole {
    private identity: ListenerIdentity = {};
  
    constructor(private readonly host: EndHost, private readonly env: DhcpRoleEnvironment = STANDALONE_ENVIRONMENT) {
@@ -3381,7 +3856,7 @@ index 571a1c4ac..9a615c10c 100644
      this.engine.setPingPacketCount(0);
      this.engine.setEventBus(host.getBus());
      this.engine.setDeviceId(host.getId(), host.getHostname());
-@@ -216,6 +230,7 @@ export class WindowsDhcpServerRole {
+@@ -216,6 +231,7 @@ export class WindowsDhcpServerRole {
    }
  
    tick(): void {
@@ -3389,7 +3864,7 @@ index 571a1c4ac..9a615c10c 100644
      this.engine.cleanExpiredBindings();
      this.failover.tick();
    }
-@@ -422,20 +437,10 @@ export class WindowsDhcpServerRole {
+@@ -422,20 +438,10 @@ export class WindowsDhcpServerRole {
      this.v6.stop();
      this.host.udpClose(DHCP_SERVER_PORT);
      this.engine.disable();
@@ -3411,21 +3886,21 @@ index 571a1c4ac..9a615c10c 100644
    attachDnsRegistrar(registrar: DhcpDnsRegistrar | null): void {
      this.dnsRegistrar = registrar;
    }
-@@ -467,21 +472,11 @@ export class WindowsDhcpServerRole {
+@@ -467,21 +473,11 @@ export class WindowsDhcpServerRole {
      return { ok: true, message: '' };
    }
  
 -  registeredIdentity(): { dnsName: string | null; ipAddress: string | null } {
 -    return { dnsName: this.registeredDnsName, ipAddress: this.registeredIpAddress };
 -  }
--
--  /** An unauthorized DHCP server in a domain never leases addresses — real Windows shuts down leasing (Event 1042) rather than refusing the cmdlet calls that configure it. */
--  isAuthorizedInDC(): boolean { return !this.domainExists || this.authorized; }
 +  isAuthorizedInDC(): boolean { return this.authorization.granted(); }
  
--  isRegisteredInDC(): boolean { return this.authorized; }
+-  /** An unauthorized DHCP server in a domain never leases addresses — real Windows shuts down leasing (Event 1042) rather than refusing the cmdlet calls that configure it. */
+-  isAuthorizedInDC(): boolean { return !this.domainExists || this.authorized; }
 +  isDomainJoined(): boolean { return this.authorization.domainJoined; }
  
+-  isRegisteredInDC(): boolean { return this.authorized; }
+-
 -  revokeInDC(): DhcpOpResult {
 -    this.authorized = false;
 -    this.registeredDnsName = null;
@@ -3436,7 +3911,38 @@ index 571a1c4ac..9a615c10c 100644
  
    private readonly handleDatagram = (dgram: { inPort: string; udp: UDPPacket }): void => {
      if (!this.isAuthorizedInDC()) return;
-@@ -801,13 +796,16 @@ export class WindowsDhcpServerRole {
+@@ -716,7 +712,7 @@ export class WindowsDhcpServerRole {
+     if (!this.engine.getPool(scopeName)) {
+       return { ok: false, message: `Add-DhcpServerv4Reservation : ScopeId "${scopeName}" does not exist on this DHCP server.` };
+     }
+-    const result = this.engine.addStaticBinding(scopeName, clientId, ipAddress);
++    const result = this.engine.addStaticBinding(scopeName, MACAddress.tryParse(clientId)?.toString() ?? clientId, ipAddress);
+     if (!result.ok) return { ok: false, message: `Add-DhcpServerv4Reservation : ${result.error ?? 'unable to add reservation'}` };
+     return { ok: true, message: '' };
+   }
+@@ -752,9 +748,10 @@ export class WindowsDhcpServerRole {
+   }
+ 
+   setScope(
+-    name: string,
++    scopeIdOrName: string,
+     changes: { newName?: string; leaseDuration?: number; state?: 'Active' | 'Inactive' },
+   ): DhcpOpResult {
++    const name = this.resolveScopeKey(scopeIdOrName);
+     if (!this.engine.getPool(name)) {
+       return { ok: false, message: `Set-DhcpServerv4Scope : ScopeId "${name}" does not exist on this DHCP server.` };
+     }
+@@ -773,7 +770,8 @@ export class WindowsDhcpServerRole {
+     return { ok: true, message: '' };
+   }
+ 
+-  removeScope(name: string): DhcpOpResult {
++  removeScope(scopeIdOrName: string): DhcpOpResult {
++    const name = this.resolveScopeKey(scopeIdOrName);
+     if (!this.engine.getPool(name)) {
+       return { ok: false, message: `Remove-DhcpServerv4Scope : ScopeId "${name}" does not exist on this DHCP server.` };
+     }
+@@ -801,13 +799,16 @@ export class WindowsDhcpServerRole {
        : { ok: false, message: `Remove-DhcpServerv4ExclusionRange : The specified exclusion range does not exist.` };
    }
  
@@ -3456,6 +3962,388 @@ index 571a1c4ac..9a615c10c 100644
        }
      }
      return out;
+@@ -854,16 +855,24 @@ export class WindowsDhcpServerRole {
+     return { ok: true, message: '' };
+   }
+ 
+-  scopeStatistics(scopeIdOrName: string): { total: number; inUse: number; free: number; percentInUse: number } | null {
++  scopeStatistics(scopeIdOrName: string): { total: number; inUse: number; free: number; percentInUse: number; reserved: number } | null {
+     const scopeName = this.resolveScopeKey(scopeIdOrName);
+     const range = this.scopeRanges.get(scopeName);
+     if (!range) return null;
+     const start = new IPAddress(range.start).toUint32();
+     const end = new IPAddress(range.end).toUint32();
+-    const total = Math.max(0, end - start + 1);
++    const excluded = this.listCustomExclusionRanges().reduce((sum, hole) => {
++      const first = Math.max(start, new IPAddress(hole.start).toUint32());
++      const last = Math.min(end, new IPAddress(hole.end).toUint32());
++      return sum + Math.max(0, last - first + 1);
++    }, 0);
++    const total = Math.max(0, end - start + 1 - excluded);
+     const inUse = this.getLeases(scopeName).length;
+     const free = Math.max(0, total - inUse);
+-    return { total, inUse, free, percentInUse: total === 0 ? 0 : Math.round((inUse / total) * 100) };
++    return {
++      total, inUse, free, percentInUse: total === 0 ? 0 : Math.round((inUse / total) * 100),
++      reserved: this.listReservations(scopeName).length,
++    };
+   }
+ 
+   serverStatistics(): { scopes: number; totalAddresses: number; inUse: number; free: number } {
+@@ -902,7 +911,7 @@ export class WindowsDhcpServerRole {
+   }
+ }
+ 
+-const STANDALONE_ENVIRONMENT: DhcpRoleEnvironment = {
++export const STANDALONE_ENVIRONMENT: DhcpRoleEnvironment = {
+   now: () => simulationNowMs(),
+   adminApReqFor: () => null,
+   verifyAdministrator: () => false,
+diff --git a/src/network/devices/windows/server/featureCatalog.ts b/src/network/devices/windows/server/featureCatalog.ts
+index 63e2abfac..3e95390bd 100644
+--- a/src/network/devices/windows/server/featureCatalog.ts
++++ b/src/network/devices/windows/server/featureCatalog.ts
+@@ -85,6 +85,7 @@ export const WINDOWS_FEATURE_CATALOG: readonly WindowsFeatureDef[] = [
+     name: 'DHCP', displayName: 'DHCP Server',
+     featureType: 'Role',
+     services: ['DHCPServer'], psModule: 'DhcpServer',
++    serviceDisplayNames: { DHCPServer: 'DHCP Server' },
+   },
+   {
+     name: 'NPAS', displayName: 'Network Policy and Access Services',
+diff --git a/src/powershell/cmdlets/core/DhcpServerCmdlets.ts b/src/powershell/cmdlets/core/DhcpServerCmdlets.ts
+index 5f6bfaa22..b93f757af 100644
+--- a/src/powershell/cmdlets/core/DhcpServerCmdlets.ts
++++ b/src/powershell/cmdlets/core/DhcpServerCmdlets.ts
+@@ -2,8 +2,7 @@
+  * DhcpServerCmdlets — the `DhcpServer` PowerShell module (PRD-Windows-
+  * Server.md §5 P8): Add-DhcpServerv4Scope, Add-DhcpServerv4ExclusionRange,
+  * Add-DhcpServerv4Reservation, Set-DhcpServerv4OptionValue, Get-
+- * DhcpServerv4Lease, Get-DhcpServerv4Scope, plus `Add-DhcpServerInDC` for
+- * the PRD's simulated AD authorization flag.
++ * DhcpServerv4Lease, Get-DhcpServerv4Scope, plus `Add-DhcpServerInDC`.
+  *
+  * Provider: ctx.providers.dhcp (IDhcpServerProvider), populated only for a
+  * `WindowsServer` device with the DHCP role installed — see
+@@ -37,12 +36,14 @@ function requireDhcp(ctx: CmdletContext, cmdletName: string): IDhcpServerProvide
+ function scopeToPSObject(s: DhcpScopeInfo): Record<string, PSValue> {
+   return {
+     ScopeId: s.scopeId || s.name, Name: s.name, StartRange: s.startRange, EndRange: s.endRange,
+-    SubnetMask: s.subnetMask, LeaseDuration: s.leaseDuration, State: s.state,
++    SubnetMask: s.subnetMask, LeaseDuration: makeTimeSpan(s.leaseDuration * 1000), State: s.state,
+   };
+ }
++const clientIdText = (clientId: string): string => clientId.replace(/:/g, '-');
+ function leaseToPSObject(l: DhcpLeaseInfo): Record<string, PSValue> {
+   return {
+-    IPAddress: l.ipAddress, ClientId: l.clientId, ScopeId: l.scopeId || l.scopeName,
++    IPAddress: l.ipAddress, ClientId: clientIdText(l.clientId), ScopeId: l.scopeId || l.scopeName,
++    HostName: l.hostName,
+     LeaseExpiryTime: new Date(l.leaseExpiration),
+     AddressState: l.type === 'manual' ? 'ActiveReservation' : 'Active',
+   };
+@@ -50,6 +51,9 @@ function leaseToPSObject(l: DhcpLeaseInfo): Record<string, PSValue> {
+ function scopeIdOf(ctx: CmdletContext): string {
+   return psValueToString(ctx.named['scopeid'] ?? ctx.named['name'] ?? '');
+ }
++function optionalText(ctx: CmdletContext, name: string): string | undefined {
++  return ctx.named[name] === undefined ? undefined : psValueToString(ctx.named[name]);
++}
+ function valuesOf(ctx: CmdletContext): string[] {
+   const raw = ctx.named['value'];
+   if (raw === undefined) return [];
+@@ -198,8 +202,6 @@ export class GetDhcpServerv4LeaseCmdlet implements ICmdlet {
+   }
+ }
+ 
+-// ── AD authorization (simulated flag) ─────────────────────────────────────
+-
+ export class AddDhcpServerInDCCmdlet implements ICmdlet {
+   readonly name = 'add-dhcpserverindc';
+   readonly displayName = 'Add-DhcpServerInDC';
+@@ -208,9 +210,7 @@ export class AddDhcpServerInDCCmdlet implements ICmdlet {
+ 
+   execute(ctx: CmdletContext): PSValue {
+     const dhcp = requireDhcp(ctx, 'Add-DhcpServerInDC');
+-    const dnsName = ctx.named['dnsname'] !== undefined ? psValueToString(ctx.named['dnsname']) : undefined;
+-    const ipAddress = ctx.named['ipaddress'] !== undefined ? psValueToString(ctx.named['ipaddress']) : undefined;
+-    const res = dhcp.authorizeInDC(dnsName, ipAddress);
++    const res = dhcp.authorizeInDC(optionalText(ctx, 'dnsname'), optionalText(ctx, 'ipaddress'));
+     if (!res.ok) { ctx.emitError(`Add-DhcpServerInDC : ${res.message}`); return null; }
+     return null;
+   }
+@@ -275,8 +275,8 @@ export class GetDhcpServerv4ReservationCmdlet implements ICmdlet {
+     return dhcp.listReservations(scopeId || undefined)
+       .filter(r => !wanted || r.ipAddress === wanted)
+       .map(r => ({
+-        ScopeId: r.scopeName, IPAddress: r.ipAddress,
+-        ClientId: r.clientId.replace(/:/g, '-'), AddressState: 'ActiveReservation',
++        ScopeId: r.scopeId, IPAddress: r.ipAddress,
++        ClientId: clientIdText(r.clientId), AddressState: r.leased ? 'ActiveReservation' : 'InactiveReservation',
+       }));
+   }
+ }
+@@ -392,15 +392,16 @@ export class GetDhcpServerv4ScopeStatisticsCmdlet implements ICmdlet {
+   execute(ctx: CmdletContext): PSValue {
+     const dhcp = requireDhcp(ctx, 'Get-DhcpServerv4ScopeStatistics');
+     const scopeId = scopeIdOf(ctx);
+-    const noms = scopeId ? [scopeId] : dhcp.listScopes().map(s => s.name);
++    const wanted = scopeId ? dhcp.getScope(scopeId) : null;
++    const scopes = scopeId ? (wanted ? [wanted] : []) : dhcp.listScopes();
+     const out: Record<string, PSValue>[] = [];
+-    for (const nom of noms) {
+-      const stats = dhcp.scopeStatistics(nom);
++    for (const scope of scopes) {
++      const stats = dhcp.scopeStatistics(scope.name);
+       if (!stats) continue;
+       out.push({
+-        ScopeId: nom, Free: stats.free, InUse: stats.inUse,
++        ScopeId: scope.scopeId, Free: stats.free, InUse: stats.inUse,
+         PercentageInUse: stats.percentInUse, AddressesInUse: stats.inUse,
+-        AddressesFree: stats.free, Reserved: 0, Pending: 0, Total: stats.total,
++        AddressesFree: stats.free, Reserved: stats.reserved, Pending: 0, Total: stats.total,
+       });
+     }
+     return out;
+@@ -434,12 +435,7 @@ export class GetDhcpServerInDCCmdlet implements ICmdlet {
+ 
+   execute(ctx: CmdletContext): PSValue {
+     const dhcp = requireDhcp(ctx, 'Get-DhcpServerInDC');
+-    if (!dhcp.isRegisteredInDC()) return [];
+-    const declared = dhcp.registeredIdentity();
+-    return [{
+-      IPAddress: declared.ipAddress ?? dhcp.serverAddress(),
+-      DnsName: declared.dnsName ?? dhcp.serverName(),
+-    }];
++    return dhcp.authorizedInDC().map(({ dnsName, address }) => ({ IPAddress: address.toString(), DnsName: dnsName }));
+   }
+ }
+ 
+@@ -525,8 +521,8 @@ export class GetDhcpServerSettingCmdlet implements ICmdlet {
+     const dhcp = requireDhcp(ctx, 'Get-DhcpServerSetting');
+     return {
+       ConflictDetectionAttempts: dhcp.getConflictDetectionAttempts(),
+-      IsAuthorized: dhcp.isRegisteredInDC(),
+-      IsDomainJoined: dhcp.isAuthorizedInDC(),
++      IsAuthorized: dhcp.isAuthorizedInDC(),
++      IsDomainJoined: dhcp.isDomainJoined(),
+       DynamicBootp: false,
+       RestoreStatus: false,
+       NpsUnreachableAction: 'Full',
+@@ -565,7 +561,7 @@ export class RemoveDhcpServerInDCCmdlet implements ICmdlet {
+ 
+   execute(ctx: CmdletContext): PSValue {
+     const dhcp = requireDhcp(ctx, 'Remove-DhcpServerInDC');
+-    const res = dhcp.revokeInDC();
++    const res = dhcp.revokeInDC(optionalText(ctx, 'dnsname'), optionalText(ctx, 'ipaddress'));
+     if (!res.ok) { ctx.emitError(`Remove-DhcpServerInDC : ${res.message}`); return null; }
+     return null;
+   }
+diff --git a/src/powershell/providers/PSProviders.ts b/src/powershell/providers/PSProviders.ts
+index 5eec00137..37977f4a5 100644
+--- a/src/powershell/providers/PSProviders.ts
++++ b/src/powershell/providers/PSProviders.ts
+@@ -1367,12 +1367,13 @@ export interface IDnsServerProvider {
+ 
+ export interface DhcpOpResult { ok: boolean; message: string }
+ export interface DhcpScopeInfo { scopeId: string; name: string; startRange: string; endRange: string; subnetMask: string; leaseDuration: number; state: 'Active' | 'Inactive' }
+-export interface DhcpReservationInfo { scopeName: string; ipAddress: string; clientId: string }
++export type DhcpReservationInfo = import('@/network/devices/windows/server/dhcp/WindowsDhcpServerRole').DhcpReservationInfo;
++export type DirectoryDhcpServer = import('@/network/devices/windows/server/dhcp/DhcpAuthorization').DirectoryDhcpServer;
+ export interface DhcpExclusionInfo { start: string; end: string }
+ export interface DhcpOptionInfo { optionId: number; name: string; values: string[] }
+-export interface DhcpScopeStats { total: number; inUse: number; free: number; percentInUse: number }
++export interface DhcpScopeStats { total: number; inUse: number; free: number; percentInUse: number; reserved: number }
+ export interface DhcpServerStats { scopes: number; totalAddresses: number; inUse: number; free: number }
+-export interface DhcpLeaseInfo { ipAddress: string; clientId: string; scopeId: string; scopeName: string; leaseExpiration: number; type: 'automatic' | 'manual' }
++export interface DhcpLeaseInfo { ipAddress: string; clientId: string; scopeId: string; scopeName: string; hostName: string; leaseExpiration: number; type: 'automatic' | 'manual' }
+ 
+ export interface IDhcpServerV6Provider {
+   addScope(request: DhcpV6ScopeRequest): DhcpV6OpResult;
+@@ -1416,17 +1417,15 @@ export interface IDhcpServerProvider {
+   serverStatistics(): DhcpServerStats;
+ 
+   authorizeInDC(dnsName?: string, ipAddress?: string): DhcpOpResult;
+-  registeredIdentity(): { dnsName: string | null; ipAddress: string | null };
++  authorizedInDC(): readonly DirectoryDhcpServer[];
+   listBindings(): Array<{ interfaceAlias: string; ipAddress: string; subnetMask: string; bindingState: boolean }>;
+   getDnsSettings(): { dynamicUpdates: string; deleteDnsRRonLeaseExpiry: boolean; updateDnsRRForOlderClients: boolean; nameProtection: boolean };
+   setDnsSettings(changes: Record<string, unknown>): DhcpOpResult;
+   isAuthorizedInDC(): boolean;
+-  isRegisteredInDC(): boolean;
+-  revokeInDC(): DhcpOpResult;
++  isDomainJoined(): boolean;
++  revokeInDC(dnsName?: string, ipAddress?: string): DhcpOpResult;
+   getConflictDetectionAttempts(): number;
+   setConflictDetectionAttempts(attempts: number): DhcpOpResult;
+-  serverAddress(): string;
+-  serverName(): string;
+ 
+   addFailover(request: DhcpFailoverRequest): DhcpOpResult;
+   getFailover(name: string): DhcpFailoverView | null;
+diff --git a/src/powershell/providers/WindowsPSProviders.ts b/src/powershell/providers/WindowsPSProviders.ts
+index e11fefa52..374c476f2 100644
+--- a/src/powershell/providers/WindowsPSProviders.ts
++++ b/src/powershell/providers/WindowsPSProviders.ts
+@@ -128,6 +128,7 @@ import type { AdComputer, AdGroup, AdUser, Gpo } from '@/network/devices/windows
+ import { DEFAULT_LOCKOUT_POLICY, DEFAULT_PASSWORD_AGE_DAYS } from '@/network/devices/windows/server/ad/AdTypes';
+ import { UNREACHABLE, withRemoteDirectory, type DirectoryIdentity, type DirectoryServer, type DirectoryTarget } from './adRemoteDirectory';
+ import { reportingRefusals, type RemoteDirectoryStore } from '@/network/devices/windows/server/ad/RemoteDirectoryStore';
++import { NO_DIRECTORY_SERVICE, type DirectoryDhcpServer } from '@/network/devices/windows/server/dhcp/DhcpAuthorization';
+ import { DirectoryRefusal } from '@/network/devices/windows/server/ad/ldap/RemoteDirectoryTree';
+ import { getForestForDomain } from '@/network/devices/windows/server/ad/forest/Forest';
+ import { LDAP_PORT } from '@/network/ldap/openldap/ldapUrl';
+@@ -606,23 +607,16 @@ const NO_DEFAULT_SERVER = 'Unable to find a default server with Active Directory
+ 
+ // ── AD DS adapter (Server Manager — WindowsServer only, gated on AD-Domain-Services) ──
+ 
+-class WindowsAdAdapter implements IAdProvider {
++class DirectoryAccess {
+   constructor(private readonly pc: WindowsPC) {}
+ 
+-  private session: { readonly store: DirectoryStore; readonly remote: RemoteDirectoryStore | null } | null = null;
+-
+-  get servedRemotely(): boolean {
+-    return (this.session?.remote ?? null) !== null;
+-  }
+-
+-  withDirectory<T>(cmdletName: string, target: DirectoryTarget, work: () => T): T {
+-    this.requireTools(cmdletName);
++  open<T>(target: DirectoryTarget, work: (store: DirectoryStore, remote: RemoteDirectoryStore | null) => T): T {
+     const local = this.pc.getDirectoryStore();
+     const here = local !== null && this.namesThisController(target.server, local);
+-    if (here && target.credential === undefined) return this.during({ store: local, remote: null }, work);
++    if (here && target.credential === undefined) return work(local, null);
+     const server = here ? THIS_CONTROLLER : this.directoryServer(target.server);
+     if (server === null) throw new DirectoryRefusal(target.server === undefined ? NO_DEFAULT_SERVER : UNREACHABLE);
+-    return this.connected(server, target, (remote) => this.during({ store: reportingRefusals(remote), remote }, work));
++    return this.connected(server, target, (remote) => work(reportingRefusals(remote), remote));
+   }
+ 
+   private connected<T>(server: DirectoryServer, target: DirectoryTarget, work: (store: RemoteDirectoryStore) => T): T {
+@@ -639,16 +633,6 @@ class WindowsAdAdapter implements IAdProvider {
+     return { username: account, password: secret, ...(domain === undefined || ticket === null ? {} : { ticketGranting: { domain, ticket: ticket.ticket, sessionKey: ticket.sessionKey } }) };
+   }
+ 
+-  private during<T>(session: NonNullable<WindowsAdAdapter['session']>, work: () => T): T {
+-    const outer = this.session;
+-    this.session = session;
+-    try {
+-      return work();
+-    } finally {
+-      this.session = outer;
+-    }
+-  }
+-
+   private namesThisController(server: string | undefined, store: DirectoryStore): boolean {
+     if (server === undefined) return true;
+     const host = this.pc.getHostname().toLowerCase();
+@@ -673,6 +657,33 @@ class WindowsAdAdapter implements IAdProvider {
+     const { located } = this.pc.locateDomainControllerFor(domain);
+     return located === null ? null : { address: located.address.toString(), port: LDAP_PORT };
+   }
++}
++
++class WindowsAdAdapter implements IAdProvider {
++  private readonly access: DirectoryAccess;
++
++  constructor(private readonly pc: WindowsPC) { this.access = new DirectoryAccess(pc); }
++
++  private session: { readonly store: DirectoryStore; readonly remote: RemoteDirectoryStore | null } | null = null;
++
++  get servedRemotely(): boolean {
++    return (this.session?.remote ?? null) !== null;
++  }
++
++  withDirectory<T>(cmdletName: string, target: DirectoryTarget, work: () => T): T {
++    this.requireTools(cmdletName);
++    return this.access.open(target, (store, remote) => this.during({ store, remote }, work));
++  }
++
++  private during<T>(session: NonNullable<WindowsAdAdapter['session']>, work: () => T): T {
++    const outer = this.session;
++    this.session = session;
++    try {
++      return work();
++    } finally {
++      this.session = outer;
++    }
++  }
+ 
+   private requireTools(cmdletName: string): void {
+     const roles = this.pc.getRoleManager();
+@@ -1491,7 +1502,9 @@ class WindowsDnsServerAdapter implements IDnsServerProvider {
+ // ── DHCP Server adapter (PRD-Windows-Server.md §5 P8) ────────────────────
+ 
+ class WindowsDhcpServerAdapter implements IDhcpServerProvider {
+-  constructor(private readonly pc: WindowsPC) {}
++  private readonly access: DirectoryAccess;
++
++  constructor(private readonly pc: WindowsPC) { this.access = new DirectoryAccess(pc); }
+ 
+   private requireRole(cmdletName: string): void {
+     if (!this.pc.getRoleManager()?.isInstalled('DHCP')) {
+@@ -1540,22 +1553,54 @@ class WindowsDhcpServerAdapter implements IDhcpServerProvider {
+   scopeStatistics(scopeName: string) { return this.role().scopeStatistics(scopeName); }
+   serverStatistics() { return this.role().serverStatistics(); }
+ 
+-  authorizeInDC(dnsName?: string, ipAddress?: string): DhcpOpResult { return this.role().authorizeInDC(dnsName, ipAddress); }
+-  registeredIdentity(): { dnsName: string | null; ipAddress: string | null } { return this.role().registeredIdentity(); }
++  private namedServer(dnsName?: string, ipAddress?: string): DirectoryDhcpServer | null {
++    const own = this.pc.getInterfaces().map((port) => port.getIPAddress()).find((address) => address !== null) ?? null;
++    const domain = this.pc.getDirectoryStore()?.dnsName ?? this.pc.getDomainMembership()?.dnsName;
++    const local = `${this.pc.getHostname()}.${domain}`.toLowerCase();
++    const name = dnsName ?? local;
++    const isLocal = [local, this.pc.getHostname()].some((alias) => alias.toLowerCase() === name.toLowerCase());
++    const address = ipAddress === undefined ? (isLocal ? own : this.pc.resolveHostnameSync(name)) : IPAddress.tryParse(ipAddress);
++    return address === null ? null : { dnsName: name, address };
++  }
++
++  private changeDirectory(change: (store: DirectoryStore, server: DirectoryDhcpServer) => DhcpOpResult, dnsName?: string, ipAddress?: string): DhcpOpResult {
++    const role = this.role();
++    if (!role.isDomainJoined()) return { ok: false, message: NO_DIRECTORY_SERVICE };
++    const server = this.namedServer(dnsName, ipAddress);
++    if (server === null) return { ok: false, message: `The server name '${dnsName}' could not be resolved.` };
++    try {
++      const outcome = this.access.open({}, (store, remote) => (
++        remote === null && !this.pc.getUserManager().isCurrentUserAdmin() ? { ok: false, message: 'Access is denied.' } : change(store, server)
++      ));
++      if (outcome.ok) role.redoAuthorization();
++      return outcome;
++    } catch (refusal) {
++      if (refusal instanceof DirectoryRefusal) return { ok: false, message: refusal.message };
++      throw refusal;
++    }
++  }
++
++  authorizeInDC(dnsName?: string, ipAddress?: string): DhcpOpResult {
++    return this.changeDirectory((store, server) => store.authorizeDhcpServer(server), dnsName, ipAddress);
++  }
++  authorizedInDC(): readonly DirectoryDhcpServer[] {
++    if (!this.role().isDomainJoined()) throw new Error(`Get-DhcpServerInDC : ${NO_DIRECTORY_SERVICE}`);
++    return this.access.open({}, (store) => store.authorizedDhcpServers());
++  }
+   listBindings() { return this.role().listBindings(); }
+   getDnsSettings() { return this.role().getDnsSettings(); }
+   setDnsSettings(changes: Record<string, unknown>) {
+     return this.role().setDnsSettings(changes as Parameters<ReturnType<WindowsPC['getDhcpServerRole']>['setDnsSettings']>[0]);
+   }
+   isAuthorizedInDC(): boolean { return this.role().isAuthorizedInDC(); }
+-  isRegisteredInDC(): boolean { return this.role().isRegisteredInDC(); }
+-  revokeInDC(): DhcpOpResult { return this.role().revokeInDC(); }
++  isDomainJoined(): boolean { return this.role().isDomainJoined(); }
++  revokeInDC(dnsName?: string, ipAddress?: string): DhcpOpResult {
++    return this.changeDirectory((store, server) => store.unauthorizeDhcpServer(server), dnsName, ipAddress);
++  }
+   getConflictDetectionAttempts(): number { return this.role().getConflictDetectionAttempts(); }
+   setConflictDetectionAttempts(attempts: number): DhcpOpResult {
+     return this.role().setConflictDetectionAttempts(attempts);
+   }
+-  serverAddress(): string { return this.pc.getPorts()[0]?.getIPAddress()?.toString() ?? ''; }
+-  serverName(): string { return this.pc.getHostname(); }
+ 
+   addFailover(request: DhcpFailoverRequest): DhcpOpResult { return this.role().addFailover(request); }
+   getFailover(name: string) { return this.role().getFailover(name); }
 diff --git a/src/powershell/runtime/PSRuntime.ts b/src/powershell/runtime/PSRuntime.ts
 index 7d4645de4..46435d573 100644
 --- a/src/powershell/runtime/PSRuntime.ts
