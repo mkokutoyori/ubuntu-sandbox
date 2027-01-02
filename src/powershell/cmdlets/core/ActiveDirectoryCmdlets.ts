@@ -20,7 +20,7 @@ import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { UserStateChanges } from '@/network/devices/windows/server/ad/DirectoryStore';
 import type {
-  IAdProvider, AdUserInfo, AdGroupInfo, AdComputerInfo, AdOrgUnitInfo, AdSiteInfo, AdMemberLink,
+  IAdProvider, AdUserInfo, AdGroupInfo, AdComputerInfo, AdDomainControllerInfo, AdReplicationLinkInfo, AdReplicationScope, AdOrgUnitInfo, AdSiteInfo, AdMemberLink,
   AdSubnetInfo, AdSiteLinkInfo,
   AdAttributeSchemaInfo, AdObjectClassSchemaInfo, AdForestInfo, AdTrustInfo,
   AdPasswordPolicyInfo, AdFineGrainedPasswordPolicyInfo, AdGenericObjectInfo,
@@ -39,6 +39,9 @@ import { OU_DEFAULT_PROPERTIES, USER_DEFAULT_PROPERTIES, GROUP_DEFAULT_PROPERTIE
 import { rootDnOf } from '@/network/devices/windows/domain/DcHostnameDiscovery';
 import { promotionRestartsComputer } from '@/network/devices/windows/server/ad/adPromotionPolicy';
 import { directoryTargetOf } from './onDirectory';
+import { LDAP_PORT, LDAPS_PORT } from '@/network/ldap/openldap/ldapUrl';
+import { UNREACHABLE } from '@/powershell/providers/adRemoteDirectory';
+import { guidFromText } from '@/network/devices/windows/server/ad/DirectoryStore';
 import { GROUP_PROPERTIES, GROUP_PROPERTY_PARAMETERS, formatMemberTimeToLive, groupCategoryNames, groupScopeNames, parseGroupCategory, parseGroupScope } from '@/network/devices/windows/server/ad/adGroup';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 
@@ -435,7 +438,7 @@ export class InstallADDSDomainControllerCmdlet implements ICmdlet {
   readonly name = 'install-addsdomaincontroller';
   readonly displayName = 'Install-ADDSDomainController';
   readonly aliases = [] as const;
-  readonly parameters = ['DomainName', 'DomainNetbiosName', 'Credential', 'Server', 'SafeModeAdministratorPassword', 'InstallDns', 'SiteName', 'CreateDnsDelegation',
+  readonly parameters = ['DomainName', 'DomainNetbiosName', 'Credential', 'Server', 'SafeModeAdministratorPassword', 'InstallDns', 'SiteName', 'CreateDnsDelegation', 'NoGlobalCatalog',
     'DatabasePath', 'LogPath', 'SysvolPath', 'NoRebootOnCompletion', 'Force', 'WhatIf', 'Confirm'] as const;
 
   execute(ctx: CmdletContext): PSValue {
@@ -460,6 +463,7 @@ export class InstallADDSDomainControllerCmdlet implements ICmdlet {
     const netbiosName = ctx.named['domainnetbiosname'] !== undefined ? psValueToString(ctx.named['domainnetbiosname']) : undefined;
     const res = ad.installDomainController(domainName, netbiosName, server, username, credentialPassword, password, {
       installDns: installDnsOf(ctx), ...(ctx.named['sitename'] === undefined ? {} : { siteName: psValueToString(ctx.named['sitename']) }),
+      ...(ctx.named['noglobalcatalog'] === true ? { globalCatalog: false } : {}),
     });
     if (!res.ok) { ctx.emitError(res.message); return null; }
     restartAfterPromotion(ctx);
@@ -483,9 +487,15 @@ export class GetADDomainControllerCmdlet implements ICmdlet {
       return { HostName: found.hostName, Name: found.hostName.split('.')[0] } as Record<string, PSValue>;
     }
     const ad = requireAd(ctx, 'Get-ADDomainController');
-    const dcs = ad.listDomainControllers().map(dcToPSObject);
-    if (dcs.length === 0) { ctx.emitError('Get-ADDomainController : Cannot find any domain controller in the domain.'); return null; }
-    return dcs.length === 1 ? dcs[0] : dcs;
+    const controllers = ad.listDomainControllers();
+    if (ctx.named['filter'] !== undefined) return filterAdObjects(controllers.map(dcToPSObject), ctx.named['filter']) as PSValue;
+    const asked = identityOf(ctx);
+    const wanted = (asked === '' ? ad.answeringDomainController() : asked).toLowerCase();
+    const found = controllers.find((dc) => [dc.name, dc.hostName, dc.dn, dc.serverObjectDn, dc.ntdsSettingsObjectDn, dc.ipv4Address, dc.serverObjectGuid, dc.invocationId]
+      .some((identifier) => identifier?.toLowerCase() === wanted));
+    if (found !== undefined) return dcToPSObject(found);
+    ctx.emitError(`Get-ADDomainController : Cannot find an object with identity: '${asked}' under: '${controllers[0]?.defaultPartition ?? ''}'.`);
+    return null;
   }
 }
 
@@ -518,11 +528,14 @@ function dnsNameFromDn(dn: string): string {
   return dn.split(',').filter(rdn => rdn.toUpperCase().startsWith('DC=')).map(rdn => rdn.slice(3)).join('.');
 }
 
-function dcToPSObject(c: AdComputerInfo): Record<string, PSValue> {
-  const dnsName = dnsNameFromDn(c.dn);
+function dcToPSObject(c: AdDomainControllerInfo): Record<string, PSValue> {
   return {
-    Name: c.name, HostName: dnsName ? `${c.name}.${dnsName}` : c.name, Enabled: c.enabled, DistinguishedName: c.dn,
-    Site: c.site ?? null, IPv4Address: c.ipv4Address ?? null,
+    ComputerObjectDN: c.dn, DefaultPartition: c.defaultPartition, Domain: c.domain, Enabled: c.enabled, Forest: c.forest, HostName: c.hostName,
+    InvocationId: c.invocationId, IPv4Address: c.ipv4Address ?? null, IPv6Address: null, IsGlobalCatalog: c.isGlobalCatalog, IsReadOnly: false,
+    LdapPort: LDAP_PORT, Name: c.name, NTDSSettingsObjectDN: c.ntdsSettingsObjectDn, OperatingSystem: c.operatingSystem,
+    OperatingSystemHotfix: null, OperatingSystemServicePack: null, OperatingSystemVersion: c.operatingSystemVersion,
+    OperationMasterRoles: [...c.operationMasterRoles], Partitions: [...c.partitions], ServerObjectDN: c.serverObjectDn,
+    ServerObjectGuid: c.serverObjectGuid, Site: c.site ?? null, SslPort: LDAPS_PORT,
   };
 }
 
@@ -1689,20 +1702,78 @@ export class GetADReplicationConnectionCmdlet implements ICmdlet {
   }
 }
 
-/** `Get-ADReplicationFailure -Scope Forest` — every replication partner this DC currently has a persistent failure with; empty in a healthy lab. */
+const REPLICATION_SCOPES: readonly AdReplicationScope[] = ['server', 'site', 'domain', 'forest'];
+
+function replicationReports(ctx: CmdletContext, cmdlet: string, direction: 'inbound' | 'outbound'): AdReplicationLinkInfo[] {
+  const ad = requireAd(ctx, cmdlet);
+  const named = ctx.named['target'] ?? ctx.positional[0] ?? ctx.pipeInput;
+  const targets = (Array.isArray(named) ? named : named === null || named === undefined ? [] : [named]).map((target) => (
+    target !== null && typeof target === 'object' && !Array.isArray(target) && 'HostName' in target ? psValueToString(target.HostName) : psValueToString(target)));
+  const asked = ctx.named['scope'] === undefined ? 'server' : psValueToString(ctx.named['scope']).toLowerCase();
+  const scope = REPLICATION_SCOPES.find((candidate) => candidate === asked) ?? 'server';
+  return ad.replicationLinksOf(targets, scope, direction).flatMap(({ target, links }) => {
+    if (links !== null) return links;
+    ctx.emitError(`${cmdlet} : ${UNREACHABLE}`);
+    return [];
+  });
+}
+
+function dateValue(atMs: number | null): PSValue {
+  return (atMs === null ? null : new Date(atMs)) as unknown as PSValue;
+}
+
+const LINK_FAILURE_TYPE = 'Link';
+
 export class GetADReplicationFailureCmdlet implements ICmdlet {
   readonly name = 'get-adreplicationfailure';
   readonly displayName = 'Get-ADReplicationFailure';
   readonly aliases = [] as const;
-  readonly parameters = ['Scope', 'Target'] as const;
+  readonly parameters = ['Target', 'Scope', 'EnumerationServer', 'Filter'] as const;
 
   execute(ctx: CmdletContext): PSValue {
-    const ad = requireAd(ctx, 'Get-ADReplicationFailure');
-    return ad.listReplicationFailures().map(f => ({
-      Server: f.server, Partner: f.partner, FirstFailureTime: f.firstFailureTime,
-      FailureCount: f.failureCount, LastError: f.lastError, FailureType: f.failureType,
-    } as Record<string, PSValue>)) as PSValue;
+    const failures = replicationReports(ctx, this.displayName, 'inbound').filter((link) => link.consecutiveFailures > 0).map((link) => ({
+      FailureCount: link.consecutiveFailures, FailureType: LINK_FAILURE_TYPE, FirstFailureTime: dateValue(link.firstFailureMs),
+      LastError: link.lastResult, Partner: link.partner, PartnerGuid: link.partnerGuid, Server: link.server,
+    } as Record<string, PSValue>));
+    return filterAdObjects(failures, ctx.named['filter']) as PSValue;
   }
+}
+
+const PARTNER_DIRECTIONS: Readonly<Record<string, ReadonlyArray<readonly ['Inbound' | 'Outbound', 'inbound' | 'outbound']>>> = {
+  inbound: [['Inbound', 'inbound']],
+  outbound: [['Outbound', 'outbound']],
+  both: [['Inbound', 'inbound'], ['Outbound', 'outbound']],
+};
+
+const PARTITION_KEYWORDS: Readonly<Record<string, RegExp>> = {
+  default: /^DC=(?!(?:Domain|Forest)DnsZones,)/i, schema: /^CN=Schema,/i, configuration: /^CN=Configuration,/i,
+};
+
+export class GetADReplicationPartnerMetadataCmdlet implements ICmdlet {
+  readonly name = 'get-adreplicationpartnermetadata';
+  readonly displayName = 'Get-ADReplicationPartnerMetadata';
+  readonly aliases = [] as const;
+  readonly parameters = ['Target', 'Scope', 'Partition', 'PartnerType', 'EnumerationServer', 'Filter'] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const partnerType = ctx.named['partnertype'] === undefined ? 'inbound' : psValueToString(ctx.named['partnertype']).toLowerCase();
+    const asked = (stringListArg(ctx, 'partition') ?? ['default']).map((name) => name.toLowerCase());
+    const wanted = (partition: string): boolean => asked.some((name) => name === '*' || name === partition.toLowerCase() || PARTITION_KEYWORDS[name]?.test(partition) === true);
+    const rows = (PARTNER_DIRECTIONS[partnerType] ?? PARTNER_DIRECTIONS.inbound).flatMap(([label, direction]) => (
+      replicationReports(ctx, this.displayName, direction).flatMap((link) => link.partitions.filter(wanted).map((partition) => partnerMetadata(link, partition, label)))));
+    return filterAdObjects(rows, ctx.named['filter']) as PSValue;
+  }
+}
+
+function partnerMetadata(link: AdReplicationLinkInfo, partition: string, partnerType: string): Record<string, PSValue> {
+  return {
+    CompressChanges: false, ConsecutiveReplicationFailures: link.consecutiveFailures, DisableScheduledSync: false, IgnoreChangeNotifications: false,
+    IntersiteTransport: null, IntersiteTransportGuid: null, IntersiteTransportType: 'IP', LastChangeUsn: link.lastChangeUsn,
+    LastReplicationAttempt: dateValue(link.lastAttemptMs), LastReplicationResult: link.lastResult, LastReplicationSuccess: dateValue(link.lastSuccessMs),
+    Partition: partition, PartitionGuid: guidFromText(`naming context:${partition.toLowerCase()}`), Partner: link.partner, PartnerAddress: link.partnerAddress,
+    PartnerGuid: link.partnerGuid, PartnerInvocationId: link.partnerInvocationId, PartnerType: partnerType, ScheduledSync: true, Server: link.server,
+    SyncOnStartup: true, TwoWaySync: false, UsnFilter: link.lastChangeUsn, Writable: true,
+  };
 }
 
 type AccountSearch = (account: Record<string, PSValue>, now: Date, period: AccountSearchPeriod) => boolean;

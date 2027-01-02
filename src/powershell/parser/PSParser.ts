@@ -116,12 +116,17 @@ export class PSParser {
     const body = this.parseStatementList();
     this.skipTerminators();
     if (!this.isAtEnd()) {
-      const tok = this.peek();
-      throw new PSParserError(`Unexpected token '${tok.value}' (${tok.type})`, tok.position);
+      throw this.unexpectedToken();
     }
     const program = makeProgram(body, tokens[0]?.position);
     program.paramBlock = paramBlock;
     return program;
+  }
+
+  private unexpectedToken(): PSParserError {
+    const token = this.peek();
+    const typed = token.end === undefined ? tokenText(token) : this.source?.slice(token.position.offset, token.end) ?? tokenText(token);
+    return new PSParserError(`Unexpected token '${typed}' in expression or statement.`, token.position, typed.length, 'UnexpectedToken');
   }
 
   // ─── Statement List ────────────────────────────────────────────────────────
@@ -131,6 +136,7 @@ export class PSParser {
     const statements: PSStatement[] = [];
     this.skipTerminators();
     while (!this.isAtEnd() && !(until?.() ?? false)) {
+      if (this.check(PSTokenType.RPAREN) || this.check(PSTokenType.RBRACE)) throw this.unexpectedToken();
       const prevPos = this.pos;
       statements.push(this.parseStatement());
       if (this.pos === prevPos) break; // infinite-loop guard

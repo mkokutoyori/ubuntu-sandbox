@@ -357,6 +357,6 @@ describe('Scénario 5 — le cache du client dit ce que le lien a répondu', () 
     const { win } = await mixte();
     await win.resolveHostname('alpha');
     await win.executeCommand('powershell -Command "Clear-DnsClientCache"');
-    expect(await win.executeCommand('ipconfig /displaydns')).toContain('(no entries)');
+    expect(await win.executeCommand('ipconfig /displaydns')).toContain('Could not display the DNS Resolver Cache.');
   }, LONG);
 });

@@ -174,7 +174,7 @@ describe('ipconfig — options réels sur un LAN complet', () => {
       const flushOut = await pc1.executeCommand('ipconfig /flushdns');
       expect(flushOut).toMatch(/Successfully flushed/);
       const displayOut = await pc1.executeCommand('ipconfig /displaydns');
-      expect(displayOut).toMatch(/\(no entries\)/);
+      expect(displayOut).toMatch(/Could not display the DNS Resolver Cache/);
     });
 
     it('/registerdns répond avec le message standard sans planter', async () => {

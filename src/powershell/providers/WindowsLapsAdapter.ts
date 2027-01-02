@@ -71,7 +71,7 @@ export class WindowsLapsAdapter implements ILapsProvider {
   }
 
   private overLdap<T>(credential: LapsCredential | undefined, work: (client: LdapClient, root: string, user: string) => LapsOutcome<T>): LapsOutcome<T> {
-    const membership = this.pc.getDomainMembership();
+    const membership = this.pc.servedDomainMembership();
     if (!membership) return NO_DOMAIN;
     const session = this.pc.getDomainSession();
     const ticketGranting = credential ? undefined : this.pc.getKerberosTicketCache().getTgt() ?? undefined;

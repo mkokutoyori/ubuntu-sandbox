@@ -1365,7 +1365,7 @@ function withMirroredAddresses<T>(device: WindowsServer, twin: WindowsServer, ru
 }
 
 function captureForestFsmo(device: WindowsServer): ForestFsmoRoles | undefined {
-  const roles = device.getForest()?.getFsmoRoles();
+  const roles = device.getDirectoryStore()?.forestFsmoRoles();
   const founder = device.getHostname();
   if (!roles || (roles.schemaMaster === founder && roles.domainNamingMaster === founder)) return undefined;
   return { ...roles };
@@ -1388,12 +1388,12 @@ function captureActiveDirectory(device: WindowsServer, twin: WindowsServer, peer
   }));
   const delta = factory ? diffDirectory(store.exportSnapshot(), factory, kind === 'forest') : null;
   const forestFsmo = kind === 'forest' ? captureForestFsmo(device) : undefined;
-  const factoryOptions = new Set(twin.getNtdsOptions());
-  const ntdsOptions = device.getNtdsOptions().filter((option) => !factoryOptions.has(option));
+  const ntdsOptions = device.getNtdsOptions();
+  const keepsFactoryOptions = [...ntdsOptions].sort().join() === [...twin.getNtdsOptions()].sort().join();
   const replication = device.getReplicationSignals().exportState();
   return {
     promotion,
-    ...(ntdsOptions.length > 0 ? { ntdsOptions } : {}),
+    ...(keepsFactoryOptions ? {} : { ntdsOptions }),
     ...(replication ? { replication } : {}),
     ...(delta ? { delta } : {}),
     ...(baseline ? { baselineDeviceId: baseline.deviceId } : {}),
@@ -1412,12 +1412,16 @@ function restoreActiveDirectory(
     return;
   }
   if (saved.delta) device.getDirectoryStore()?.importSnapshot(saved.delta);
-  if (saved.ntdsOptions) device.restoreNtdsOptions([...device.getNtdsOptions(), ...saved.ntdsOptions]);
+  if (saved.ntdsOptions) device.restoreNtdsOptions(saved.ntdsOptions);
   if (saved.replication) device.getReplicationSignals().importState(saved.replication);
   const forest = device.getForest();
-  if (forest && saved.forestFsmo) {
+  const store = device.getDirectoryStore();
+  if (forest && store && saved.forestFsmo) {
     forest.transferFsmoRole('schemaMaster', saved.forestFsmo.schemaMaster);
     forest.transferFsmoRole('domainNamingMaster', saved.forestFsmo.domainNamingMaster);
+    const held = store.forestFsmoRoles();
+    if (held.schemaMaster !== saved.forestFsmo.schemaMaster) store.transferDomainFsmoRole('SchemaMaster', saved.forestFsmo.schemaMaster);
+    if (held.domainNamingMaster !== saved.forestFsmo.domainNamingMaster) store.transferDomainFsmoRole('DomainNamingMaster', saved.forestFsmo.domainNamingMaster);
   }
 }
 

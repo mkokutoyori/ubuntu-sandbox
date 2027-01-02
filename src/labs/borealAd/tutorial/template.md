@@ -128,7 +128,7 @@ Les trois commandes disent la même chose sous trois angles : le domaine (`DNSRo
 
 👀 **Lire la sortie** :
 - `Get-ADDomainController` liste maintenant **deux** contrôleurs, chacun dans son site ;
-- `repadmin /showrepl` montre le **partenaire de réplication** de `DC2` (`DC1`) et le résultat de la dernière tentative ; la mention `inter-site` indique que la relation traverse deux sites ;
+- `repadmin /showrepl` montre le **partenaire de réplication** de `DC2` (`DC1`) et le résultat de la dernière tentative ; le nom du site, devant celui du partenaire, montre que la relation traverse deux sites ;
 - `repadmin /replsummary` résume l'état : `0 / 1  Fails 0` signifie zéro échec sur une tentative.
 
 Les deux contrôleurs se connaissent aussi par leur **nom** : la zone DNS de chacun contient désormais les enregistrements de l'autre.
@@ -205,7 +205,7 @@ Le compte est arrivé, avec son identifiant (`SID`) d'origine : `DC2` a reçu **
 
 {{step:replication-forcee}}
 
-`/AdeP` : toutes les partitions, ce contrôleur **pousse** vers ses partenaires. La réponse `notified to sync now: successful` signifie que `DC2` a été prévenu et est venu chercher ce qui lui manquait.
+`/AdeP` : toutes les partitions, ce contrôleur **pousse** vers ses partenaires. La réponse `SyncAll terminated with no errors.` signifie que `DC2` a été prévenu et est venu chercher ce qui lui manquait.
 
 ⚠️ **Piège** : se dire « mon compte n'existe pas sur l'autre site, c'est cassé ». Avant de conclure, compare le temps écoulé à la fréquence du lien de site.
 

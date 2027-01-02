@@ -283,7 +283,7 @@ describe('le cache DNS du client Windows est celui du projet', () => {
     await ps('Resolve-DnsName example.com');
     await ps('Clear-DnsClientCache');
     const shown = await cmd('ipconfig /displaydns');
-    expect(shown).toContain('(no entries)');
+    expect(shown).toContain('Could not display the DNS Resolver Cache.');
   });
 
   it('la longueur de donnee d un enregistrement A est 4, pas la longueur du texte', async () => {

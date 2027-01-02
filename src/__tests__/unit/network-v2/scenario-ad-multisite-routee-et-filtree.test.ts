@@ -256,7 +256,7 @@ describe("Scenario — domaine Windows sur une infra multi-site routee et filtre
       await promouvoirDc2(dc2, true);
       await run(ps(dc1), 'New-ADUser -Name "jdupont" -SamAccountName "jdupont" -AccountPassword (ConvertTo-SecureString "P@ssw0rd2025!" -AsPlainText -Force) -Enabled $true');
       const pousse = await run(ps(dc1), 'repadmin /syncall /P');
-      expect(pousse).toContain('notified to sync now: successful');
+      expect(pousse).toContain('SyncAll terminated with no errors.');
       const vuBranche = await run(ps(dc2), 'Get-ADUser -Filter * | Select-Object -ExpandProperty SamAccountName');
       expect(vuBranche).toContain('jdupont');
     }, 120_000);

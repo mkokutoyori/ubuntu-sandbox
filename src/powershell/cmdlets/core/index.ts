@@ -168,7 +168,7 @@ import {
   NewADReplicationSubnetCmdlet, GetADReplicationSubnetCmdlet,
   NewADReplicationSiteLinkCmdlet, GetADReplicationSiteLinkCmdlet, SetADReplicationSiteLinkCmdlet,
   MoveADDirectoryServerCmdlet, GetADReplicationUpToDatenessVectorTableCmdlet,
-  GetADReplicationConnectionCmdlet, GetADReplicationFailureCmdlet,
+  GetADReplicationConnectionCmdlet, GetADReplicationFailureCmdlet, GetADReplicationPartnerMetadataCmdlet,
   GetADDefaultDomainPasswordPolicyCmdlet, SetADDefaultDomainPasswordPolicyCmdlet,
   NewADFineGrainedPasswordPolicyCmdlet, AddADFineGrainedPasswordPolicySubjectCmdlet,
   GetADFineGrainedPasswordPolicyCmdlet, GetADFineGrainedPasswordPolicySubjectCmdlet,
@@ -739,7 +739,6 @@ export function registerServerCmdlets(registry: CmdletRegistry): void {
   registry.register(new InstallADDSForestCmdlet());
   registry.register(new InstallADDSDomainControllerCmdlet());
   registry.register(new GetADReplicationUpToDatenessVectorTableCmdlet());
-  registry.register(new GetADReplicationFailureCmdlet());
   registry.register(new AddKdsRootKeyCmdlet());
   registry.register(new GetKdsRootKeyCmdlet());
   registry.register(new NewADDomainCmdlet());
@@ -1049,6 +1048,8 @@ const DIRECTORY_CMDLETS: ReadonlyArray<new () => ICmdlet> = [
   SetADReplicationSiteLinkCmdlet,
   MoveADDirectoryServerCmdlet,
   GetADReplicationConnectionCmdlet,
+  GetADReplicationFailureCmdlet,
+  GetADReplicationPartnerMetadataCmdlet,
   GetADDefaultDomainPasswordPolicyCmdlet,
   SetADDefaultDomainPasswordPolicyCmdlet,
   NewADFineGrainedPasswordPolicyCmdlet,

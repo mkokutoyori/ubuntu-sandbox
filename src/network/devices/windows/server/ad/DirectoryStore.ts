@@ -54,11 +54,15 @@ import { OU_PROPERTIES, PROTECTION_OBJECT_RIGHTS, PROTECTION_PARENT_RIGHT, isPro
 import { type AccountLockoutState, fileTimeValue, passwordHasExpired, withFileTimeInstants, ACCOUNT_CONTROL_FLAGS, LOGON_TIME_SYNC_INTERVAL_DAYS, NEVER_EXPIRES, USER_ACCOUNT_CONTROL, USER_FLAGS, USER_PROPERTIES, CHANGE_PASSWORD_TRUSTEES, accountExpiresDate, accountExpiresValue, applyUserFlag, cannotChangePasswordAce, fileTimeInstant, isCannotChangePasswordAce, isEnabledFromUac, passwordExpiryInstant, readUserFlag, userAccountControlAfter } from './adUser';
 import { GROUP_PROPERTIES, MEMBER_ALREADY_IN_GROUP, MEMBER_NOT_IN_GROUP, groupNestingProblem, groupTypeParts, groupTypeValue } from './adGroup';
 import { type AdOptionalFeatureSpec, RECYCLE_BIN_FEATURE, findOptionalFeature, forestModeAdmits, requiredForestModeFor } from './adOptionalFeatures';
-import { getForestForDomain, type ForestDomain } from './forest/Forest';
+import { getForestForDomain, type ForestDomain, type ForestFsmoRoles } from './forest/Forest';
 
 export interface DirOpResult { ok: boolean; message: string }
 
 export type DomainFsmoRole = 'RIDMaster' | 'PDCEmulator' | 'InfrastructureMaster';
+export type ForestFsmoRole = 'SchemaMaster' | 'DomainNamingMaster';
+export type FsmoRole = DomainFsmoRole | ForestFsmoRole;
+export const DOMAIN_FSMO_ROLES: readonly DomainFsmoRole[] = ['RIDMaster', 'PDCEmulator', 'InfrastructureMaster'];
+export const FOREST_FSMO_ROLES: readonly ForestFsmoRole[] = ['SchemaMaster', 'DomainNamingMaster'];
 
 const FOUNDING_CONTROLLER_RID = 1000;
 const FIRST_ACCOUNT_RID = 1103;
@@ -180,6 +184,28 @@ function settingsScope(next: GpoSettings, current: GpoSettings): { user: boolean
   return { user: changed(true), computer: changed(false) };
 }
 
+export interface DirectoryAgentFacts {
+  readonly invocationId: string;
+  readonly options: number;
+  readonly namingContexts: readonly string[];
+  readonly operatingSystem: string;
+  readonly operatingSystemVersion: string;
+}
+
+function agentModifications(agent: DirectoryAgentFacts): Modification[] {
+  const values: Array<readonly [string, readonly string[]]> = [
+    ['invocationId', [agent.invocationId]], ['options', [String(agent.options)]], ['msDS-hasMasterNCs', agent.namingContexts],
+    ['operatingSystem', [agent.operatingSystem]], ['operatingSystemVersion', [agent.operatingSystemVersion]],
+  ];
+  return values.map(([type, list]) => ({ op: 'replace', type, values: [...list] }));
+}
+
+export function guidFromText(text: string): string {
+  const hex = [1, 2, 3, 4].map((salt) => hash32(text, salt).toString(16).padStart(8, '0')).join('');
+  const variant = (parseInt(hex[16], 16) & 0x3 | 0x8).toString(16);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
 export class DirectoryStore {
   protected readonly tree: DirectoryTree;
   private readonly usersOuDn: DistinguishedName;
@@ -249,7 +275,7 @@ export class DirectoryStore {
     adminPassword: string,
     opts: { skipSeed?: boolean; sharedSchemaValidator?: SchemaValidator; now?: () => Date; invocationId?: string; tree?: DirectoryTree } = {},
   ) {
-    this.invocationId = opts.invocationId ?? `invocation-${generateId()}`;
+    this.invocationId = opts.invocationId ?? guidFromText(`invocation ${generateId()}`);
     this.now = opts.now ?? (() => simulationDate());
     const rootDn = parseDN(this.dnsName.split('.').map(p => `DC=${p}`).join(','));
     this.schemaValidator = opts.sharedSchemaValidator ?? new SchemaValidator();
@@ -299,9 +325,7 @@ export class DirectoryStore {
   }
 
   private guidFrom(seed: string): string {
-    const hex = [1, 2, 3, 4].map((salt) => hash32(`${this.invocationId}:${seed}`, salt).toString(16).padStart(8, '0')).join('');
-    const variant = (parseInt(hex[16], 16) & 0x3 | 0x8).toString(16);
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+    return guidFromText(`${this.invocationId}:${seed}`);
   }
 
   exportSnapshot(): DirectorySnapshot {
@@ -413,12 +437,13 @@ export class DirectoryStore {
    * self-assignment at promotion) — an attribute REPLACE on one
    * already-shared entry has no such split-brain failure mode.
    */
-  assignServerToSite(dcName: string, siteName: string, ipAddress?: string): SiteOpResult {
+  assignServerToSite(dcName: string, siteName: string, ipAddress?: string, agent?: DirectoryAgentFacts): SiteOpResult {
     if (!this.sites.siteExists(siteName)) return { ok: false, message: `Cannot find a site named "${siteName}".` };
     const entry = this.findComputerEntry(dcName);
     if (!entry) return { ok: false, message: `Cannot find a domain controller named "${dcName}".` };
     const changes: Modification[] = [{ op: 'replace', type: 'site', values: [siteName] }];
     if (ipAddress) changes.push({ op: 'replace', type: 'ipAddress', values: [ipAddress] });
+    if (agent) changes.push(...agentModifications(agent));
     this.tree.modifyEntry(entry.dn, changes);
     return { ok: true, message: '' };
   }
@@ -431,6 +456,26 @@ export class DirectoryStore {
   /** The IP address recorded for `dcName` at its last `assignServerToSite` call (§ above — a pragmatic stand-in for DNS, which isn't replicated between DCs here), or `null`. */
   ipForDc(dcName: string): string | null {
     return firstOf(this.findComputerEntry(dcName)?.attributes.get('ipaddress')) || null;
+  }
+
+  recordAgentOptions(dcName: string, options: number): void {
+    const entry = this.findComputerEntry(dcName);
+    if (entry) this.tree.modifyEntry(entry.dn, [{ op: 'replace', type: 'options', values: [String(options)] }]);
+  }
+
+  agentFacts(dcName: string): Partial<DirectoryAgentFacts> {
+    const attributes = this.findComputerEntry(dcName)?.attributes;
+    const read = (name: string): string | undefined => firstOf(attributes?.get(name)) || undefined;
+    const options = read('options');
+    return {
+      invocationId: read('invocationid'), operatingSystem: read('operatingsystem'), operatingSystemVersion: read('operatingsystemversion'),
+      ...(options === undefined ? {} : { options: Number(options) }),
+      namingContexts: attributes?.get('msds-hasmasterncs') ?? undefined,
+    };
+  }
+
+  controllerObjectGuid(name: string): string | null {
+    return firstOf(this.findComputerEntry(name)?.attributes.get('objectguid')) || null;
   }
 
   moveDirectoryServer(identity: string, siteName: string): DirOpResult {
@@ -499,23 +544,25 @@ export class DirectoryStore {
     RIDMaster: 'fsmoRidMaster',
     PDCEmulator: 'fsmoPdcEmulator',
     InfrastructureMaster: 'fsmoInfrastructureMaster',
+    SchemaMaster: 'fsmoSchemaMaster',
+    DomainNamingMaster: 'fsmoDomainNamingMaster',
   } as const;
 
   /** Called once at `Install-ADDSForest` — all 3 domain-level roles start on the founding DC. */
-  initializeDomainFsmoRoles(foundingDcHostname: string): void {
+  initializeDomainFsmoRoles(foundingDcHostname: string, roles: readonly FsmoRole[] = DOMAIN_FSMO_ROLES): void {
     const root = this.tree.getByDn(this.tree.getRootDn());
     if (!root) return;
-    this.tree.modifyEntry(root.dn, Object.values(DirectoryStore.FSMO_DOMAIN_ATTRS).map(attr => ({
-      op: 'replace' as const, type: attr, values: [foundingDcHostname],
+    this.tree.modifyEntry(root.dn, roles.map(role => ({
+      op: 'replace' as const, type: DirectoryStore.FSMO_DOMAIN_ATTRS[role], values: [foundingDcHostname],
     })));
   }
 
-  getDomainFsmoRoleOwner(role: DomainFsmoRole): string {
+  getDomainFsmoRoleOwner(role: FsmoRole): string {
     const root = this.tree.getByDn(this.tree.getRootDn());
     return root ? firstOf(root.attributes.get(DirectoryStore.FSMO_DOMAIN_ATTRS[role].toLowerCase())) : '';
   }
 
-  transferDomainFsmoRole(role: DomainFsmoRole, newOwnerHostname: string): void {
+  transferDomainFsmoRole(role: FsmoRole, newOwnerHostname: string): void {
     const root = this.tree.getByDn(this.tree.getRootDn());
     if (!root) return;
     this.tree.modifyEntry(root.dn, [{ op: 'replace', type: DirectoryStore.FSMO_DOMAIN_ATTRS[role], values: [newOwnerHostname] }]);
@@ -1521,8 +1568,16 @@ export class DirectoryStore {
     });
   }
 
+  forestFsmoRoles(): ForestFsmoRoles {
+    const shared = getForestForDomain(this.dnsName)?.getFsmoRoles();
+    return {
+      schemaMaster: this.getDomainFsmoRoleOwner('SchemaMaster') || (shared?.schemaMaster ?? ''),
+      domainNamingMaster: this.getDomainFsmoRoleOwner('DomainNamingMaster') || (shared?.domainNamingMaster ?? ''),
+    };
+  }
+
   private forestRoleOwner(entry: DirectoryEntry): string | null {
-    const roles = getForestForDomain(this.dnsName)?.getFsmoRoles();
+    const roles = this.forestFsmoRoles();
     const schemaDn = [...parseDN('CN=Schema'), ...this.configurationDn];
     const holder = dnEquals(entry.dn, this.partitionsDn) ? roles?.domainNamingMaster : dnEquals(entry.dn, schemaDn) ? roles?.schemaMaster : undefined;
     if (!holder) return null;

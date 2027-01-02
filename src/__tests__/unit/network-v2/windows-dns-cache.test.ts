@@ -76,7 +76,7 @@ describe('renderDisplayDns — ipconfig /displaydns formatting', () => {
     const c = new DnsCache();
     const out = renderDisplayDns(dnsCacheRowsOf(c.entries()));
     expect(out).toContain('Windows IP Configuration');
-    expect(out).toContain('(no entries)');
+    expect(out).toContain('Could not display the DNS Resolver Cache.');
   });
 
   it('renders one paragraph per record with the real Windows fields', () => {
@@ -88,7 +88,7 @@ describe('renderDisplayDns — ipconfig /displaydns formatting', () => {
     expect(out).toContain('Record Name . . . . . : example.com');
     expect(out).toMatch(/Record Type \. \. \. \. \. : 1/);
     expect(out).toMatch(/Time To Live  \. \. \. \. : 3590/);
-    expect(out).toContain('A (Host) Record  . . . : 93.184.216.34');
+    expect(out).toContain('A (Host) Record . . . : 93.184.216.34');
   });
 });
 
@@ -140,6 +140,6 @@ describe('Integration — WindowsPC.resolveHostname populates the cache', () => 
     const out = await win.executeCommand('ipconfig /displaydns');
     expect(out).toContain('example.com');
     expect(out).toContain('5.6.7.8');
-    expect(out).not.toContain('(no entries)');
+    expect(out).not.toContain('Could not display the DNS Resolver Cache.');
   });
 });
