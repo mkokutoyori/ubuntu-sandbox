@@ -30,6 +30,7 @@ import { AsaDebugCommands } from './debug/AsaDebugCommands';
 import { AsaPkiCommands } from './commands/AsaPkiCommands';
 import { AsaThreatCommands } from './commands/AsaThreatCommands';
 import { AsaReload } from './maintenance/AsaReload';
+import { AsaNeighbourCommands } from './commands/AsaNeighbourCommands';
 import { AsaGuardCommands } from './commands/AsaGuardCommands';
 import { AsaBfdCommands } from './commands/AsaBfdCommands';
 import { AsaOspf6Commands } from './commands/AsaOspf6Commands';
@@ -159,6 +160,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   private readonly ospf6: AsaOspf6Commands;
   private readonly bfd: AsaBfdCommands;
   private readonly guards: AsaGuardCommands;
+  private readonly neighbours: AsaNeighbourCommands;
   private readonly maintenance: AsaReload;
   private readonly threat: AsaThreatCommands;
   private readonly pki: AsaPkiCommands;
@@ -223,6 +225,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     this.pki = new AsaPkiCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, later: (run) => { this.pendingAsync = run; return ''; } });
     this.multicast = new AsaMulticastCommands(fw, () => this.interfaces.selectedRoutedPort());
     this.guards = new AsaGuardCommands(fw);
+    this.neighbours = new AsaNeighbourCommands(fw);
     this.maintenance = new AsaReload(fw, () => this.configuration.writeMemory());
     this.bfd = new AsaBfdCommands(fw, { selectedPort: () => this.interfaces.selectedRoutedPort(), enter: (mode) => { this.mode = mode as AsaMode; } });
     this.ospf6 = new AsaOspf6Commands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, selectedPort: () => this.interfaces.selectedRoutedPort() });
@@ -293,7 +296,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     if (!this.socleInstance) {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
-        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, reachability: () => this.reachability, routeMaps: () => this.routeMaps, files: () => this.files, ipv6: () => this.ipv6, dhcp6: () => this.dhcp6, ddns: () => this.ddns, ospf6: () => this.ospf6, bfd: () => this.bfd, guards: () => this.guards, maintenance: () => this.maintenance, keyChains: () => this.keyChains, bgpLists: () => this.bgpLists, threat: () => this.threat, multicast: () => this.multicast, pki: () => this.pki, utilities: () => this.utilities, debugging: () => this.debugCommands, webvpn: () => this.webvpn, flowExport: () => this.flowExport, events: () => this.events, pager: () => this, logging: () => this.logging, terminal: () => this,
+        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, reachability: () => this.reachability, routeMaps: () => this.routeMaps, files: () => this.files, ipv6: () => this.ipv6, dhcp6: () => this.dhcp6, ddns: () => this.ddns, ospf6: () => this.ospf6, bfd: () => this.bfd, guards: () => this.guards, neighbours: () => this.neighbours, maintenance: () => this.maintenance, keyChains: () => this.keyChains, bgpLists: () => this.bgpLists, threat: () => this.threat, multicast: () => this.multicast, pki: () => this.pki, utilities: () => this.utilities, debugging: () => this.debugCommands, webvpn: () => this.webvpn, flowExport: () => this.flowExport, events: () => this.events, pager: () => this, logging: () => this.logging, terminal: () => this,
         servicePolicies: () => this.servicePolicies, inspectPolicies: () => this.inspectPolicies, translations: () => this.translations,
         connections: () => this.connections, troubleshooting: () => this.troubleshooting,
       }, (mode) => { this.mode = mode as AsaMode; });
@@ -534,7 +537,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     if (!this.state.namesShown || this.state.names.size === 0) return output;
     const [verb, view] = this.socle().keywordsOf(line, this.mode) ?? [];
     if (verb === 'write' || (verb === 'show' && CONFIGURATION_VIEWS.includes(view))) return namesInConfiguration(output, this.state.names);
-    return verb === 'show' ? namesInstead(output, this.state.names) : output;
+    return verb === 'show' && view !== 'dns-hosts' ? namesInstead(output, this.state.names) : output;
   }
 
   private authorized(line: string): boolean {
