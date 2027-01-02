@@ -18,7 +18,16 @@ export const ROUTED_MODE_COMMANDS: readonly string[] = Object.freeze([
   'show vpn-sessiondb', 'show webvpn',
 ]);
 
-export const needsRoutedMode = ({ id, path }: CommandSpec): boolean => {
+export const UNBRIDGED_COMMANDS: readonly string[] = Object.freeze([
+  'authentication key eigrp', 'authentication mode eigrp', 'bfd', 'ddns', 'dhcp client update dns', 'dhcprelay', 'hello-interval eigrp', 'hold-time eigrp', 'igmp',
+  'ipv6 dhcp', 'ipv6 dhcprelay', 'ipv6 ospf', 'multicast boundary', 'ospf', 'pim', 'rip', 'split-horizon', 'summary-address',
+]);
+
+const startsWithOne = (commands: readonly string[], { path }: CommandSpec): boolean => {
   const words = path.filter((step): step is string => typeof step === 'string').join(' ');
-  return id === 'webvpn' || ROUTED_MODE_COMMANDS.some((command) => words === command || words.startsWith(`${command} `));
+  return commands.some((command) => words === command || words.startsWith(`${command} `));
 };
+
+export const needsItsOwnNetwork = (spec: CommandSpec): boolean => spec.modes.some((mode) => mode === 'config-if') && startsWithOne(UNBRIDGED_COMMANDS, spec);
+
+export const needsRoutedMode = (spec: CommandSpec): boolean => spec.id === 'webvpn' || startsWithOne(ROUTED_MODE_COMMANDS, spec);

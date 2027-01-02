@@ -32,8 +32,11 @@ const PHYSICAL: EnumValue = { keyword: 'GigabitEthernet', description: 'GigabitE
 
 const TUNNEL: EnumValue = { keyword: 'Tunnel', description: 'Tunnel interface' };
 
+const BRIDGE: EnumValue = { keyword: 'BVI', description: 'Bridge-Group Virtual Interface' };
+
 const SHOW_FORMS: readonly EnumValue[] = [
   PHYSICAL,
+  BRIDGE,
   TUNNEL,
   { keyword: 'ip', description: 'Display interface IP addresses and status' },
 ];
@@ -43,7 +46,7 @@ const DUPLEXES = [['auto', 'Enable AUTO duplex configuration'], ['full', 'Force 
 
 export function asaInterfaceFamily(host: () => AsaInterfaceHost): CommandSpec[] {
   return [
-    { ...spec('interface', ['interface', rest('interface', 'Interface identifier', [PHYSICAL, TUNNEL])], 'Select an interface to configure', ['config'],
+    { ...spec('interface', ['interface', rest('interface', 'Interface identifier', [PHYSICAL, BRIDGE, TUNNEL])], 'Select an interface to configure', ['config'],
       (args) => host().selectInterface(args.interface ?? ''), (args) => host().removeInterface(args.interface ?? '')), undoOmitsArguments: false } as CommandSpec,
     spec('nameif', ['nameif', word('name', 'Name of the interface')], 'Assign name to interface', INTERFACE_MODES,
       (args) => host().nameif(args.name), () => host().nameif(undefined)),
@@ -69,7 +72,7 @@ export function asaInterfaceFamily(host: () => AsaInterfaceHost): CommandSpec[] 
       (args) => host().staticArp(args.entry ?? '', true), (args) => host().staticArp(args.entry ?? '', false)),
     spec('show-interface', ['show', 'interface', rest('interface', 'Interface identifier or name', SHOW_FORMS, true)], 'Display the status and statistics of the interfaces', ASA_ENABLED_MODES,
       (args) => host().showInterface(args.interface)),
-    spec('show-ip-address', ['show', 'ip', 'address', rest('interface', 'Interface identifier or name', [PHYSICAL, TUNNEL], true)], 'Display interface IP addresses', ASA_ENABLED_MODES,
+    spec('show-ip-address', ['show', 'ip', 'address', rest('interface', 'Interface identifier or name', [PHYSICAL, BRIDGE, TUNNEL], true)], 'Display interface IP addresses', ASA_ENABLED_MODES,
       (args) => host().showIpAddress(args.interface)),
     spec('show-route', ['show', 'route', rest('filter', 'Interface name or address', [], true)], 'Display the routing table', ASA_ENABLED_MODES, (args) => host().showRoute(args.filter)),
     spec('show-arp', ['show', 'arp'], 'Display the ARP table', ASA_ENABLED_MODES, () => host().showArp()),

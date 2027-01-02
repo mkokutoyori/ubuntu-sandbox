@@ -157,7 +157,7 @@ export class AsaMulticast {
   apply(): void {
     if (this.agents === undefined) return;
     for (const port of this.fw.interfaceNames()) {
-      const served = this.fw.getZoneTable().zoneOf(port) !== undefined && this.fw.getPort(port)?.getIPAddress() != null;
+      const served = this.fw.getZoneTable().zoneOf(port) !== undefined && !this.fw.inBridgeGroup(port) && this.fw.getPort(port)?.getIPAddress() != null;
       this.applyIgmp(this.agents.igmp, port, this.settingsOf(port), served);
       this.applyPim(this.agents.pim, port, this.settingsOf(port), served);
     }

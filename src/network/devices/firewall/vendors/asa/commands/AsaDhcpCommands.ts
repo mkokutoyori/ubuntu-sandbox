@@ -86,6 +86,10 @@ export class AsaDhcpCommands implements AsaDhcpHost {
     return words.require((word) => (this.fw.nameifHolder(word) === undefined ? undefined : word));
   }
 
+  private nameifRelaying(words: WordCursor): string {
+    return words.require((word) => { const port = this.fw.nameifHolder(word); return port === undefined || this.fw.inBridgeGroup(port) ? undefined : word; });
+  }
+
   dhcpd(text: string | undefined, present: boolean): string {
     const words = WordCursor.of(text);
     const setting = SETTINGS.get(words.peek() ?? '');
@@ -189,7 +193,7 @@ export class AsaDhcpCommands implements AsaDhcpHost {
       return '';
     }
     words.expect('enable');
-    const nameif = this.nameif(words);
+    const nameif = this.nameifRelaying(words);
     words.finish();
     if (present && !this.dhcp.hasRelayServer()) return ASA_NO_RELAY_SERVER;
     return this.dhcp.relay(nameif, present) ? '' : ASA_INVALID_INPUT;
@@ -211,7 +215,7 @@ export class AsaDhcpCommands implements AsaDhcpHost {
 
   private relayServer(words: WordCursor, present: boolean): string {
     const address = words.require(ipv4);
-    const nameif = this.nameif(words);
+    const nameif = this.nameifRelaying(words);
     words.finish();
     const { relayServers } = this.dhcp;
     const at = relayServers.findIndex((server) => server.address === address && server.nameif === nameif);

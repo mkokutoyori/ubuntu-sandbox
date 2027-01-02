@@ -39,7 +39,7 @@ import { icmpErrorFlowKey, flowKeyFromPacket, reverseFlowKey, type FlowKey } fro
 import type { AssembledStream } from '../../inspection/StreamAssembler';
 import { datagramOfIpv4 } from '../../session/FlowProgress';
 import type { FirewallSession, SessionLookup, SessionTable, SessionTranslation } from '../../session/SessionTable';
-import type { PolicyProbe } from '../../policy/PolicyProbe';
+import type { PolicyGateways, PolicyProbe } from '../../policy/PolicyProbe';
 import type { FlowDirection } from '../../session/TcpStateMachine';
 import { segmentPayloadSize } from '../../../../tcp/TcpStack';
 import { dceRpcExpectedFlow } from '../../session/DceRpcSessionHelper';
@@ -118,8 +118,11 @@ export interface FirewallServices {
   natOrder?: NatOrder;
   policyKeyedBy?: 'zone' | 'interface';
   hasEgressPolicy?: (iface: string) => boolean;
+  routesInterface?: (iface: string) => boolean;
   isManagementOnly?(iface: string): boolean;
-  refusesHairpin?(iface: string): boolean;
+  refusesHairpin?(context: PacketContext): boolean;
+  gatewaysBetween?(ingress: string, egress: string): PolicyGateways;
+  gatewaysOf?(context: PacketContext): PolicyGateways;
   admitsReturn?(context: PacketContext, packet: IPv4Packet): boolean;
   bypassesInterfaceRules?(arrival: TunnelArrival): boolean;
   tunnelFilterRefuses?(context: PacketContext, flow: TreatedFlow): boolean;
@@ -572,7 +575,7 @@ function macLookupStage(services: FirewallServices): PipelineStage {
 function zoneNameFor(services: FirewallServices, iface: string): string | undefined {
   const zone = services.vdomOf(iface).zones.zoneOf(iface);
   if (zone !== undefined) return zone;
-  return services.policyKeyedBy === 'interface' ? iface : undefined;
+  return services.policyKeyedBy === 'interface' && services.routesInterface?.(iface) !== false ? iface : undefined;
 }
 
 function ingressZoneStage(services: FirewallServices): PipelineStage {
@@ -642,7 +645,7 @@ function srcCheckStage(services: FirewallServices): PipelineStage {
       const source = packet.sourceIP.toString();
       const vrf = services.interfaces.vrfOf(context.ingressPort);
       const legitimate = scope.strictSourceCheck === true
-        ? scope.routes.resolveNextHop(source, vrf)?.iface === context.ingressPort
+        ? scope.routes.resolveNextHop(source, vrf)?.iface === services.interfaces.addressHolderOf(context.ingressPort)
         : scope.routes.reaches(source, context.ingressPort, vrf);
       if (!legitimate) return deny(context, 'src-check', 'reverse-path-failed');
       return proceed(context, 'src-check', context.ingressPort);
@@ -741,20 +744,27 @@ function returnRefusal(
   services: FirewallServices, context: PacketContext, session: FirewallSession, packet: IPv4Packet,
 ): FilterVerdict<PacketContext> | undefined {
   const domain = vdom(services, context);
+  const gateways = services.gatewaysBetween?.(session.egressInterface, session.ingressInterface);
   const probe: PolicyProbe = {
     ingressZone: session.egressZone, egressZone: session.ingressZone,
     ingressInterface: session.egressInterface, egressInterface: session.ingressInterface,
     sourceIP: session.c2s.destIP, destIP: session.c2s.sourceIP,
     protocol: packet.protocol, tos: packet.tos, ...transportPorts(packet),
+    ...gateways,
   };
   const arriving = domain.evaluator.evaluate(domain.policy.ordered(), probe, packet.totalLength);
-  const leaving = domain.egressPolicy !== undefined && services.hasEgressPolicy?.(session.ingressInterface) === true
+  const leaving = domain.egressPolicy !== undefined && leavesUnderPolicy(services, session.ingressInterface, gateways)
     ? domain.evaluator.evaluateExplicit(domain.egressPolicy.ordered(), probe, packet.totalLength) : arriving;
   const refused = [arriving, leaving].find((decision) => decision === null || isDenyAction(decision.action));
   if (refused === undefined) return undefined;
   const implicit = refused === null || refused.implicit;
   if (refused !== null) context.matchedPolicy = refused.rule;
   return deny(context, 'session-lookup', implicit ? 'implicit-deny' : 'policy-deny', implicit ? undefined : refused.rule.id);
+}
+
+function leavesUnderPolicy(services: FirewallServices, egress: string, gateways: PolicyGateways | undefined): boolean {
+  return [egress, gateways?.egressGateway?.iface]
+    .some((iface) => iface !== undefined && services.hasEgressPolicy?.(iface) === true);
 }
 
 function bypassesRules(services: FirewallServices, context: PacketContext): boolean {
@@ -1354,7 +1364,7 @@ function policyLookupStage(services: FirewallServices): PipelineStage {
         return Continue();
       }
 
-      if (context.ingressPort === context.egressPort && services.refusesHairpin?.(context.ingressPort) === true) {
+      if (services.refusesHairpin?.(context) === true) {
         return deny(context, 'policy-lookup', 'same-security-intra-interface');
       }
       if (bypassesRules(services, context)) {
@@ -1410,7 +1420,7 @@ function egressPolicyStage(services: FirewallServices): PipelineStage {
     apply(context) {
       const packet = ipv4(context);
       const store = vdom(services, context).egressPolicy;
-      if (!packet || !store || context.egressPort === undefined || services.hasEgressPolicy?.(context.egressPort) !== true) {
+      if (!packet || !store || context.egressPort === undefined || !leavesUnderPolicy(services, context.egressPort, services.gatewaysOf?.(context))) {
         return proceed(context, 'egress-policy', 'unbound');
       }
       if (bypassesRules(services, context)) return proceed(context, 'egress-policy', 'vpn-bypass');
@@ -1730,6 +1740,7 @@ function policyProbe(services: FirewallServices, context: PacketContext, packet:
     nat46: crossing !== undefined && real === undefined,
     centralNat: vdom(services, context).centralNat === true,
     groupAddressed: context.groupAddressed,
+    ...services.gatewaysOf?.(context),
   };
 }
 

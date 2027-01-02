@@ -180,7 +180,7 @@ import { FirewallNat66, type Nat66Rules } from './nat/FirewallNat66';
 import type { PolicyDecision } from './policy/PolicyEvaluator';
 import type { Dhcpv6RelayBindings, Dhcpv6RelayDestination } from '@/network/dhcpv6/Dhcpv6RelayBindings';
 import { FirewallDhcp6, type Dhcp6Scope } from './l3/FirewallDhcp6';
-import type { PolicyProbe } from './policy/PolicyProbe';
+import type { PolicyGateways, PolicyProbe } from './policy/PolicyProbe';
 import { FirewallPing6 } from './diag/FirewallPing6';
 import type { TimerHandle } from '@/events/Scheduler';
 import type { IEventBus } from '@/events/EventBus';
@@ -775,10 +775,10 @@ export class Firewall extends Equipment {
       predefinedAddresses: profile.predefinedAddresses,
       predefinedServices: profile.predefinedServices,
       connectedRoutes: (vdom) => this.interfaces.connectedRoutes()
-        .filter(route => this.vdoms.vdomOfInterface(route.iface) === vdom),
+        .filter(route => this.vdoms.vdomOfInterface(route.iface) === vdom && this.holdsConnectedRoute(route.iface)),
       interfaceForDestination: (vdom, address) => {
         const iface = this.interfaces.interfaceForDestination(address);
-        return iface !== undefined && this.vdoms.vdomOfInterface(iface) === vdom
+        return iface !== undefined && this.vdoms.vdomOfInterface(iface) === vdom && this.holdsConnectedRoute(iface)
           ? iface
           : undefined;
       },
@@ -851,9 +851,12 @@ export class Firewall extends Equipment {
       ha: () => ({ forwardsTransit: () => this.forwardsTransit() }),
       policyKeyedBy: profile.policyKeyedBy,
       isManagementOnly: (iface) => this.managementOnlyInterfaces.has(iface),
-      refusesHairpin: () => profile.implicitPolicy === 'security-level' && !this.sameSecurityIntra,
+      refusesHairpin: (context) => profile.implicitPolicy === 'security-level' && !this.sameSecurityIntra && this.turnsBack(context),
+      gatewaysBetween: (ingress, egress) => this.gatewaysBetween(ingress, egress),
+      gatewaysOf: (context) => this.gatewaysOf(context),
       admitsReturn: (context, packet) => this.admitsReturn(context, packet),
       hasEgressPolicy: (iface) => this.egressPolicyInterfaces.has(iface),
+      routesInterface: (iface) => this.routesInterface(iface),
       sessionTimeouts: this.sessionTimers,
       discardTimeoutSec: profile.deniedSessionSec,
       sessionHelperFor: (protocol, port) => this.sessionHelpers.helperFor(protocol, port),
@@ -1085,6 +1088,7 @@ export class Firewall extends Equipment {
       resolvedMac: (ip, iface) => this.arp.resolved(ip, iface),
       runsRoutingDaemons: () => this.runsRoutingDaemons(),
       routesInterface: (iface) => this.routesInterface(iface),
+      speaksRoutingOn: (iface) => this.speaksRoutingOn(iface),
       interfaceForwards: (iface) => this.interfaceForwards(iface),
       emitFrame: (iface, frame) => {
         this.capture.record({ at: this.services.now(), iface, direction: 'out', frame });
@@ -2741,6 +2745,10 @@ export class Firewall extends Equipment {
     return true;
   }
 
+  protected holdsConnectedRoute(_iface: string): boolean { return true; }
+
+  protected speaksRoutingOn(iface: string): boolean { return this.routesInterface(iface); }
+
   protected logInterfaceStatus(iface: string, up: boolean): void {
     void iface;
     void up;
@@ -4108,7 +4116,7 @@ export class Firewall extends Equipment {
     this.capture.record({
       at: this.services.now(), iface: portName, direction: 'in', frame,
     });
-    if (!this.admitsToBridge(portName, frame)) return;
+    if (!this.admitsArrival(portName, frame)) return;
     const sniffing = this.sniffers.listening(portName);
     if (sniffing.length > 0) { this.sniffFrame(portName, frame, sniffing); return; }
     if (this.bridgeSoftSwitch(portName, frame) === 'consumed') return;
@@ -4152,7 +4160,7 @@ export class Firewall extends Equipment {
     if (this.bridgesForeignFrame(iface, frame)) this.crossBridge(iface, frame);
   }
 
-  protected admitsToBridge(portName: string, frame: EthernetFrame): boolean {
+  protected admitsArrival(portName: string, frame: EthernetFrame): boolean {
     this.bridgeOf(portName).learn(frame.srcMAC.toString(), portName);
     return true;
   }
@@ -4386,6 +4394,14 @@ export class Firewall extends Equipment {
 
   protected portBehind(iface: string, _nextHop: string): string { return iface; }
 
+  protected turnsBack({ ingressPort, egressPort }: PacketContext): boolean { return ingressPort === egressPort; }
+
+  protected gatewaysBetween(_ingress: string, _egress: string): PolicyGateways { return {}; }
+
+  protected gatewaysOf({ ingressPort, egressPort = '' }: PacketContext): PolicyGateways { return this.gatewaysBetween(ingressPort, egressPort); }
+
+  protected servicePortOf(ingress: string): string { return ingress; }
+
   protected bridgePeersOf(portName: string): readonly string[] {
     if (!this.isTransparentOn(portName)) return [];
     const scope = this.vdoms.contextOfInterface(portName).name;
@@ -4488,14 +4504,15 @@ export class Firewall extends Equipment {
     const vdom = this.vdoms.contextOfInterface(probe.ingressInterface || probe.egressInterface);
     const zoneOf = (iface: string): string => vdom.zones.zoneOf(iface) ?? '';
     const asked = {
-      ...probe, centralNat: vdom.settings.centralNat === true,
+      ...this.gatewaysBetween(probe.ingressInterface, probe.egressInterface), ...probe, centralNat: vdom.settings.centralNat === true,
       ingressZone: probe.ingressZone || zoneOf(probe.ingressInterface), egressZone: probe.egressZone || zoneOf(probe.egressInterface),
     };
     const ingress = vdom.evaluator.evaluate(vdom.policy.ordered(), asked);
     const denied: PolicyDecision = { ...ingress, rule: vdom.evaluator.implicitRule(), action: 'deny', implicit: true };
     if (this.profile.implicitPolicy === 'security-level' && probe.ingressInterface === probe.egressInterface && !this.sameSecurityIntra) return denied;
     if (this.isManagementOnly(probe.ingressInterface) || this.isManagementOnly(probe.egressInterface)) return denied;
-    if (!this.egressPolicyInterfaces.has(probe.egressInterface) || isDenyAction(ingress.action)) return ingress;
+    const leaving = [probe.egressInterface, asked.egressGateway?.iface].some((iface) => iface !== undefined && this.egressPolicyInterfaces.has(iface));
+    if (!leaving || isDenyAction(ingress.action)) return ingress;
     return vdom.evaluator.evaluateExplicit(vdom.egressPolicy.ordered(), asked) ?? denied;
   }
 
@@ -5370,6 +5387,7 @@ export class Firewall extends Equipment {
       l3: this.l3,
       captivePortal: this.captivePortal,
       interfaces: this.interfaces,
+      servicePortOf: (iface) => this.servicePortOf(iface),
       vdomOf: (iface) => this.vdoms.contextOfInterface(iface),
       decapsulate: (vdom, p) => p.protocol === IP_PROTO_GRE
         ? this.decapsulateGre(p)

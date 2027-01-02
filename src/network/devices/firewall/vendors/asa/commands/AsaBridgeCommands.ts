@@ -84,6 +84,8 @@ export class AsaBridgeCommands implements AsaBridgeHost {
     return '';
   }
 
+  flooding(on: boolean): string { this.bridge().floodsForeignFrames = on; return ''; }
+
   arpInspection(nameif: string, unknown: string | undefined, present: boolean): string {
     const port = this.memberNamed(nameif);
     if (port === undefined) return ASA_INVALID_INPUT;
@@ -143,6 +145,7 @@ export class AsaBridgeCommands implements AsaBridgeHost {
       ...[...bridge.inspected].map(([port, unknown]) => `arp-inspection ${named(port)} enable${unknown === 'flood' ? '' : ' no-flood'}`),
       ...(bridge.ages ? [`mac-address-table aging-time ${bridge.agingMinutes}`] : []),
       ...bridge.pins().map(({ port, mac }) => `mac-address-table static ${named(port)} ${mac.toCiscoString()}`),
+      ...(bridge.floodsForeignFrames ? ['mac-learn flood'] : []),
       ...[...bridge.unlearned].map((port) => `mac-learn ${named(port)} disable`),
     ];
   }

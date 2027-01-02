@@ -30,7 +30,7 @@ export class AsaLogDelivery {
     const { fw } = this;
     for (const { nameif, host } of [...fw.runningState().smtpServers]) {
       const server = (await fw.addressBehind(host))?.toString();
-      if (server === undefined || (nameif !== undefined && fw.egressInterfaceOf(server) !== fw.portNamed(nameif))) continue;
+      if (server === undefined || (nameif !== undefined && !fw.reachesThrough(server, nameif))) continue;
       const service = new EmailService({
         tcp: () => fw.getTcpStack(), hostname: () => fw.announcedName(), addressOf: () => Promise.resolve(server),
         settings: () => ({ server, security: 'none', replyTo: sender, validateServer: false }),
