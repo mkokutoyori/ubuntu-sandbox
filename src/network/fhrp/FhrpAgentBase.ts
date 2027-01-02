@@ -231,6 +231,13 @@ implements FhrpDataPlane {
     this.advertiseIfDue(g);
   }
 
+  protected announcingVirtualMac(_g: G): string | null { return null; }
+
+  protected sourcedFromVirtualRouter(g: G): Pick<Ipv4SendRequest, 'sourceMac'> {
+    const mac = this.announcingVirtualMac(g);
+    return mac === null ? {} : { sourceMac: new MACAddress(normalizeVirtualMac(mac)) };
+  }
+
   /**
    * Send a frame for a group with re-entrancy protection: a packet
    * we emit can synchronously trigger a peer's reply, which must not
@@ -240,7 +247,7 @@ implements FhrpDataPlane {
     const key = this.keyOf(g.iface, this.groupId(g));
     if (this.emitting.has(key)) return;
     this.emitting.add(key);
-    try { this.host.sendIpv4Packet({ ...request, iface: g.iface }); }
+    try { this.host.sendIpv4Packet({ ...this.sourcedFromVirtualRouter(g), ...request, iface: g.iface }); }
     finally { this.emitting.delete(key); }
   }
 

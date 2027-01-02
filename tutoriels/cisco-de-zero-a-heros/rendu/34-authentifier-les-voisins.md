@@ -100,7 +100,7 @@ GigabitEthernet0/1 - Group 1
   Hello time 3 sec, hold time 10 sec
   Preemption enabled
   Active router is local
-  Standby router is 10.1.100.3, priority 100 (expires in 8.850 sec)
+  Standby router is 10.1.100.3, priority 100 (expires in 8.600 sec)
   Priority 110 (configured 110)
 [... 2 lignes omises ...]
 ```

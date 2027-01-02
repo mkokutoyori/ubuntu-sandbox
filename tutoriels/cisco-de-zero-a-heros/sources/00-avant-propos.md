@@ -31,7 +31,7 @@ Et « héros », alors, ça veut dire quoi ?
 
 - sortir du carton un routeur et un commutateur Cisco, et les mettre au travail ;
 - découper un réseau en zones étanches, les relier proprement, et les faire sortir sur Internet ;
-- faire survivre ce réseau à la mort d'un câble, puis à celle d'un routeur, sans que personne ne lève la tête de son écran ;
+- faire survivre ce réseau à la mort d'un câble, d'un routeur, puis de l'opérateur lui-même, sans que personne ne lève la tête de son écran ;
 - administrer tout cela à distance, à plusieurs, en sachant qui a fait quoi et quand ;
 - fermer la porte aux attaques classiques, celles que l'on fait depuis une prise dans le mur, et **prouver** qu'elle est fermée ;
 - arriver devant un réseau en panne avec une méthode, au lieu d'une prière.
@@ -52,12 +52,13 @@ Le simulateur reproduit le comportement des équipements réels aussi fidèlemen
 
 ### Comment lire ce cours
 
-Le cours est découpé en quatre parties, qu'il vaut mieux lire dans l'ordre :
+Le cours est découpé en cinq parties, qu'il vaut mieux lire dans l'ordre :
 
 1. **Les fondations.** Ce que voit un curieux branché dans la galerie, comment on parle à un équipement Cisco, et à quoi servent vraiment un commutateur et un routeur.
 2. **Construire.** Les réseaux virtuels, les liens qui les transportent, les boucles et ce qui les empêche, l'adressage automatique, le routage, la sortie sur Internet, et le routeur de secours qui prend le relais.
 3. **Administrer.** L'accès à distance, les comptes et les droits, l'heure, les journaux, la supervision, les sauvegardes, et une méthode pour dépanner.
-4. **Sécuriser.** Nous passerons du côté de l'attaquant, prise par prise, et nous fermerons chaque porte après l'avoir franchie. Puis un pare-feu, un tunnel chiffré, un audit, et un grand TP pour finir.
+4. **Sécuriser.** Nous passerons du côté de l'attaquant, prise par prise, et nous fermerons chaque porte après l'avoir franchie. Puis un pare-feu, un tunnel chiffré, un audit, et un grand TP.
+5. **S'ouvrir sur le monde.** Un second opérateur, des adresses à nous, et BGP, le protocole qui relie entre eux les réseaux d'Internet.
 
 Chaque chapitre se termine par un résumé et un petit exercice corrigé, et chaque partie par un **TP**. Au fil du texte, vous croiserez cinq sortes d'encadrés :
 

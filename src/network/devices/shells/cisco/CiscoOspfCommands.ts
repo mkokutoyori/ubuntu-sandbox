@@ -2806,7 +2806,10 @@ export interface RouteDetailHooks {
   readonly sourceName?: (route: { type: string }) => string | null;
   readonly typeSuffix?: (route: { type: string }, distance: number) => string | null;
   readonly nowMs?: number;
+  readonly bgpPath?: (route: { type: string }) => { readonly asPath: readonly number[]; readonly from: string } | null;
 }
+
+const discards = (route: { readonly type: string; readonly iface?: string }): boolean => route.type === 'static' && route.iface === 'Null0';
 
 export function renderRouteEntryDetail(
   table: readonly any[], destIP: string, hooks: RouteDetailHooks = {},
@@ -2842,24 +2845,34 @@ export function renderRouteEntryDetail(
   const suffix = hooks.typeSuffix?.(best, bestDistance);
   if (suffix) header += suffix;
   else if (best.type === 'connected') header += ' (connected, via interface)';
+  else if (discards(best)) header += ' (connected)';
   lines.push(header);
   if (best.tag) lines.push(`  Tag ${best.tag}`);
+  const bgp = hooks.bgpPath?.(best) ?? null;
+  if (bgp !== null) lines.push(`  ${bgp.asPath.length > 0 ? `Tag ${bgp.asPath[0]}, ` : ''}type ${best.routeType === 'ibgp' ? 'internal' : 'external'}`);
 
   if (best.nextHop && isLearnedRouteType(best.type)) {
     const age = best.installedAt !== undefined && hooks.nowMs !== undefined
       ? `, ${formatIosElapsed(hooks.nowMs - best.installedAt)} ago`
       : '';
-    lines.push(`  Last update from ${best.nextHop} on ${best.iface}${age}`);
+    lines.push(bgp === null ? `  Last update from ${best.nextHop} on ${best.iface}${age}` : `  Last update from ${best.nextHop}${age.replace(',', '')}`);
   }
 
   lines.push('  Routing Descriptor Blocks:');
   for (const [i, path] of paths.entries()) {
     const marker = i === 0 ? '  *' : '   ';
-    const target = path.nextHop
-      ? `${path.nextHop}${path.iface ? `, via ${path.iface}` : ''}`
-      : `directly connected, via ${path.iface}`;
+    const source = hooks.bgpPath?.(path) ?? null;
+    const target = source !== null
+      ? `${path.nextHop}, from ${source.from}${path.installedAt !== undefined && hooks.nowMs !== undefined ? `, ${formatIosElapsed(hooks.nowMs - path.installedAt)} ago` : ''}`
+      : path.nextHop && !discards(path)
+        ? `${path.nextHop}${path.iface ? `, via ${path.iface}` : ''}`
+        : `directly connected, via ${path.iface}`;
     lines.push(`${marker} ${target}`);
     lines.push(`      Route metric is ${path.metric ?? 0}, traffic share count is 1`);
+    if (source !== null) {
+      lines.push(`      AS Hops ${source.asPath.length}`);
+      if (source.asPath.length > 0) lines.push(`      Route tag ${source.asPath[0]}`);
+    }
     if (path.tag) lines.push(`      Route tag ${path.tag}`);
   }
 
@@ -2875,7 +2888,14 @@ function showIpRouteSpecific(router: Router, destIP: string): string {
     sourceName: (route) => {
       if (route.type === 'ospf') return `ospf ${getOSPFProcessId(router)}`;
       if (route.type === 'eigrp' && eigrpAsn) return `eigrp ${eigrpAsn}`;
+      if (route.type === 'bgp') return `bgp ${router.getBGPEngine().getConfig().asn}`;
       return null;
+    },
+    bgpPath: (route) => {
+      if (route.type !== 'bgp') return null;
+      const { network, mask } = route as unknown as { readonly network: IPAddress; readonly mask: SubnetMask };
+      const best = router.getBGPEngine().pathTable().find((path) => path.best && path.network === String(network) && path.prefixLength === mask.toCIDR());
+      return best?.peerIp === undefined || best.peerIp === null ? null : { asPath: best.asPath, from: best.peerIp };
     },
     typeSuffix: (route, distance) => {
       if (route.type === 'ospf') {

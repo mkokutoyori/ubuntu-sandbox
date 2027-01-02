@@ -1,6 +1,7 @@
 import { errDisabledMessage, errRecoverMessage } from '@/network/errdisable/errdisableMessages';
 import { toCiscoMac } from '@/network/devices/router/diag/RouterDebugService';
 import { simulationNowMs } from '@/network/core/SystemClock';
+import type { TcpDropReason } from '@/network/tcp/events';
 
 import { Logger } from '@/network/core/Logger';
 import { iosSviName } from '../InterfaceStatusView';
@@ -38,6 +39,7 @@ export type Severity = typeof LOGGING_SEVERITIES[number];
 export const DEBUG_VERBATIM = '';
 
 const UPTIME_MSEC_LIMIT_MS = 86_400_000;
+const MD5_REFUSALS: Partial<Record<TcpDropReason, string>> = { 'missing-md5-digest': 'No', 'invalid-md5-digest': 'Invalid' };
 
 /**
  * Le pont générique `log` porte un nom d'événement interne, pas un
@@ -1229,6 +1231,10 @@ export class LoggingConfig {
         if (!vers && !depuis) return;
         this.append('notifications', 'bgp',
           `neighbor ${p.neighborIp ?? '?'} ${vers ? 'Up' : 'Down'}`, true, 'ADJCHANGE');
+      }),
+      bus.subscribeWhere('tcp.segment.dropped', isOurs, ({ payload }) => {
+        const verdict = MD5_REFUSALS[payload.reason];
+        if (verdict !== undefined) this.append('informational', 'tcp', `${verdict} MD5 digest from ${payload.destinationIp}:${payload.destinationPort} to ${payload.sourceIp}:${payload.sourcePort}`, true, 'BADAUTH');
       }),
       bus.subscribeWhere('eigrp.neighbor.state-changed', isOurs, (e) => {
         const p = e.payload as unknown as { neighbor?: string; iface?: string; oldState?: string; newState?: string; asn?: number };

@@ -13,6 +13,10 @@ export const MUSEUM = {
   fibre: { network: '10.0.0.0', museum: '10.0.0.1', reserve: '10.0.0.2', mask: '255.255.255.252' },
   parking: { vlan: 999 },
   reserve: { network: '10.2.0.0', gateway: '10.2.0.1', desk: '10.2.0.10' },
+  internet: { as: 64510, exchange: '198.18.0.3' },
+  firstOperator: { as: 64501, exchange: '198.18.0.1', block: '203.0.113.0' },
+  secondOperator: { as: 64502, exchange: '198.18.0.2', block: '198.18.2.0', museumSide: '198.19.2.1', museum: '198.19.2.2', museumMask: '255.255.255.252' },
+  owned: { as: 64500, network: '192.0.2.0', main: '192.0.2.1', backup: '192.0.2.2' },
 } as const;
 
 export const BOOK_OPENS_AT = Date.UTC(2027, 0, 4, 7, 30);

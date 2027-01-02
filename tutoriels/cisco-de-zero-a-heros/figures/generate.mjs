@@ -61,6 +61,25 @@ const figures = {
       { from: 'R-ORVALLE', to: 'R-RESERVES', toLabel: 'la fibre' },
     ],
   }),
+  'deux-operateurs': topology({
+    width: 640, height: 390,
+    zones: [
+      { x: 5, y: 5, w: 630, h: 100, label: 'AS 64510 : le reste du monde', fill: '#f2f5f9', stroke: '#a9bad0' },
+      { x: 5, y: 115, w: 310, h: 105, label: 'AS 64501', fill: '#fff1e0', stroke: '#e0a96b' },
+      { x: 325, y: 115, w: 310, h: 105, label: 'AS 64502', fill: '#fff1e0', stroke: '#e0a96b' },
+      { x: 5, y: 230, w: 630, h: 158, label: 'AS 64500' },
+    ],
+    nodes: [
+      { id: 'R-MONDE', kind: 'router', x: 280, y: 30, sub: '198.51.100.0/24' },
+      { id: 'SRV-INTERNET', kind: 'server', x: 480, y: 30, sub: 'la Gazette' },
+      { id: 'R-FAI', kind: 'router', x: 120, y: 145, sub: 'premier opérateur' },
+      { id: 'R-FAI2', kind: 'router', x: 440, y: 145, sub: 'second opérateur' },
+      { id: 'R-ORVALLE', kind: 'router', x: 120, y: 260, sub: 'le titulaire' },
+      { id: 'R-SECOURS', kind: 'router', x: 440, y: 260, sub: 'la doublure' },
+      { id: 'SW-COEUR', kind: 'switch', x: 280, y: 308, sub: 'le musée : 192.0.2.0/24' },
+    ],
+    links: pairs([['R-MONDE', 'SRV-INTERNET'], ['R-FAI', 'R-MONDE'], ['R-FAI2', 'R-MONDE'], ['R-FAI', 'R-FAI2'], ['R-ORVALLE', 'R-FAI'], ['R-SECOURS', 'R-FAI2'], ['R-ORVALLE', 'SW-COEUR'], ['R-SECOURS', 'SW-COEUR']]),
+  }),
   modes: boxes({
     width: 640, height: 285,
     items: [

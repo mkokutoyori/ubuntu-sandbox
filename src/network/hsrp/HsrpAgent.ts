@@ -319,6 +319,11 @@ export class HsrpAgent extends FhrpAgentBase<HsrpGroupRuntime> {
       }
     }
 
+    if (g.state === 'active' && g.standbyRouterIp === myIp) {
+      g.standbyRouterIp = null;
+      g.standbyRouterPriority = 0;
+    }
+
     if (oldState !== g.state) {
       g.lastTransitionMs = simulationNowMs();
       g.stateChanges += 1;
@@ -355,6 +360,10 @@ export class HsrpAgent extends FhrpAgentBase<HsrpGroupRuntime> {
   // always with the group's virtual MAC, and forwards frames sent to it.
   protected vipArpMac(g: HsrpGroupRuntime): string | null {
     return g.state === 'active' ? hsrpVirtualMac(g.group, g.version) : null;
+  }
+
+  protected override announcingVirtualMac(g: HsrpGroupRuntime): string | null {
+    return this.vipArpMac(g);
   }
 
   protected ownedVirtualMacs(g: HsrpGroupRuntime): string[] {
