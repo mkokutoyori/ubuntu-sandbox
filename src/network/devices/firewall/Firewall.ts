@@ -4130,6 +4130,7 @@ export class Firewall extends Equipment {
     this.devices.observe(iface, frame.srcMAC, observationOf(frame));
 
     if (frame.etherType === ETHERTYPE_ARP) {
+      if (!this.subordinateIsSilentOn(iface)) this.crossBridge(iface, frame);
       this.handleArpFrame(iface, frame.payload as ARPPacket);
       return;
     }
@@ -4351,6 +4352,21 @@ export class Firewall extends Equipment {
 
   private isTransparentOn(portName: string): boolean {
     return this.vdoms.contextOfInterface(portName).settings.opmode === 'transparent';
+  }
+
+  protected bridgePeersOf(portName: string): readonly string[] {
+    if (!this.isTransparentOn(portName)) return [];
+    const scope = this.vdoms.contextOfInterface(portName).name;
+    const wire = this.getVlanInterface(portName)?.parent ?? portName;
+    return this.getPorts().map(port => port.getName()).filter(name => (this.getVlanInterface(name)?.parent ?? name) !== wire
+      && this.vdoms.contextOfInterface(name).name === scope);
+  }
+
+  private crossBridge(ingress: string, frame: EthernetFrame): void {
+    const peers = this.bridgePeersOf(ingress);
+    const learned = this.bridgeOf(ingress).lookup(frame.dstMAC.toString());
+    if (learned === ingress) return;
+    for (const peer of learned !== undefined && peers.includes(learned) ? [learned] : peers) this.sendFrame(peer, { ...frame });
   }
 
   private lookupMac(destination: MACAddress, ingress: string): string | undefined {
