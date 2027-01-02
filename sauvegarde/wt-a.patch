@@ -5988,6 +5988,25 @@ index c29b5d6eb..30cf9038b 100644
    await configureArpegeServer(bench, windows);
    return { bench, devices };
  }
+diff --git a/src/labs/windowsServerSecurityZeroToHero/domainServer.ts b/src/labs/windowsServerSecurityZeroToHero/domainServer.ts
+index 5c5903d17..2475bc4b6 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/domainServer.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/domainServer.ts
+@@ -1,12 +1,5 @@
+-import { loadDevicePlatform, type Equipment } from '@/network';
+-import { LabWorkbench } from '../LabWorkbench';
++import { plugging } from './newHardware';
+ 
+ export const DOMAIN_SERVER = 'SRV-DOMAINE';
+ 
+-export async function placeDomainServer(devices: Map<string, Equipment>): Promise<void> {
+-  await loadDevicePlatform('windows-server');
+-  const bench = new LabWorkbench();
+-  const server = bench.place('windows-server', DOMAIN_SERVER, 900, 420);
+-  bench.connect(server, 'eth0', devices.get('SW-SERVEURS')!, 'FastEthernet0/4');
+-  devices.set(DOMAIN_SERVER, server);
+-}
++export const placeDomainServer = plugging({ type: 'windows-server', name: DOMAIN_SERVER, x: 900, y: 420, outlet: ['SW-SERVEURS', 'FastEthernet0/4'] });
 diff --git a/src/labs/windowsServerSecurityZeroToHero/labHealth.ts b/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
 index c2deba8aa..b58b9f89c 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
@@ -6004,6 +6023,43 @@ index c2deba8aa..b58b9f89c 100644
    server('controle', 'pwsh -File C:\\Administration\\controle.ps1', [
      /^Dernier correctif\s+: KB5073457$/m, /^Protection active\s+: True$/m, /^Age des signatures\s+: [01] jour/m, /^Exclusions\s+:\s*$/m,
      /^Services modifies\s+:\s*$/m, /^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m,
+diff --git a/src/labs/windowsServerSecurityZeroToHero/newHardware.ts b/src/labs/windowsServerSecurityZeroToHero/newHardware.ts
+new file mode 100644
+index 000000000..3500ac337
+--- /dev/null
++++ b/src/labs/windowsServerSecurityZeroToHero/newHardware.ts
+@@ -0,0 +1,18 @@
++import { loadDevicePlatform, type DeviceType, type Equipment } from '@/network';
++import { LabWorkbench } from '../LabWorkbench';
++
++interface Newcomer {
++  readonly type: DeviceType;
++  readonly name: string;
++  readonly x: number;
++  readonly y: number;
++  readonly outlet: readonly [device: string, port: string];
++}
++
++export const plugging = ({ type, name, x, y, outlet: [device, port] }: Newcomer) => async (devices: Map<string, Equipment>): Promise<void> => {
++  await loadDevicePlatform(type);
++  const bench = new LabWorkbench();
++  const newcomer = bench.place(type, name, x, y);
++  bench.connect(newcomer, 'eth0', devices.get(device)!, port);
++  devices.set(name, newcomer);
++};
+diff --git a/src/labs/windowsServerSecurityZeroToHero/plan.ts b/src/labs/windowsServerSecurityZeroToHero/plan.ts
+index bf6b2c260..fa2213bf1 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/plan.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/plan.ts
+@@ -19,6 +19,8 @@ export const ARPEGE_DEVICES = [
+ 
+ export const ARPEGE_DOMAIN_DEVICES = [...ARPEGE_DEVICES, 'SRV-DOMAINE'] as const;
+ 
++export const ARPEGE_GROWN_DEVICES = [...ARPEGE_DOMAIN_DEVICES, 'PC-ACCUEIL', 'PC-HUGO', 'BOX-PAUL'] as const;
++
+ export const ARPEGE_LINKS = 7;
+ 
+ export const STAFF = [
 diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/baseline.ts b/src/labs/windowsServerSecurityZeroToHero/steps/baseline.ts
 index e2b59ce59..8e4ee1117 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/steps/baseline.ts
@@ -6015,15 +6071,41 @@ index e2b59ce59..8e4ee1117 100644
 +export const LISTENING_PORTS_SCRIPT = 'Get-NetTCPConnection -State Listen | ForEach-Object { if ($_.LocalPort -lt 49152) { $_.LocalPort } else { (Get-Process -Id $_.OwningProcess).ProcessName } } | Sort-Object -Unique';
  export const ENABLED_RULES = 'Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object';
 diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/index.ts b/src/labs/windowsServerSecurityZeroToHero/steps/index.ts
-index ffbc057ee..d7be9cd33 100644
+index ffbc057ee..8ec6fe24a 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/steps/index.ts
 +++ b/src/labs/windowsServerSecurityZeroToHero/steps/index.ts
-@@ -45,7 +45,7 @@ export const BOOK_SEGMENTS: readonly BookSegment[] = [
+@@ -1,5 +1,5 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
+-import { ARPEGE_DEVICES, ARPEGE_DOMAIN_DEVICES } from '../plan';
++import { ARPEGE_DEVICES, ARPEGE_DOMAIN_DEVICES, ARPEGE_GROWN_DEVICES } from '../plan';
+ import { PART_ONE_CHAPTER_FOUR, PART_ONE_CHAPTER_THREE, PART_ONE_STEPS } from './partOne';
+ import {
+   PART_TWO_CHAPTER_EIGHT, PART_TWO_CHAPTER_FIVE, PART_TWO_CHAPTER_NINE, PART_TWO_CHAPTER_SEVEN, PART_TWO_CHAPTER_SIX, PART_TWO_CHAPTER_TEN,
+@@ -16,6 +16,7 @@ import {
+ } from './partSeven';
+ import { PART_EIGHT_CHAPTER_THIRTY_FOUR, PART_EIGHT_CHAPTER_THIRTY_THREE, PART_EIGHT_CHAPTER_THIRTY_TWO } from './partEight';
+ import { PART_NINE_CHAPTER_THIRTY_FIVE, PART_NINE_CHAPTER_THIRTY_SEVEN, PART_NINE_CHAPTER_THIRTY_SIX } from './partNine';
++import { PART_TEN_CHAPTER_THIRTY_EIGHT } from './partTen';
+ 
+ export const BOOK_STEPS: readonly TutorialStep[] = [...PART_ONE_STEPS, ...PART_ONE_CHAPTER_THREE, ...PART_ONE_CHAPTER_FOUR,
+   ...PART_TWO_CHAPTER_FIVE, ...PART_TWO_CHAPTER_SIX, ...PART_TWO_CHAPTER_SEVEN, ...PART_TWO_CHAPTER_EIGHT,
+@@ -27,7 +28,8 @@ export const BOOK_STEPS: readonly TutorialStep[] = [...PART_ONE_STEPS, ...PART_O
+   ...PART_SEVEN_CHAPTER_TWENTY_SEVEN, ...PART_SEVEN_CHAPTER_TWENTY_EIGHT, ...PART_SEVEN_CHAPTER_TWENTY_NINE, ...PART_SEVEN_CHAPTER_THIRTY,
+   ...PART_SEVEN_CHAPTER_THIRTY_ONE, ...PART_EIGHT_CHAPTER_THIRTY_TWO,
+   ...PART_EIGHT_CHAPTER_THIRTY_THREE, ...PART_EIGHT_CHAPTER_THIRTY_FOUR,
+-  ...PART_NINE_CHAPTER_THIRTY_FIVE, ...PART_NINE_CHAPTER_THIRTY_SIX, ...PART_NINE_CHAPTER_THIRTY_SEVEN];
++  ...PART_NINE_CHAPTER_THIRTY_FIVE, ...PART_NINE_CHAPTER_THIRTY_SIX, ...PART_NINE_CHAPTER_THIRTY_SEVEN,
++  ...PART_TEN_CHAPTER_THIRTY_EIGHT];
+ 
+ export interface BookSegment {
+   readonly from: string;
+@@ -45,7 +47,8 @@ export const BOOK_SEGMENTS: readonly BookSegment[] = [
    { from: '21-fin-de-la-partie-4.json', through: 'ch26-retour', leaves: '26-fin-de-la-partie-6.json', devices: ARPEGE_DEVICES },
    { from: '26-fin-de-la-partie-6.json', through: 'ch31-pirate', leaves: '31-fin-de-la-partie-7.json', devices: ARPEGE_DOMAIN_DEVICES },
    { from: '31-fin-de-la-partie-7.json', through: 'ch34-pirate', leaves: '34-fin-de-la-partie-8.json', devices: ARPEGE_DOMAIN_DEVICES },
 -  { from: '34-fin-de-la-partie-8.json', through: LAST_STEP, leaves: null, devices: ARPEGE_DOMAIN_DEVICES },
 +  { from: '34-fin-de-la-partie-8.json', through: 'ch37-pirate', leaves: '37-fin-de-la-partie-9.json', devices: ARPEGE_DOMAIN_DEVICES },
++  { from: '37-fin-de-la-partie-9.json', through: LAST_STEP, leaves: null, devices: ARPEGE_GROWN_DEVICES },
  ];
  
  function positionOf(stepId: string): number {
@@ -6095,6 +6177,91 @@ index 65275f2ab..931ab87f9 100644
      'Set-NetFirewallProfile -Profile Domain,Private,Public -DefaultInboundAction Block -LogBlocked True',
      'Get-NetFirewallProfile | Format-Table Name,DefaultInboundAction,LogBlocked',
    ].join('\n'), [/^Domain\s+Block\s+True/m]),
+diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partTen.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partTen.ts
+new file mode 100644
+index 000000000..1f406867f
+--- /dev/null
++++ b/src/labs/windowsServerSecurityZeroToHero/steps/partTen.ts
+@@ -0,0 +1,79 @@
++import type { TutorialStep } from '@/labs/tutorial/engine';
++import type { StepExtra } from '@/labs/tutorial/oracleSteps';
++import { ARPEGE, DOMAIN_PASSWORDS } from '../plan';
++import { DOMAIN_SERVER } from '../domainServer';
++import { plugging } from '../newHardware';
++import { ENABLED_RULES, INVENTORY, LISTENING_PORTS } from './baseline';
++import { administrator, dotted, ios, linux, server } from './builders';
++import { configure, router, ROUTER_ENABLE } from './partFive';
++
++const { controller, windows, backup } = ARPEGE.servers;
++const { admin, accounting } = ARPEGE.offices;
++const { offices: gateway } = ARPEGE.router;
++const FAILURE = /not recognized|Exception|HRESULT|Cannot |denied|could not/;
++const SILENT = /^\s*$/;
++const MINUTE_MS = 60_000;
++const SCOPE = '192.168.10.0';
++const POOL = /192\.168\.10\.1\d\d/;
++const OFFICE_UNIT = 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan';
++const BOX = '192.168.10.66';
++const CARD = '(?:[0-9A-F]{2}-){5}[0-9A-F]{2}';
++const LEASE_LINES = 'ipconfig /all | Select-String "IPv4","Default Gateway","DHCP Server","DNS Servers","Lease"';
++
++export const RECEPTION = 'PC-ACCUEIL';
++export const NEWCOMER = 'PC-HUGO';
++export const WIFI_BOX = 'BOX-PAUL';
++
++const placeReception = plugging({ type: 'windows-pc', name: RECEPTION, x: 120, y: 620, outlet: ['SW-POSTES', 'FastEthernet0/4'] });
++const placeWifiBox = plugging({ type: 'linux-server', name: WIFI_BOX, x: 300, y: 620, outlet: ['SW-POSTES', 'FastEthernet0/5'] });
++const placeNewcomer = plugging({ type: 'windows-pc', name: NEWCOMER, x: 480, y: 620, outlet: ['SW-POSTES', 'FastEthernet0/6'] });
++
++const domain = (id: string, input: string, expects: readonly RegExp[], extra: StepExtra = {}): TutorialStep =>
++  administrator(id, DOMAIN_SERVER, input, expects, { forbids: [FAILURE], ...extra });
++
++const enrol = (id: string, device: string): TutorialStep => administrator(id, device,
++  `Add-Computer -DomainName arpege.lan -Credential ARPEGE\\Administrator -OUPath "${OFFICE_UNIT}" -Restart`,
++  [/Password for user ARPEGE\\Administrator/], { typed: DOMAIN_PASSWORDS.administrator, forbids: [FAILURE] });
++
++export const PART_TEN_CHAPTER_THIRTY_EIGHT: readonly TutorialStep[] = [
++  { ...administrator('ch38-sans-adresse', RECEPTION, 'Remove-LocalUser alice,bob,carl,dave,User\nipconfig /renew\nGet-NetIPAddress -AddressFamily IPv4 -InterfaceAlias "Ethernet 0" | Format-Table IPAddress,PrefixLength', [/unable to contact your DHCP server/, /^169\.254\.\d+\.\d+\s+16/m]), newHardware: placeReception },
++  server('ch38-role', 'Install-WindowsFeature DHCP -IncludeManagementTools\nGet-Service DHCPServer', [/^True\s+No\s+Success/m, /^Running\s+DHCPServer\s+DHCP Server/m]),
++  server('ch38-etendue', `Add-DhcpServerv4Scope -Name Bureaux -StartRange 192.168.10.100 -EndRange 192.168.10.199 -SubnetMask 255.255.255.0\nSet-DhcpServerv4OptionValue -ScopeId ${SCOPE} -Router ${gateway} -DnsServer ${controller} -DnsDomain arpege.lan\nGet-DhcpServerv4Scope | Format-Table ScopeId,Name,StartRange,EndRange,LeaseDuration,State\nGet-DhcpServerv4OptionValue -ScopeId ${SCOPE}`, [/^192\.168\.10\.0 Bureaux\s.*8\.00:00:00\s+Active/m, /\s3 Router\s/, /\s6 DNS Servers\s/, /\s15 DNS Domain Name\s/], { forbids: [FAILURE] }),
++  server('ch38-porte', "New-NetFirewallRule -Name Arpege-DHCP -DisplayName 'Demandes d''adresse' -Direction Inbound -Protocol UDP -LocalPort 67 -RemoteAddress 192.168.10.0/24,192.168.20.1 -Action Allow | Out-Null", [SILENT]),
++  router('ch38-relais', 'enable\n' + configure(`interface GigabitEthernet0/0\nip helper-address ${windows}\nexit\nip access-list extended DEPUIS-BUREAUX\n5 permit udp any eq bootpc any eq bootps\nexit\nip access-list extended DEPUIS-SERVEURS\n36 permit udp host ${windows} eq bootps 192.168.10.0 0.0.0.255`) + '\nwrite memory\nshow running-config interface GigabitEthernet0/0', [new RegExp(`^ ip helper-address ${dotted(windows)}$`, 'm'), /\[OK\]/], { typed: ROUTER_ENABLE }),
++  administrator('ch38-toujours-rien', RECEPTION, 'ipconfig /renew', [/unable to contact your DHCP server/], { advanceMs: MINUTE_MS }),
++  server('ch38-evenement', "Get-WinEvent -FilterHashtable @{LogName='System';ProviderName='Microsoft-Windows-DHCP-Server'} -MaxEvents 1 | Format-List Id,Message", [/^Id\s+: 1046$/m, /not authorized to start/]),
++  domain('ch38-autoriser', `Install-WindowsFeature RSAT-DHCP\nAdd-DhcpServerInDC -DnsName srv-arpege.arpege.lan -IPAddress ${windows}\nGet-DhcpServerInDC`, [/\{DHCP Server Tools\}/, new RegExp(`^${dotted(windows)}\\s+srv-arpege\\.arpege\\.lan`, 'm')]),
++  server('ch38-demarrer', 'Restart-Service DHCPServer', [SILENT]),
++  administrator('ch38-bail', RECEPTION, `ipconfig /renew\n${LEASE_LINES}`, [/IPv4 Address[ .]+: 192\.168\.10\.100/, new RegExp(`DHCP Server[ .]+: ${dotted(windows)}`), new RegExp(`DNS Servers[ .]+: ${dotted(controller)}`)], { advanceMs: 5_000 }),
++  server('ch38-baux', `Get-WinEvent -FilterHashtable @{LogName='System';ProviderName='Microsoft-Windows-DHCP-Server'} -MaxEvents 1 | Format-List Id,Message\nGet-DhcpServerv4Lease -ScopeId ${SCOPE}`, [/^Id\s+: 1044$/m, /^HostName\s+: PC-ACCUEIL$/m, /^AddressState\s+: Active$/m]),
++  administrator('ch38-carte', 'PC-ADMIN', 'Get-NetAdapter "Ethernet 0" | Format-Table Name,MacAddress', [new RegExp(`^Ethernet 0\\s+${CARD}`, 'm')], { capture: { ADMIN_CARD: new RegExp(`^Ethernet 0\\s+(${CARD})`, 'm') } }),
++  server('ch38-reserver', `Add-DhcpServerv4Reservation -ScopeId ${SCOPE} -IPAddress ${admin} -ClientId $ADMIN_CARD -Description "Poste d'administration"\nGet-DhcpServerv4Reservation -ScopeId ${SCOPE}`, [/^192\.168\.10\.0 192\.168\.10\.10\s+\S+\s+InactiveReservation/m], { forbids: [FAILURE] }),
++  administrator('ch38-confier', 'PC-ADMIN', `Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ResetServerAddresses\nSet-NetIPInterface -InterfaceAlias "Ethernet 0" -Dhcp Enabled\nipconfig /all | Select-String "IPv4","DHCP Server","DNS Servers"`, [new RegExp(`IPv4 Address[ .]+: ${dotted(admin)}\\(`), new RegExp(`DHCP Server[ .]+: ${dotted(windows)}`), new RegExp(`DNS Servers[ .]+: ${dotted(controller)}`)], { forbids: [FAILURE] }),
++  enrol('ch38-entrer', RECEPTION),
++  administrator('ch38-habille', RECEPTION, 'gpupdate /force\ngpresult /r /scope computer | Select-String "Postes -"', [/completed successfully/, /Postes - protections/, /Postes - LAPS/], { advanceMs: MINUTE_MS }),
++  domain('ch38-zone', 'Get-DnsServerResourceRecord -ZoneName arpege.lan -RRType A', [/^pc-accueil\s+A\s/m, /^srv-arpege\s+A\s/m]),
++  domain('ch38-ecrire', `Add-DnsServerResourceRecordA -ZoneName arpege.lan -Name srv-sauvegarde -IPv4Address ${backup} -CreatePtr\nAdd-DnsServerResourceRecordCName -ZoneName arpege.lan -Name journaux -HostNameAlias srv-sauvegarde.arpege.lan\nGet-DnsServerZone | Format-Table ZoneName,DynamicUpdate,IsReverseLookupZone`, [/^arpege\.lan\s/m, /^20\.168\.192\.in-addr\.arpa\s.*True/m]),
++  administrator('ch38-demander', 'PC-COMPTA', `nslookup journaux.arpege.lan\nnslookup ${backup}`, [/Name:\s+srv-sauvegarde\.arpege\.lan/, /Aliases:\s+journaux\.arpege\.lan/], { forbids: [/can't find|timed out/] }),
++  domain('ch38-signer', "foreach ($zone in 'arpege.lan','20.168.192.in-addr.arpa') {\n  Set-DnsServerPrimaryZone -Name $zone -DynamicUpdate Secure\n}\nGet-DnsServerZone | Format-Table ZoneName,DynamicUpdate", [/^arpege\.lan\s+Secure/m]),
++  { ...linux('ch38-box', WIFI_BOX, `ip address add ${BOX}/24 dev eth0\nip link set eth0 up\ndnsmasq --interface=eth0 --dhcp-range=192.168.10.210,192.168.10.220 --dhcp-option=3,${BOX}`, [SILENT]), newHardware: placeWifiBox },
++  { ...administrator('ch38-hugo', NEWCOMER, `Remove-LocalUser alice,bob,carl,dave,User\nipconfig /renew\n${LEASE_LINES}`, [/IPv4 Address[ .]+: 192\.168\.10\.2[12]\d/, new RegExp(`Default Gateway[ .]+: ${dotted(BOX)}`), new RegExp(`DHCP Server[ .]+: ${dotted(BOX)}`)]), newHardware: placeNewcomer },
++  administrator('ch38-hugo-perdu', NEWCOMER, 'nltest /dsgetdc:arpege.lan\nResolve-DnsName srv-arpege.arpege.lan', [/ERROR_NO_SUCH_DOMAIN/]),
++  administrator('ch38-piste', NEWCOMER, `arp -a`, [new RegExp(`^\\s+${dotted(BOX)}\\s+${CARD}`, 'mi')]),
++  ios('ch38-prise', 'SW-POSTES', 'enable\nshow mac address-table dynamic', [/DYNAMIC\s+Fa0\/5/]),
++  ios('ch38-surveiller', 'SW-POSTES', `${configure('ip dhcp snooping\nip dhcp snooping vlan 1\nno ip dhcp snooping information option\ninterface FastEthernet0/1\nip dhcp snooping trust')}\nshow ip dhcp snooping`, [/Switch DHCP snooping is enabled/, /^FastEthernet0\/1\s+yes/m]),
++  administrator('ch38-hugo-retour', NEWCOMER, `ipconfig /release | Out-Null\nipconfig /renew\n${LEASE_LINES}`, [/IPv4 Address[ .]+: 192\.168\.10\.1\d\d/, new RegExp(`DHCP Server[ .]+: ${dotted(windows)}`)]),
++  ios('ch38-compter', 'SW-POSTES', 'show ip dhcp snooping binding\nshow ip dhcp snooping statistics', [/FastEthernet0\/6/, /Received on untrusted ports\s+[1-9]/]),
++  ios('ch38-debrancher', 'SW-POSTES', `${configure('interface range FastEthernet0/5 , FastEthernet0/7 - 24\nshutdown')}\nwrite memory\nshow interfaces status | include connected`, [/^Fa0\/6\s.*connected/m, /\[OK\]/], { forbids: [/^Fa0\/5\s/m] }),
++  enrol('ch38-hugo-entrer', NEWCOMER),
++  server('ch38-photo', `pwsh -File ${INVENTORY}\\controle.ps1\n${LISTENING_PORTS} | Set-Content ${INVENTORY}\\ports.txt\n${ENABLED_RULES} | Set-Content ${INVENTORY}\\regles.txt\nGet-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv ${INVENTORY}\\services.csv`, [/^Services modifies\s+: DHCPServer$/m, /^Ports modifies\s+: 647$/m, /^Regles modifiees\s+: Arpege-DHCP$/m]),
++  administrator('ch38-exo-carte', 'PC-COMPTA', 'Get-NetAdapter "Ethernet 0" | Format-Table Name,MacAddress', [new RegExp(`^Ethernet 0\\s+${CARD}`, 'm')], { capture: { COMPTA_CARD: new RegExp(`^Ethernet 0\\s+(${CARD})`, 'm') } }),
++  server('ch38-exo-reserver', `Add-DhcpServerv4Reservation -ScopeId ${SCOPE} -IPAddress ${accounting} -ClientId $COMPTA_CARD -Description "Comptabilite"`, [SILENT]),
++  administrator('ch38-exo-confier', 'PC-COMPTA', `Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ResetServerAddresses\nSet-NetIPInterface -InterfaceAlias "Ethernet 0" -Dhcp Enabled\nipconfig /all | Select-String "IPv4","DHCP Server"\nTest-ComputerSecureChannel`, [new RegExp(`IPv4 Address[ .]+: ${dotted(accounting)}\\(`), /^True$/m], { forbids: [FAILURE] }),
++  router('ch38-exo-panne', configure(`interface GigabitEthernet0/0\nno ip helper-address ${windows}`), [], {}),
++  administrator('ch38-exo-symptome', NEWCOMER, 'ipconfig /release | Out-Null\nipconfig /renew\nGet-NetIPAddress -AddressFamily IPv4 -InterfaceAlias "Ethernet 0" | Format-Table IPAddress', [/unable to contact your DHCP server/, /^169\.254\./m], { advanceMs: MINUTE_MS }),
++  administrator('ch38-exo-voisin', RECEPTION, 'ipconfig | Select-String "IPv4"', [POOL]),
++  server('ch38-exo-serveur', `Get-Service DHCPServer\nGet-DhcpServerv4ScopeStatistics -ScopeId ${SCOPE} | Format-List Free,InUse\nGet-WinEvent -FilterHashtable @{LogName='System';ProviderName='Microsoft-Windows-DHCP-Server'} -MaxEvents 1 | Format-List Id\nGet-NetFirewallRule -Name Arpege-DHCP | Format-Table Name,Enabled`, [/^Running\s+DHCPServer/m, /^Id\s+: 1044$/m, /^Arpege-DHCP\s+True/m]),
++  router('ch38-exo-routeur', `show running-config interface GigabitEthernet0/0\n${configure(`interface GigabitEthernet0/0\nip helper-address ${windows}`)}\nwrite memory`, [/\[OK\]/]),
++  administrator('ch38-exo-gueri', NEWCOMER, 'ipconfig /renew', [/IPv4 Address[ .]+: 192\.168\.10\.1\d\d/]),
++];
 diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partThreeFirewall.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partThreeFirewall.ts
 index 616155cfc..ad1c4cec5 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/steps/partThreeFirewall.ts
