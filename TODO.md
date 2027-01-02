@@ -17,7 +17,7 @@ le commit qui le termine. Une ligne de plus de deux jours sans commit correspond
 
 | Commence le | Session | Chantier | Fichiers | Ne pas y toucher |
 |---|---|---|---|---|
-| 2027-01-02 | 01TnzDfJKduQwPf9QooLzNh5 | Reflexion des routes EVPN (RFC 4456, RFC 7432) : `route-reflector-client` dans `address-family l2vpn evpn` d'un Catalyst, prochain saut garde, confederations en VPNv4 | `network/bgp/evpn/`, `network/bgp/vpn/`, `CiscoSwitchShell.ts`, famille EVPN du socle | oui |
+| - | - | aucun | - | - |
 
 Libres pour qui les veut : `show blocks`, `show resource usage`, `priority` et `shape`.
 
