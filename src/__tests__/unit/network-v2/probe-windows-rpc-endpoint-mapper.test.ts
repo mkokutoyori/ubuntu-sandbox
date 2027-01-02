@@ -21,7 +21,7 @@ import { WindowsServer } from '@/network/devices/WindowsServer';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { GenericSwitch } from '@/network/devices/GenericSwitch';
 import { IPAddress, SubnetMask, type EthernetFrame, type IPv4Packet } from '@/network/core/types';
-import type { TcpSegment } from '@/network/core/types';
+import type { TcpSegment } from '@/network/tcp/types';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { buildConnection } from '@/store/networkStore';
